@@ -17,6 +17,96 @@ namespace DatasetToolTest.BackTestApp.Views;
 public sealed class MainWindowNavigationTests
 {
     [AvaloniaFact]
+    public void Delete_Local_Dataset_Requires_Confirmation_And_Returns_To_Default_Data()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        string source = data.PathFor("delete-me.json");
+        string datasetsRoot = data.PathFor("datasets");
+        File.WriteAllText(source,
+            "{\"hd\":{\"ts_event\":\"2024-01-01T00:00:00Z\"},\"open\":100,\"high\":110,\"low\":90,\"close\":105,\"volume\":10}");
+        JsonDatasetImportResult imported = JsonDatasetImporter.Import(
+            source, datasetsRoot, "Delete me", CandleIntervalSpec.Create(1));
+        Directory.CreateDirectory(Path.Combine(imported.DatasetDirectory, "timeframes", "5m"));
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, datasetsRoot);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            ComboBox selector = Assert.Single(
+                window.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "DatasetSelector");
+            selector.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            Button delete = Assert.Single(
+                window.GetVisualDescendants().OfType<Button>(),
+                button => button.Name == "DeleteDatasetButton");
+
+            delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, delete));
+            Assert.True(Directory.Exists(imported.DatasetDirectory));
+            Assert.Equal("Confirm delete", window.FindControl<TextBlock>("DeleteDatasetButtonText")!.Text);
+
+            delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, delete));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(Directory.Exists(imported.DatasetDirectory));
+            Assert.StartsWith("NQ", selector.SelectedItem?.ToString());
+            Assert.False(delete.IsEnabled);
+            Assert.Equal(12, window.AttachedChart!.Test_GetRingCandles().Count);
+            Assert.True(File.Exists(source));
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Dataset_Selector_Uses_An_Imported_Json_Dataset_As_The_Chart_Base()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        string source = data.PathFor("external.json");
+        string datasetsRoot = data.PathFor("datasets");
+        File.WriteAllText(source,
+            "{\"hd\":{\"ts_event\":\"2024-01-01T00:00:00Z\"},\"open\":100,\"high\":110,\"low\":90,\"close\":105,\"volume\":10}\n" +
+            "{\"hd\":{\"ts_event\":\"2024-01-01T00:00:01Z\"},\"open\":105,\"high\":115,\"low\":95,\"close\":110,\"volume\":11}");
+        JsonDatasetImporter.Import(
+            source, datasetsRoot, "One-second source", CandleIntervalSpec.Create(1));
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, datasetsRoot);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            ComboBox datasetSelector = Assert.Single(
+                window.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "DatasetSelector");
+
+            datasetSelector.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("One-second source · 1s", datasetSelector.SelectedItem?.ToString());
+            Assert.Equal(2, window.AttachedChart!.Test_GetRingCandles().Count);
+            ComboBox timeframeSelector = Assert.Single(
+                window.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "TimeframeSelector");
+            Assert.Equal("1s", timeframeSelector.SelectedItem?.ToString());
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
     public void Timeframe_Selector_Switches_Chart_And_Visible_Label()
     {
         using var data = new TemporaryBinaryDataset();

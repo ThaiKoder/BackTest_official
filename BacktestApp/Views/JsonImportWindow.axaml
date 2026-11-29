@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BacktestApp.Views.JsonImportWindow"
+        Title="Import OHLCV JSON folder"
+        Width="620" Height="500" MinWidth="560" MinHeight="460"
+        CanResize="True" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Color.Background}">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+    <StackPanel Grid.Row="0" Spacing="6">
+      <TextBlock Text="Import a local dataset folder" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="Choose a folder containing daily *.ohlcv-&lt;interval&gt;.json files. Metadata, manifest and condition files are ignored, and every original file remains unchanged."
+                 FontSize="12" Foreground="{DynamicResource Color.Text.Secondary}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Margin="0,22,0,0" Spacing="7">
+      <TextBlock Text="SOURCE FOLDER" Classes="section-title" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox x:Name="SourcePathTextBox" IsReadOnly="True" Watermark="Select a folder containing OHLCV JSON files" />
+        <Button Grid.Column="1" x:Name="BrowseButton" Content="Browse..." MinWidth="100" Click="Browse_Click" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel Grid.Row="2" Margin="0,18,0,0" Spacing="7">
+      <TextBlock Text="DATASET NAME" Classes="section-title" />
+      <TextBox x:Name="DatasetNameTextBox" Watermark="Example: ES tick data" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="3" Margin="0,18,0,0" Spacing="7">
+      <TextBlock Text="ONE CANDLE REPRESENTS" Classes="section-title" />
+      <Grid ColumnDefinitions="140,180,*" ColumnSpacing="8">
+        <NumericUpDown x:Name="IntervalValueInput" Minimum="1" Maximum="604800" Increment="1" Value="1" FormatString="0" />
+        <ComboBox x:Name="IntervalUnitSelector" Grid.Column="1" SelectedIndex="0">
+          <ComboBoxItem Content="Second(s)" Tag="1" />
+          <ComboBoxItem Content="Minute(s)" Tag="60" />
+          <ComboBoxItem Content="Hour(s)" Tag="3600" />
+        </ComboBox>
+        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="Used as the base interval" FontSize="10"
+                   Foreground="{DynamicResource Color.Text.Muted}" />
+      </Grid>
+    </StackPanel>
+
+    <StackPanel Grid.Row="4" Margin="0,20,0,0" Spacing="8">
+      <ProgressBar x:Name="ImportProgressBar" Height="4" IsIndeterminate="False" />
+      <TextBlock x:Name="StatusText" Text="Select a source folder to begin." FontSize="11"
+                 Foreground="{DynamicResource Color.Text.Secondary}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" Content="Close" MinWidth="90" Click="Cancel_Click" />
+      <Button x:Name="ImportButton" Content="Import as .bin" MinWidth="130" IsEnabled="False" Click="Import_Click" />
+    </StackPanel>
+  </Grid>
+</Window>

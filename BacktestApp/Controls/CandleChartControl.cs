@@ -68,6 +68,16 @@ public sealed partial class CandleChartControl : Control, IDisposable
             return false;
         }
 
+        bool preserveView = _ringCount > 0 && _xInited;
+        double centerTimeSec = _centerTimeSec;
+        double secondsPerPixel = _secondsPerPixel;
+        double centerPrice = _centerPrice;
+        double pricePerPixel = _pricePerPixel;
+        bool yInited = _yInited;
+        long centerTimestampNs = checked((long)Math.Round(
+            centerTimeSec * 1_000_000_000.0,
+            MidpointRounding.AwayFromZero));
+
         Dispose();
         _bins = null;
         _currentBinPath = null;
@@ -77,16 +87,24 @@ public sealed partial class CandleChartControl : Control, IDisposable
         _timeframeSlug = timeframeSlug;
         TimeframeDisplayName = GetTimeframeDisplayName(timeframeSlug);
         InitializeFilesAndCandlesMode();
+        if (preserveView && LoadAroundTimestamp(centerTimestampNs))
+        {
+            _centerTimeSec = centerTimeSec;
+            _secondsPerPixel = secondsPerPixel;
+            _centerPrice = centerPrice;
+            _pricePerPixel = pricePerPixel;
+            _xInited = true;
+            _yInited = yInited;
+        }
         InvalidateVisual();
         return _ringCount > 0;
     }
 
     private static string GetTimeframeDisplayName(string timeframeSlug)
     {
-        TimeframeSpec? timeframe = BinaryTimeframeConverter.SupportedTimeframes
-            .Cast<TimeframeSpec?>()
-            .FirstOrDefault(item => item?.Slug == timeframeSlug);
-        return timeframe?.DisplayName ?? timeframeSlug;
+        return CandleIntervalSpec.TryParseSlug(timeframeSlug, out CandleIntervalSpec interval)
+            ? interval.DisplayName
+            : timeframeSlug;
     }
 
     // =========================

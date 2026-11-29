@@ -65,6 +65,30 @@ public sealed class ReadCandleTests
     }
 
     [Theory]
+    [InlineData("\"1793232000000000000\"")]
+    [InlineData("1793232000000000000")]
+    public void ReadCandle_Accepts_Unix_Nanoseconds_As_String_Or_Number(
+        string timestampJson)
+    {
+        string json = $$"""
+        {
+          "hd": { "ts_event": {{timestampJson}} },
+          "open": "29675000000000",
+          "high": "29682000000000",
+          "low": "29669000000000",
+          "close": "29680250000000",
+          "volume": "128"
+        }
+        """;
+
+        Candle1m candle = ParseOne(json);
+
+        Assert.Equal(1_793_232_000_000_000_000L, candle.TsNs);
+        Assert.Equal(29_675_000_000_000L, candle.O);
+        Assert.Equal(29_680_250_000_000L, candle.C);
+    }
+
+    [Theory]
     [InlineData("hd.ts_event", """{ "hd":{}, "open":0, "high":0, "low":0, "close":0, "volume":0 }""")]
     [InlineData("open", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "high":0, "low":0, "close":0, "volume":0 }""")]
     [InlineData("high", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":0, "low":0, "close":0, "volume":0 }""")]

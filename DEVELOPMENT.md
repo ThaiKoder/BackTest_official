@@ -54,7 +54,7 @@ de conserver des différences révisables.
 - `.editorconfig` centralise encodage, indentation et conventions de nommage.
 - Les règles de style restent des suggestions tant que le code historique n'est
   pas nettoyé ; les activer progressivement comme erreurs.
-- La CI devra exécuter la compilation et les 130 tests, puis vérifier le format
+- La CI devra exécuter la compilation et toute la suite de tests, puis vérifier le format
   sans modifier automatiquement le dépôt.
 
 ## Caches de timeframes
@@ -71,3 +71,53 @@ de conserver des différences révisables.
 - Les fichiers `.tmp` sont publiés seulement après une conversion complète ; une
   annulation préserve les caches existants.
 - Le sélecteur de timeframe n'affiche que la minute et les caches locaux valides.
+- Une bascule de timeframe recharge les bougies autour du timestamp central
+  courant et conserve le centre temporel, les secondes par pixel et la vue Y.
+  Les largeurs restent proportionnelles au temps : à zoom identique, la cellule
+  d'une bougie 5 minutes occupe exactement cinq fois celle d'une bougie 1 minute,
+  dans les deux sens, sans recentrage automatique.
+
+## Jeux de données JSON locaux
+
+- `Import JSON` ouvre le sélecteur de dossiers natif. Le dossier peut être situé
+  n'importe où sur l'ordinateur et contenir plusieurs journées de données.
+- Seuls les fichiers `*.ohlcv-<intervalle>.json` sont convertis. Les fichiers
+  annexes tels que `condition.json`, `manifest.json` et `metadata.json` sont
+  volontairement ignorés.
+- Le format attendu est un objet OHLCV par ligne avec `hd.ts_event`, `open`,
+  `high`, `low`, `close` et `volume`; `symbol` est facultatif. Tous les fichiers
+  sources restent inchangés.
+- L'intervalle est détecté depuis les noms de fichiers puis reste modifiable dans
+  l'interface. Il devient la base du dataset et peut être `1s`, `1m`, `5m` ou
+  toute autre valeur valide jusqu'à sept jours.
+- Le contrat binaire utilise un `Int64` Unix en nanosecondes pour X. Les prix
+  OHLC sont conservés comme `Int64` fixed-point pour Y avec une échelle `10^9`;
+  aucune conversion en flottant n'intervient pendant l'import ou l'agrégation.
+  Le graphique réutilise directement ces timestamps depuis la mémoire mappée et
+  ne produit les libellés UTC lisibles (`HH:mm`, date et heure, ou
+  `jj/MM/aaaa` au dézoom maximal) qu'au
+  moment du rendu. La conversion en pixels reste uniquement une opération UI.
+- Pour un dossier dont `metadata.json` déclare `NQ.FUT`, l'import réutilise le
+  mode historique de `Program.cs`/`ConvertJson` : le contrat trimestriel actif
+  est sélectionné avant le dédoublonnage des timestamps. Les spreads et contrats
+  hors trimestre ne peuvent donc pas remplacer une bougie du contrat actif. Le
+  mode générique reste utilisé pour les autres instruments.
+- Le filtre anti-corruption du graphique accepte les prix fixed-point réalistes
+  jusqu'à `1 000 000 × 10^9` et contrôle la cohérence complète de OHLC. L'ancien
+  plafond brut `10^13`, trop faible pour NQ, ne doit pas être réintroduit.
+- Les imports sont publiés atomiquement sous `data/datasets/<nom>` avec le format
+  binaire de 45 octets, un `.bin` par fichier journalier, `_index.bin` et
+  `dataset.json`. Un échec ou une annulation
+  ne conserve aucun import partiel et un nouvel import n'écrase jamais l'ancien.
+- Le sélecteur de dataset de la barre principale permet d'utiliser immédiatement
+  l'import comme base du graphique. `Convert data` agrège ensuite cette base vers
+  des minutes supérieures uniquement si la cible est divisible par l'intervalle
+  source.
+- Les timeframes sont saisis dynamiquement et plusieurs cibles peuvent être
+  converties ensemble. Les caches sélectionnés peuvent être supprimés depuis la
+  même fenêtre; le dataset source et le cache actif sont protégés.
+- `Delete local` supprime entièrement le dataset importé sélectionné après une
+  double confirmation : fichiers `.bin`, `_index.bin`, manifeste et tous ses
+  caches de timeframes. Le graphique revient d'abord sur NQ afin de libérer les
+  fichiers mémoire-mappés. Le dataset NQ d'origine et les JSON sources restent
+  toujours protégés.

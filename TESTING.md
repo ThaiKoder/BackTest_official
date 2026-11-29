@@ -89,7 +89,23 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `TimeframeConversionWindowTests` : choix multiples, clic réel de conversion et
   blocage sans dataset.
 - `CandleChartNavigationTests` vérifie aussi le chargement exact d'un cache 3m.
+- La bascule `1m → 5m → 1m` vérifie la conservation exacte du centre, du zoom X,
+  de la vue Y et le rapport de largeur temporelle `5:1` entre les bougies.
 - `ContinuityCheckerTests` : rapport de continuité, frontières et limites.
+- `JsonDatasetImporterTests` : import d'un dossier multi-fichiers, exclusion des
+  JSON annexes, intervalles `1s`/`1m`/personnalisés, Unix nanoseconde, prix
+  fixed-point `Int64`, métadonnées et index, dédoublonnage, publication atomique,
+  non-écrasement et agrégation d'une base seconde vers la minute.
+- La conversion NQ compare octet par octet l'import de dossier avec le pipeline
+  historique `Program.cs`/`ConvertJson`, y compris lorsque plusieurs contrats et
+  un spread partagent le même timestamp. Le rendu teste aussi une vraie échelle
+  de prix NQ proche de `30 000 × 10^9`.
+- `MainWindowNavigationTests` vérifie aussi la sélection d'un dataset JSON importé
+  comme base réelle du graphique; `TimeframeConversionWindowTests` clique sur le
+  vrai bouton d'import et confirme que les fichiers sources restent inchangés.
+- La suppression complète vérifie la double confirmation UI, le retour sur NQ,
+  la libération puis la disparition des `.bin`, de l'index et des caches, la
+  protection des chemins extérieurs et la conservation du JSON source.
 
 ## Commandes
 
@@ -119,12 +135,11 @@ tests superficiels.
 
 ## État de référence du 29 novembre 2026
 
-- 130 réussis, 0 échoué, 0 ignoré.
+- 161 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ une seconde hors compilation.
-- Couverture globale indicative : 68,0 % des lignes et 57,3 % des branches.
-- Couverture des composants ciblés : `Binary` 100 %, index JSON 98,6 %, index
-  fichiers 90,6 %, convertisseur JSON 87,1 %, index candles 85,2 %, indicateur
-  de session 80,4 %, FVG 76,8 %, validateur JSON 76,2 % et Silver Bullet 55,2 %.
+- Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
+  nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
+  de la gestion dynamique des caches.
 
 ## Lacunes prioritaires
 

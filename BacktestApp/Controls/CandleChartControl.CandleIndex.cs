@@ -145,6 +145,34 @@ public sealed partial class CandleChartControl
             return new CandleItem((int)index, ts, o, h, l, c, v, sym[0]);
         }
 
+        public int FindClosestTimestamp(long targetTimestampNs)
+        {
+            if (_file == null)
+                throw new InvalidOperationException("Fichier candle non chargé.");
+            if (_count <= 0)
+                return -1;
+
+            long low = 0;
+            long high = _count - 1;
+            while (low <= high)
+            {
+                long middle = low + ((high - low) >> 1);
+                long timestamp = Read(middle).Ts;
+                if (timestamp < targetTimestampNs)
+                    low = middle + 1;
+                else if (timestamp > targetTimestampNs)
+                    high = middle - 1;
+                else
+                    return checked((int)middle);
+            }
+
+            long right = Math.Clamp(low, 0, _count - 1);
+            long left = Math.Clamp(high, 0, _count - 1);
+            long leftDistance = Math.Abs(Read(left).Ts - targetTimestampNs);
+            long rightDistance = Math.Abs(Read(right).Ts - targetTimestampNs);
+            return checked((int)(leftDistance <= rightDistance ? left : right));
+        }
+
         private CandleSlot ReadSlotOrEmpty(int idx)
         {
             if (_file == null || idx < 0 || idx >= _count)

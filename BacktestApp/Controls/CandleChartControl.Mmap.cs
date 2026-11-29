@@ -79,16 +79,18 @@ public sealed partial class CandleChartControl
     // =========================
     // Validation (filtre anti garbage)
     // =========================
-    private static bool IsValidRecord(long ts, long o, long h, long l, long c)
+    internal static bool IsValidRecord(long ts, long o, long h, long l, long c)
     {
         const long MinTs = 946684800L * 1_000_000_000L;   // 2000-01-01
         const long MaxTs = 4102444800L * 1_000_000_000L;  // 2100-01-01
 
         if (ts < MinTs || ts > MaxTs) return false;
         if (o <= 0 || h <= 0 || l <= 0 || c <= 0) return false;
-        if (h < l) return false;
+        if (h < l || h < o || h < c || l > o || l > c) return false;
 
-        const long MaxReasonable = 10_000_000_000_000L; // 1e13
+        // Fixed-point prices use a 1e9 scale. Keep a corruption guard without
+        // rejecting valid index/futures prices such as 29_675 * 1e9.
+        const long MaxReasonable = 1_000_000_000_000_000L;
         if (o > MaxReasonable || h > MaxReasonable || l > MaxReasonable || c > MaxReasonable) return false;
 
         return true;

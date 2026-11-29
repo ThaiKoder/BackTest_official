@@ -111,7 +111,7 @@ public sealed class BinaryTimeframeConverterTests
     }
 
     [Fact]
-    public void Convert_Rejects_Unsupported_Timeframes()
+    public void Convert_Accepts_Custom_Minute_Timeframes()
     {
         using var data = new TemporaryBinaryDataset();
         WriteIndex(data, (20240101, 20240107));
@@ -119,11 +119,50 @@ public sealed class BinaryTimeframeConverterTests
             "glbx-mdp3-20240101-20240107.ohlcv-1m.bin",
             Candle(0, 100, 110, 90, 101, 1));
 
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => BinaryTimeframeConverter.Convert(
+        IReadOnlyList<TimeframeConversionResult> result =
+            BinaryTimeframeConverter.Convert(
                 data.DirectoryPath,
                 data.PathFor("timeframes"),
-                [7]));
+                [7]);
+
+        Assert.Equal("7m", Assert.Single(result).Timeframe.Slug);
+        Assert.True(File.Exists(data.PathFor("timeframes/7m/_index.bin")));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10_081)]
+    public void Convert_Rejects_Timeframes_Outside_The_Allowed_Range(int minutes)
+    {
+        using var data = new TemporaryBinaryDataset();
+        WriteIndex(data, (20240101, 20240107));
+        data.WriteCandles(
+            "glbx-mdp3-20240101-20240107.ohlcv-1m.bin",
+            Candle(0, 100, 110, 90, 101, 1));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            BinaryTimeframeConverter.Convert(
+                data.DirectoryPath,
+                data.PathFor("timeframes"),
+                [minutes]));
+    }
+
+    [Theory]
+    [InlineData(7, "7m", "7 minutes")]
+    [InlineData(90, "90m", "90 minutes")]
+    [InlineData(120, "2h", "2 hours")]
+    [InlineData(1_440, "1d", "1 day")]
+    public void TimeframeSpec_Creates_And_Parses_Canonical_Slugs(
+        int minutes,
+        string slug,
+        string displayName)
+    {
+        TimeframeSpec timeframe = TimeframeSpec.Create(minutes);
+
+        Assert.Equal(slug, timeframe.Slug);
+        Assert.Equal(displayName, timeframe.DisplayName);
+        Assert.True(TimeframeSpec.TryParseSlug(slug, out TimeframeSpec parsed));
+        Assert.Equal(timeframe, parsed);
     }
 
     private static TemporaryBinaryDataset.Candle Candle(

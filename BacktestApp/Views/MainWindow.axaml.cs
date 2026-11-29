@@ -15,8 +15,13 @@ namespace BacktestApp.Views
     public partial class MainWindow : Window
     {
         private CandleChartControl? _chart;
-        private readonly string _oneMinuteDataDirectory;
+        private readonly string _defaultDataDirectory;
+        private readonly string _datasetsRootDirectory;
+        private string _activeBaseDirectory;
+        private CandleIntervalSpec _activeBaseInterval = CandleIntervalSpec.Create(60);
+        private bool _isRefreshingDatasets;
         private bool _isRefreshingTimeframes;
+        private bool _deleteDatasetConfirmationPending;
         private string _activeTimeframeSlug = "1m";
 
         internal CandleChartControl? AttachedChart => _chart;
@@ -27,10 +32,15 @@ namespace BacktestApp.Views
         }
 
 
-        internal MainWindow(string oneMinuteDataDirectory)
+        internal MainWindow(string oneMinuteDataDirectory, string? datasetsRootDirectory = null)
         {
-            _oneMinuteDataDirectory = Path.GetFullPath(oneMinuteDataDirectory);
+            _defaultDataDirectory = Path.GetFullPath(oneMinuteDataDirectory);
+            _activeBaseDirectory = _defaultDataDirectory;
+            _datasetsRootDirectory = Path.GetFullPath(
+                datasetsRootDirectory ??
+                Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             InitializeComponent();
+            RefreshDatasetChoices();
             RefreshTimeframeChoices();
         }
 
@@ -92,9 +102,96 @@ namespace BacktestApp.Views
 
         private async void ConvertTimeframes_Click(object? sender, RoutedEventArgs e)
         {
-            var window = new TimeframeConversionWindow(_oneMinuteDataDirectory);
+            var window = new TimeframeConversionWindow(
+                _activeBaseDirectory,
+                _activeTimeframeSlug,
+                _activeBaseInterval);
             await window.ShowDialog(this);
             RefreshTimeframeChoices();
+        }
+
+        private async void ImportDataset_Click(object? sender, RoutedEventArgs e)
+        {
+            var window = new JsonImportWindow(_datasetsRootDirectory);
+            await window.ShowDialog(this);
+            RefreshDatasetChoices();
+        }
+
+        private void DeleteDataset_Click(object? sender, RoutedEventArgs e)
+        {
+            if (DatasetSelector.SelectedItem is not DatasetChoice { IsDeletable: true } choice)
+                return;
+
+            if (!_deleteDatasetConfirmationPending)
+            {
+                _deleteDatasetConfirmationPending = true;
+                DeleteDatasetButtonText.Text = "Confirm delete";
+                DatasetStatusText.Text = "This permanently deletes the local .bin files and all generated caches.";
+                DatasetStatusText.Foreground = FindBrush("Color.Negative", Avalonia.Media.Brushes.IndianRed);
+                return;
+            }
+
+            try
+            {
+                if (_chart is not null &&
+                    !_chart.SwitchTimeframe(_defaultDataDirectory, "1m"))
+                {
+                    throw new InvalidDataException(
+                        "The default dataset could not be loaded before deletion.");
+                }
+
+                _activeBaseDirectory = _defaultDataDirectory;
+                _activeBaseInterval = CandleIntervalSpec.Create(60);
+                _activeTimeframeSlug = "1m";
+                LocalDatasetCatalog.Delete(_datasetsRootDirectory, choice.Directory);
+                RefreshDatasetChoices();
+                RefreshTimeframeChoices();
+                DatasetStatusText.Text = "Local binary dataset deleted.";
+                DatasetStatusText.Foreground = FindBrush("Color.Positive", Avalonia.Media.Brushes.LightGreen);
+            }
+            catch (Exception exception)
+            {
+                DebugMessage.Write($"Dataset deletion failed: {exception.Message}");
+                DatasetStatusText.Text = $"Deletion failed: {exception.Message}";
+                DatasetStatusText.Foreground = FindBrush("Color.Negative", Avalonia.Media.Brushes.IndianRed);
+                ResetDatasetDeletion();
+            }
+        }
+
+        private void DatasetSelector_SelectionChanged(
+            object? sender,
+            SelectionChangedEventArgs e)
+        {
+            if (_isRefreshingDatasets ||
+                DatasetSelector.SelectedItem is not DatasetChoice choice ||
+                (string.Equals(_activeBaseDirectory, choice.Directory, StringComparison.OrdinalIgnoreCase) &&
+                 _activeBaseInterval == choice.BaseInterval))
+            {
+                return;
+            }
+
+            ResetDatasetDeletion();
+
+            string previousDirectory = _activeBaseDirectory;
+            CandleIntervalSpec previousInterval = _activeBaseInterval;
+            try
+            {
+                if (_chart is not null && !_chart.SwitchTimeframe(choice.Directory, choice.BaseInterval.Slug))
+                    throw new InvalidDataException("The selected dataset is incomplete or unavailable.");
+
+                _activeBaseDirectory = choice.Directory;
+                _activeBaseInterval = choice.BaseInterval;
+                _activeTimeframeSlug = choice.BaseInterval.Slug;
+                RefreshTimeframeChoices();
+                UpdateDatasetDeletionState();
+            }
+            catch (Exception exception)
+            {
+                _activeBaseDirectory = previousDirectory;
+                _activeBaseInterval = previousInterval;
+                DebugMessage.Write($"Dataset switch failed: {exception.Message}");
+                RefreshDatasetChoices();
+            }
         }
 
 
@@ -136,27 +233,19 @@ namespace BacktestApp.Views
             {
                 var choices = new List<TimeframeChoice>
                 {
-                    new("1m", "1 minute", _oneMinuteDataDirectory)
+                    new(
+                        _activeBaseInterval.Slug,
+                        _activeBaseInterval.DisplayName,
+                        _activeBaseDirectory)
                 };
 
-                string cacheRoot = Path.Combine(_oneMinuteDataDirectory, "timeframes");
-                foreach (TimeframeSpec timeframe in BinaryTimeframeConverter.SupportedTimeframes)
+                foreach (TimeframeCacheInfo cache in
+                         TimeframeCacheManager.List(_activeBaseDirectory))
                 {
-                    string directory = Path.Combine(cacheRoot, timeframe.Slug);
-                    if (!File.Exists(Path.Combine(directory, "_index.bin")) ||
-                        !Directory.Exists(directory) ||
-                        !Directory.EnumerateFiles(
-                            directory,
-                            $"*.ohlcv-{timeframe.Slug}.bin",
-                            SearchOption.TopDirectoryOnly).Any())
-                    {
-                        continue;
-                    }
-
                     choices.Add(new TimeframeChoice(
-                        timeframe.Slug,
-                        timeframe.DisplayName,
-                        directory));
+                        cache.Timeframe.Slug,
+                        cache.Timeframe.DisplayName,
+                        cache.DirectoryPath));
                 }
 
                 TimeframeSelector.ItemsSource = choices;
@@ -169,6 +258,60 @@ namespace BacktestApp.Views
                 _isRefreshingTimeframes = false;
             }
         }
+
+        private void RefreshDatasetChoices()
+        {
+            _isRefreshingDatasets = true;
+            try
+            {
+                var choices = new List<DatasetChoice>
+                {
+                    new("NQ", _defaultDataDirectory, CandleIntervalSpec.Create(60), false)
+                };
+                choices.AddRange(LocalDatasetCatalog.List(_datasetsRootDirectory).Select(dataset =>
+                    new DatasetChoice(
+                        dataset.Manifest.Name,
+                        dataset.DirectoryPath,
+                        CandleIntervalSpec.Create(dataset.Manifest.BaseIntervalSeconds),
+                        true)));
+                DatasetSelector.ItemsSource = choices;
+                DatasetSelector.SelectedItem = choices.FirstOrDefault(choice =>
+                    string.Equals(choice.Directory, _activeBaseDirectory, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+                UpdateDatasetDeletionState();
+            }
+            finally
+            {
+                _isRefreshingDatasets = false;
+            }
+        }
+
+        private sealed record DatasetChoice(
+            string Name,
+            string Directory,
+            CandleIntervalSpec BaseInterval,
+            bool IsDeletable)
+        {
+            public override string ToString() => $"{Name} · {BaseInterval.Slug}";
+        }
+
+        private void UpdateDatasetDeletionState()
+        {
+            bool canDelete = DatasetSelector.SelectedItem is DatasetChoice { IsDeletable: true };
+            DeleteDatasetButton.IsEnabled = canDelete;
+            if (!canDelete)
+                ResetDatasetDeletion();
+        }
+
+        private void ResetDatasetDeletion()
+        {
+            _deleteDatasetConfirmationPending = false;
+            DeleteDatasetButtonText.Text = "Delete local";
+        }
+
+        private Avalonia.Media.IBrush FindBrush(
+            string key,
+            Avalonia.Media.IBrush fallback)
+            => (Avalonia.Media.IBrush?)this.FindResource(key) ?? fallback;
 
 
         private sealed record TimeframeChoice(

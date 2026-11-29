@@ -259,6 +259,44 @@ public sealed partial class CandleChartControl
         return JumpToFileIndex(fileIdx, goToStart);
     }
 
+    private bool LoadAroundTimestamp(long targetTimestampNs)
+    {
+        InitializeFilesAndCandlesMode();
+        if (_uiFileIndex is null || _uiFileIndex.Count == 0)
+            return false;
+
+        DateTimeOffset target = DateTimeOffset.FromUnixTimeSeconds(
+            targetTimestampNs / 1_000_000_000L);
+        uint targetYmd = checked((uint)(
+            target.Year * 10_000 + target.Month * 100 + target.Day));
+        int fileIdx = FindUiFileIndex(targetYmd);
+        if (fileIdx < 0)
+            return false;
+
+        ResetNextNavigationState();
+        ResetPreviousNavigationState();
+        _uiFileIndex.ResetCursor();
+        _uiFileIndex.ResetCursorPrevious();
+        _uiFileStep = _uiFileIndex.FilesNext(fileIdx, UiFileRange);
+        SetPendingFilesFromStep(_uiFileStep, useWindow: true);
+        _uiPendingFilePos = _uiPendingFileIdxs.IndexOf(fileIdx);
+        if (_uiPendingFilePos < 0)
+            return false;
+
+        LoadCandlesForFile(fileIdx);
+        if (_uiCandleIndex is null || _uiCandleIndex.Count == 0)
+            return false;
+
+        int candleIdx = _uiCandleIndex.FindClosestTimestamp(targetTimestampNs);
+        if (candleIdx < 0)
+            return false;
+        _uiCandleStep = _uiCandleIndex.CandlesNext(candleIdx, UiCandleRange);
+        ApplyCandleStepToWindow(_uiCandleStep, replaceWindow: true, resetView: false);
+        _uiCurrentFileIdx = fileIdx;
+        _currentIdx = fileIdx;
+        return _ringCount > 0;
+    }
+
     private bool JumpToFileIndex(int fileIdx, bool goToStart)
     {
         InitializeFilesAndCandlesMode();

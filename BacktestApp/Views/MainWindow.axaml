@@ -29,7 +29,7 @@
             BorderBrush="{DynamicResource Color.Border}"
             BorderThickness="0,0,0,1"
             PointerPressed="Header_PointerPressed">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
         <Border Grid.Column="0"
                 Width="24"
                 Height="24"
@@ -70,10 +70,11 @@
                    Height="6"
                    VerticalAlignment="Center"
                    Fill="{DynamicResource Color.Accent}" />
-          <TextBlock Text="NQ"
-                     VerticalAlignment="Center"
-                     FontSize="12"
-                     FontWeight="SemiBold" />
+          <ComboBox x:Name="DatasetSelector"
+                    MinWidth="120"
+                    SelectionChanged="DatasetSelector_SelectionChanged"
+                    ToolTip.Tip="Select the base candle dataset"
+                    AutomationProperties.Name="Base dataset" />
           <ComboBox x:Name="TimeframeSelector"
                     Classes="timeframe"
                     SelectionChanged="TimeframeSelector_SelectionChanged"
@@ -85,8 +86,21 @@
                      FontSize="12" />
         </StackPanel>
 
-        <Button x:Name="ConvertTimeframesButton"
+        <Button x:Name="ImportDatasetButton"
                 Grid.Column="4"
+                Classes="toolbar"
+                Margin="0,0,8,0"
+                Click="ImportDataset_Click"
+                ToolTip.Tip="Import a folder of OHLCV JSON files as a local binary dataset"
+                AutomationProperties.Name="Import JSON dataset">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Width="15" Height="15" Data="{StaticResource Icon.DataHistogram}" Foreground="{DynamicResource Color.Accent}" />
+            <TextBlock Text="Import JSON" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button x:Name="ConvertTimeframesButton"
+                Grid.Column="5"
                 Classes="toolbar"
                 Margin="0,0,8,0"
                 Click="ConvertTimeframes_Click"
@@ -101,7 +115,21 @@
           </StackPanel>
         </Button>
 
-        <StackPanel Grid.Column="5"
+        <Button x:Name="DeleteDatasetButton"
+                Grid.Column="6"
+                Classes="toolbar"
+                Margin="0,0,8,0"
+                IsEnabled="False"
+                Click="DeleteDataset_Click"
+                ToolTip.Tip="Permanently delete the selected local binary dataset and all of its caches"
+                AutomationProperties.Name="Delete local binary dataset">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Width="15" Height="15" Data="{StaticResource Icon.Dismiss}" Foreground="{DynamicResource Color.Negative}" />
+            <TextBlock x:Name="DeleteDatasetButtonText" Text="Delete local" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Grid.Column="7"
                     Margin="0,0,12,0"
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
@@ -110,13 +138,14 @@
                     Height="15"
                     Data="{StaticResource Icon.CheckmarkCircle}"
                     Foreground="{DynamicResource Color.Positive}" />
-          <TextBlock Text="Dataset ready"
+          <TextBlock x:Name="DatasetStatusText"
+                     Text="Dataset ready"
                      VerticalAlignment="Center"
                      Foreground="{DynamicResource Color.Positive}"
                      FontSize="11" />
         </StackPanel>
 
-        <Button Grid.Column="6"
+        <Button Grid.Column="8"
                 Classes="chrome"
                 Click="Minimize_Click"
                 AutomationProperties.Name="Minimize window">
@@ -125,7 +154,7 @@
                     Height="13" />
         </Button>
 
-        <Button Grid.Column="7"
+        <Button Grid.Column="9"
                 Classes="chrome"
                 Click="Maximize_Click"
                 AutomationProperties.Name="Maximize window">
@@ -134,7 +163,7 @@
                     Height="12" />
         </Button>
 
-        <Button Grid.Column="8"
+        <Button Grid.Column="10"
                 Classes="chrome close"
                 Click="Close_Click"
                 AutomationProperties.Name="Close window">

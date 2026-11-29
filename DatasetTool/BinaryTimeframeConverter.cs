@@ -2,7 +2,57 @@ using System.Text;
 
 namespace DatasetTool;
 
-public readonly record struct TimeframeSpec(int Minutes, string Slug, string DisplayName);
+public readonly record struct TimeframeSpec(int Minutes, string Slug, string DisplayName)
+{
+    public const int MinimumMinutes = 1;
+    public const int MaximumMinutes = 10_080;
+
+    public static TimeframeSpec Create(int minutes)
+    {
+        if (minutes < MinimumMinutes || minutes > MaximumMinutes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(minutes),
+                minutes,
+                $"Timeframe must be between {MinimumMinutes} and {MaximumMinutes} minutes.");
+        }
+
+        CandleIntervalSpec interval = CandleIntervalSpec.Create(checked(minutes * 60));
+        return new TimeframeSpec(minutes, interval.Slug, interval.DisplayName);
+    }
+
+    public static bool TryParseSlug(string? slug, out TimeframeSpec timeframe)
+    {
+        timeframe = default;
+        if (string.IsNullOrWhiteSpace(slug) || slug.Length < 2)
+            return false;
+
+        int multiplier = slug[^1] switch
+        {
+            'm' => 1,
+            'h' => 60,
+            'd' => 1_440,
+            _ => 0
+        };
+        if (multiplier == 0 ||
+            !int.TryParse(slug[..^1], out int value) ||
+            value <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            timeframe = Create(checked(value * multiplier));
+            return string.Equals(timeframe.Slug, slug, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentOutOfRangeException or OverflowException)
+        {
+            return false;
+        }
+    }
+}
 
 public sealed record TimeframeConversionProgress(
     int ProcessedFiles,
@@ -18,19 +68,18 @@ public sealed record TimeframeConversionResult(
 public static class BinaryTimeframeConverter
 {
     private const long NanosecondsPerMinute = 60_000_000_000L;
-    private const string SourceSuffix = ".ohlcv-1m.bin";
 
-    public static IReadOnlyList<TimeframeSpec> SupportedTimeframes { get; } =
+    public static IReadOnlyList<TimeframeSpec> SuggestedTimeframes { get; } =
     [
-        new(3, "3m", "3 minutes"),
-        new(5, "5m", "5 minutes"),
-        new(10, "10m", "10 minutes"),
-        new(15, "15m", "15 minutes"),
-        new(30, "30m", "30 minutes"),
-        new(60, "1h", "1 hour"),
-        new(120, "2h", "2 hours"),
-        new(240, "4h", "4 hours"),
-        new(1_440, "1d", "1 day")
+        TimeframeSpec.Create(3),
+        TimeframeSpec.Create(5),
+        TimeframeSpec.Create(10),
+        TimeframeSpec.Create(15),
+        TimeframeSpec.Create(30),
+        TimeframeSpec.Create(60),
+        TimeframeSpec.Create(120),
+        TimeframeSpec.Create(240),
+        TimeframeSpec.Create(1_440)
     ];
 
     public static Task<IReadOnlyList<TimeframeConversionResult>> ConvertAsync(
@@ -48,9 +97,41 @@ public static class BinaryTimeframeConverter
                 cancellationToken),
             cancellationToken);
 
+    public static Task<IReadOnlyList<TimeframeConversionResult>> ConvertFromSourceAsync(
+        string sourceDirectory,
+        string outputRootDirectory,
+        CandleIntervalSpec sourceInterval,
+        IEnumerable<int> timeframeMinutes,
+        IProgress<TimeframeConversionProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+        => Task.Run(
+            () => ConvertFromSource(
+                sourceDirectory,
+                outputRootDirectory,
+                sourceInterval,
+                timeframeMinutes,
+                progress,
+                cancellationToken),
+            cancellationToken);
+
     public static IReadOnlyList<TimeframeConversionResult> Convert(
         string sourceDirectory,
         string outputRootDirectory,
+        IEnumerable<int> timeframeMinutes,
+        IProgress<TimeframeConversionProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+        => ConvertFromSource(
+            sourceDirectory,
+            outputRootDirectory,
+            CandleIntervalSpec.Create(60),
+            timeframeMinutes,
+            progress,
+            cancellationToken);
+
+    public static IReadOnlyList<TimeframeConversionResult> ConvertFromSource(
+        string sourceDirectory,
+        string outputRootDirectory,
+        CandleIntervalSpec sourceInterval,
         IEnumerable<int> timeframeMinutes,
         IProgress<TimeframeConversionProgress>? progress = null,
         CancellationToken cancellationToken = default)
@@ -70,23 +151,42 @@ public static class BinaryTimeframeConverter
 
         TimeframeSpec[] selected = timeframeMinutes
             .Distinct()
-            .Select(GetSupportedTimeframe)
+            .Select(TimeframeSpec.Create)
             .OrderBy(spec => spec.Minutes)
             .ToArray();
 
         if (selected.Length == 0)
             throw new ArgumentException("At least one timeframe must be selected.", nameof(timeframeMinutes));
 
+        foreach (TimeframeSpec timeframe in selected)
+        {
+            int targetSeconds = checked(timeframe.Minutes * 60);
+            if (targetSeconds <= sourceInterval.Seconds ||
+                targetSeconds % sourceInterval.Seconds != 0)
+            {
+                throw new ArgumentException(
+                    $"{timeframe.DisplayName} must be greater than and divisible by the source interval {sourceInterval.DisplayName}.",
+                    nameof(timeframeMinutes));
+            }
+        }
+
+        string sourceSuffix = $".ohlcv-{sourceInterval.Slug}.bin";
+
         string[] sourceFiles = Directory
-            .EnumerateFiles(sourcePath, $"*{SourceSuffix}", SearchOption.TopDirectoryOnly)
+            .EnumerateFiles(sourcePath, $"*{sourceSuffix}", SearchOption.TopDirectoryOnly)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         if (sourceFiles.Length == 0)
-            throw new InvalidOperationException("No 1-minute binary candle file was found.");
+            throw new InvalidOperationException(
+                $"No {sourceInterval.DisplayName} binary candle file was found.");
 
         var targets = selected
-            .Select(spec => new ConversionTarget(spec, outputRootPath, sourceFiles))
+            .Select(spec => new ConversionTarget(
+                spec,
+                outputRootPath,
+                sourceFiles,
+                sourceSuffix))
             .ToArray();
 
         long? lastTimestamp = null;
@@ -175,20 +275,6 @@ public static class BinaryTimeframeConverter
         }
     }
 
-    private static TimeframeSpec GetSupportedTimeframe(int minutes)
-    {
-        foreach (TimeframeSpec timeframe in SupportedTimeframes)
-        {
-            if (timeframe.Minutes == minutes)
-                return timeframe;
-        }
-
-        throw new ArgumentOutOfRangeException(
-            nameof(minutes),
-            minutes,
-            "This timeframe is not supported.");
-    }
-
     private sealed class ConversionTarget : IDisposable
     {
         private readonly long _intervalNs;
@@ -210,7 +296,8 @@ public static class BinaryTimeframeConverter
         public ConversionTarget(
             TimeframeSpec spec,
             string outputRootDirectory,
-            IReadOnlyList<string> sourceFiles)
+            IReadOnlyList<string> sourceFiles,
+            string sourceSuffix)
         {
             Spec = spec;
             _intervalNs = checked(spec.Minutes * NanosecondsPerMinute);
@@ -219,7 +306,7 @@ public static class BinaryTimeframeConverter
                 .Select(sourceFile =>
                 {
                     string sourceName = Path.GetFileName(sourceFile);
-                    string stem = sourceName[..^SourceSuffix.Length];
+                    string stem = sourceName[..^sourceSuffix.Length];
                     string finalPath = Path.Combine(
                         OutputDirectory,
                         $"{stem}.ohlcv-{spec.Slug}.bin");

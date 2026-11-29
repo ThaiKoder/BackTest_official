@@ -85,6 +85,9 @@ public sealed partial class CandleChartControl
     internal int Test_GetUiLoadedFileIdx()
         => _uiCurrentFileIdx;
 
+    internal double Test_GetCandlePitchPixels()
+        => EstimateDtSecondsWindow() / _secondsPerPixel;
+
     internal IReadOnlyList<CandleIndex.CandleItem> Test_GetLastAddedCandles()
     {
         if (_uiCandleStep is null)

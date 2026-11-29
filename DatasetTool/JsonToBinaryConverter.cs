@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Buffers;
+using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,6 +12,23 @@ using System.Threading;
 
 namespace DatasetTool
 {
+    public sealed record JsonConversionOptions(
+        bool FilterToMatchingQuarter,
+        byte FallbackSymbolCode,
+        bool RequireChronologicalOrder)
+    {
+        public static JsonConversionOptions LegacyMarketData { get; } =
+            new(true, 0, true);
+
+        public static JsonConversionOptions GeneralOhlcv { get; } =
+            new(false, 1, true);
+    }
+
+    public sealed record JsonConversionSummary(
+        long CandleCount,
+        long? FirstTimestampNs,
+        long? LastTimestampNs);
+
     public readonly struct Candle1m
     {
         public readonly long TsNs;
@@ -63,8 +81,7 @@ namespace DatasetTool
                         if (reader.ValueTextEquals("ts_event"))
                         {
                             reader.Read();
-                            string iso = reader.GetString()!;
-                            tsNs = ParseIsoToEpochNs(iso);
+                            tsNs = ParseTimestampToEpochNs(ref reader);
                             hasTimestamp = true;
                         }
                         else
@@ -160,11 +177,26 @@ namespace DatasetTool
             return 1;
         }
 
-        public static void ConvertJson(string jsonPath, string binPath, CancellationToken ct = default)
+        public static void ConvertJson(
+            string jsonPath,
+            string binPath,
+            CancellationToken ct = default)
+            => ConvertJsonWithSummary(
+                jsonPath,
+                binPath,
+                JsonConversionOptions.LegacyMarketData,
+                ct);
+
+        public static JsonConversionSummary ConvertJsonWithSummary(
+            string jsonPath,
+            string binPath,
+            JsonConversionOptions options,
+            CancellationToken ct = default)
         {
+            ArgumentNullException.ThrowIfNull(options);
             string tmpPath = binPath + ".tmp";
             long lineNo = 0;
-            var seenTsNs = new HashSet<long>();
+            var state = new JsonConversionState(options);
 
             if (File.Exists(tmpPath))
                 File.Delete(tmpPath);
@@ -199,7 +231,7 @@ namespace DatasetTool
                         ProcessLine(
                             buffer, start, i - start,
                             ref carry, ref carryLen,
-                            ref lineNo, jsonPath, bw, seenTsNs);
+                            ref lineNo, jsonPath, bw, state);
 
                         start = i + 1;
                     }
@@ -217,7 +249,7 @@ namespace DatasetTool
                 {
                     ProcessFinalCarryLine(
                         carry, carryLen,
-                        ref lineNo, jsonPath, bw, seenTsNs);
+                        ref lineNo, jsonPath, bw, state);
                 }
 
                 bw.Flush();
@@ -256,6 +288,10 @@ namespace DatasetTool
                 File.Delete(binPath);
 
             File.Move(tmpPath, binPath);
+            return new JsonConversionSummary(
+                state.WrittenCount,
+                state.FirstTimestampNs,
+                state.LastTimestampNs);
         }
 
         private static void ProcessLine(
@@ -263,7 +299,7 @@ namespace DatasetTool
             ref byte[] carry, ref int carryLen,
             ref long lineNo, string jsonPath,
             BinaryWriter bw,
-            HashSet<long> seenTsNs)
+            JsonConversionState state)
         {
             int totalLen = carryLen + segLen;
             if (totalLen <= 0)
@@ -298,7 +334,7 @@ namespace DatasetTool
                 try
                 {
                     var candle = ReadCandleFromJsonLine(lineSpan);
-                    WriteCandleIfUnique(bw, candle, seenTsNs);
+                    WriteCandleIfUnique(bw, candle, state);
                 }
                 catch (Exception ex)
                 {
@@ -315,7 +351,7 @@ namespace DatasetTool
             byte[] carry, int carryLen,
             ref long lineNo, string jsonPath,
             BinaryWriter bw,
-            HashSet<long> seenTsNs)
+            JsonConversionState state)
         {
             ReadOnlySpan<byte> lineSpan = carry.AsSpan(0, carryLen);
 
@@ -329,7 +365,7 @@ namespace DatasetTool
             try
             {
                 var candle = ReadCandleFromJsonLine(lineSpan);
-                WriteCandleIfUnique(bw, candle, seenTsNs);
+                WriteCandleIfUnique(bw, candle, state);
             }
             catch (Exception ex)
             {
@@ -338,19 +374,30 @@ namespace DatasetTool
             }
         }
 
-        private static void WriteCandleIfUnique(BinaryWriter bw, Candle1m candle, HashSet<long> seenTsNs)
+        private static void WriteCandleIfUnique(
+            BinaryWriter bw,
+            Candle1m candle,
+            JsonConversionState state)
         {
-            // ✅ ignore tout ce qui n'est pas un contrat 4 caractères valide
-            if (candle.SymbolCode == 0)
+            byte symbolCode = candle.SymbolCode == 0
+                ? state.Options.FallbackSymbolCode
+                : candle.SymbolCode;
+            if (symbolCode == 0)
                 return;
-
-            byte quarter = GetQuarter(candle.TsNs);
-
-            if (quarter != candle.SymbolCode)
+            if (state.Options.FilterToMatchingQuarter &&
+                GetQuarter(candle.TsNs) != symbolCode)
+            {
                 return;
-
-            if (!seenTsNs.Add(candle.TsNs))
+            }
+            if (!state.SeenTimestamps.Add(candle.TsNs))
                 return;
+            if (state.Options.RequireChronologicalOrder &&
+                state.LastTimestampNs.HasValue &&
+                candle.TsNs < state.LastTimestampNs.Value)
+            {
+                throw new InvalidDataException(
+                    $"Timestamp {candle.TsNs} is older than the previous timestamp {state.LastTimestampNs.Value}.");
+            }
 
             bw.Write(candle.TsNs);
             bw.Write(candle.O);
@@ -358,7 +405,24 @@ namespace DatasetTool
             bw.Write(candle.L);
             bw.Write(candle.C);
             bw.Write(candle.V);
-            bw.Write(candle.SymbolCode);
+            bw.Write(symbolCode);
+            state.FirstTimestampNs ??= candle.TsNs;
+            state.LastTimestampNs = candle.TsNs;
+            state.WrittenCount++;
+        }
+
+        private sealed class JsonConversionState
+        {
+            public JsonConversionState(JsonConversionOptions options)
+            {
+                Options = options;
+            }
+
+            public JsonConversionOptions Options { get; }
+            public HashSet<long> SeenTimestamps { get; } = new();
+            public long WrittenCount { get; set; }
+            public long? FirstTimestampNs { get; set; }
+            public long? LastTimestampNs { get; set; }
         }
         private static void EnsureCapacity(ref byte[] arr, int needed)
         {
@@ -393,6 +457,36 @@ namespace DatasetTool
                 JsonTokenType.Number => reader.GetInt64(),
                 _ => throw new FormatException($"Nombre invalide: {reader.TokenType}")
             };
+        }
+
+        internal static long ParseTimestampToEpochNs(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType == JsonTokenType.Number)
+                return reader.GetInt64();
+            if (reader.TokenType != JsonTokenType.String)
+                throw new FormatException($"Timestamp invalide: {reader.TokenType}");
+
+            if (!reader.HasValueSequence &&
+                Utf8Parser.TryParse(
+                    reader.ValueSpan,
+                    out long parsedUnixNanoseconds,
+                    out int consumed) &&
+                consumed == reader.ValueSpan.Length)
+            {
+                return parsedUnixNanoseconds;
+            }
+
+            string value = reader.GetString() ?? string.Empty;
+            if (long.TryParse(
+                    value,
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out long unixNanoseconds))
+            {
+                return unixNanoseconds;
+            }
+
+            return ParseIsoToEpochNs(value);
         }
 
         internal static uint ParseUInt32MaybeString(ref Utf8JsonReader reader)

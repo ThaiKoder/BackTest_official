@@ -206,17 +206,17 @@ public sealed partial class CandleChartControl
         }
     }
 
-    private static string FormatXAxisLabel(double timeSec, int stepSec)
+    internal static string FormatXAxisLabel(double timeSec, int stepSec)
     {
-        var dt = DateTimeOffset.FromUnixTimeSeconds((long)timeSec).UtcDateTime;
+        DateTime utc = DateTimeOffset
+            .FromUnixTimeSeconds((long)timeSec)
+            .UtcDateTime;
 
-        if (stepSec < 3600)
-            return dt.ToString("HH:mm", CultureInfo.InvariantCulture);
-
-        if (stepSec < 24 * 3600)
-            return dt.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
-
-        return dt.ToString("dd/MM", CultureInfo.InvariantCulture);
+        if (stepSec < 3_600)
+            return utc.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (stepSec < 24 * 3_600)
+            return utc.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
+        return utc.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     }
 
     private void DrawYAxisSimple(DrawingContext ctx, Rect plot, Pen axisPen, IBrush labelBrush)

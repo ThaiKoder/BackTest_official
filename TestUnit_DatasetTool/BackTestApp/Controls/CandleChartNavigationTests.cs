@@ -8,6 +8,36 @@ namespace DatasetToolTest.BackTestApp.Controls;
 public sealed class CandleChartNavigationTests
 {
     [Fact]
+    public void DisplayValidation_Accepts_Realistic_FixedPoint_Futures_Prices()
+    {
+        Assert.True(CandleChartControl.IsValidRecord(
+            1_793_232_000_000_000_000L,
+            29_675_000_000_000L,
+            29_682_000_000_000L,
+            29_669_000_000_000L,
+            29_680_250_000_000L));
+        Assert.False(CandleChartControl.IsValidRecord(
+            1_793_232_000_000_000_000L,
+            29_675_000_000_000L,
+            29_670_000_000_000L,
+            29_669_000_000_000L,
+            29_680_250_000_000L));
+    }
+
+    [Theory]
+    [InlineData(60, "00:00")]
+    [InlineData(3_600, "29/10 00:00")]
+    [InlineData(86_400, "29/10/2026")]
+    public void XAxis_Formats_Unix_Time_As_Readable_Utc_Labels(
+        int stepSeconds,
+        string expected)
+    {
+        Assert.Equal(expected, CandleChartControl.FormatXAxisLabel(
+            1_793_232_000.999,
+            stepSeconds));
+    }
+
+    [Fact]
     public void SwitchTimeframe_Loads_Precomputed_Candles_With_Exact_Ohlcv()
     {
         using var data = new TemporaryBinaryDataset();
@@ -28,6 +58,39 @@ public sealed class CandleChartNavigationTests
         Assert.Equal((uint)303, candles[0].V);
         Assert.Equal((byte)1, candles[0].Sym);
         Assert.Equal(candles.Count, candles.Select(candle => candle.Ts).Distinct().Count());
+    }
+
+    [Fact]
+    public void SwitchTimeframe_Preserves_Viewport_And_Uses_Nested_Time_Widths()
+    {
+        using var data = new TemporaryBinaryDataset();
+        IReadOnlyList<TemporaryBinaryDataset.Candle> source =
+            data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        using var chart = CreateChart(data);
+        double centerTimeSec = source[30].Ts / 1_000_000_000.0;
+        chart.Test_SetViewState(
+            centerTimeSec,
+            secondsPerPixel: 10,
+            centerPrice: 29_675.25,
+            pricePerPixel: 1.75);
+        var originalView = chart.Test_GetViewState();
+        double oneMinutePitch = chart.Test_GetCandlePitchPixels();
+
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+
+        var fiveMinuteView = chart.Test_GetViewState();
+        Assert.Equal(originalView, fiveMinuteView);
+        Assert.Equal(oneMinutePitch * 5, chart.Test_GetCandlePitchPixels(), precision: 10);
+        Assert.Contains(
+            chart.Test_GetRingCandles(),
+            candle => candle.Ts <= source[30].Ts &&
+                      source[30].Ts < candle.Ts + 5L * 60 * 1_000_000_000L);
+
+        Assert.True(chart.SwitchTimeframe(data.DirectoryPath, "1m"));
+        Assert.Equal(originalView, chart.Test_GetViewState());
+        Assert.Equal(oneMinutePitch, chart.Test_GetCandlePitchPixels(), precision: 10);
     }
 
     [Fact]
