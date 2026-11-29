@@ -28,6 +28,24 @@ tests doivent être synthétiques et maîtrisés.
 La suite ne dépend pas de `data/bin`, d'un réseau, d'une base de données, d'une
 horloge locale ou d'un ordre d'énumération du système de fichiers.
 
+## Matrice de couverture fonctionnelle
+
+| Périmètre | État | Garantie actuelle | Manque principal |
+| --- | --- | --- | --- |
+| Lecture binaire et mémoire mappée | Couvert | Formats, champs, bornes, corruption, 50 cycles ouverture/navigation/libération puis suppression des fichiers | Pas de mesure par profileur natif ni d'accès concurrent |
+| `CandleIndex` / `FileIndex` `Next` et `Previous` | Couvert | Bornes, deltas, curseurs invalides et parcours multi-fichiers dans les deux sens | — |
+| Absence de doublons | Couvert | Unicité globale des timestamps, ordre exact et égalité de tous les champs OHLCV/symbole, jusqu’à 21 000 candles autour d’un `Jump` | — |
+| Ring buffer de `CandleChartControl.Sequence` | Couvert | Wrap-around, capacité, ordre logique et conservation de tous les champs | — |
+| Continuité entre fichiers pendant la navigation | Couvert | Trois fichiers, passages de toutes les frontières dans les deux sens, y compris après `Jump`, absence de perte et de doublon | — |
+| `ContinuityChecker` | Couvert | Rapport métier, continuité inter-fichiers/inter-jours, ruptures, symboles et limites | — |
+| Fonctionnalités métier directes | Couvert | Conversion, validation, index, sessions, FVG, liquidité, Silver Bullet et navigation | Les futures fonctionnalités doivent ajouter leurs scénarios |
+| Appels publics `LoadNext()` / `LoadPrevious()` | Couvert | Aller-retour et restauration exacte de la fenêtre initiale | — |
+| Gestionnaires de navigation | Couvert | Fenêtre Avalonia headless, vrais boutons XAML `NEXT`, `PREV`, `Jump to date`, reprise bidirectionnelle sans déplacer le centre temporel ni réinitialiser zoom ou axes | — |
+| Parcours UI complet | Partiel | Chargement et clics de navigation, y compris une régression de rendu découverte par le test | Pan/zoom et validation visuelle pixel par pixel |
+
+« Couvert » signifie que les invariants listés sont automatisés ; cela ne remplace
+pas un profileur mémoire natif ni une recette visuelle complète.
+
 ## Cartographie actuelle
 
 ### DatasetTool
@@ -58,6 +76,14 @@ horloge locale ou d'un ordre d'énumération du système de fichiers.
   reset.
 - `SilverBulletIfvgTargetIndicatorTests` : sweep, premier IFVG, retour dans la
   zone, target, priorité du stop-loss, sweep ambigu et reset.
+- `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
+  échelle de prix et reset.
+- `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,
+  absence de doublon, champs complets, reprise après `Jump`, frontières dans les
+  deux sens, conservation du centre/zoom et clic sans effet aux bornes.
+- `MainWindowNavigationTests` : clics headless sur les vrais boutons XAML de
+  navigation, y compris le saut de date.
+- `ContinuityCheckerTests` : rapport de continuité, frontières et limites.
 
 ## Commandes
 
@@ -87,25 +113,20 @@ tests superficiels.
 
 ## État de référence du 29 novembre 2026
 
-- 104 réussis, 0 échoué, 0 ignoré.
-- Durée observée : moins d'une seconde hors compilation (59 ms avec couverture
-  lors de la mesure de référence).
-- Couverture globale indicative : 37,4 % des lignes et 35,4 % des branches.
+- 119 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ une seconde hors compilation.
+- Couverture globale indicative : 68,0 % des lignes et 57,3 % des branches.
 - Couverture des composants ciblés : `Binary` 100 %, index JSON 98,6 %, index
   fichiers 90,6 %, convertisseur JSON 87,1 %, index candles 85,2 %, indicateur
   de session 80,4 %, FVG 76,8 %, validateur JSON 76,2 % et Silver Bullet 55,2 %.
 
 ## Lacunes prioritaires
 
-- `ContinuityChecker` ne retourne aucun résultat exploitable et écrit seulement
-  dans `Debug`. Extraire son calcul dans un composant pur retournant un rapport
-  avant d'ajouter des tests ; ne pas tester ses traces de diagnostic.
-- Les chemins supplémentaires de Silver Bullet (sweep bas haussier, remplacement
-  de session et séquences incomplètes) méritent des scénarios supplémentaires si
-  cette stratégie évolue.
-- Les interactions globales du graphique, le rendu Avalonia, le zoom/pan et les
-  niveaux de liquidité restent peu ou pas couverts. Séparer progressivement les
-  calculs purs de l'UI avant de les tester.
+- Automatiser pan/zoom et les contrôles de fenêtre si ces parcours deviennent
+  fonctionnels, puis ajouter au besoin des captures de référence.
+- Employer un profileur natif pour mesurer mémoire et handles lors d'un test de
+  charge ; la suite actuelle prouve surtout la libération déterministe des fichiers.
+- Compléter Silver Bullet lors de l'ajout de nouveaux scénarios métier.
 - `DatasetTool/Program.cs` mélange orchestration et expérimentation. Extraire les
   nouvelles règles dans des services testables plutôt que de tester la méthode
   d'entrée console.

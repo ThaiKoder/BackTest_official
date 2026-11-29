@@ -92,10 +92,10 @@
 							<Border Background="{DynamicResource Color.Background}" Padding="12">
 								<StackPanel Spacing="8">
 									<TextBlock Foreground="White" Text="tools" />
-									<Button Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="Click_Previous" Cursor="Hand">PREV</Button>
-									<Button Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="Click_Next" Cursor="Hand">NEXT</Button>
+									<Button x:Name="PreviousButton" Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="ClickPrevious" Cursor="Hand">PREV</Button>
+									<Button x:Name="NextButton" Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="ClickNext" Cursor="Hand">NEXT</Button>
 
-									<Button Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="jumpToDate" Cursor="Hand">Jump to date</Button>
+									<Button x:Name="JumpToDateButton" Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="JumpToDate" Cursor="Hand">Jump to date</Button>
 								</StackPanel>
 							</Border>
 						</dock:Tool>

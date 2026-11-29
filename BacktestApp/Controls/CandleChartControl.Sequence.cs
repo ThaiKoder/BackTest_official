@@ -231,7 +231,7 @@ public sealed partial class CandleChartControl
             return;
 
         _uiFileIndex = new FileIndex();
-        _uiFileIndex.Load(Path.Combine("data", "bin", "_index.bin"));
+        _uiFileIndex.Load(GetDataPath("_index.bin"));
 
         _uiFileStep = _uiFileIndex.FilesNext(0, UiFileRange);
         if (_uiFileStep.CurrentIdx < 0)
@@ -242,10 +242,82 @@ public sealed partial class CandleChartControl
         if (_uiPendingFileIdxs.Count == 0)
             return;
 
-        LoadCandlesForCurrentFileStep();
+        LoadCandlesForCurrentFileStep(resetView: true);
     }
 
-    private void LoadCandlesForCurrentFileStep()
+    public bool JumpToDate(uint targetYmd, bool goToStart = false)
+    {
+        InitializeFilesAndCandlesMode();
+
+        if (_uiFileIndex is null || _uiFileIndex.Count == 0)
+            return false;
+
+        int fileIdx = FindUiFileIndex(targetYmd);
+        if (fileIdx < 0)
+            return false;
+
+        return JumpToFileIndex(fileIdx, goToStart);
+    }
+
+    private bool JumpToFileIndex(int fileIdx, bool goToStart)
+    {
+        InitializeFilesAndCandlesMode();
+
+        if (_uiFileIndex is null || fileIdx < 0 || fileIdx >= _uiFileIndex.Count)
+            return false;
+
+        ResetNextNavigationState();
+        ResetPreviousNavigationState();
+        _uiFileIndex.ResetCursor();
+        _uiFileIndex.ResetCursorPrevious();
+
+        _uiFileStep = _uiFileIndex.FilesNext(fileIdx, UiFileRange);
+        SetPendingFilesFromStep(_uiFileStep, useWindow: true);
+        _uiPendingFilePos = _uiPendingFileIdxs.IndexOf(fileIdx);
+        if (_uiPendingFilePos < 0)
+            return false;
+
+        LoadCandlesForFile(fileIdx);
+        if (_uiCandleIndex is null || _uiCandleIndex.Count == 0)
+            return false;
+
+        long desiredStart = goToStart
+            ? 0
+            : Math.Max(0, _uiCandleIndex.Count - LoadStartTail);
+        int cursorIdx = (int)Math.Min(
+            _uiCandleIndex.Count - 1,
+            desiredStart + UiCandleRange);
+
+        _uiCandleStep = _uiCandleIndex.CandlesNext(cursorIdx, UiCandleRange);
+        ApplyCandleStepToWindow(_uiCandleStep, replaceWindow: true, resetView: true);
+
+        _uiCurrentFileIdx = fileIdx;
+        _currentIdx = fileIdx;
+        return _ringCount > 0;
+    }
+
+    private int FindUiFileIndex(uint targetYmd)
+    {
+        if (_uiFileIndex is null || _uiFileIndex.Count == 0)
+            return -1;
+
+        int low = 0;
+        int high = checked((int)_uiFileIndex.Count);
+        while (low < high)
+        {
+            int middle = low + ((high - low) >> 1);
+            var (startYmd, _) = _uiFileIndex.Read(middle);
+
+            if (startYmd <= targetYmd)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        return Math.Max(0, low - 1);
+    }
+
+    private void LoadCandlesForCurrentFileStep(bool resetView)
     {
         if (_uiFileIndex == null || _uiFileStep == null)
             return;
@@ -254,15 +326,15 @@ public sealed partial class CandleChartControl
             return;
 
         int fileIdx = _uiPendingFileIdxs[_uiPendingFilePos];
-        LoadCandlesForFile(fileIdx, resetView: true);
+        LoadCandlesForFile(fileIdx);
 
         _uiCandleStep = _uiCandleIndex!.CandlesNext(0, UiCandleRange);
-        ApplyCandleStepToWindow(_uiCandleStep, resetView: true);
+        ApplyCandleStepToWindow(_uiCandleStep, replaceWindow: true, resetView);
 
         _uiCurrentFileIdx = fileIdx;
     }
 
-    private void LoadCandlesForCurrentPreviousFileStep()
+    private void LoadCandlesForCurrentPreviousFileStep(bool resetView)
     {
         if (_uiFileIndex == null || _uiFileStepPrevious == null)
             return;
@@ -271,31 +343,36 @@ public sealed partial class CandleChartControl
             return;
 
         int fileIdx = _uiPendingPreviousFileIdxs[_uiPendingPreviousFilePos];
-        LoadCandlesForFile(fileIdx, resetView: true);
+        LoadCandlesForFile(fileIdx);
 
         int startCursor = Math.Max(0, (int)(_uiCandleIndex!.Count - 1));
         _uiCandleStepPrevious = _uiCandleIndex.CandlesPrevious(startCursor, UiCandleRange);
-        ApplyPreviousCandleStepToWindow(_uiCandleStepPrevious, resetView: true);
+        ApplyPreviousCandleStepToWindow(
+            _uiCandleStepPrevious,
+            replaceWindow: true,
+            resetView);
 
         _uiCurrentFileIdx = fileIdx;
     }
 
-    private void LoadCandlesForFile(int fileIdx, bool resetView)
+    private void LoadCandlesForFile(int fileIdx)
     {
         if (_uiFileIndex == null)
             return;
 
         var (startYmd, endYmd) = _uiFileIndex.Read(fileIdx);
 
-        string filePath = Path.Combine(
-            "data",
-            "bin",
+        string filePath = GetDataPath(
             $"glbx-mdp3-{startYmd}-{endYmd}.ohlcv-1m.bin");
 
         _uiCandleIndex?.Dispose();
         _uiCandleIndex = new CandleIndex();
         _uiCandleIndex.Load(filePath);
 
+    }
+
+    private void CompleteViewUpdate(bool resetView)
+    {
         if (resetView)
         {
             _xInited = false;
@@ -320,9 +397,12 @@ public sealed partial class CandleChartControl
         }
     }
 
-    private void ApplyCandleStepToWindow(CandleIndex.CandleCursorStep step, bool resetView)
+    private void ApplyCandleStepToWindow(
+        CandleIndex.CandleCursorStep step,
+        bool replaceWindow,
+        bool resetView)
     {
-        if (resetView || _ringCount == 0)
+        if (replaceWindow || _ringCount == 0)
         {
             RingClear();
 
@@ -377,18 +457,17 @@ public sealed partial class CandleChartControl
         _windowStart = _ringFirstGlobalIdx;
         _fileCount = _uiCandleIndex?.Count ?? 0;
 
-        if (resetView)
-        {
-            _xInited = false;
-            _yInited = false;
-        }
+        CompleteViewUpdate(resetView);
 
         InvalidateVisual();
     }
 
-    private void ApplyPreviousCandleStepToWindow(CandleIndex.CandleCursorStepPrevious step, bool resetView)
+    private void ApplyPreviousCandleStepToWindow(
+        CandleIndex.CandleCursorStepPrevious step,
+        bool replaceWindow,
+        bool resetView)
     {
-        if (resetView || _ringCount == 0)
+        if (replaceWindow || _ringCount == 0)
         {
             RingClear();
 
@@ -443,11 +522,7 @@ public sealed partial class CandleChartControl
         _windowStart = _ringFirstGlobalIdx;
         _fileCount = _uiCandleIndex?.Count ?? 0;
 
-        if (resetView)
-        {
-            _xInited = false;
-            _yInited = false;
-        }
+        CompleteViewUpdate(resetView);
 
         InvalidateVisual();
     }
@@ -474,14 +549,14 @@ public sealed partial class CandleChartControl
         if (_uiCandleStep.NextCursorIdx != -1)
         {
             _uiCandleStep = _uiCandleIndex!.CandlesNext(_uiCandleStep.NextCursorIdx, UiCandleRange);
-            ApplyCandleStepToWindow(_uiCandleStep, resetView: false);
+            ApplyCandleStepToWindow(_uiCandleStep, replaceWindow: false, resetView: false);
             ResetPreviousNavigationState();
             return true;
         }
 
         if (MoveToNextPendingFileInCurrentStep())
         {
-            LoadCandlesForCurrentFileStep();
+            LoadCandlesForCurrentFileStep(resetView: false);
             ResetPreviousNavigationState();
             return _uiCandleStep != null && _windowLoaded > 0;
         }
@@ -499,7 +574,7 @@ public sealed partial class CandleChartControl
         if (_uiPendingFileIdxs.Count == 0)
             return false;
 
-        LoadCandlesForCurrentFileStep();
+        LoadCandlesForCurrentFileStep(resetView: false);
         ResetPreviousNavigationState();
         return _uiCandleStep != null && _windowLoaded > 0;
     }
@@ -526,14 +601,17 @@ public sealed partial class CandleChartControl
         if (_uiCandleIndex != null && _uiCandleStepPrevious.PreviousCursorIdx != -1)
         {
             _uiCandleStepPrevious = _uiCandleIndex.CandlesPrevious(_uiCandleStepPrevious.PreviousCursorIdx, UiCandleRange);
-            ApplyPreviousCandleStepToWindow(_uiCandleStepPrevious, resetView: false);
+            ApplyPreviousCandleStepToWindow(
+                _uiCandleStepPrevious,
+                replaceWindow: false,
+                resetView: false);
             ResetNextNavigationState();
             return true;
         }
 
         if (MoveToPreviousPendingFileInCurrentStep())
         {
-            LoadCandlesForCurrentPreviousFileStep();
+            LoadCandlesForCurrentPreviousFileStep(resetView: false);
             ResetNextNavigationState();
             return _uiCandleStepPrevious != null && _windowLoaded > 0;
         }
@@ -550,7 +628,7 @@ public sealed partial class CandleChartControl
         if (_uiPendingPreviousFileIdxs.Count == 0)
             return false;
 
-        LoadCandlesForCurrentPreviousFileStep();
+        LoadCandlesForCurrentPreviousFileStep(resetView: false);
         ResetNextNavigationState();
         return _uiCandleStepPrevious != null && _windowLoaded > 0;
     }
@@ -595,7 +673,7 @@ public sealed partial class CandleChartControl
         _uiPendingPreviousFileIdxs.Sort();
         _uiPendingPreviousFileIdxs.Reverse();
 
-        _uiPendingPreviousFilePos = 0;
+        _uiPendingPreviousFilePos = -1;
     }
 
     private bool MoveToNextPendingFileInCurrentStep()

@@ -115,10 +115,9 @@ public sealed partial class CandleChartControl
         //    Debug.WriteLine($"[525] loaded={_windowLoaded} invalidSkipped={isInvalidCount}");
         //}
 
+        Span<byte> sym = stackalloc byte[MmapCandleFile.SymbolSize];
         while (filled < WindowCount && idx < _fileCount)
         {
-            Span<byte> sym = stackalloc byte[MmapCandleFile.SymbolSize]; // 1 byte
-
             if (!_file.ReadAt(idx, out var ts, out var o, out var h, out var l, out var c, out var v, sym))
                 break;
 
@@ -280,13 +279,13 @@ public sealed partial class CandleChartControl
     private const int CursorStep = WindowCount / 2;
 
 
-    public void loadPrevious()
+    public void LoadPrevious()
     {
         DebugMessage.Write("previous clicked");
         AdvanceCandlesPrevious();
     }
 
-    public void loadNext()
+    public void LoadNext()
     {
         DebugMessage.Write("next clicked");
         AdvanceCandlesNext();
@@ -294,7 +293,7 @@ public sealed partial class CandleChartControl
 
     public void CursorPrevious()
     {
-        loadPrevious();
+        LoadPrevious();
     }
     public void CursorNext()
     {
@@ -371,7 +370,7 @@ public sealed partial class CandleChartControl
         }
     }
 
-    public void loadIndex()
+    public void LoadIndex()
     {
         if (_starts?.Length > 0)
         {
@@ -380,7 +379,7 @@ public sealed partial class CandleChartControl
 
         }
         // 1) Charger l'index une fois
-        (_starts, _ends) = JsonToBinaryIndex.LoadAll("data/bin/_index.bin");
+        (_starts, _ends) = JsonToBinaryIndex.LoadAll(GetDataPath("_index.bin"));
     }
 
 
@@ -411,7 +410,7 @@ public sealed partial class CandleChartControl
     {
         if (_bins != null) return;
 
-        string binDir = Path.Combine("data", "bin");
+        string binDir = _dataDirectory;
 
         var all = Directory.GetFiles(binDir, "*.bin");
         var binsList = new List<string>(all.Length);
@@ -528,7 +527,7 @@ public sealed partial class CandleChartControl
     {
         uint start = _starts[idx];
         uint end = _ends[idx];
-        return Path.Combine("data", "bin", $"glbx-mdp3-{start}-{end}.ohlcv-1m.bin");
+        return GetDataPath($"glbx-mdp3-{start}-{end}.ohlcv-1m.bin");
     }
 
     private MmapCandleFile? TryOpenFile(int idx)
@@ -657,34 +656,7 @@ public sealed partial class CandleChartControl
 
     public void LoadContractIndex(int idx, bool goToStart)
     {
-        if (_starts == null || _ends == null) return;
-        if (idx < 0 || idx >= _starts.Length) return;
-
-        _currentIdx = idx;
-
-        uint start = _starts[idx];
-        uint end = _ends[idx];
-
-        string filePath = Path.Combine("data", "bin", $"glbx-mdp3-{start}-{end}.ohlcv-1m.bin");
-
-        // Charger le fichier
-        _file?.Dispose();
-        _file = new MmapCandleFile(filePath);
-        _fileCount = _file.Count;
-
-        // Charger une fenêtre au début ou à la fin
-        long startIndex;
-        if (goToStart)
-            startIndex = 0;
-        else
-            startIndex = Math.Max(0, _fileCount - LoadStartTail);
-
-        LoadWindow(startIndex);
-
-        _xInited = false;
-        _yInited = false;
-
-        InvalidateVisual();
+        JumpToFileIndex(idx, goToStart);
     }
 
 }

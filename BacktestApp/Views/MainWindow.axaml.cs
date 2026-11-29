@@ -3,17 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using BacktestApp.Controls;
-using DatasetTool;
-using System;
 using System.Diagnostics;
-using Tmds.DBus.Protocol;
-using System.IO;
 
 namespace BacktestApp.Views
 {
     public partial class MainWindow : Window
     {
         private CandleChartControl? _chart;
+
+        internal CandleChartControl? AttachedChart => _chart;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -35,7 +34,7 @@ namespace BacktestApp.Views
         }
 
 
-        public void Click_Previous(object sender, RoutedEventArgs args)
+        public void ClickPrevious(object? sender, RoutedEventArgs args)
         {
             if (_chart == null)
             {
@@ -43,11 +42,11 @@ namespace BacktestApp.Views
                 return;
             }
 
-            _chart.loadPrevious();
+            _chart.LoadPrevious();
         }
 
 
-        public void Click_Next(object sender, RoutedEventArgs args)
+        public void ClickNext(object? sender, RoutedEventArgs args)
         {
             if (_chart == null)
             {
@@ -55,14 +54,14 @@ namespace BacktestApp.Views
                 return;
             }
 
-            _chart.loadNext();
+            _chart.LoadNext();
         }
 
 
-        public void jumpToDate(object sender, RoutedEventArgs args)
+        public void JumpToDate(object? sender, RoutedEventArgs args)
         {
 
-            DebugMessage.Write("jumpToDate clicked");
+            DebugMessage.Write("JumpToDate clicked");
 
             if (_chart == null)
             {
@@ -70,12 +69,8 @@ namespace BacktestApp.Views
                 return;
             }
 
-            _chart.loadIndex(); // charge _starts/_ends une fois
-                                //int lastIdx = _starts.Length - 1;
             uint targetYmd = 20100704;
-
-            int idx = _chart.FindFileIndex(targetYmd);
-            _chart.LoadContractIndex(idx, goToStart: false);
+            _chart.JumpToDate(targetYmd);
 
         }
 

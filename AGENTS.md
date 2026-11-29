@@ -38,6 +38,8 @@ l'historique ni tous les tests pour une modification locale.
 
 ## Documentation
 
+- [DEVELOPMENT.md](DEVELOPMENT.md) : conventions C# cibles et état de leur
+  harmonisation.
 - [GIT_WORKFLOW.md](GIT_WORKFLOW.md) : conventions Git, sécurité, checklist et
   stratégie de versionnement proposée.
 - [TESTING.md](TESTING.md) : cartographie, commandes, conventions et lacunes de

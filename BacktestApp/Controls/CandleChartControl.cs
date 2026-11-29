@@ -23,8 +23,18 @@ namespace BacktestApp.Controls;
 /// - View math (fichier 3)
 /// - Utils (fichier 6)
 /// </summary>
-public sealed partial class CandleChartControl : Control
+public sealed partial class CandleChartControl : Control, IDisposable
 {
+    private static string? _defaultDataDirectoryOverride;
+    private string _dataDirectory =
+        _defaultDataDirectoryOverride ?? Path.Combine("data", "bin");
+
+    private string GetDataPath(string fileName)
+        => Path.Combine(_dataDirectory, fileName);
+
+    internal static void Test_SetDefaultDataDirectory(string? path)
+        => _defaultDataDirectoryOverride = path;
+
     // =========================
     // Indicators (black-box)
     // =========================
@@ -257,6 +267,12 @@ public sealed partial class CandleChartControl : Control
     {
         base.OnDetachedFromVisualTree(e);
 
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+
         _edgeTimer?.Stop();
         _edgeTimer = null;
 
@@ -275,6 +291,10 @@ public sealed partial class CandleChartControl : Control
         _uiFileIndex = null;
         _uiCandleStep = null;
         _uiFileStep = null;
+
+        ResetNextNavigationState();
+        ResetPreviousNavigationState();
+        RingClear();
     }
 
 }

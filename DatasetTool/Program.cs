@@ -32,7 +32,6 @@ internal static class Program
 
     static async Task<int> ReadJC(string[] args)
     {
-        bool enableConvert = false; // Passe à true pour convertire JSON->BIN
         int limitFiles = -1; // Limite lecture fichier bin
         int limitCandles = -1; // Limite lecture bougies par fichier
 
@@ -88,15 +87,9 @@ internal static class Program
         long localCount = 0;
         int totalCandles = 0;
         var swGlobal = Stopwatch.StartNew();
-        int C1 = 0, C2 = 0, C3 = 0, C4 = 0;
-
         var contractsByDate = new Dictionary<long, List<byte>>();
         long currentDate = -1;
         List<byte>? currentList = null;
-
-        const int CONTINUATION_LIMIT = 60 * 23 * 5;
-        const int BREAK_LIMIT = 30 ;
-
 
         int nbDates = 0;
         long lastDate = -1;
@@ -168,43 +161,7 @@ internal static class Program
         //}
         //Console.WriteLine($"Total dates uniques: {nbDates}");
 
-        // Compteurs de continuation par contrat
-        var contCounts = new Dictionary<byte, int>();
-
-        // Quand un contrat a atteint le seuil, on ne le recompte plus
-        var locked = new HashSet<byte>();
-
-        int breakCount = 0;
-
-        // Pour détecter "pas de contrat détecté vs date précédente"
-        HashSet<byte>? prevUnique = null;
-
-        // Si ton dictionnaire n'est pas garanti trié, trie les dates :
-        var dates = new List<long>(contractsByDate.Keys);
-        dates.Sort();
-
-        int[] continuation = new int[5];
-        int[] coupure = new int[5];
-
         Console.WriteLine("=== ANALYSE CONTINUITY / BREAK ===");
-        bool hasLastContContract = false;
-
-        bool hasShowBreak = false;
-        bool[] hasShowContinuation = new bool[5];
-        long[] firstContDate = new long[5];
-        byte[] firstContContract = new byte[5];
-        long[] lastContDate = new long[5];
-        byte[] lastContContract = new byte[5];
-
-        var quarterContracts = new Dictionary<int, string>
-           {
-               { 1, "NQH" },
-               { 2, "NQM" },
-               { 3, "NQU" },
-               { 4, "NQZ" },
-
-            };
-
         int missingCount = 0;
         int presentCount = 0;
 

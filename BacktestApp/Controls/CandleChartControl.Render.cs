@@ -330,26 +330,16 @@ public sealed partial class CandleChartControl
 
     private static string FormatYAxisLabel(double price, double step)
     {
-        long raw = (long)Math.Round(price * PriceScale);
-        string s = raw.ToString(CultureInfo.InvariantCulture);
+        if (!double.IsFinite(price))
+            return "-";
 
-        if (s.Length <= 4)
-            return s;
+        double scaledPrice = price * PriceScale;
+        double scaledStep = Math.Abs(step * PriceScale);
+        int decimalPlaces = scaledStep is > 0 and < 1
+            ? Math.Clamp((int)Math.Ceiling(-Math.Log10(scaledStep)), 0, 8)
+            : 0;
 
-        string leftL = s.Substring(0, s.Length - (s.Length - 6));
-        string leftM = s.Substring(0, s.Length - (s.Length - 4));
-        string leftS = s.Substring(0, s.Length - (s.Length - 2));
-        string leftXS = s.Substring(0, s.Length - (s.Length - 1));
-
-        string rightM = s.Substring(s.Length - 4);
-        string rightS = s.Substring(s.Length - 6);
-        string rightXS = s.Substring(s.Length - 8);
-
-        if (step >= 2000000000) return $"{leftL}";
-        if (step >= 1000000000) return $"{leftM} -- {rightM.Substring(0, 2)}";
-        if (step >= 200000000) return $"{leftS} -- {rightS.Substring(0, 2)}";
-
-        return $"{leftXS} -- {rightXS}";
+        return scaledPrice.ToString($"F{decimalPlaces}", CultureInfo.InvariantCulture);
     }
 
     private static double GetNiceStep(double rawStep)

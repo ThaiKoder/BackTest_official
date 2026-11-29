@@ -6,6 +6,16 @@ using System.Diagnostics;
 
 namespace DatasetTool;
 
+public sealed record SymbolContinuityResult(
+    long ContinuationOccurrences,
+    long BreakOccurrences,
+    int ResetCount);
+
+public sealed record ContinuityReport(
+    int FilesProcessed,
+    long CandlesProcessed,
+    IReadOnlyDictionary<int, SymbolContinuityResult> Symbols);
+
 public static class ContinuityChecker
 {
     // Ajuste si besoin
@@ -20,10 +30,22 @@ public static class ContinuityChecker
         public long ContinuationCount;   // cumul d'occurrences en "continuation"
         public long BreakCount;          // cumul d'occurrences en "coupure"
         public bool ContinuationLogged;  // pour log une seule fois quand atteint
+        public long TotalContinuationOccurrences;
+        public long TotalBreakOccurrences;
+        public int ResetCount;
     }
 
-    public static void Run(string[] binFiles, int limitFiles = -1, int limitCandles = -1)
+    public static ContinuityReport Run(
+        string[] binFiles,
+        int limitFiles = -1,
+        int limitCandles = -1)
     {
+        ArgumentNullException.ThrowIfNull(binFiles);
+        if (limitFiles < -1)
+            throw new ArgumentOutOfRangeException(nameof(limitFiles));
+        if (limitCandles < -1)
+            throw new ArgumentOutOfRangeException(nameof(limitCandles));
+
         // Etat par symbole (cibles)
         var stateBySymbol = new Dictionary<int, SymbolState>();
         foreach (var s in TargetSymbols)
@@ -62,6 +84,7 @@ public static class ContinuityChecker
 
                     // Pas de continuité possible le 1er jour => coupure
                     st.BreakCount += occ;
+                    st.TotalBreakOccurrences += occ;
 
                     if (st.BreakCount >= BreakThreshold)
                     {
@@ -89,6 +112,7 @@ public static class ContinuityChecker
                 if (wasInPrevGroup)
                 {
                     st.ContinuationCount += occ;
+                    st.TotalContinuationOccurrences += occ;
 
                     if (!st.ContinuationLogged && st.ContinuationCount >= ContinuationThreshold)
                     {
@@ -100,6 +124,7 @@ public static class ContinuityChecker
                 {
                     // Pas dans le groupement précédent => coupure "en plus"
                     st.BreakCount += occ;
+                    st.TotalBreakOccurrences += occ;
 
                     if (st.BreakCount >= BreakThreshold)
                     {
@@ -193,6 +218,15 @@ public static class ContinuityChecker
             FinalizeDay(currentDay.Value);
 
         Debug.WriteLine($"Terminé. Fichiers traités={globalCount}, totalCandles={totalCandles}");
+
+        var results = stateBySymbol.ToDictionary(
+            pair => pair.Key,
+            pair => new SymbolContinuityResult(
+                pair.Value.TotalContinuationOccurrences,
+                pair.Value.TotalBreakOccurrences,
+                pair.Value.ResetCount));
+
+        return new ContinuityReport(globalCount, totalCandles, results);
     }
 
     private static void ResetSymbol(SymbolState st)
@@ -200,5 +234,6 @@ public static class ContinuityChecker
         st.ContinuationCount = 0;
         st.BreakCount = 0;
         st.ContinuationLogged = false;
+        st.ResetCount++;
     }
 }

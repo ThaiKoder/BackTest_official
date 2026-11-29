@@ -22,6 +22,8 @@ internal sealed class TemporaryBinaryDataset : IDisposable
         Directory.CreateDirectory(_directory);
     }
 
+    public string DirectoryPath => _directory;
+
     public string PathFor(string fileName) => Path.Combine(_directory, fileName);
 
     public string WriteIndex(params (uint StartYmd, uint EndYmd)[] records)
@@ -38,9 +40,69 @@ internal sealed class TemporaryBinaryDataset : IDisposable
         return path;
     }
 
+    public IReadOnlyList<Candle> WriteNavigationDataset(
+        int fileCount,
+        int candlesPerFile,
+        DateOnly? firstDateOverride = null)
+    {
+        if (fileCount <= 0)
+            throw new ArgumentOutOfRangeException(nameof(fileCount));
+        if (candlesPerFile <= 0)
+            throw new ArgumentOutOfRangeException(nameof(candlesPerFile));
+
+        var ranges = new (uint StartYmd, uint EndYmd)[fileCount];
+        var allCandles = new List<Candle>(fileCount * candlesPerFile);
+        DateOnly firstDate = firstDateOverride ?? new DateOnly(2024, 1, 1);
+        long firstTimestamp = new DateTimeOffset(
+            firstDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)).ToUnixTimeMilliseconds()
+            * 1_000_000L;
+
+        for (int fileIndex = 0; fileIndex < fileCount; fileIndex++)
+        {
+            DateOnly start = firstDate.AddDays(fileIndex * 7);
+            DateOnly end = start.AddDays(6);
+            uint startYmd = ToYmd(start);
+            uint endYmd = ToYmd(end);
+            ranges[fileIndex] = (startYmd, endYmd);
+
+            var candles = new Candle[candlesPerFile];
+            for (int candleIndex = 0; candleIndex < candlesPerFile; candleIndex++)
+            {
+                int globalIndex = fileIndex * candlesPerFile + candleIndex;
+                long price = 10_000 + globalIndex;
+                candles[candleIndex] = new Candle(
+                    Ts: firstTimestamp + globalIndex * 60_000_000_000L,
+                    Open: price,
+                    High: price + 10,
+                    Low: price - 10,
+                    Close: price + 5,
+                    Volume: (uint)(100 + globalIndex),
+                    Symbol: (byte)(fileIndex % 4 + 1));
+                allCandles.Add(candles[candleIndex]);
+            }
+
+            WriteCandlesTo(
+                $"glbx-mdp3-{startYmd}-{endYmd}.ohlcv-1m.bin",
+                candles);
+        }
+
+        WriteIndexTo("_index.bin", ranges);
+        return allCandles;
+    }
+
     public string WriteCandles(params Candle[] candles)
     {
-        string path = Path.Combine(_directory, "candles.bin");
+        return WriteCandlesTo("candles.bin", candles);
+    }
+
+    public string WriteCandles(string fileName, params Candle[] candles)
+    {
+        return WriteCandlesTo(fileName, candles);
+    }
+
+    private string WriteCandlesTo(string fileName, IReadOnlyCollection<Candle> candles)
+    {
+        string path = Path.Combine(_directory, fileName);
 
         using var writer = new BinaryWriter(File.Create(path), Encoding.UTF8, leaveOpen: false);
         foreach (var candle in candles)
@@ -56,6 +118,25 @@ internal sealed class TemporaryBinaryDataset : IDisposable
 
         return path;
     }
+
+    private string WriteIndexTo(
+        string fileName,
+        IReadOnlyCollection<(uint StartYmd, uint EndYmd)> records)
+    {
+        string path = Path.Combine(_directory, fileName);
+
+        using var writer = new BinaryWriter(File.Create(path), Encoding.UTF8, leaveOpen: false);
+        foreach (var record in records)
+        {
+            writer.Write(record.StartYmd);
+            writer.Write(record.EndYmd);
+        }
+
+        return path;
+    }
+
+    private static uint ToYmd(DateOnly date)
+        => checked((uint)(date.Year * 10_000 + date.Month * 100 + date.Day));
 
     public string WriteRaw(params byte[] bytes)
     {
