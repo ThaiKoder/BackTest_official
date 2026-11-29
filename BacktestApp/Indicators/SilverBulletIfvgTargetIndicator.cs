@@ -167,20 +167,20 @@ public sealed class SilverBulletIfvgTargetIndicator : IGraphIndicator
         _sessionStart = sessionStart ?? new TimeSpan(21, 0, 0);
         _sessionEnd = sessionEnd ?? new TimeSpan(22, 0, 0);
 
-        _sessionFill = sessionFill ?? new SolidColorBrush(Color.FromArgb(18, 80, 160, 255));
-        _sessionBorder = sessionBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 80, 160, 255)), 2);
+        _sessionFill = sessionFill ?? new SolidColorBrush(Color.FromArgb(22, 233, 163, 91));
+        _sessionBorder = sessionBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(180, 233, 163, 91)), 1.2);
 
-        _bullIfvgFill = bullIfvgFill ?? new SolidColorBrush(Color.FromArgb(45, 0, 200, 120));
-        _bullIfvgBorder = bullIfvgBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 0, 200, 120)), 1);
+        _bullIfvgFill = bullIfvgFill ?? new SolidColorBrush(Color.FromArgb(38, 97, 201, 139));
+        _bullIfvgBorder = bullIfvgBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(200, 97, 201, 139)), 1);
 
-        _bearIfvgFill = bearIfvgFill ?? new SolidColorBrush(Color.FromArgb(45, 220, 70, 70));
-        _bearIfvgBorder = bearIfvgBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 220, 70, 70)), 1);
+        _bearIfvgFill = bearIfvgFill ?? new SolidColorBrush(Color.FromArgb(38, 239, 116, 128));
+        _bearIfvgBorder = bearIfvgBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(200, 239, 116, 128)), 1);
 
-        _targetFill = targetFill ?? new SolidColorBrush(Color.FromArgb(25, 255, 215, 0));
-        _targetBorder = targetBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(255, 255, 215, 0)), 2);
+        _targetFill = targetFill ?? new SolidColorBrush(Color.FromArgb(24, 117, 167, 247));
+        _targetBorder = targetBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 117, 167, 247)), 1.4);
 
-        _slFill = slFill ?? new SolidColorBrush(Color.FromArgb(25, 255, 255, 255));
-        _slBorder = slBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(255, 255, 255, 255)), 2);
+        _slFill = slFill ?? new SolidColorBrush(Color.FromArgb(25, 239, 116, 128));
+        _slBorder = slBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(255, 239, 116, 128)), 2);
     }
 
     public void Reset()

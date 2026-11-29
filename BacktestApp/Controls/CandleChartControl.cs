@@ -48,36 +48,36 @@ public sealed partial class CandleChartControl : Control, IDisposable
             "Asian",
             new TimeSpan(1, 0, 0),
             new TimeSpan(5, 0, 0),
-            new SolidColorBrush(Color.FromArgb(20, 255, 0, 0)),
-            new Pen(new SolidColorBrush(Color.FromArgb(255, 255, 0, 0)), 2)));
+            new SolidColorBrush(Color.FromArgb(24, 117, 167, 247)),
+            new Pen(new SolidColorBrush(Color.FromArgb(155, 117, 167, 247)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "London",
             new TimeSpan(7, 0, 0),
             new TimeSpan(10, 0, 0),
-            new SolidColorBrush(Color.FromArgb(20, 0, 0, 255)),
-            new Pen(new SolidColorBrush(Color.FromArgb(255, 0, 0, 255)), 2)));
+            new SolidColorBrush(Color.FromArgb(23, 233, 163, 91)),
+            new Pen(new SolidColorBrush(Color.FromArgb(150, 233, 163, 91)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "NY AM",
             new TimeSpan(13, 30, 0),
             new TimeSpan(16, 0, 0),
-            new SolidColorBrush(Color.FromArgb(20, 0, 0, 255)),
-            new Pen(new SolidColorBrush(Color.FromArgb(255, 0, 0, 255)), 2)));
+            new SolidColorBrush(Color.FromArgb(22, 97, 201, 139)),
+            new Pen(new SolidColorBrush(Color.FromArgb(145, 97, 201, 139)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "Between London - NY AM",
             new TimeSpan(10, 0, 0),
             new TimeSpan(13, 30, 0),
-            new SolidColorBrush(Color.FromArgb(20, 0, 0, 255)),
-            new Pen(new SolidColorBrush(Color.FromArgb(255, 0, 0, 255)), 2)));
+            new SolidColorBrush(Color.FromArgb(18, 239, 116, 128)),
+            new Pen(new SolidColorBrush(Color.FromArgb(125, 239, 116, 128)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "Traverse la nuit",
             new TimeSpan(22, 0, 0),
             new TimeSpan(3, 0, 0),
-            new SolidColorBrush(Color.FromArgb(20, 0, 0, 255)),
-            new Pen(new SolidColorBrush(Color.FromArgb(255, 0, 0, 255)), 2)));
+            new SolidColorBrush(Color.FromArgb(18, 105, 129, 180)),
+            new Pen(new SolidColorBrush(Color.FromArgb(120, 105, 129, 180)), 1.2)));
 
         //_indicators.Add(new SessionHighLowIndicator(
         //    "Silver Bullet",
@@ -174,7 +174,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
     // =========================
     // Params rendu
     // =========================
-    private const double PriceScale = 1.0;
+    private const double PriceScale = 1_000_000_000.0;
 
     private const double BodyMin = 3.0;
     private const double BodyMax = 250;

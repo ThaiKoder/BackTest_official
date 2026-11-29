@@ -34,18 +34,18 @@ public sealed class MainWindowNavigationTests
             Assert.NotEmpty(initial);
 
             var buttons = window.GetVisualDescendants().OfType<Button>().ToArray();
-            var next = Assert.Single(buttons, button => Equals(button.Content, "NEXT"));
+            var next = Assert.Single(buttons, button => button.Name == "NextButton");
             next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, next));
             var afterNext = chart.Test_GetRingCandles().Select(x => x.Ts).ToArray();
             Assert.NotEqual(initial, afterNext);
 
-            var previous = Assert.Single(buttons, button => Equals(button.Content, "PREV"));
+            var previous = Assert.Single(buttons, button => button.Name == "PreviousButton");
             previous.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, previous));
             Assert.Equal(initial, chart.Test_GetRingCandles().Select(x => x.Ts));
 
             var jumpToDate = Assert.Single(
                 buttons,
-                button => Equals(button.Content, "Jump to date"));
+                button => button.Name == "JumpToDateButton");
             jumpToDate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, jumpToDate));
 
             Assert.Equal(0, chart.Test_CurrentFileIndex);

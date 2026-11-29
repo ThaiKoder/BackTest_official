@@ -26,10 +26,10 @@ public sealed partial class CandleChartControl
         new Pen(new SolidColorBrush(Color.FromRgb(0xD0, 0xD0, 0xD0)), 1);
 
     private static readonly IBrush UpBrush =
-        new SolidColorBrush(Color.FromRgb(0x2E, 0xC2, 0x7E));
+        new SolidColorBrush(Color.FromRgb(0x61, 0xC9, 0x8B));
 
     private static readonly IBrush DownBrush =
-        new SolidColorBrush(Color.FromRgb(0xE0, 0x5A, 0x5A));
+        new SolidColorBrush(Color.FromRgb(0xEF, 0x74, 0x80));
 
     // Crosshair pointillé
     private static readonly Pen CrosshairPen =
@@ -333,13 +333,12 @@ public sealed partial class CandleChartControl
         if (!double.IsFinite(price))
             return "-";
 
-        double scaledPrice = price * PriceScale;
-        double scaledStep = Math.Abs(step * PriceScale);
-        int decimalPlaces = scaledStep is > 0 and < 1
-            ? Math.Clamp((int)Math.Ceiling(-Math.Log10(scaledStep)), 0, 8)
+        double displayStep = Math.Abs(step);
+        int decimalPlaces = displayStep is > 0 and < 1
+            ? Math.Clamp((int)Math.Ceiling(-Math.Log10(displayStep)), 0, 8)
             : 0;
 
-        return scaledPrice.ToString($"F{decimalPlaces}", CultureInfo.InvariantCulture);
+        return price.ToString($"F{decimalPlaces}", CultureInfo.InvariantCulture);
     }
 
     private static double GetNiceStep(double rawStep)

@@ -3,144 +3,403 @@
         xmlns:vm="using:BacktestApp.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-		xmlns:dock="https://github.com/avaloniaui"
-		xmlns:controls="using:BacktestApp.Controls"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        xmlns:dock="https://github.com/avaloniaui"
+        xmlns:controls="using:BacktestApp.Controls"
+        mc:Ignorable="d"
+        d:DesignWidth="1400"
+        d:DesignHeight="850"
         x:Class="BacktestApp.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/avalonia-logo.ico"
         Title="BacktestApp"
-		ExtendClientAreaToDecorationsHint="True"
-		ExtendClientAreaChromeHints="NoChrome"
-		ExtendClientAreaTitleBarHeightHint="35"
-		>
+        Width="1400"
+        Height="850"
+        MinWidth="1100"
+        MinHeight="650"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="40">
 
-	<Grid RowDefinitions="35,*" Background="{DynamicResource Color.Background.Unfocus}">
+  <Grid RowDefinitions="40,*,24"
+        Background="{DynamicResource Color.Background}">
 
-		<Border Grid.Row="0"
-				PointerPressed="Header_PointerPressed">
+    <!-- Application header -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource Color.Surface}"
+            BorderBrush="{DynamicResource Color.Border}"
+            BorderThickness="0,0,0,1"
+            PointerPressed="Header_PointerPressed">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
+        <Border Grid.Column="0"
+                Width="24"
+                Height="24"
+                Margin="12,0,10,0"
+                VerticalAlignment="Center"
+                Background="{DynamicResource Color.Accent}"
+                CornerRadius="4">
+          <TextBlock Text="BT"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     FontSize="10"
+                     FontWeight="Bold"
+                     Foreground="White" />
+        </Border>
 
-			<Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <StackPanel Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Spacing="1">
+          <TextBlock Text="Backtest"
+                     FontSize="12"
+                     FontWeight="SemiBold" />
+          <TextBlock Text="Market replay"
+                     FontSize="10"
+                     Foreground="{DynamicResource Color.Text.Muted}" />
+        </StackPanel>
 
-				<TextBlock Text="BacktestApp"
-						   VerticalAlignment="Center"
-						   Margin="15,0"
-						   Cursor="Hand"
-						   Foreground="{DynamicResource Color.Text.Primary}" />
+        <Border Grid.Column="2"
+                Width="1"
+                Height="20"
+                Margin="16,0"
+                Background="{DynamicResource Color.Border}" />
 
-				<!-- Minimize -->
-				<Button Grid.Column="1"
-						Width="35"
-						Cursor="Hand"
-						Background="Transparent"
-						Foreground="{DynamicResource Color.Text.Primary}"
-						Click="Minimize_Click">
-						
-						<Svg Path="avares://BacktestApp/Assets/minus.svg"
-							 Width="14"
-							 Height="14"
-							 Stretch="Uniform"/>
-						
-						
-				</Button>
+        <StackPanel Grid.Column="3"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="8">
+          <Border Padding="0"
+                  Background="Transparent">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Ellipse Width="6"
+                       Height="6"
+                       VerticalAlignment="Center"
+                       Fill="{DynamicResource Color.Accent}" />
+              <TextBlock Text="NQ · 1m"
+                         FontSize="12"
+                         FontWeight="SemiBold" />
+            </StackPanel>
+          </Border>
+          <TextBlock Text="Historical data"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource Color.Text.Secondary}"
+                     FontSize="12" />
+        </StackPanel>
 
-				<!-- Maximize -->
-				<Button Grid.Column="2"
-						Background="Transparent"
-						Foreground="{DynamicResource Color.Text.Primary}"
-						Width="35"
-						Cursor="Hand"
-						Click="Maximize_Click">
+        <StackPanel Grid.Column="4"
+                    Margin="0,0,12,0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="7">
+          <PathIcon Width="15"
+                    Height="15"
+                    Data="{StaticResource Icon.CheckmarkCircle}"
+                    Foreground="{DynamicResource Color.Positive}" />
+          <TextBlock Text="Dataset ready"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource Color.Positive}"
+                     FontSize="11" />
+        </StackPanel>
 
-						<Svg Path="avares://BacktestApp/Assets/square.svg"
-							 Width="14"
-							 Height="14"
-							 Stretch="Uniform"/>
-				</Button>
+        <Button Grid.Column="5"
+                Classes="chrome"
+                Click="Minimize_Click"
+                AutomationProperties.Name="Minimize window">
+          <PathIcon Data="{StaticResource Icon.Subtract}"
+                    Width="13"
+                    Height="13" />
+        </Button>
 
+        <Button Grid.Column="6"
+                Classes="chrome"
+                Click="Maximize_Click"
+                AutomationProperties.Name="Maximize window">
+          <PathIcon Data="{StaticResource Icon.Square}"
+                    Width="12"
+                    Height="12" />
+        </Button>
 
-				<!-- Close -->
-				<Button Grid.Column="3"
-						Background="Transparent"
-						Foreground="{DynamicResource Color.Text.Primary}"
-						Width="35"
-						Cursor="Hand"
-						Click="Close_Click">
+        <Button Grid.Column="7"
+                Classes="chrome close"
+                Click="Close_Click"
+                AutomationProperties.Name="Close window">
+          <PathIcon Data="{StaticResource Icon.Dismiss}"
+                    Width="13"
+                    Height="13" />
+        </Button>
+      </Grid>
+    </Border>
 
-						<Svg Path="avares://BacktestApp/Assets/cross.svg"
-							 Width="14"
-							 Height="14"
-							 Stretch="Uniform"/>
-				</Button>
-			</Grid>
-		</Border>
-
-
-		<dock:DockControl Grid.Row="1"
+    <!-- Dockable workspace -->
+    <dock:DockControl Grid.Row="1"
                       InitializeLayout="True"
-                      InitializeFactory="True">
+                      InitializeFactory="True"
+                      Background="{DynamicResource Color.Background}">
+      <dock:DockControl.Factory>
+        <dock:Factory />
+      </dock:DockControl.Factory>
 
-		<dock:DockControl.Factory>
-			<dock:Factory />
-		</dock:DockControl.Factory>
+      <dock:RootDock>
+        <dock:ProportionalDock Orientation="Horizontal">
 
-		<dock:RootDock>
-			<dock:ProportionalDock Orientation="Horizontal">
-					<!-- Timeline and tools-->
-					<dock:ToolDock Proportion="0.05" Alignment="Left">
-						<dock:Tool Id="tools" Title="tools">
-							<Border Background="{DynamicResource Color.Background}" Padding="12">
-								<StackPanel Spacing="8">
-									<TextBlock Foreground="White" Text="tools" />
-									<Button x:Name="PreviousButton" Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="ClickPrevious" Cursor="Hand">PREV</Button>
-									<Button x:Name="NextButton" Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="ClickNext" Cursor="Hand">NEXT</Button>
+          <dock:ToolDock Proportion="0.11" Alignment="Left">
+            <dock:Tool Id="navigation" Title="Navigation">
+              <Border MinWidth="132"
+                      Padding="8"
+                      Background="{DynamicResource Color.Surface}">
+                <Grid RowDefinitions="Auto,*,Auto">
+                  <TextBlock Grid.Row="0"
+                             Text="NAVIGATION"
+                             Classes="section-title"
+                             Margin="4,4,4,8" />
 
-									<Button x:Name="JumpToDateButton" Foreground="{DynamicResource Color.Text.Primary}" Background="{DynamicResource Color.Background.Unfocus}" Click="JumpToDate" Cursor="Hand">Jump to date</Button>
-								</StackPanel>
-							</Border>
-						</dock:Tool>
-					</dock:ToolDock>
+                  <StackPanel Grid.Row="1" Spacing="6">
+                    <Button x:Name="PreviousButton"
+                            Classes="nav"
+                            Click="ClickPrevious"
+                            ToolTip.Tip="Previous candle window"
+                            AutomationProperties.Name="Previous candle window">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Width="16"
+                                  Height="16"
+                                  Data="{StaticResource Icon.ArrowPrevious}"
+                                  Foreground="{DynamicResource Color.Accent}" />
+                        <TextBlock Text="Previous" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="NextButton"
+                            Classes="nav"
+                            Click="ClickNext"
+                            ToolTip.Tip="Next candle window"
+                            AutomationProperties.Name="Next candle window">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Width="16"
+                                  Height="16"
+                                  Data="{StaticResource Icon.ArrowNext}"
+                                  Foreground="{DynamicResource Color.Accent}" />
+                        <TextBlock Text="Next" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="JumpToDateButton"
+                            Classes="nav"
+                            Click="JumpToDate"
+                            ToolTip.Tip="Jump to the selected date"
+                            AutomationProperties.Name="Jump to date">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <PathIcon Width="16"
+                                  Height="16"
+                                  Data="{StaticResource Icon.CalendarClock}"
+                                  Foreground="{DynamicResource Color.Warning}" />
+                        <TextBlock Text="Jump to date" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
 
-					<dock:ProportionalDockSplitter />
-						<dock:ProportionalDock Orientation="Vertical">
-				
+                  <Border Grid.Row="2"
+                          Padding="4,8"
+                          Background="Transparent"
+                          CornerRadius="0">
+                    <StackPanel Spacing="3">
+                      <TextBlock Text="VIEW"
+                                 Classes="section-title"
+                                 FontSize="10" />
+                      <TextBlock Text="Drag to pan"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource Color.Text.Secondary}" />
+                      <TextBlock Text="Wheel to zoom"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource Color.Text.Muted}" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </Border>
+            </dock:Tool>
+          </dock:ToolDock>
 
+          <dock:ProportionalDockSplitter />
 
-					<dock:Document Id="chart" Title="Chart">
-						<Border Background="{DynamicResource Color.Background}" Padding="0">
-							<Grid>
-								<!-- ChartControl Skia -->
-								<controls:CandleChartControl x:Name="SkiaChart" AttachedToVisualTree="Chart_Attached" DetachedFromVisualTree="Chart_Detached"/>							
-							</Grid>
-						</Border>
-					</dock:Document>
+          <dock:ProportionalDock Orientation="Vertical">
+            <dock:Document Id="chart" Title="Chart">
+              <Border Background="{DynamicResource Color.Background}"
+                      BorderThickness="0"
+                      ClipToBounds="True">
+                <Grid>
+                  <controls:CandleChartControl x:Name="SkiaChart"
+                                               AttachedToVisualTree="Chart_Attached"
+                                               DetachedFromVisualTree="Chart_Detached" />
 
-					<dock:ProportionalDockSplitter />
+                  <Border Margin="12"
+                          Padding="8,5"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Top"
+                          Background="{DynamicResource Color.Surface}"
+                          BorderThickness="0"
+                          CornerRadius="3"
+                          IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <PathIcon Width="15"
+                                Height="15"
+                                Data="{StaticResource Icon.ChartMultiple}"
+                                Foreground="{DynamicResource Color.Accent}" />
+                      <TextBlock Text="NQ FUTURES"
+                                 FontSize="11"
+                                 FontWeight="Medium" />
+                      <TextBlock Text="1 minute"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource Color.Text.Secondary}" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </Border>
+            </dock:Document>
 
-					<!-- Replay and select date-->
-					<dock:ToolDock Proportion="0.25" Alignment="Bottom">
-						<dock:Tool Id="replay" Title="replay tools">
-							<Border Background="{DynamicResource Color.Background}" Padding="12">
-								<TextBlock Foreground="White" Text="replay tools" />
-							</Border>
-						</dock:Tool>
-					</dock:ToolDock>
+            <dock:ProportionalDockSplitter />
 
-						<dock:ProportionalDockSplitter />
+            <dock:ToolDock Proportion="0.20" Alignment="Bottom">
+              <dock:Tool Id="replay" Title="Replay">
+                <Border MinHeight="120"
+                        Padding="14"
+                        Background="{DynamicResource Color.Surface}">
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9">
+                      <PathIcon Width="19"
+                                Height="19"
+                                VerticalAlignment="Center"
+                                Data="{StaticResource Icon.Play}"
+                                Foreground="{DynamicResource Color.Accent}" />
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="REPLAY"
+                                   Classes="section-title" />
+                        <TextBlock Text="Historical navigation"
+                                   FontSize="12"
+                                   FontWeight="Medium" />
+                      </StackPanel>
+                    </StackPanel>
 
-					<!-- Indicator-->
-					<dock:ToolDock Proportion="0.25" Alignment="Bottom">
-						<dock:Tool Id="indicator" Title="indicator">
-							<Border Background="{DynamicResource Color.Background}" Padding="12">
-								<TextBlock Foreground="White" Text="Indicator" />
-							</Border>
-						</dock:Tool>
-					</dock:ToolDock>
+                    <Border Grid.Column="1"
+                            Width="1"
+                            Height="34"
+                            Margin="18,0"
+                            Background="{DynamicResource Color.Border}" />
 
-				</dock:ProportionalDock>
-			</dock:ProportionalDock>
-		</dock:RootDock>
-	</dock:DockControl>
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Spacing="10">
+                      <Border Padding="9,4"
+                              Background="{DynamicResource Color.Accent.Surface}"
+                              CornerRadius="3">
+                        <TextBlock Text="1×"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource Color.Accent}" />
+                      </Border>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Width="13"
+                                  Height="13"
+                                  Data="{StaticResource Icon.CheckmarkCircle}"
+                                  Foreground="{DynamicResource Color.Positive}" />
+                        <TextBlock Text="Buffer synchronized"
+                                   VerticalAlignment="Center"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource Color.Positive}" />
+                      </StackPanel>
+                    </StackPanel>
 
-	</Grid>
+                    <TextBlock Grid.Column="3"
+                               VerticalAlignment="Center"
+                               Text="Ready"
+                               FontSize="10"
+                               Foreground="{DynamicResource Color.Positive}" />
+                  </Grid>
+                </Border>
+              </dock:Tool>
+
+              <dock:Tool Id="indicators" Title="Indicators">
+                <Border MinHeight="120"
+                        Padding="14"
+                        Background="{DynamicResource Color.Surface}">
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9">
+                      <PathIcon Width="19"
+                                Height="19"
+                                VerticalAlignment="Center"
+                                Data="{StaticResource Icon.DataHistogram}"
+                                Foreground="{DynamicResource Color.Warning}" />
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="INDICATORS"
+                                   Classes="section-title" />
+                        <TextBlock Text="6 active studies"
+                                   FontSize="12"
+                                   FontWeight="Medium" />
+                      </StackPanel>
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Width="1"
+                            Height="34"
+                            Margin="18,0"
+                            Background="{DynamicResource Color.Border}" />
+
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Spacing="8">
+                      <Border Padding="10,7"
+                              Background="{DynamicResource Color.Accent.Surface}"
+                              CornerRadius="3">
+                        <StackPanel Spacing="2">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="6" Height="6" Fill="{DynamicResource Color.Accent}" />
+                            <TextBlock Text="Session ranges" FontSize="11" FontWeight="Medium" />
+                          </StackPanel>
+                          <TextBlock Text="Five time ranges"
+                                     FontSize="10"
+                                     Foreground="{DynamicResource Color.Text.Muted}" />
+                        </StackPanel>
+                      </Border>
+
+                      <Border Padding="10,7"
+                              Background="{DynamicResource Color.Warning.Surface}"
+                              CornerRadius="3">
+                        <StackPanel Spacing="2">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="6" Height="6" Fill="{DynamicResource Color.Warning}" />
+                            <TextBlock Text="Silver Bullet" FontSize="11" FontWeight="Medium" />
+                          </StackPanel>
+                          <TextBlock Text="IFVG target model"
+                                     FontSize="10"
+                                     Foreground="{DynamicResource Color.Text.Muted}" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="3"
+                               VerticalAlignment="Center"
+                               Text="Color coded"
+                               FontSize="10"
+                               Foreground="{DynamicResource Color.Warning}" />
+                  </Grid>
+                </Border>
+              </dock:Tool>
+            </dock:ToolDock>
+          </dock:ProportionalDock>
+        </dock:ProportionalDock>
+      </dock:RootDock>
+    </dock:DockControl>
+
+    <!-- Status bar -->
+    <Grid Grid.Row="2"
+          ColumnDefinitions="Auto,*,Auto"
+          Margin="12,0">
+      <TextBlock Grid.Column="0"
+                 VerticalAlignment="Center"
+                 Text="READY"
+                 FontSize="10"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource Color.Positive}" />
+      <TextBlock Grid.Column="2"
+                 VerticalAlignment="Center"
+                 Text="Backtest engine · Local dataset"
+                 FontSize="10"
+                 Foreground="{DynamicResource Color.Text.Muted}" />
+    </Grid>
+  </Grid>
 </Window>

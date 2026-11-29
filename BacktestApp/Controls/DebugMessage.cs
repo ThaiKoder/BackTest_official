@@ -6,11 +6,14 @@ namespace BacktestApp.Controls;
 
 internal static class DebugMessage
 {
-    private static bool show  = true;
+#if DEBUG
+    private static bool _show = true;
+#endif
+
     public static void Write(string message)
     {
 #if DEBUG
-        if (show) Debug.WriteLine(">>>>>>>>>> " + message);
+        if (_show) Debug.WriteLine(">>>>>>>>>> " + message);
 #endif
     }
 }
