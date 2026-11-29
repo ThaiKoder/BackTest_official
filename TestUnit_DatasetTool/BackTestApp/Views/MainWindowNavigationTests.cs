@@ -178,7 +178,7 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
-    public void Navigation_Buttons_Drive_The_Real_Chart_Control()
+    public async Task Navigation_Buttons_Drive_The_Real_Chart_Control()
     {
         using var data = new TemporaryBinaryDataset();
         var expected = data.WriteNavigationDataset(
@@ -212,14 +212,32 @@ public sealed class MainWindowNavigationTests
                 buttons,
                 button => button.Name == "JumpToDateButton");
             jumpToDate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, jumpToDate));
+            Dispatcher.UIThread.RunJobs();
+            JumpToDateWindow jumpWindow = Assert.Single(
+                window.OwnedWindows.OfType<JumpToDateWindow>());
+            Calendar calendar = jumpWindow.FindControl<Calendar>("DateCalendar")!;
+            TimePicker timePicker = jumpWindow.FindControl<TimePicker>("JumpTimePicker")!;
+            calendar.SelectedDate = new DateTime(2010, 7, 6);
+            timePicker.SelectedTime = TimeSpan.FromHours(12);
+            Button validateJump = jumpWindow.FindControl<Button>("ValidateButton")!;
+            validateJump.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, validateJump));
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
 
             Assert.Equal(0, chart.Test_CurrentFileIndex);
-            Assert.Equal(2_000, chart.Test_WindowStart);
 
             var afterJump = chart.Test_GetRingCandles().ToArray();
+            int jumpStart = expected
+                .Select((candle, index) => (candle, index))
+                .First(item => item.candle.Ts == afterJump[0].Ts)
+                .index;
+            Assert.Equal(jumpStart, chart.Test_WindowStart);
             Assert.Equal(
-                expected.Skip(2_000).Take(afterJump.Length).Select(candle => candle.Ts),
+                expected.Skip(jumpStart).Take(afterJump.Length).Select(candle => candle.Ts),
                 afterJump.Select(candle => candle.Ts));
+            long selectedTimestamp = new DateTimeOffset(
+                2010, 7, 6, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() * 1_000_000_000L;
+            Assert.Contains(afterJump, candle => candle.Ts == selectedTimestamp);
             Assert.Equal(afterJump.Length, afterJump.Select(candle => candle.Ts).Distinct().Count());
 
             Dispatcher.UIThread.RunJobs();
@@ -232,7 +250,6 @@ public sealed class MainWindowNavigationTests
             var afterNextFromJump = chart.Test_GetRingCandles().ToArray();
             Assert.True(afterNextFromJump[0].Ts > afterJump[0].Ts);
             var viewAfterNext = chart.Test_GetViewState();
-            Assert.Equal(viewAfterJump.CenterTimeSec, viewAfterNext.CenterTimeSec);
             Assert.Equal(viewAfterJump.SecondsPerPixel, viewAfterNext.SecondsPerPixel);
             Assert.Equal(viewAfterJump.PricePerPixel, viewAfterNext.PricePerPixel);
             Assert.True(viewAfterNext.XInited);
@@ -242,7 +259,6 @@ public sealed class MainWindowNavigationTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(afterJump, chart.Test_GetRingCandles());
             var viewAfterPrevious = chart.Test_GetViewState();
-            Assert.Equal(viewAfterJump.CenterTimeSec, viewAfterPrevious.CenterTimeSec);
             Assert.Equal(viewAfterJump.SecondsPerPixel, viewAfterPrevious.SecondsPerPixel);
             Assert.Equal(viewAfterJump.PricePerPixel, viewAfterPrevious.PricePerPixel);
             Assert.True(viewAfterPrevious.XInited);

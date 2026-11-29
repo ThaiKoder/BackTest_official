@@ -80,6 +80,11 @@ de conserver des différences révisables.
   temps. Le timestamp situé sous le point d'ancrage reste fixe, comme avec la
   molette, et la vue Y n'est pas modifiée. Un glisser dans la zone du graphique
   conserve son rôle de déplacement horizontal et vertical.
+- `Jump to date` utilise les contrôles Avalonia natifs `Calendar` et `TimePicker`
+  (format 24 heures), bornés par la première et la dernière date de l'index
+  actif. Après validation, la recherche binaire cible la première bougie UTC à
+  partir de la date et de l'heure choisies. Une sélection sans bougie disponible
+  ensuite le même jour est refusée sans déplacer le graphique.
 
 ## Jeux de données JSON locaux
 

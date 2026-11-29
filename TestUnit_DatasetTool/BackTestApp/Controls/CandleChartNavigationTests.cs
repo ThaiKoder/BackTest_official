@@ -155,6 +155,67 @@ public sealed class CandleChartNavigationTests
     }
 
     [Fact]
+    public void JumpToDate_Rejects_A_Gap_Without_Moving_The_Chart()
+    {
+        using var data = new TemporaryBinaryDataset();
+        long firstTimestamp = new DateTimeOffset(
+            2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() * 1_000_000_000L;
+        long secondTimestamp = new DateTimeOffset(
+            2024, 1, 15, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() * 1_000_000_000L;
+        data.WriteCandles(
+            "glbx-mdp3-20240101-20240101.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(
+                firstTimestamp, 10_000, 10_010, 9_990, 10_005, 100, 1));
+        data.WriteCandles(
+            "glbx-mdp3-20240115-20240115.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(
+                secondTimestamp, 10_100, 10_110, 10_090, 10_105, 100, 1));
+        string index = data.WriteIndex((20240101, 20240101), (20240115, 20240115));
+        File.Move(index, data.PathFor("_index.bin"));
+        using var chart = CreateChart(data);
+        var beforeCandles = chart.Test_GetRingCandles().ToArray();
+
+        Assert.True(chart.TryGetAvailableDateRange(
+            out DateOnly firstDate,
+            out DateOnly lastDate,
+            out _,
+            out _));
+        Assert.Equal(new DateOnly(2024, 1, 1), firstDate);
+        Assert.Equal(new DateOnly(2024, 1, 15), lastDate);
+        Assert.False(chart.JumpToDate(20240110));
+        Assert.Equal(beforeCandles, chart.Test_GetRingCandles());
+        Assert.Equal(0, chart.Test_CurrentFileIndex);
+    }
+
+    [Fact]
+    public void JumpToTimestamp_Uses_The_First_Candle_At_Or_After_The_Selected_Time()
+    {
+        using var data = new TemporaryBinaryDataset();
+        var expected = data.WriteNavigationDataset(
+            fileCount: 1,
+            candlesPerFile: 2_000,
+            firstDateOverride: new DateOnly(2024, 1, 1));
+        using var chart = CreateChart(data);
+        long requestedTimestamp = new DateTimeOffset(
+            2024, 1, 1, 12, 34, 30, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+        long expectedTimestamp = new DateTimeOffset(
+            2024, 1, 1, 12, 35, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+
+        Assert.True(chart.JumpToTimestamp(requestedTimestamp));
+
+        var afterJump = chart.Test_GetRingCandles();
+        Assert.Contains(afterJump, candle => candle.Ts == expectedTimestamp);
+        Assert.DoesNotContain(afterJump, candle => candle.Ts == requestedTimestamp);
+        Assert.Contains(expected, candle => candle.Ts == expectedTimestamp);
+        Assert.Equal(
+            expectedTimestamp / 1_000_000_000.0,
+            chart.Test_GetViewState().CenterTimeSec,
+            precision: 8);
+    }
+
+    [Fact]
     public void Next_Traverses_All_Files_Without_Loss_Duplicate_Or_Field_Corruption()
     {
         using var data = new TemporaryBinaryDataset();
@@ -239,9 +300,17 @@ public sealed class CandleChartNavigationTests
         Assert.Equal(1, chart.Test_GetUiLoadedFileIdx());
 
         var jumped = chart.Test_GetRingCandles().ToArray();
+        int jumpedStart = expected
+            .Select((candle, index) => (candle, index))
+            .First(item => item.candle.Ts == jumped[0].Ts)
+            .index;
+        Assert.True(jumpedStart >= 0);
         Assert.Equal(
-            expected.Skip(9_000).Take(jumped.Length).Select(candle => candle.Ts),
+            expected.Skip(jumpedStart).Take(jumped.Length).Select(candle => candle.Ts),
             jumped.Select(candle => candle.Ts));
+        long targetDayStart = new DateTimeOffset(
+            2010, 6, 27, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() * 1_000_000_000L;
+        Assert.Contains(jumped, candle => candle.Ts == targetDayStart);
         AssertRingMatchesSource(chart, expected);
 
         chart.LoadNext();
@@ -271,6 +340,12 @@ public sealed class CandleChartNavigationTests
         SetStableViewState(chart);
 
         var visitedNext = chart.Test_GetRingCandles().ToList();
+        int jumpedStart = expected
+            .Select((candle, index) => (candle, index))
+            .First(item => item.candle.Ts == visitedNext[0].Ts)
+            .index;
+        Assert.True(jumpedStart >= 0);
+        int jumpedEndExclusive = jumpedStart + visitedNext.Count;
         int nextMoves = 0;
         while (AdvanceAndAssertViewPreserved(chart, forward: true))
         {
@@ -282,7 +357,7 @@ public sealed class CandleChartNavigationTests
 
         Assert.Equal(2, chart.Test_GetUiLoadedFileIdx());
         Assert.Equal(
-            expected.Skip(9_000).Select(candle => candle.Ts),
+            expected.Skip(jumpedStart).Select(candle => candle.Ts),
             visitedNext.Select(candle => candle.Ts));
         Assert.Equal(
             visitedNext.Count,
@@ -307,7 +382,7 @@ public sealed class CandleChartNavigationTests
             .OrderBy(timestamp => timestamp)
             .ToArray();
         Assert.Equal(
-            expected.Take(10_999).Select(candle => candle.Ts),
+            expected.Take(jumpedEndExclusive).Select(candle => candle.Ts),
             previousTimestamps);
         Assert.Equal(previousTimestamps.Length, previousTimestamps.Distinct().Count());
     }

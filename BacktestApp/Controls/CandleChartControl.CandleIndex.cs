@@ -173,6 +173,27 @@ public sealed partial class CandleChartControl
             return checked((int)(leftDistance <= rightDistance ? left : right));
         }
 
+        public int FindFirstAtOrAfterTimestamp(long targetTimestampNs)
+        {
+            if (_file == null)
+                throw new InvalidOperationException("Fichier candle non chargé.");
+            if (_count <= 0)
+                return -1;
+
+            long low = 0;
+            long high = _count;
+            while (low < high)
+            {
+                long middle = low + ((high - low) >> 1);
+                if (Read(middle).Ts < targetTimestampNs)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+
+            return low < _count ? checked((int)low) : -1;
+        }
+
         private CandleSlot ReadSlotOrEmpty(int idx)
         {
             if (_file == null || idx < 0 || idx >= _count)

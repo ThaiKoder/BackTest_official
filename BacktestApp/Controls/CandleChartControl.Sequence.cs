@@ -247,16 +247,144 @@ public sealed partial class CandleChartControl
 
     public bool JumpToDate(uint targetYmd, bool goToStart = false)
     {
+        if (!TryParseYmd(targetYmd, out DateOnly targetDate))
+            return false;
+
+        DateTime targetUtc = targetDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        long targetTimestampNs = checked(
+            new DateTimeOffset(targetUtc).ToUnixTimeSeconds() * 1_000_000_000L);
+        return JumpToTimestamp(targetTimestampNs);
+    }
+
+    public bool JumpToTimestamp(long targetTimestampNs)
+    {
         InitializeFilesAndCandlesMode();
 
         if (_uiFileIndex is null || _uiFileIndex.Count == 0)
             return false;
 
+        DateTimeOffset target;
+        try
+        {
+            target = DateTimeOffset.FromUnixTimeSeconds(
+                targetTimestampNs / 1_000_000_000L);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return false;
+        }
+
+        uint targetYmd = checked((uint)(
+            target.Year * 10_000 + target.Month * 100 + target.Day));
         int fileIdx = FindUiFileIndex(targetYmd);
         if (fileIdx < 0)
             return false;
 
-        return JumpToFileIndex(fileIdx, goToStart);
+        var (startYmd, endYmd) = _uiFileIndex.Read(fileIdx);
+        if (targetYmd < startYmd || targetYmd > endYmd)
+            return false;
+
+        DateTime dayStartUtc = new(
+            target.Year,
+            target.Month,
+            target.Day,
+            0,
+            0,
+            0,
+            DateTimeKind.Utc);
+        long dayEndNs = checked(
+            (new DateTimeOffset(dayStartUtc).ToUnixTimeSeconds() + 86_400L) *
+            1_000_000_000L);
+
+        string targetPath = GetCandleDataPath(startYmd, endYmd);
+        using var targetIndex = new CandleIndex();
+        targetIndex.Load(targetPath);
+        int targetCandleIdx = targetIndex.FindFirstAtOrAfterTimestamp(targetTimestampNs);
+        if (targetCandleIdx < 0 || targetIndex.Read(targetCandleIdx).Ts >= dayEndNs)
+            return false;
+
+        ResetNextNavigationState();
+        ResetPreviousNavigationState();
+        _uiFileIndex.ResetCursor();
+        _uiFileIndex.ResetCursorPrevious();
+        _uiFileStep = _uiFileIndex.FilesNext(fileIdx, UiFileRange);
+        SetPendingFilesFromStep(_uiFileStep, useWindow: true);
+        _uiPendingFilePos = _uiPendingFileIdxs.IndexOf(fileIdx);
+        if (_uiPendingFilePos < 0)
+            return false;
+
+        LoadCandlesForFile(fileIdx);
+        _uiCandleStep = _uiCandleIndex!.CandlesNext(targetCandleIdx, UiCandleRange);
+        ApplyCandleStepToWindow(_uiCandleStep, replaceWindow: true, resetView: false);
+        _uiCurrentFileIdx = fileIdx;
+        _currentIdx = fileIdx;
+        _centerTimeSec = targetIndex.Read(targetCandleIdx).Ts / 1_000_000_000.0;
+        InvalidateVisual();
+        return _ringCount > 0;
+    }
+
+    internal bool TryGetAvailableDateRange(
+        out DateOnly firstDate,
+        out DateOnly lastDate,
+        out DateOnly suggestedDate,
+        out TimeOnly suggestedTime)
+    {
+        firstDate = default;
+        lastDate = default;
+        suggestedDate = default;
+        suggestedTime = default;
+        InitializeFilesAndCandlesMode();
+        if (_uiFileIndex is null || _uiFileIndex.Count == 0)
+            return false;
+
+        var (firstYmd, _) = _uiFileIndex.Read(0);
+        var (_, lastYmd) = _uiFileIndex.Read(_uiFileIndex.Count - 1);
+        if (!TryParseYmd(firstYmd, out firstDate) ||
+            !TryParseYmd(lastYmd, out lastDate))
+        {
+            return false;
+        }
+
+        if (!_xInited && _ringCount == 0)
+        {
+            suggestedDate = firstDate;
+            suggestedTime = TimeOnly.MinValue;
+            return true;
+        }
+
+        long suggestedTimestampNs = _xInited
+            ? checked((long)(_centerTimeSec * 1_000_000_000.0))
+            : RingTsAtLogical(_ringCount / 2);
+        try
+        {
+            DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(
+                suggestedTimestampNs / 1_000_000_000L);
+            suggestedDate = DateOnly.FromDateTime(timestamp.UtcDateTime);
+            suggestedTime = TimeOnly.FromDateTime(timestamp.UtcDateTime);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            suggestedDate = firstDate;
+            suggestedTime = TimeOnly.MinValue;
+        }
+
+        if (suggestedDate < firstDate || suggestedDate > lastDate)
+        {
+            suggestedDate = firstDate;
+            suggestedTime = TimeOnly.MinValue;
+        }
+        return true;
+    }
+
+    private static bool TryParseYmd(uint ymd, out DateOnly date)
+    {
+        int year = (int)(ymd / 10_000);
+        int month = (int)(ymd / 100 % 100);
+        int day = (int)(ymd % 100);
+        return DateOnly.TryParseExact(
+            $"{year:D4}-{month:D2}-{day:D2}",
+            "yyyy-MM-dd",
+            out date);
     }
 
     private bool LoadAroundTimestamp(long targetTimestampNs)

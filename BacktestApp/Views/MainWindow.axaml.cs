@@ -83,9 +83,8 @@ namespace BacktestApp.Views
         }
 
 
-        public void JumpToDate(object? sender, RoutedEventArgs args)
+        public async void JumpToDate(object? sender, RoutedEventArgs args)
         {
-
             DebugMessage.Write("JumpToDate clicked");
 
             if (_chart == null)
@@ -94,8 +93,48 @@ namespace BacktestApp.Views
                 return;
             }
 
-            uint targetYmd = 20100704;
-            _chart.JumpToDate(targetYmd);
+            if (!_chart.TryGetAvailableDateRange(
+                    out DateOnly firstDate,
+                    out DateOnly lastDate,
+                    out DateOnly suggestedDate,
+                    out TimeOnly suggestedTime))
+            {
+                DatasetStatusText.Text = "No indexed date is available in this dataset.";
+                DatasetStatusText.Foreground = FindBrush(
+                    "Color.Negative",
+                    Avalonia.Media.Brushes.IndianRed);
+                return;
+            }
+
+            var dialog = new JumpToDateWindow(
+                firstDate,
+                lastDate,
+                suggestedDate,
+                suggestedTime);
+            DateTime? selectedUtc = await dialog.ShowDialog<DateTime?>(this);
+            if (!selectedUtc.HasValue)
+                return;
+
+            long targetTimestampNs = checked(
+                new DateTimeOffset(selectedUtc.Value).ToUnixTimeSeconds() *
+                1_000_000_000L);
+            if (_chart.JumpToTimestamp(targetTimestampNs))
+            {
+                DatasetStatusText.Text =
+                    $"Jumped to {selectedUtc.Value:dd/MM/yyyy HH:mm} UTC.";
+                DatasetStatusText.Foreground = FindBrush(
+                    "Color.Positive",
+                    Avalonia.Media.Brushes.LightGreen);
+            }
+            else
+            {
+                DatasetStatusText.Text =
+                    $"No candle data is available at or after " +
+                    $"{selectedUtc.Value:dd/MM/yyyy HH:mm} UTC that day.";
+                DatasetStatusText.Foreground = FindBrush(
+                    "Color.Warning",
+                    Avalonia.Media.Brushes.Orange);
+            }
 
         }
 
