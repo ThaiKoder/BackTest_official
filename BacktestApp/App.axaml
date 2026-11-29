@@ -114,6 +114,35 @@
       <Setter Property="Foreground" Value="White" />
     </Style>
 
+    <Style Selector="Button.toolbar">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="Button.toolbar:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+
+    <Style Selector="ComboBox.timeframe">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinWidth" Value="62" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
     <Style Selector="dockControls|ToolChromeControl /template/ Grid#PART_Grip">
       <Setter Property="Background" Value="{DynamicResource Color.Surface}" />
     </Style>

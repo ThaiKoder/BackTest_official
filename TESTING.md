@@ -65,6 +65,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   invalides.
 - `ConvertJsonTests` : conversion complète, doublons, filtrage du contrat,
   rollover trimestriel, remplacement atomique, diagnostic de ligne et annulation.
+- `BinaryTimeframeConverterTests` : agrégation OHLCV, trous temporels,
+  multi-conversion, doublons inter-fichiers, overflow et timeframes invalides.
 
 ### BacktestApp
 
@@ -82,7 +84,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   absence de doublon, champs complets, reprise après `Jump`, frontières dans les
   deux sens, conservation du centre/zoom et clic sans effet aux bornes.
 - `MainWindowNavigationTests` : clics headless sur les vrais boutons XAML de
-  navigation, y compris le saut de date.
+  navigation, y compris le saut de date, ouverture du sélecteur dans la barre de
+  titre et bascule 1m/3m avec mise à jour du graphique et de son libellé.
+- `TimeframeConversionWindowTests` : choix multiples, clic réel de conversion et
+  blocage sans dataset.
+- `CandleChartNavigationTests` vérifie aussi le chargement exact d'un cache 3m.
 - `ContinuityCheckerTests` : rapport de continuité, frontières et limites.
 
 ## Commandes
@@ -113,7 +119,7 @@ tests superficiels.
 
 ## État de référence du 29 novembre 2026
 
-- 119 réussis, 0 échoué, 0 ignoré.
+- 130 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ une seconde hors compilation.
 - Couverture globale indicative : 68,0 % des lignes et 57,3 % des branches.
 - Couverture des composants ciblés : `Binary` 100 %, index JSON 98,6 %, index

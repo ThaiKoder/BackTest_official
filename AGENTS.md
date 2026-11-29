@@ -22,6 +22,10 @@ au projet concerné et à ses dépendances directes.
   affectée par un échec non résolu n'est pas entièrement validée.
 - Ne jamais supprimer, désactiver ou affaiblir un test pour masquer un défaut.
 - Ne pas versionner de secret, cache, fichier temporaire ou artefact généré.
+- Avant tout commit ou push autorisé, mettre à jour spontanément la documentation
+  affectée par le changement (`DEVELOPMENT.md`, `TESTING.md` ou documentation
+  fonctionnelle), puis vérifier que comportements, commandes et chiffres ne sont
+  pas devenus obsolètes. Cette mise à jour ne nécessite pas une demande séparée.
 - Avant tout commit autorisé, contrôler `git diff --stat`, puis les différences
   ciblées, la compilation, les tests et la liste exacte des fichiers indexés.
 - Sans autorisation explicite, ne pas committer, pousser, fusionner, rebaser,

@@ -54,5 +54,20 @@ de conserver des différences révisables.
 - `.editorconfig` centralise encodage, indentation et conventions de nommage.
 - Les règles de style restent des suggestions tant que le code historique n'est
   pas nettoyé ; les activer progressivement comme erreurs.
-- La CI devra exécuter la compilation et les 117 tests, puis vérifier le format
+- La CI devra exécuter la compilation et les 130 tests, puis vérifier le format
   sans modifier automatiquement le dépôt.
+
+## Caches de timeframes
+
+- La minute reste la source de vérité dans `data/bin`.
+- Le bouton `Convert data` permet de générer plusieurs timeframes en une seule
+  lecture : 3, 5, 10, 15 et 30 minutes, 1, 2 et 4 heures, ou 1 jour.
+- Les caches sont stockés dans `data/bin/timeframes/<timeframe>` avec le même
+  format binaire de 45 octets par bougie et un index local.
+- Une bougie agrégée utilise le premier open, le plus haut high, le plus bas low,
+  le dernier close et la somme des volumes. Les timestamps sont alignés sur UTC.
+- Les trous ne sont pas comblés artificiellement et les doublons aux frontières
+  de fichiers sont ignorés.
+- Les fichiers `.tmp` sont publiés seulement après une conversion complète ; une
+  annulation préserve les caches existants.
+- Le sélecteur de timeframe n'affiche que la minute et les caches locaux valides.

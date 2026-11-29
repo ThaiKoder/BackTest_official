@@ -362,8 +362,7 @@ public sealed partial class CandleChartControl
 
         var (startYmd, endYmd) = _uiFileIndex.Read(fileIdx);
 
-        string filePath = GetDataPath(
-            $"glbx-mdp3-{startYmd}-{endYmd}.ohlcv-1m.bin");
+        string filePath = GetCandleDataPath(startYmd, endYmd);
 
         _uiCandleIndex?.Dispose();
         _uiCandleIndex = new CandleIndex();

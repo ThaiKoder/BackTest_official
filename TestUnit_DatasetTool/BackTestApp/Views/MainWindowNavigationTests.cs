@@ -1,10 +1,14 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BacktestApp.Controls;
 using BacktestApp.Views;
+using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
 
 namespace DatasetToolTest.BackTestApp.Views;
@@ -12,6 +16,77 @@ namespace DatasetToolTest.BackTestApp.Views;
 [Collection(CandleChartTestCollection.Name)]
 public sealed class MainWindowNavigationTests
 {
+    [AvaloniaFact]
+    public void Timeframe_Selector_Switches_Chart_And_Visible_Label()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        BinaryTimeframeConverter.Convert(
+            data.DirectoryPath,
+            data.PathFor("timeframes"),
+            [3]);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            ComboBox selector = Assert.Single(
+                window.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "TimeframeSelector");
+
+            selector.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("3m", selector.SelectedItem?.ToString());
+            Assert.Equal(4, window.AttachedChart!.Test_GetRingCandles().Count);
+            TextBlock label = Assert.Single(
+                window.GetVisualDescendants().OfType<TextBlock>(),
+                textBlock => textBlock.Name == "ChartTimeframeText");
+            Assert.Equal("3 minutes", label.Text);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Timeframe_Selector_Opens_When_Clicked_In_Custom_Header()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 10);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow();
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            ComboBox selector = Assert.Single(
+                window.GetVisualDescendants().OfType<ComboBox>(),
+                comboBox => comboBox.Name == "TimeframeSelector");
+            Point clickPoint = selector.TranslatePoint(
+                new Point(selector.Bounds.Width - 8, selector.Bounds.Height / 2),
+                window)!.Value;
+
+            window.MouseDown(clickPoint, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(clickPoint, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(selector.IsDropDownOpen);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
     [AvaloniaFact]
     public void Navigation_Buttons_Drive_The_Real_Chart_Control()
     {

@@ -1,4 +1,5 @@
 using BacktestApp.Controls;
+using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
 
 namespace DatasetToolTest.BackTestApp.Controls;
@@ -6,6 +7,29 @@ namespace DatasetToolTest.BackTestApp.Controls;
 [Collection(CandleChartTestCollection.Name)]
 public sealed class CandleChartNavigationTests
 {
+    [Fact]
+    public void SwitchTimeframe_Loads_Precomputed_Candles_With_Exact_Ohlcv()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [3]);
+        using var chart = CreateChart(data);
+
+        bool switched = chart.SwitchTimeframe(Path.Combine(cacheRoot, "3m"), "3m");
+
+        Assert.True(switched);
+        var candles = chart.Test_GetRingCandles();
+        Assert.Equal(4, candles.Count);
+        Assert.Equal(10_000, candles[0].O);
+        Assert.Equal(10_012, candles[0].H);
+        Assert.Equal(9_990, candles[0].L);
+        Assert.Equal(10_007, candles[0].C);
+        Assert.Equal((uint)303, candles[0].V);
+        Assert.Equal((byte)1, candles[0].Sym);
+        Assert.Equal(candles.Count, candles.Select(candle => candle.Ts).Distinct().Count());
+    }
+
     [Fact]
     public void Next_Traverses_All_Files_Without_Loss_Duplicate_Or_Field_Corruption()
     {

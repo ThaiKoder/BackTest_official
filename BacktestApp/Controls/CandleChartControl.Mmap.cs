@@ -527,7 +527,7 @@ public sealed partial class CandleChartControl
     {
         uint start = _starts[idx];
         uint end = _ends[idx];
-        return GetDataPath($"glbx-mdp3-{start}-{end}.ohlcv-1m.bin");
+        return GetCandleDataPath(start, end);
     }
 
     private MmapCandleFile? TryOpenFile(int idx)

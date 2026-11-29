@@ -90,12 +90,22 @@ les tests concernés pour déterminer ce qui reste réellement à faire.
 ### Avant tout commit autorisé
 
 1. Examiner d'abord `git diff --stat`, puis `git diff -- <fichiers concernés>`.
-2. Compiler les projets impactés.
-3. Exécuter les tests concernés et élargir le périmètre selon les dépendances.
-4. Distinguer clairement tout échec préexistant d'une nouvelle régression.
-5. Vérifier que seuls les fichiers pertinents sont indexés avec
+2. Mettre à jour sans demande supplémentaire la documentation affectée, puis
+   vérifier les exemples, commandes, comportements décrits et chiffres de tests.
+3. Compiler les projets impactés.
+4. Exécuter les tests concernés et élargir le périmètre selon les dépendances.
+5. Distinguer clairement tout échec préexistant d'une nouvelle régression.
+6. Vérifier que seuls les fichiers pertinents sont indexés avec
    `git diff --cached --name-only` et relire leur différence indexée.
-6. Proposer le message de commit et attendre l'autorisation explicite.
+7. Proposer le message de commit et attendre l'autorisation explicite.
+
+### Avant tout push autorisé
+
+1. Vérifier que le commit à pousser correspond au périmètre autorisé.
+2. Relire la documentation associée et corriger toute information devenue
+   obsolète depuis la dernière validation, sans attendre une nouvelle demande.
+3. Vérifier l'état Git, la branche et le résultat des validations concernées.
+4. Pousser sans réécrire l'historique, sauf autorisation explicite distincte.
 
 Un changement n'est pas entièrement validé si sa compilation, ses tests
 pertinents ou une régression associée restent en échec.

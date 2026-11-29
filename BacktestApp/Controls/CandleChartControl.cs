@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using BacktestApp.Indicators;
 using Avalonia.Media;
 using static BacktestApp.Controls.DebugMessage;
@@ -25,15 +26,68 @@ namespace BacktestApp.Controls;
 /// </summary>
 public sealed partial class CandleChartControl : Control, IDisposable
 {
+    public static readonly StyledProperty<string> TimeframeDisplayNameProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(
+            nameof(TimeframeDisplayName),
+            "1 minute");
+
+    public string TimeframeDisplayName
+    {
+        get => GetValue(TimeframeDisplayNameProperty);
+        private set => SetValue(TimeframeDisplayNameProperty, value);
+    }
+
     private static string? _defaultDataDirectoryOverride;
     private string _dataDirectory =
         _defaultDataDirectoryOverride ?? Path.Combine("data", "bin");
+    private string _timeframeSlug = "1m";
 
     private string GetDataPath(string fileName)
         => Path.Combine(_dataDirectory, fileName);
 
+    private string GetCandleDataPath(uint startYmd, uint endYmd)
+        => GetDataPath(
+            $"glbx-mdp3-{startYmd}-{endYmd}.ohlcv-{_timeframeSlug}.bin");
+
     internal static void Test_SetDefaultDataDirectory(string? path)
         => _defaultDataDirectoryOverride = path;
+
+    internal bool SwitchTimeframe(string dataDirectory, string timeframeSlug)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(timeframeSlug);
+
+        string fullDirectory = Path.GetFullPath(dataDirectory);
+        if (!File.Exists(Path.Combine(fullDirectory, "_index.bin")))
+            return false;
+        if (!Directory.EnumerateFiles(
+                fullDirectory,
+                $"*.ohlcv-{timeframeSlug}.bin",
+                SearchOption.TopDirectoryOnly).Any())
+        {
+            return false;
+        }
+
+        Dispose();
+        _bins = null;
+        _currentBinPath = null;
+        _starts = Array.Empty<uint>();
+        _ends = Array.Empty<uint>();
+        _dataDirectory = fullDirectory;
+        _timeframeSlug = timeframeSlug;
+        TimeframeDisplayName = GetTimeframeDisplayName(timeframeSlug);
+        InitializeFilesAndCandlesMode();
+        InvalidateVisual();
+        return _ringCount > 0;
+    }
+
+    private static string GetTimeframeDisplayName(string timeframeSlug)
+    {
+        TimeframeSpec? timeframe = BinaryTimeframeConverter.SupportedTimeframes
+            .Cast<TimeframeSpec?>()
+            .FirstOrDefault(item => item?.Slug == timeframeSlug);
+        return timeframe?.DisplayName ?? timeframeSlug;
+    }
 
     // =========================
     // Indicators (black-box)

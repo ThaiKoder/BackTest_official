@@ -29,7 +29,7 @@
             BorderBrush="{DynamicResource Color.Border}"
             BorderThickness="0,0,0,1"
             PointerPressed="Header_PointerPressed">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
         <Border Grid.Column="0"
                 Width="24"
                 Height="24"
@@ -66,25 +66,42 @@
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
                     Spacing="8">
-          <Border Padding="0"
-                  Background="Transparent">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Ellipse Width="6"
-                       Height="6"
-                       VerticalAlignment="Center"
-                       Fill="{DynamicResource Color.Accent}" />
-              <TextBlock Text="NQ · 1m"
-                         FontSize="12"
-                         FontWeight="SemiBold" />
-            </StackPanel>
-          </Border>
+          <Ellipse Width="6"
+                   Height="6"
+                   VerticalAlignment="Center"
+                   Fill="{DynamicResource Color.Accent}" />
+          <TextBlock Text="NQ"
+                     VerticalAlignment="Center"
+                     FontSize="12"
+                     FontWeight="SemiBold" />
+          <ComboBox x:Name="TimeframeSelector"
+                    Classes="timeframe"
+                    SelectionChanged="TimeframeSelector_SelectionChanged"
+                    ToolTip.Tip="Use a locally converted candle timeframe"
+                    AutomationProperties.Name="Candle timeframe" />
           <TextBlock Text="Historical data"
                      VerticalAlignment="Center"
                      Foreground="{DynamicResource Color.Text.Secondary}"
                      FontSize="12" />
         </StackPanel>
 
-        <StackPanel Grid.Column="4"
+        <Button x:Name="ConvertTimeframesButton"
+                Grid.Column="4"
+                Classes="toolbar"
+                Margin="0,0,8,0"
+                Click="ConvertTimeframes_Click"
+                ToolTip.Tip="Precompute local candle timeframes"
+                AutomationProperties.Name="Convert candle timeframes">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Width="15"
+                      Height="15"
+                      Data="{StaticResource Icon.DataHistogram}"
+                      Foreground="{DynamicResource Color.Warning}" />
+            <TextBlock Text="Convert data" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Grid.Column="5"
                     Margin="0,0,12,0"
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
@@ -99,7 +116,7 @@
                      FontSize="11" />
         </StackPanel>
 
-        <Button Grid.Column="5"
+        <Button Grid.Column="6"
                 Classes="chrome"
                 Click="Minimize_Click"
                 AutomationProperties.Name="Minimize window">
@@ -108,7 +125,7 @@
                     Height="13" />
         </Button>
 
-        <Button Grid.Column="6"
+        <Button Grid.Column="7"
                 Classes="chrome"
                 Click="Maximize_Click"
                 AutomationProperties.Name="Maximize window">
@@ -117,7 +134,7 @@
                     Height="12" />
         </Button>
 
-        <Button Grid.Column="7"
+        <Button Grid.Column="8"
                 Classes="chrome close"
                 Click="Close_Click"
                 AutomationProperties.Name="Close window">
@@ -242,7 +259,8 @@
                       <TextBlock Text="NQ FUTURES"
                                  FontSize="11"
                                  FontWeight="Medium" />
-                      <TextBlock Text="1 minute"
+                      <TextBlock x:Name="ChartTimeframeText"
+                                 Text="{Binding TimeframeDisplayName, ElementName=SkiaChart}"
                                  FontSize="11"
                                  Foreground="{DynamicResource Color.Text.Secondary}" />
                     </StackPanel>
