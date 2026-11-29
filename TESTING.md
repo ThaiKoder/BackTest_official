@@ -91,6 +91,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `CandleChartNavigationTests` vérifie aussi le chargement exact d'un cache 3m.
 - La bascule `1m → 5m → 1m` vérifie la conservation exacte du centre, du zoom X,
   de la vue Y et le rapport de largeur temporelle `5:1` entre les bougies.
+- Un test Avalonia headless glisse réellement l'axe X dans les deux sens et
+  vérifie l'étirement/compression, l'ancrage temporel et l'absence d'effet sur Y.
 - `ContinuityCheckerTests` : rapport de continuité, frontières et limites.
 - `JsonDatasetImporterTests` : import d'un dossier multi-fichiers, exclusion des
   JSON annexes, intervalles `1s`/`1m`/personnalisés, Unix nanoseconde, prix
@@ -135,7 +137,7 @@ tests superficiels.
 
 ## État de référence du 29 novembre 2026
 
-- 161 réussis, 0 échoué, 0 ignoré.
+- 162 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ une seconde hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

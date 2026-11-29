@@ -1,3 +1,4 @@
+using Avalonia;
 using DatasetTool;
 using System;
 using System.Collections.Generic;
@@ -87,6 +88,9 @@ public sealed partial class CandleChartControl
 
     internal double Test_GetCandlePitchPixels()
         => EstimateDtSecondsWindow() / _secondsPerPixel;
+
+    internal Rect Test_GetPlotRect()
+        => GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
 
     internal IReadOnlyList<CandleIndex.CandleItem> Test_GetLastAddedCandles()
     {

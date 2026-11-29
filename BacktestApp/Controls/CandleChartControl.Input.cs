@@ -38,6 +38,7 @@ public sealed partial class CandleChartControl
         _mousePlotPosition = p;
 
         bool inYAxis = p.X < plot.Left && p.Y >= plot.Top && p.Y <= plot.Bottom;
+        bool inXAxis = p.Y > plot.Bottom && p.X >= plot.Left && p.X <= plot.Right;
 
         _lastPoint = p;
 
@@ -46,6 +47,17 @@ public sealed partial class CandleChartControl
             _isZoomingY = true;
             _yZoomAnchorT = (plot.Bottom - p.Y) / plot.Height;
             _yZoomAnchorPrice = YToPrice(p.Y, plot);
+
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        if (inXAxis)
+        {
+            _isZoomingX = true;
+            _xZoomAnchorT = (p.X - plot.Left) / plot.Width;
+            _xZoomAnchorTime = ScreenXToWorldTime(p.X, plot);
 
             e.Pointer.Capture(this);
             e.Handled = true;
@@ -62,6 +74,7 @@ public sealed partial class CandleChartControl
         base.OnPointerReleased(e);
 
         _isPanning = false;
+        _isZoomingX = false;
         _isZoomingY = false;
         e.Pointer.Capture(null);
 
@@ -91,7 +104,7 @@ public sealed partial class CandleChartControl
         _mousePlotPosition = p;
 
         // --- Hover quand on ne pan/zoom pas ---
-        if (!_isPanning && !_isZoomingY)
+        if (!_isPanning && !_isZoomingX && !_isZoomingY)
         {
             int hit = HitTestCandleLocalIndex(p, plot);
             DebugHoverCandleIfChanged(hit);
@@ -117,6 +130,21 @@ public sealed partial class CandleChartControl
             _pricePerPixel = newPPP;
 
             _centerPrice = _yZoomAnchorPrice - (_yZoomAnchorT - 0.5) * newSpan;
+
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (_isZoomingX)
+        {
+            double factor = Math.Exp(-dx * 0.01);
+            _secondsPerPixel = Clamp(_secondsPerPixel * factor, 1e-6, 1e6);
+            ClampZoomToGapWindow();
+
+            double newSpan = plot.Width * _secondsPerPixel;
+            _centerTimeSec = _xZoomAnchorTime - (_xZoomAnchorT - 0.5) * newSpan;
+            EnsureWindowAroundView(plot);
 
             InvalidateVisual();
             e.Handled = true;

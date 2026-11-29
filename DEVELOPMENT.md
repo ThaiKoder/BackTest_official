@@ -76,6 +76,10 @@ de conserver des différences révisables.
   Les largeurs restent proportionnelles au temps : à zoom identique, la cellule
   d'une bougie 5 minutes occupe exactement cinq fois celle d'une bougie 1 minute,
   dans les deux sens, sans recentrage automatique.
+- Un glisser horizontal directement sur l'axe X étire ou comprime l'échelle du
+  temps. Le timestamp situé sous le point d'ancrage reste fixe, comme avec la
+  molette, et la vue Y n'est pas modifiée. Un glisser dans la zone du graphique
+  conserve son rôle de déplacement horizontal et vertical.
 
 ## Jeux de données JSON locaux
 

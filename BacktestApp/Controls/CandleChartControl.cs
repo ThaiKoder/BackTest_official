@@ -263,10 +263,13 @@ public sealed partial class CandleChartControl : Control, IDisposable
     // Interaction state
     // =========================
     private bool _isPanning;
+    private bool _isZoomingX;
     private bool _isZoomingY;
     private Point _lastPoint;
     private double _yZoomAnchorPrice;
     private double _yZoomAnchorT;
+    private double _xZoomAnchorTime;
+    private double _xZoomAnchorT;
 
     // =========================
     // View state

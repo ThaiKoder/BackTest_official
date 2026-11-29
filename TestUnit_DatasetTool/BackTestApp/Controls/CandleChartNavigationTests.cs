@@ -1,3 +1,9 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
 using BacktestApp.Controls;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
@@ -7,6 +13,61 @@ namespace DatasetToolTest.BackTestApp.Controls;
 [Collection(CandleChartTestCollection.Name)]
 public sealed class CandleChartNavigationTests
 {
+    [AvaloniaFact]
+    public void Dragging_XAxis_Stretches_Time_Around_The_Anchor_Without_Panning()
+    {
+        using var data = new TemporaryBinaryDataset();
+        IReadOnlyList<TemporaryBinaryDataset.Candle> candles =
+            data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window
+        {
+            Width = 800,
+            Height = 500,
+            Content = chart
+        };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            double centerTimeSec = candles[30].Ts / 1_000_000_000.0;
+            chart.Test_SetViewState(
+                centerTimeSec,
+                secondsPerPixel: 1,
+                centerPrice: 29_675.25,
+                pricePerPixel: 1.75);
+            var before = chart.Test_GetViewState();
+            Rect plot = chart.Test_GetPlotRect();
+            Point localAxisPoint = new(plot.Center.X, plot.Bottom + 12);
+            Point axisPoint = chart.TranslatePoint(localAxisPoint, window)!.Value;
+            Point stretchedPoint = new(axisPoint.X + 50, axisPoint.Y);
+
+            window.MouseDown(axisPoint, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(stretchedPoint, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(stretchedPoint, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            var stretched = chart.Test_GetViewState();
+            Assert.True(stretched.SecondsPerPixel < before.SecondsPerPixel);
+            Assert.Equal(before.CenterTimeSec, stretched.CenterTimeSec, precision: 8);
+            Assert.Equal(before.CenterPrice, stretched.CenterPrice);
+            Assert.Equal(before.PricePerPixel, stretched.PricePerPixel);
+
+            window.MouseDown(stretchedPoint, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(axisPoint, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(axisPoint, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(before.SecondsPerPixel, chart.Test_GetViewState().SecondsPerPixel, precision: 8);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [Fact]
     public void DisplayValidation_Accepts_Realistic_FixedPoint_Futures_Prices()
     {
