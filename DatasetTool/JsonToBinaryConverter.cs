@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -30,6 +31,12 @@ namespace DatasetTool
             long tsNs = 0, o = 0, h = 0, l = 0, c = 0;
             uint v = 0;
             byte s = 0;
+            bool hasTimestamp = false;
+            bool hasOpen = false;
+            bool hasHigh = false;
+            bool hasLow = false;
+            bool hasClose = false;
+            bool hasVolume = false;
 
             while (reader.Read())
             {
@@ -58,6 +65,7 @@ namespace DatasetTool
                             reader.Read();
                             string iso = reader.GetString()!;
                             tsNs = ParseIsoToEpochNs(iso);
+                            hasTimestamp = true;
                         }
                         else
                         {
@@ -70,26 +78,31 @@ namespace DatasetTool
                 {
                     reader.Read();
                     o = ParseLongMaybeString(ref reader);
+                    hasOpen = true;
                 }
                 else if (reader.ValueTextEquals("high"))
                 {
                     reader.Read();
                     h = ParseLongMaybeString(ref reader);
+                    hasHigh = true;
                 }
                 else if (reader.ValueTextEquals("low"))
                 {
                     reader.Read();
                     l = ParseLongMaybeString(ref reader);
+                    hasLow = true;
                 }
                 else if (reader.ValueTextEquals("close"))
                 {
                     reader.Read();
                     c = ParseLongMaybeString(ref reader);
+                    hasClose = true;
                 }
                 else if (reader.ValueTextEquals("volume"))
                 {
                     reader.Read();
                     v = ParseUInt32MaybeString(ref reader);
+                    hasVolume = true;
                 }
                 else if (reader.ValueTextEquals("symbol"))
                 {
@@ -103,19 +116,34 @@ namespace DatasetTool
                 }
             }
 
+            var missingFields = new List<string>(6);
+            if (!hasTimestamp) missingFields.Add("hd.ts_event");
+            if (!hasOpen) missingFields.Add("open");
+            if (!hasHigh) missingFields.Add("high");
+            if (!hasLow) missingFields.Add("low");
+            if (!hasClose) missingFields.Add("close");
+            if (!hasVolume) missingFields.Add("volume");
+
+            if (missingFields.Count > 0)
+            {
+                throw new FormatException(
+                    $"Champs obligatoires manquants: {string.Join(", ", missingFields)}");
+            }
+
             return new Candle1m(tsNs, o, h, l, c, v, s);
         }
 
         public static byte GetQuarter(long dateTicks)
         {
-            DateTime date = DateTime.UnixEpoch.AddTicks(dateTicks / 100);
+            DateTime date = DateTime.UnixEpoch.AddTicks(dateTicks / 100).Date;
             int year = date.Year;
 
             DateTime ThirdFriday(int y, int month)
             {
                 DateTime firstDay = new DateTime(y, month, 1);
-                int daysOffset = (int)firstDay.DayOfWeek % 5;
-                DateTime firstFriday = (daysOffset != 0 ? firstDay.AddDays(5 - daysOffset) : firstDay);
+                int daysUntilFriday =
+                    ((int)DayOfWeek.Friday - (int)firstDay.DayOfWeek + 7) % 7;
+                DateTime firstFriday = firstDay.AddDays(daysUntilFriday);
                 DateTime thirdFriday = firstFriday.AddDays(14);
                 return thirdFriday.AddDays(-1);
             }
@@ -383,30 +411,36 @@ namespace DatasetTool
 
         internal static long ParseIsoToEpochNs(string isoZ)
         {
+            if (string.IsNullOrWhiteSpace(isoZ))
+                throw new FormatException("Timestamp ISO vide.");
+
             int dot = isoZ.IndexOf('.');
             if (dot < 0)
             {
                 var dto = DateTimeOffset.Parse(
                     isoZ,
                     CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal);
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
-                return dto.ToUnixTimeMilliseconds() * 1_000_000L;
+                return checked(dto.ToUnixTimeSeconds() * 1_000_000_000L);
             }
 
-            int z = isoZ.IndexOf('Z', dot);
-            if (z < 0)
-                z = isoZ.Length;
+            int suffixStart = isoZ.IndexOfAny(['Z', '+', '-'], dot + 1);
+            if (suffixStart < 0)
+                throw new FormatException("Le timestamp ISO doit préciser un fuseau horaire.");
 
-            string basePart = isoZ[..dot] + "Z";
-            string fracPart = isoZ[(dot + 1)..z];
+            string basePart = isoZ[..dot] + isoZ[suffixStart..];
+            string fracPart = isoZ[(dot + 1)..suffixStart];
+
+            if (fracPart.Length == 0 || !fracPart.All(char.IsAsciiDigit))
+                throw new FormatException("Fraction de seconde ISO invalide.");
 
             var dto2 = DateTimeOffset.Parse(
                 basePart,
                 CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal);
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
-            long baseNs = dto2.ToUnixTimeMilliseconds() * 1_000_000L;
+            long baseNs = checked(dto2.ToUnixTimeSeconds() * 1_000_000_000L);
 
             if (fracPart.Length > 9)
                 fracPart = fracPart[..9];

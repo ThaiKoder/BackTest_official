@@ -19,7 +19,7 @@ public sealed class Binary : IDisposable
         if (!fileInfo.Exists)
             throw new FileNotFoundException(binPath);
 
-        if (fileInfo.Length % CandleSize != 0)
+        if (fileInfo.Length <= 0 || fileInfo.Length % CandleSize != 0)
             throw new InvalidDataException("Fichier corrompu (taille invalide)");
 
         _candleCount = fileInfo.Length / CandleSize;

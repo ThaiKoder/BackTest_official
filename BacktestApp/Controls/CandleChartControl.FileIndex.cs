@@ -85,7 +85,7 @@ public sealed partial class CandleChartControl
             var info = new FileInfo(fileNamePath);
             _fileSize = info.Length;
 
-            if (_fileSize % IndexSize != 0)
+            if (_fileSize <= 0 || _fileSize % IndexSize != 0)
                 throw new InvalidDataException($"Le fichier ne contient pas des records de {IndexSize} bytes.");
 
             _count = _fileSize / IndexSize;

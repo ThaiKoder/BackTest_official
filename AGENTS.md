@@ -40,3 +40,5 @@ l'historique ni tous les tests pour une modification locale.
 
 - [GIT_WORKFLOW.md](GIT_WORKFLOW.md) : conventions Git, sécurité, checklist et
   stratégie de versionnement proposée.
+- [TESTING.md](TESTING.md) : cartographie, commandes, conventions et lacunes de
+  la suite de tests.

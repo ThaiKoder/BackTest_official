@@ -1,94 +1,52 @@
-﻿using DatasetTool;
-using System;
-using System.Globalization;
+using DatasetTool;
 using System.Text;
 using System.Text.Json;
-using Xunit;
 
 namespace DatasetToolTest.JsonToBinaryConverterTest;
 
-public class ParseLongMaybeStringTests
+public sealed class ParseLongMaybeStringTests
 {
-    private static long Call(ref Utf8JsonReader reader)
-        => JsonToBinaryConverter.ParseLongMaybeString(ref reader);
-
-    [Fact]
-    public void Parse_Number_Token()
+    [Theory]
+    [InlineData("123456", 123456L)]
+    [InlineData("\"123456\"", 123456L)]
+    [InlineData("-42", -42L)]
+    [InlineData("\"-42\"", -42L)]
+    [InlineData("0", 0L)]
+    [InlineData("9223372036854775807", long.MaxValue)]
+    [InlineData("-9223372036854775808", long.MinValue)]
+    public void ParseLongMaybeString_Accepts_Valid_Integer_Representations(
+        string json,
+        long expected)
     {
-        // Arrange
-        var json = "123456";
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
-        reader.Read(); // Positionne sur Number
-
-        // Act
-        var result = Call(ref reader);
-
-        // Assert
-        Assert.Equal(123456L, result);
+        Assert.Equal(expected, Parse(json));
     }
 
-    [Fact]
-    public void Parse_String_Token()
+    [Theory]
+    [InlineData("\"abc\"")]
+    [InlineData("\"9223372036854775808\"")]
+    [InlineData("9223372036854775808")]
+    [InlineData("1.5")]
+    public void ParseLongMaybeString_Rejects_Invalid_Or_Overflowing_Numbers(string json)
     {
-        // Arrange
-        var json = "\"123456\"";
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
-        reader.Read(); // Positionne sur String
-
-        // Act
-        var result = Call(ref reader);
-
-        // Assert
-        Assert.Equal(123456L, result);
+        Assert.ThrowsAny<Exception>(() => Parse(json));
     }
 
-    [Fact]
-    public void Parse_Negative_Number()
+    [Theory]
+    [InlineData("true", "True")]
+    [InlineData("null", "Null")]
+    [InlineData("{}", "StartObject")]
+    public void ParseLongMaybeString_Reports_Unexpected_Token(string json, string token)
     {
-        var json = "-42";
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
-        reader.Read();
+        var exception = Assert.Throws<FormatException>(() => Parse(json));
 
-        var result = Call(ref reader);
-
-        Assert.Equal(-42L, result);
+        Assert.Contains("Nombre invalide", exception.Message);
+        Assert.Contains(token, exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-
-    [Fact]
-    public void Parse_String_Invalid_Format_Throws()
+    private static long Parse(string json)
     {
-        var json = "\"abc\"";
         var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
-        reader.Read();
-
-        try
-        {
-            Call(ref reader);
-            Assert.True(false, "Une FormatException était attendue");
-        }
-        catch (FormatException)
-        {
-            // OK
-        }
-    }
-
-    [Fact]
-    public void Parse_Invalid_Token_Throws_With_Message()
-    {
-        var json = "true";
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
-        reader.Read(); // Bool
-
-        try
-        {
-            Call(ref reader);
-            Assert.True(false, "Une FormatException était attendue");
-        }
-        catch (FormatException ex)
-        {
-            Assert.Contains("Nombre invalide", ex.Message);
-            Assert.Contains("True", ex.Message, StringComparison.OrdinalIgnoreCase);
-        }
+        Assert.True(reader.Read());
+        return JsonToBinaryConverter.ParseLongMaybeString(ref reader);
     }
 }

@@ -59,13 +59,14 @@ namespace DatasetTool
                             if (len > 0 && line[len - 1] == (byte)'\r') len--;
 
                             if (len > 0)
+                            {
                                 ValidateOneLine(line.AsSpan(0, len));
-
-                            ok++;
+                                ok++;
+                            }
                         }
                         else
                         {
-                            ok++; // ligne vide tolérée
+                            // Ligne vide tolérée, mais ce n'est pas une candle valide.
                         }
                     }
                     catch (Exception ex)
@@ -121,13 +122,14 @@ namespace DatasetTool
             var hd = root.GetProperty("hd");
             var ts = hd.GetProperty("ts_event").GetString();
             if (string.IsNullOrWhiteSpace(ts)) throw new FormatException("hd.ts_event manquant");
+            _ = JsonToBinaryConverter.ParseIsoToEpochNs(ts);
 
             // champs prix/volume (string ou number)
             _ = ParseLong(root, "open");
             _ = ParseLong(root, "high");
             _ = ParseLong(root, "low");
             _ = ParseLong(root, "close");
-            _ = ParseLong(root, "volume");
+            _ = ParseUInt32(root, "volume");
         }
 
         private static long ParseLong(JsonElement root, string prop)
@@ -137,6 +139,21 @@ namespace DatasetTool
             {
                 JsonValueKind.String => long.Parse(el.GetString()!, CultureInfo.InvariantCulture),
                 JsonValueKind.Number => el.GetInt64(),
+                _ => throw new FormatException($"{prop} invalide (kind={el.ValueKind})")
+            };
+        }
+
+        private static uint ParseUInt32(JsonElement root, string prop)
+        {
+            var el = root.GetProperty(prop);
+            return el.ValueKind switch
+            {
+                JsonValueKind.String when uint.TryParse(
+                    el.GetString(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var value) => value,
+                JsonValueKind.Number when el.TryGetUInt32(out var value) => value,
                 _ => throw new FormatException($"{prop} invalide (kind={el.ValueKind})")
             };
         }

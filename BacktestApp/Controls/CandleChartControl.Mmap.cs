@@ -32,7 +32,10 @@ public sealed partial class CandleChartControl
             long byteLen = fi.Length;
 
             if (byteLen <= 0 || (byteLen % CandleSize) != 0)
-                DebugMessage.Write($"[MmapCandleFile] WARNING: file size {byteLen} not multiple of {CandleSize}");
+            {
+                throw new InvalidDataException(
+                    $"Le fichier candle doit contenir un nombre entier de records de {CandleSize} bytes.");
+            }
 
             Count = byteLen / CandleSize;
 

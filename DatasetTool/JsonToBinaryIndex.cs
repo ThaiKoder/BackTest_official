@@ -1,267 +1,201 @@
-﻿using System;
-using System.Diagnostics;
-using System.IO;
+using System.Globalization;
 using System.IO.Enumeration;
-using System.Threading;
 
-namespace DatasetTool
+namespace DatasetTool;
+
+public static class JsonToBinaryIndex
 {
-    public static class JsonToBinaryIndex
+    public const int RecordSize = 8;
+
+    public static void BuildRangesFromJsonFilenames_FastestPractical(
+        string jsonDir,
+        string outBinPath,
+        CancellationToken ct = default)
     {
-        public const int RecordSize = 8;
+        if (!Directory.Exists(jsonDir))
+            throw new DirectoryNotFoundException(jsonDir);
 
-        public static void BuildRangesFromJsonFilenames_FastestPractical(string jsonDir, string outBinPath, CancellationToken ct = default)
+        string tmpPath = outBinPath + ".tmp";
+        if (File.Exists(tmpPath))
+            File.Delete(tmpPath);
+
+        var files = new FileSystemEnumerable<string>(
+            jsonDir,
+            (ref FileSystemEntry entry) => entry.FileName.ToString(),
+            new EnumerationOptions
+            {
+                RecurseSubdirectories = false,
+                IgnoreInaccessible = true,
+                ReturnSpecialDirectories = false,
+                MatchCasing = MatchCasing.CaseInsensitive
+            });
+
+        files.ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+            !entry.IsDirectory &&
+            entry.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+
+        try
         {
-            if (!Directory.Exists(jsonDir))
-                throw new DirectoryNotFoundException(jsonDir);
-
-            using var outFs = new FileStream(
-                outBinPath, FileMode.Create, FileAccess.Write, FileShare.None,
-                bufferSize: 1 << 20, options: FileOptions.SequentialScan);
-
-            byte[] writeBuf = new byte[1 << 20];
-            int w = 0;
-
-            var e = new FileSystemEnumerable<string>(
-                jsonDir,
-                (ref FileSystemEntry entry) => entry.FileName.ToString(),
-                new EnumerationOptions
-                {
-                    RecurseSubdirectories = false,
-                    IgnoreInaccessible = true,
-                    ReturnSpecialDirectories = false,
-                    MatchCasing = MatchCasing.CaseInsensitive
-                });
-
-            e.ShouldIncludePredicate = (ref FileSystemEntry entry) =>
-                !entry.IsDirectory &&
-                entry.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
-
-            int idx = 0;
-
-
-            foreach (var fileName in e)
+            var ranges = new List<(uint StartYmd, uint EndYmd)>();
+            foreach (string fileName in files)
             {
                 ct.ThrowIfCancellationRequested();
+                ranges.Add(ParseRange(fileName));
+            }
 
-                //int startInt = (idx * 2 + 1) % 100;
-                //int endInt = (idx * 2 + 2) % 100;
+            ranges.Sort(static (left, right) =>
+            {
+                int byStart = left.StartYmd.CompareTo(right.StartYmd);
+                return byStart != 0 ? byStart : left.EndYmd.CompareTo(right.EndYmd);
+            });
 
-                //if (endInt > byte.MaxValue)
-                //    throw new InvalidOperationException("Dépassement byte (idx*2).");
-
-                //byte start = (byte)startInt;
-                //byte end = (byte)endInt;
-
-                ReadOnlySpan<char> span = fileName.AsSpan();
-
-                // "20251214" (positions fixes selon ton format)
-                ReadOnlySpan<char> dateStart = span.Slice(10, 8);
-                ReadOnlySpan<char> dateEnd = span.Slice(19, 8);
-
-                // Conversion ultra rapide vers uint YYYYMMDD
-                uint startYmd =
-                    (uint)(
-                        (dateStart[0] - '0') * 10000000 +
-                        (dateStart[1] - '0') * 1000000 +
-                        (dateStart[2] - '0') * 100000 +
-                        (dateStart[3] - '0') * 10000 +
-                        (dateStart[4] - '0') * 1000 +
-                        (dateStart[5] - '0') * 100 +
-                        (dateStart[6] - '0') * 10 +
-                        (dateStart[7] - '0'));
-
-                uint endYmd =
-                    (uint)(
-                        (dateEnd[0] - '0') * 10000000 +
-                        (dateEnd[1] - '0') * 1000000 +
-                        (dateEnd[2] - '0') * 100000 +
-                        (dateEnd[3] - '0') * 10000 +
-                        (dateEnd[4] - '0') * 1000 +
-                        (dateEnd[5] - '0') * 100 +
-                        (dateEnd[6] - '0') * 10 +
-                        (dateEnd[7] - '0'));
-
-                // Flush si nécessaire
-                if (w + RecordSize > writeBuf.Length)
+            using (var output = new FileStream(
+                tmpPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 1 << 20,
+                options: FileOptions.SequentialScan))
+            using (var writer = new BinaryWriter(output))
+            {
+                foreach (var range in ranges)
                 {
-                    outFs.Write(writeBuf, 0, w);
-                    w = 0;
+                    ct.ThrowIfCancellationRequested();
+                    writer.Write(range.StartYmd);
+                    writer.Write(range.EndYmd);
                 }
-
-                //// Écriture
-                //writeBuf[w++] = start;
-                //writeBuf[w++] = end;
-
-                // startYmd (little endian)
-                writeBuf[w++] = (byte)(startYmd);
-                writeBuf[w++] = (byte)(startYmd >> 8);
-                writeBuf[w++] = (byte)(startYmd >> 16);
-                writeBuf[w++] = (byte)(startYmd >> 24);
-
-                // endYmd (little endian)
-                writeBuf[w++] = (byte)(endYmd);
-                writeBuf[w++] = (byte)(endYmd >> 8);
-                writeBuf[w++] = (byte)(endYmd >> 16);
-                writeBuf[w++] = (byte)(endYmd >> 24);
-
-                idx++;
             }
 
-            if (w > 0)
-                outFs.Write(writeBuf, 0, w);
+            File.Move(tmpPath, outBinPath, overwrite: true);
         }
-
-        private static byte ExtractYearByte(string fileName)
+        catch
         {
-            // On travaille sur le "stem" sans extension
-            string s = Path.GetFileNameWithoutExtension(fileName);
+            if (File.Exists(tmpPath))
+                File.Delete(tmpPath);
+            throw;
+        }
+    }
 
-            // scan rapide: cherche 4 digits consécutifs
-            for (int i = 0; i + 3 < s.Length; i++)
+    public static void ReadAll(string binPath, Action<uint, uint> onRecord)
+    {
+        ArgumentNullException.ThrowIfNull(onRecord);
+
+        using var stream = new FileStream(
+            binPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 1 << 20,
+            options: FileOptions.SequentialScan);
+
+        byte[] buffer = new byte[1 << 20];
+        int carry = 0;
+
+        while (true)
+        {
+            int read = stream.Read(buffer, carry, buffer.Length - carry);
+            if (read == 0)
+                break;
+
+            int total = carry + read;
+            int offset = 0;
+
+            while (offset + RecordSize <= total)
             {
-                char c0 = s[i];
-                if (c0 < '0' || c0 > '9') continue;
-
-                char c1 = s[i + 1], c2 = s[i + 2], c3 = s[i + 3];
-                if ((uint)(c1 - '0') > 9 || (uint)(c2 - '0') > 9 || (uint)(c3 - '0') > 9) continue;
-
-                int year = (c0 - '0') * 1000 + (c1 - '0') * 100 + (c2 - '0') * 10 + (c3 - '0');
-
-                // bornes raisonnables
-                if (year >= 1900 && year <= 2099)
-                    return (byte)(year % 100);
+                uint startYmd = BitConverter.ToUInt32(buffer, offset);
+                uint endYmd = BitConverter.ToUInt32(buffer, offset + 4);
+                onRecord(startYmd, endYmd);
+                offset += RecordSize;
             }
 
-            return 0;
+            carry = total - offset;
+            if (carry > 0)
+                Buffer.BlockCopy(buffer, offset, buffer, 0, carry);
         }
 
-
-        public static void ReadAll(string binPath, Action<uint, uint> onRecord)
+        if (carry != 0)
         {
-            const int RecordSize = 8;
+            throw new InvalidDataException(
+                $"Fichier corrompu: reste {carry} byte(s) (taille record={RecordSize}).");
+        }
+    }
 
-            using var fs = new FileStream(
-                binPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                bufferSize: 1 << 20, options: FileOptions.SequentialScan);
-
-            byte[] buf = new byte[1 << 20];
-            int carry = 0;
-
-            while (true)
-            {
-                int n = fs.Read(buf, carry, buf.Length - carry);
-                if (n == 0) break;
-
-                int total = carry + n;
-                int i = 0;
-
-                while (i + RecordSize <= total)
-                {
-                    uint startYmd =
-                        (uint)(buf[i + 0]
-                        | (buf[i + 1] << 8)
-                        | (buf[i + 2] << 16)
-                        | (buf[i + 3] << 24));
-
-                    uint endYmd =
-                        (uint)(buf[i + 4]
-                        | (buf[i + 5] << 8)
-                        | (buf[i + 6] << 16)
-                        | (buf[i + 7] << 24));
-
-                    onRecord(startYmd, endYmd);
-                    i += RecordSize;
-                }
-
-                carry = total - i;
-                if (carry > 0)
-                    Buffer.BlockCopy(buf, i, buf, 0, carry);
-            }
-
-            if (carry != 0)
-                throw new InvalidDataException(
-                    $"Fichier corrompu: reste {carry} byte(s) (taille record={RecordSize}).");
+    public static (uint[] starts, uint[] ends) LoadAll(string binPath)
+    {
+        byte[] data = File.ReadAllBytes(binPath);
+        if (data.Length % RecordSize != 0)
+        {
+            throw new InvalidDataException(
+                $"Fichier index corrompu: {data.Length} bytes (record={RecordSize}).");
         }
 
+        int count = data.Length / RecordSize;
+        var starts = new uint[count];
+        var ends = new uint[count];
 
-        public static (uint[] starts, uint[] ends) LoadAll(string binPath)
+        for (int i = 0, offset = 0; i < count; i++, offset += RecordSize)
         {
-            byte[] data = File.ReadAllBytes(binPath);
-
-            if (data.Length % RecordSize != 0)
-                throw new InvalidDataException($"Fichier index corrompu: {data.Length} bytes (record={RecordSize}).");
-
-            int n = data.Length / RecordSize;
-            var starts = new uint[n];
-            var ends = new uint[n];
-
-            int o = 0;
-            for (int i = 0; i < n; i++)
-            {
-                uint s = (uint)(data[o + 0]
-                    | (data[o + 1] << 8)
-                    | (data[o + 2] << 16)
-                    | (data[o + 3] << 24));
-
-                uint e = (uint)(data[o + 4]
-                    | (data[o + 5] << 8)
-                    | (data[o + 6] << 16)
-                    | (data[o + 7] << 24));
-
-                starts[i] = s;
-                ends[i] = e;
-                o += RecordSize;
-            }
-
-            return (starts, ends);
+            starts[i] = BitConverter.ToUInt32(data, offset);
+            ends[i] = BitConverter.ToUInt32(data, offset + 4);
         }
 
+        return (starts, ends);
+    }
 
-        /// <summary>
-        /// Retourne l'index du record à utiliser.
-        /// - Si target est dans un intervalle : retourne cet index.
-        /// - Sinon : retourne le précédent si possible, sinon le suivant.
-        /// </summary>
-        public static int FindBestIndex(uint[] starts, uint[] ends, uint targetYmd)
+    public static int FindBestIndex(uint[] starts, uint[] ends, uint targetYmd)
+    {
+        ArgumentNullException.ThrowIfNull(starts);
+        ArgumentNullException.ThrowIfNull(ends);
+        if (starts.Length != ends.Length)
+            throw new ArgumentException("starts et ends doivent avoir la même longueur.");
+
+        if (starts.Length == 0)
+            return -1;
+
+        int low = 0;
+        int high = starts.Length;
+        while (low < high)
         {
-            int n = starts.Length;
-            if (n == 0) return -1;
-
-            // Trouver le dernier i tel que starts[i] <= target (upper_bound - 1)
-            int lo = 0, hi = n; // hi exclusif
-            while (lo < hi)
-            {
-                int mid = lo + ((hi - lo) >> 1);
-                if (starts[mid] <= targetYmd) lo = mid + 1;
-                else hi = mid;
-            }
-
-            int i = lo - 1;
-
-            // Si tout est > target : pas de précédent => prendre le premier (suivant)
-            if (i < 0) return 0;
-
-            // Si match dans l'intervalle => parfait
-            if (targetYmd <= ends[i]) return i;
-
-            // Sinon : trou après i. Ta règle => prendre le précédent si possible (donc i)
-            // Si tu préfères prendre le suivant quand target est plus proche du suivant, dis-moi.
-            return i;
-        } 
-
-        private static void getDates(string fileName)
-        {
-            ReadOnlySpan<char> span = fileName.AsSpan();
-
-            // extraction directe (ultra rapide, zéro allocation intermédiaire)
-            ReadOnlySpan<char> date1 = span.Slice(10, 8);
-            ReadOnlySpan<char> date2 = span.Slice(19, 8);
-
-            Debug.WriteLine($"{date1} | {date2}");
-
-
+            int middle = low + ((high - low) >> 1);
+            if (starts[middle] <= targetYmd)
+                low = middle + 1;
+            else
+                high = middle;
         }
-    
+
+        int index = low - 1;
+        return index < 0 ? 0 : index;
+    }
+
+    private static (uint StartYmd, uint EndYmd) ParseRange(string fileName)
+    {
+        if (fileName.Length < 27 ||
+            !fileName.StartsWith("glbx-mdp3-", StringComparison.OrdinalIgnoreCase) ||
+            fileName[18] != '-')
+            throw new FormatException($"Nom de fichier JSON invalide: {fileName}");
+
+        string startText = fileName.Substring(10, 8);
+        string endText = fileName.Substring(19, 8);
+
+        if (!DateOnly.TryParseExact(
+                startText,
+                "yyyyMMdd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var start) ||
+            !DateOnly.TryParseExact(
+                endText,
+                "yyyyMMdd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var end) ||
+            end < start)
+        {
+            throw new FormatException($"Plage de dates invalide dans: {fileName}");
+        }
+
+        return (
+            uint.Parse(startText, CultureInfo.InvariantCulture),
+            uint.Parse(endText, CultureInfo.InvariantCulture));
     }
 }

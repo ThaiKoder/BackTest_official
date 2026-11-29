@@ -8,6 +8,19 @@ namespace BacktestApp.Indicators;
 
 public sealed class SilverBulletIfvgTargetIndicator : IGraphIndicator
 {
+    internal sealed record SetupSnapshot(
+        bool IsDone,
+        bool SweptHigh,
+        bool SweptLow,
+        double SessionHigh,
+        double SessionLow,
+        bool HasFirstIfvg,
+        bool HasStopLoss,
+        double StopLossPrice,
+        bool TargetReached,
+        bool StopLossHit,
+        double TargetPrice);
+
     private sealed record Candle(
         long Ts,
         double Open,
@@ -116,6 +129,23 @@ public sealed class SilverBulletIfvgTargetIndicator : IGraphIndicator
     private const int SlProjectionCandles = 30;
 
     public string Name => _name;
+
+    internal int SetupCount => _setups.Count;
+
+    internal SetupSnapshot? CurrentSetup => _activeSetup is null
+        ? null
+        : new SetupSnapshot(
+            _activeSetup.Phase == SetupPhase.Done,
+            _activeSetup.SweptSide == SweepSide.High,
+            _activeSetup.SweptSide == SweepSide.Low,
+            _activeSetup.Session.High,
+            _activeSetup.Session.Low,
+            _activeSetup.FirstIfvg is not null,
+            _activeSetup.HasStopLoss,
+            _activeSetup.StopLossPrice,
+            _activeSetup.TargetReached,
+            _activeSetup.StopLossHit,
+            _activeSetup.TargetPrice);
 
     public SilverBulletIfvgTargetIndicator(
         string name = "Silver Bullet IFVG Target",

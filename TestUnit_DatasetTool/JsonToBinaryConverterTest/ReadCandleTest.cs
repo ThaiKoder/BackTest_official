@@ -1,167 +1,121 @@
-﻿using System;
+using DatasetTool;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using DatasetTool;
-using Xunit;
 
 namespace DatasetToolTest.JsonToBinaryConverterTest;
 
-public class ReadCandleTests
+public sealed class ReadCandleTests
 {
-    private static Candle1m ParseOne(string json)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadCandle_Parses_All_Required_Fields(bool useStrings)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var reader = new Utf8JsonReader(bytes, isFinalBlock: true, state: default);
+        string Quote(long value) => useStrings
+            ? $"\"{value.ToString(CultureInfo.InvariantCulture)}\""
+            : value.ToString(CultureInfo.InvariantCulture);
 
-        // avancer jusqu'au StartObject
-        while (reader.Read() && reader.TokenType != JsonTokenType.StartObject) { }
-        Assert.Equal(JsonTokenType.StartObject, reader.TokenType);
-
-        return JsonToBinaryConverter.ReadCandle(ref reader);
-    }
-
-    [Fact]
-    public void ReadCandle_Parses_Valid_Ohlcv_Strings()
-    {
-        string json = """
+        string json = $$"""
         {
-          "hd": { "ts_event": "2010-06-07T15:17:00.000000000Z" },
-          "open": "100",
-          "high": "110",
-          "low": "90",
-          "close": "105",
-          "volume": "1000",
-          "symbol": "GOOG"
+          "hd": { "ts_event": "2010-06-07T15:17:00.123456789Z" },
+          "open": {{Quote(100)}},
+          "high": {{Quote(110)}},
+          "low": {{Quote(90)}},
+          "close": {{Quote(105)}},
+          "volume": {{Quote(1000)}},
+          "symbol": "NQH0"
         }
         """;
 
         var candle = ParseOne(json);
 
-        //Assert.True(candle.TsNs > 0);
-        //Assert.Equal(100, candle.O);
-        //Assert.Equal(110, candle.H);
-        //Assert.Equal(90, candle.L);
-        //Assert.Equal(105, candle.C);
-        //Assert.Equal(1000, candle.V);
+        Assert.Equal(1_275_923_820_123_456_789L, candle.TsNs);
+        Assert.Equal(100, candle.O);
+        Assert.Equal(110, candle.H);
+        Assert.Equal(90, candle.L);
+        Assert.Equal(105, candle.C);
+        Assert.Equal(1000U, candle.V);
+        Assert.Equal(1, candle.SymbolCode);
     }
 
     [Fact]
-    public void ReadCandle_Parses_Valid_Ohlcv_Numbers()
+    public void ReadCandle_Accepts_Any_Order_And_Skips_Unknown_Nested_Values()
     {
-        string json = """
+        const string json = """
         {
-          "hd": { "ts_event": "2010-06-07T15:17:00Z" },
-          "open": 100,
-          "high": 110,
-          "low": 90,
+          "some_nested": { "x": [1, 2, 3], "y": { "z": true } },
           "close": 105,
-          "volume": 1000
+          "volume": 1000,
+          "open": 100,
+          "hd": { "publisher_id": 1, "ts_event": "2010-06-07T15:17:00Z" },
+          "low": 90,
+          "some_array": [{ "a": 1 }, { "b": 2 }],
+          "high": 110
         }
         """;
 
         var candle = ParseOne(json);
 
-        //Assert.True(candle.TsNs > 0);
-        //Assert.Equal(100, candle.O);
-        //Assert.Equal(110, candle.H);
-        //Assert.Equal(90, candle.L);
-        //Assert.Equal(105, candle.C);
-        //Assert.Equal(1000, candle.V);
-    }
-
-    [Fact]
-    public void ReadCandle_Works_With_Properties_In_Any_Order()
-    {
-        string json = """
-        {
-          "close": "105",
-          "volume": "1000",
-          "open": "100",
-          "hd": { "ts_event": "2010-06-07T15:17:00.000000000Z", "rtype": 33, "publisher_id": 1 },
-          "low": "90",
-          "high": "110",
-          "symbol": "GOOG",
-          "extra_field": { "a": 1, "b": 2 }
-        }
-        """;
-
-        var candle = ParseOne(json);
-
-        //Assert.Equal(100, candle.O);
-        //Assert.Equal(110, candle.H);
-        //Assert.Equal(90, candle.L);
-        //Assert.Equal(105, candle.C);
-        //Assert.Equal(1000, candle.V);
-        //Assert.True(candle.TsNs > 0);
-    }
-
-    [Fact]
-    public void ReadCandle_Skips_Unknown_Fields_And_Nested_Objects()
-    {
-        string json = """
-        {
-          "hd": { "ts_event": "2010-06-07T15:17:00.000000000Z" },
-          "open": "100",
-          "high": "110",
-          "low": "90",
-          "close": "105",
-          "volume": "1000",
-          "some_nested": { "x": [1,2,3], "y": {"z":true} },
-          "some_array": [ {"a":1}, {"b":2} ]
-        }
-        """;
-
-        var candle = ParseOne(json);
-
-        //Assert.Equal(105, candle.C);
-        //Assert.Equal(1000, candle.V);
-    }
-
-    [Fact]
-    public void ReadCandle_Throws_When_Timestamp_Missing()
-    {
-        string json = """
-        {
-          "hd": { "publisher_id": 1 },
-          "open": "100",
-          "high": "110",
-          "low": "90",
-          "close": "105",
-          "volume": "1000"
-        }
-        """;
-
-        Assert.ThrowsAny<Exception>(() => ParseOne(json));
+        Assert.Equal(100, candle.O);
+        Assert.Equal(110, candle.H);
+        Assert.Equal(90, candle.L);
+        Assert.Equal(105, candle.C);
+        Assert.Equal(1000U, candle.V);
     }
 
     [Theory]
-    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "high":"110","low":"90","close":"105","volume":"1000" }""")] // open missing
-    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":"100","low":"90","close":"105","volume":"1000" }""")] // high missing
-    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":"100","high":"110","close":"105","volume":"1000" }""")] // low missing
-    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":"100","high":"110","low":"90","volume":"1000" }""")] // close missing
-    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":"100","high":"110","low":"90","close":"105" }""")] // volume missing
-    public void ReadCandle_Throws_When_Required_Field_Missing(string json)
+    [InlineData("hd.ts_event", """{ "hd":{}, "open":0, "high":0, "low":0, "close":0, "volume":0 }""")]
+    [InlineData("open", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "high":0, "low":0, "close":0, "volume":0 }""")]
+    [InlineData("high", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":0, "low":0, "close":0, "volume":0 }""")]
+    [InlineData("low", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":0, "high":0, "close":0, "volume":0 }""")]
+    [InlineData("close", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":0, "high":0, "low":0, "volume":0 }""")]
+    [InlineData("volume", """{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":0, "high":0, "low":0, "close":0 }""")]
+    public void ReadCandle_Rejects_Each_Missing_Required_Field(string field, string json)
+    {
+        var exception = Assert.Throws<FormatException>(() => ParseOne(json));
+
+        Assert.Contains(field, exception.Message);
+    }
+
+    [Fact]
+    public void ReadCandle_Distinguishes_Zero_From_A_Missing_Field()
+    {
+        const string json = """
+        {
+          "hd": { "ts_event": "2010-06-07T15:17:00Z" },
+          "open": 0, "high": 0, "low": 0, "close": 0, "volume": 0
+        }
+        """;
+
+        var candle = ParseOne(json);
+
+        Assert.Equal(0, candle.O);
+        Assert.Equal(0, candle.H);
+        Assert.Equal(0, candle.L);
+        Assert.Equal(0, candle.C);
+        Assert.Equal(0U, candle.V);
+    }
+
+    [Theory]
+    [InlineData("""{ "hd":42, "open":1, "high":1, "low":1, "close":1, "volume":1 }""")]
+    [InlineData("""{ "hd":{"ts_event":"bad"}, "open":1, "high":1, "low":1, "close":1, "volume":1 }""")]
+    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":true, "high":1, "low":1, "close":1, "volume":1 }""")]
+    [InlineData("""{ "hd":{"ts_event":"2010-06-07T15:17:00Z"}, "open":1, "high":1, "low":1, "close":1, "volume":-1 }""")]
+    public void ReadCandle_Rejects_Invalid_Field_Types_And_Values(string json)
     {
         Assert.ThrowsAny<Exception>(() => ParseOne(json));
     }
 
-    [Fact]
-    public void ReadCandle_Parses_Nanoseconds_Fraction()
+    private static Candle1m ParseOne(string json)
     {
-        string json = """
-        {
-          "hd": { "ts_event": "2010-06-07T15:17:00.123456789Z" },
-          "open": "1",
-          "high": "1",
-          "low": "1",
-          "close": "1",
-          "volume": "1"
-        }
-        """;
+        var reader = new Utf8JsonReader(
+            Encoding.UTF8.GetBytes(json),
+            isFinalBlock: true,
+            state: default);
 
-        var c = ParseOne(json);
-
-        Assert.True(c.TsNs > 0);
-        // On ne compare pas précisément ici (timezone/parse), juste qu'il y a bien un ts
+        Assert.True(reader.Read());
+        Assert.Equal(JsonTokenType.StartObject, reader.TokenType);
+        return JsonToBinaryConverter.ReadCandle(ref reader);
     }
 }
