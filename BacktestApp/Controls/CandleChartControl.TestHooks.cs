@@ -92,6 +92,16 @@ public sealed partial class CandleChartControl
     internal Rect Test_GetPlotRect()
         => GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
 
+    internal int Test_HoverLocalIndex => _hoverLocalIndex;
+
+    internal double Test_GetCrosshairX()
+        => GetCrosshairX(Test_GetPlotRect());
+
+    internal double Test_GetCandleCenterX(int localIndex)
+        => WorldTimeToScreenX(
+            TsNsToEpochSeconds(GetTs(localIndex)),
+            Test_GetPlotRect());
+
     internal IReadOnlyList<CandleIndex.CandleItem> Test_GetLastAddedCandles()
     {
         if (_uiCandleStep is null)

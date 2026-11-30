@@ -36,6 +36,15 @@ de conserver des différences révisables.
 - Supprimer le code mort au lieu de le commenter ; l'historique Git conserve les
   anciennes versions.
 
+## Convention d'icônes
+
+- Utiliser `LucideAvalonia` pour les icônes de l'interface et choisir l'icône
+  Lucide correspondant précisément à l'action (`FileUp`, `Trash2`,
+  `CalendarClock`, etc.).
+- Conserver un trait homogène de `1.8`, une couleur issue des ressources du thème
+  et un libellé accessible sur le bouton. Ne pas réintroduire de géométries SVG
+  ou `StreamGeometry` copiées manuellement pour les actions déjà couvertes.
+
 ## Conventions de tests
 
 - Nommer les tests `Methode_Scenario_ResultatAttendu`.
@@ -86,9 +95,9 @@ de conserver des différences révisables.
   partir de la date et de l'heure choisies. Une sélection sans bougie disponible
   ensuite le même jour est refusée sans déplacer le graphique.
 
-## Jeux de données JSON locaux
+## Jeux de données OHLCV JSON locaux
 
-- `Import JSON` ouvre le sélecteur de dossiers natif. Le dossier peut être situé
+- `Import data` ouvre le sélecteur de dossiers natif. Le dossier peut être situé
   n'importe où sur l'ordinateur et contenir plusieurs journées de données.
 - Seuls les fichiers `*.ohlcv-<intervalle>.json` sont convertis. Les fichiers
   annexes tels que `condition.json`, `manifest.json` et `metadata.json` sont
@@ -130,3 +139,73 @@ de conserver des différences révisables.
   caches de timeframes. Le graphique revient d'abord sur NQ afin de libérer les
   fichiers mémoire-mappés. Le dataset NQ d'origine et les JSON sources restent
   toujours protégés.
+
+## Jeux de données MBO locaux
+
+- Un dossier contenant des fichiers JSONL `*.mbo.json` est détecté séparément
+  du format OHLCV. Le format CSV n'est plus accepté afin de n'avoir qu'un seul
+  contrat d'entrée MBO. Les fichiers JSON sources restent inchangés.
+- Chaque événement conserve `ts_recv`, `hd.ts_event`, `hd.rtype`, `hd.publisher_id`,
+  `instrument_id`, `action`, `side`, `price`, `size`, `channel_id`, `order_id`,
+  `flags`, `ts_in_delta`, `sequence` et `symbol` dans un fichier `*.mbo.bin`.
+  `MboBinaryReader` fournit un accès indexé à ces enregistrements après import.
+- Les symboles sont stockés sans perte dans une table `*.mbo.symbols.json`. Le
+  binaire MBO possède un en-tête versionné et des enregistrements fixes de
+  57 octets afin de permettre un futur accès mémoire-mappé.
+- Les événements `action=T` du premier symbole négocié deviennent en parallèle
+  des bougies OHLCV 1 seconde. Les événements `F`, `C`, `A` et autres restent
+  disponibles dans le MBO, mais ne sont pas comptés deux fois dans le volume.
+- Pour une requête `NQ.FUT`, les bougies utilisent le contrat trimestriel actif;
+  les contrats éloignés restent tous conservés dans le binaire MBO. Un fichier
+  journalier sans transaction est accepté et conserve ses événements de carnet
+  sans fabriquer de fausse bougie.
+- Cette vue 1 seconde utilise directement les timestamps Unix nanoseconde et les
+  prix fixed-point du JSON. Elle rend immédiatement compatibles graphique,
+  navigation, Jump et conversion vers les timeframes en minutes.
+- L'import est publié atomiquement. Un champ invalide, un fichier désordonné, un
+  chevauchement, une annulation ou une absence de transaction ne laisse aucun
+  dataset partiel.
+- Si `metadata.json` contient une limite de requête atteinte, l'import conserve
+  tous les enregistrements disponibles mais marque explicitement le dataset
+  partiel : les événements absents du téléchargement ne peuvent pas être recréés.
+  Lorsque `manifest.json` est présent, la taille et le SHA-256 de chaque JSON sont
+  aussi comparés aux valeurs annoncées. L'empreinte est calculée pendant la
+  conversion, sans seconde lecture du fichier. Les fichiers concernés et la
+  cause restent enregistrés dans `dataset.json` et l'interface affiche un
+  avertissement après l'import.
+
+## Jeux de données MBP-10 locaux
+
+- Un dossier `*.mbp-10.json` est détecté comme une source distincte de OHLCV et
+  MBO. En présence du manifeste Databento, seuls les fichiers dont la taille
+  correspond exactement à `manifest.json` sont importables. Les téléchargements
+  incomplets, les journées encore absentes et les fichiers étrangers au manifeste
+  sont ignorés explicitement et consignés dans le manifeste local.
+- Chaque ligne conserve `ts_recv`, l'en-tête `hd`, `action`, `side`, `depth`,
+  `price`, `size`, `flags`, `ts_in_delta`, `sequence`, `symbol` et exactement dix
+  niveaux bid/ask avec prix, quantités et nombres d'ordres. Les timestamps sont
+  des `Int64` Unix nanoseconde et tous les prix sont des `Int64` fixed-point
+  d'échelle `10^9`; un prix de niveau JSON `null` reste distinct de zéro.
+- Le fichier `*.mbp-10.bin` utilise un en-tête versionné, une table de symboles
+  et des enregistrements fixes de 369 octets. `Mbp10BinaryReader` offre un accès
+  direct par index sans reparcourir le JSON.
+- La conversion lit chaque fichier séquentiellement par lots, puis répartit le
+  parsing JSON sur un nombre de workers calculé à partir des processeurs logiques
+  et de la mémoire disponible. Un cœur reste réservé à l'interface, le parallélisme
+  est plafonné pour éviter la pression mémoire et les écritures utilisent un
+  tampon de 4 Mio. L'ordre source et le format fixe restent inchangés : cette
+  optimisation n'ajoute aucun coût à la lecture indexée après import.
+- Pour NQ, seules les transactions `action=T` du contrat trimestriel actif
+  alimentent les bougies OHLCV 1 seconde du graphique. Tous les contrats et
+  toutes les autres actions restent néanmoins disponibles dans le binaire de
+  profondeur. Cette vue dérivée fonctionne avec navigation, Jump et conversion
+  de timeframe comme les datasets existants.
+- Le SHA-256 annoncé est calculé pendant la conversion, sans seconde lecture du
+  JSON. Une empreinte différente, un fichier qui change de taille pendant
+  l'import, une ligne invalide ou un chevauchement annule la publication complète.
+  Le dataset local est marqué `IsPartial` tant que le manifeste officiel contient
+  des fichiers incomplets ou absents. Le dossier de test officiel actuellement
+  présélectionné par l'interface est `D:\main\Documents\Dev\Data\ftp\ftp`.
+- La fenêtre d'import affiche une progression globale en octets et la journée en
+  cours. L'annulation est contrôlée entre les lots et conserve la publication
+  atomique.

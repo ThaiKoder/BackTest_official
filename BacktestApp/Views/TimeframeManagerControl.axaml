@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lucide="clr-namespace:LucideAvalonia;assembly=LucideAvalonia"
+             x:Class="BacktestApp.Views.TimeframeManagerControl">
+  <StackPanel Spacing="12">
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="SourceDescriptionText"
+                 FontSize="10"
+                 Foreground="{DynamicResource Color.Text.Secondary}"
+                 TextWrapping="Wrap" />
+      <TextBlock x:Name="SourcePathText"
+                 FontSize="9"
+                 Foreground="{DynamicResource Color.Text.Muted}"
+                 TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <TextBlock Text="TIMEFRAMES TO CREATE" Classes="section-title" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <NumericUpDown x:Name="MinutesInput"
+                       Grid.Column="0"
+                       Minimum="1"
+                       Maximum="10080"
+                       Increment="1"
+                       Value="3"
+                       FormatString="0"
+                       Watermark="Minutes" />
+        <Button x:Name="AddTimeframeButton"
+                Grid.Column="1"
+                Classes="terminal-action"
+                Content="Add"
+                MinWidth="58"
+                Click="AddTimeframe_Click" />
+      </Grid>
+      <TextBlock Text="Minutes · from the source interval up to 7 days"
+                 FontSize="9"
+                 Foreground="{DynamicResource Color.Text.Muted}" />
+      <WrapPanel x:Name="SelectedTimeframesPanel"
+                 Orientation="Horizontal" />
+    </StackPanel>
+
+    <Border Height="1" Background="{DynamicResource Color.Border}" />
+
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Spacing="2">
+          <TextBlock Text="LOCAL CACHES" Classes="section-title" />
+          <TextBlock Text="The active timeframe is protected."
+                     FontSize="9"
+                     Foreground="{DynamicResource Color.Text.Muted}" />
+        </StackPanel>
+        <Button x:Name="DeleteCachesButton"
+                Grid.Column="1"
+                Classes="terminal-action"
+                Content="Delete selected"
+                VerticalAlignment="Bottom"
+                Click="DeleteCaches_Click" />
+      </Grid>
+      <Border Padding="9"
+              Background="{DynamicResource Color.Background}"
+              BorderBrush="{DynamicResource Color.Border}"
+              BorderThickness="1"
+              CornerRadius="3">
+        <StackPanel x:Name="LocalCachesPanel" Spacing="6" />
+      </Border>
+    </StackPanel>
+
+    <StackPanel Spacing="6">
+      <ProgressBar x:Name="ConversionProgressBar"
+                   Minimum="0"
+                   Maximum="100"
+                   Height="3" />
+      <TextBlock x:Name="StatusText"
+                 Text="Add one or more timeframes to convert."
+                 FontSize="10"
+                 Foreground="{DynamicResource Color.Text.Secondary}"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+      <Button x:Name="CancelButton"
+              Grid.Column="0"
+              Classes="terminal-action"
+              HorizontalAlignment="Left"
+              Content="Close"
+              Click="Cancel_Click" />
+      <Button x:Name="ConvertButton"
+              Grid.Column="1"
+              Classes="terminal-action"
+              MinWidth="142"
+              Click="Convert_Click">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <lucide:Lucide Icon="ClockArrowUp"
+                         Width="14"
+                         Height="14"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                         StrokeThickness="1.6" />
+          <TextBlock Text="Convert checked" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+  </StackPanel>
+</UserControl>

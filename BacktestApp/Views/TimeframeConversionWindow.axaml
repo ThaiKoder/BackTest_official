@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:BacktestApp.Views"
         x:Class="BacktestApp.Views.TimeframeConversionWindow"
         Title="Manage candle timeframes"
         Width="650"
@@ -9,115 +10,22 @@
         CanResize="True"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Color.Background}">
-
-  <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*">
     <StackPanel Grid.Row="0" Spacing="6">
       <TextBlock Text="Local timeframes"
                  FontSize="20"
                  FontWeight="SemiBold" />
-      <TextBlock x:Name="SourceDescriptionText"
-                 Text="Create candle intervals from the source, or remove local caches you no longer need."
+      <TextBlock Text="Create candle intervals from the source, or remove local caches you no longer need."
                  FontSize="12"
                  Foreground="{DynamicResource Color.Text.Secondary}"
                  TextWrapping="Wrap" />
-      <TextBlock x:Name="SourcePathText"
-                 Margin="0,4,0,0"
-                 FontSize="10"
-                 Foreground="{DynamicResource Color.Text.Muted}"
-                 TextWrapping="Wrap" />
     </StackPanel>
-
     <Border Grid.Row="1"
             Height="1"
             Margin="0,16"
             Background="{DynamicResource Color.Border}" />
-
-    <StackPanel Grid.Row="2" Spacing="10">
-      <TextBlock Text="TIMEFRAMES TO CREATE"
-                 Classes="section-title" />
-
-      <Grid ColumnDefinitions="150,Auto,*" ColumnSpacing="8">
-        <NumericUpDown x:Name="MinutesInput"
-                       Grid.Column="0"
-                       Minimum="1"
-                       Maximum="10080"
-                       Increment="1"
-                       Value="3"
-                       FormatString="0"
-                       Watermark="Minutes" />
-        <Button x:Name="AddTimeframeButton"
-                Grid.Column="1"
-                Content="Add"
-                MinWidth="72"
-                Click="AddTimeframe_Click" />
-        <TextBlock Grid.Column="2"
-                   VerticalAlignment="Center"
-                   Text="1 minute to 7 days"
-                   FontSize="10"
-                   Foreground="{DynamicResource Color.Text.Muted}" />
-      </Grid>
-
-      <WrapPanel x:Name="SelectedTimeframesPanel"
-                 Orientation="Horizontal" />
-
-      <TextBlock Text="Add as many intervals as needed. All checked intervals are generated in one pass over the source files."
-                 FontSize="10"
-                 Foreground="{DynamicResource Color.Text.Secondary}"
-                 TextWrapping="Wrap" />
-    </StackPanel>
-
-    <Grid Grid.Row="3" Margin="0,20,0,0" RowDefinitions="Auto,*">
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-        <StackPanel Grid.Column="0" Spacing="3">
-          <TextBlock Text="LOCAL CACHES"
-                     Classes="section-title" />
-          <TextBlock Text="Select generated timeframes to remove. The active timeframe is protected."
-                     FontSize="10"
-                     Foreground="{DynamicResource Color.Text.Muted}" />
-        </StackPanel>
-        <Button x:Name="DeleteCachesButton"
-                Grid.Column="1"
-                Content="Delete selected"
-                VerticalAlignment="Bottom"
-                Click="DeleteCaches_Click" />
-      </Grid>
-
-      <Border Grid.Row="1"
-              Margin="0,10,0,0"
-              Padding="10"
-              Background="{DynamicResource Color.Surface}"
-              CornerRadius="3">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel x:Name="LocalCachesPanel" Spacing="6" />
-        </ScrollViewer>
-      </Border>
-    </Grid>
-
-    <StackPanel Grid.Row="4" Margin="0,16,0,0" Spacing="7">
-      <ProgressBar x:Name="ConversionProgressBar"
-                   Minimum="0"
-                   Maximum="100"
-                   Height="4" />
-      <TextBlock x:Name="StatusText"
-                 Text="Add one or more timeframes to convert."
-                 FontSize="11"
-                 Foreground="{DynamicResource Color.Text.Secondary}"
-                 TextWrapping="Wrap" />
-    </StackPanel>
-
-    <StackPanel Grid.Row="5"
-                Margin="0,18,0,0"
-                Orientation="Horizontal"
-                HorizontalAlignment="Right"
-                Spacing="8">
-      <Button x:Name="CancelButton"
-              Content="Close"
-              MinWidth="90"
-              Click="Cancel_Click" />
-      <Button x:Name="ConvertButton"
-              Content="Convert checked"
-              MinWidth="140"
-              Click="Convert_Click" />
-    </StackPanel>
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+      <views:TimeframeManagerControl x:Name="TimeframeManager" />
+    </ScrollViewer>
   </Grid>
 </Window>

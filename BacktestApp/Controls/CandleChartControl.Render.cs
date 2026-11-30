@@ -17,24 +17,42 @@ public sealed partial class CandleChartControl
         (IBrush?)Application.Current?.FindResource("Color.Background") ?? Brushes.Black;
 
     private static readonly Pen AxisPen =
-        new Pen(new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)), 1);
+        new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)), 1);
+
+    private static readonly Pen GridPen =
+        new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)), 1);
 
     private static readonly IBrush LabelBrush =
-        new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD));
+        new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C));
 
     private static readonly Pen WickPen =
-        new Pen(new SolidColorBrush(Color.FromRgb(0xD0, 0xD0, 0xD0)), 1);
+        new Pen(new SolidColorBrush(Color.FromRgb(0x08, 0x99, 0x82)), 1);
 
     private static readonly IBrush UpBrush =
-        new SolidColorBrush(Color.FromRgb(0x61, 0xC9, 0x8B));
+        new SolidColorBrush(Color.FromRgb(0x08, 0x99, 0x82));
 
     private static readonly IBrush DownBrush =
-        new SolidColorBrush(Color.FromRgb(0xEF, 0x74, 0x80));
+        new SolidColorBrush(Color.FromRgb(0xF2, 0x36, 0x45));
+
+    private static readonly Pen DownWickPen =
+        new Pen(DownBrush, 1);
+
+    private static readonly Pen CurrentPricePen =
+        new Pen(
+            new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C)),
+            1,
+            dashStyle: new DashStyle(new double[] { 2, 2 }, 0));
+
+    private static readonly IBrush CurrentPriceLabelBrush =
+        new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C));
+
+    private static readonly IBrush CurrentPriceTextBrush =
+        new SolidColorBrush(Color.FromRgb(0x0E, 0x0E, 0x0E));
 
     // Crosshair pointillé
     private static readonly Pen CrosshairPen =
         new Pen(
-            new SolidColorBrush(Color.FromArgb(180, 220, 220, 220)),
+            new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C)),
             1,
             dashStyle: new DashStyle(new double[] { 6, 6 }, 0));
 
@@ -85,10 +103,15 @@ public sealed partial class CandleChartControl
         if (_visibleMaxPrice <= _visibleMinPrice)
             _visibleMaxPrice = _visibleMinPrice + 1e-9;
 
+        UpdateYAxisTicks(plot);
+        UpdateXAxisTicks(plot);
+
         double bodyW = ComputeBodyWidthWindow();
 
         using (ctx.PushClip(plot))
         {
+            DrawGrid(ctx, plot);
+
             for (int i = 0; i < _windowLoaded; i++)
             {
                 double tSec = TsNsToEpochSeconds(GetTs(i));
@@ -110,7 +133,7 @@ public sealed partial class CandleChartControl
                 bool up = cl >= o;
                 var brush = up ? UpBrush : DownBrush;
 
-                ctx.DrawLine(WickPen, new Point(xCenter, yH), new Point(xCenter, yL));
+                ctx.DrawLine(up ? WickPen : DownWickPen, new Point(xCenter, yH), new Point(xCenter, yL));
 
                 double top = Math.Min(yO, yC);
                 double bot = Math.Max(yO, yC);
@@ -126,9 +149,6 @@ public sealed partial class CandleChartControl
             // Crosshair souris
             DrawMouseCrosshair(ctx, plot);
         }
-
-        UpdateYAxisTicks(plot);
-        UpdateXAxisTicks(plot);
 
         var leftAxisRect = new Rect(0, 0, plot.Left, bounds.Height);
         ctx.FillRectangle(AxisBgBrush, leftAxisRect);
@@ -148,6 +168,58 @@ public sealed partial class CandleChartControl
         {
             DrawXAxisSimple(ctx, plot, AxisPen, LabelBrush);
         }
+
+        DrawCurrentPrice(ctx, plot);
+        DrawCrosshairDateLabel(ctx, plot);
+    }
+
+    private void DrawGrid(DrawingContext ctx, Rect plot)
+    {
+        for (int i = 0; i < _yTickCount; i++)
+        {
+            double y = _yTickPixels[i];
+            ctx.DrawLine(GridPen, new Point(plot.Left, y), new Point(plot.Right, y));
+        }
+
+        for (int i = 0; i < _xTickCount; i++)
+        {
+            double x = _xTickPixels[i];
+            ctx.DrawLine(GridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
+        }
+    }
+
+    private void DrawCurrentPrice(DrawingContext ctx, Rect plot)
+    {
+        int lastVisibleIndex = -1;
+        for (int i = 0; i < _windowLoaded; i++)
+        {
+            double x = WorldTimeToScreenX(TsNsToEpochSeconds(GetTs(i)), plot);
+            if (x >= plot.Left && x <= plot.Right)
+                lastVisibleIndex = i;
+        }
+
+        if (lastVisibleIndex < 0)
+            return;
+
+        double price = GetC(lastVisibleIndex) / PriceScale;
+        double y = PriceToY(price, plot);
+        if (y < plot.Top || y > plot.Bottom)
+            return;
+
+        ctx.DrawLine(CurrentPricePen, new Point(plot.Left, y), new Point(plot.Right, y));
+
+        string label = FormatYAxisLabel(price, _yTickStepPrice);
+        var text = new FormattedText(
+            label,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            new Typeface("Inter"),
+            10,
+            CurrentPriceTextBrush);
+        double labelHeight = Math.Max(15, text.Height + 2);
+        var labelRect = new Rect(0, y - labelHeight / 2, plot.Left - 2, labelHeight);
+        ctx.FillRectangle(CurrentPriceLabelBrush, labelRect);
+        ctx.DrawText(text, new Point(4, y - text.Height / 2));
     }
 
     private void DrawMouseCrosshair(DrawingContext ctx, Rect plot)
@@ -155,11 +227,57 @@ public sealed partial class CandleChartControl
         if (!_hasMouseInPlot)
             return;
 
-        double x = Clamp(_mousePlotPosition.X, plot.Left, plot.Right);
+        double x = GetCrosshairX(plot);
         double y = Clamp(_mousePlotPosition.Y, plot.Top, plot.Bottom);
 
         ctx.DrawLine(CrosshairPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
         ctx.DrawLine(CrosshairPen, new Point(plot.Left, y), new Point(plot.Right, y));
+    }
+
+    private double GetCrosshairX(Rect plot)
+    {
+        if (_hoverLocalIndex >= 0 && _hoverLocalIndex < _windowLoaded)
+        {
+            double candleTime = TsNsToEpochSeconds(GetTs(_hoverLocalIndex));
+            return Clamp(WorldTimeToScreenX(candleTime, plot), plot.Left, plot.Right);
+        }
+
+        return Clamp(_mousePlotPosition.X, plot.Left, plot.Right);
+    }
+
+    private void DrawCrosshairDateLabel(DrawingContext ctx, Rect plot)
+    {
+        if (!_hasMouseInPlot ||
+            _hoverLocalIndex < 0 ||
+            _hoverLocalIndex >= _windowLoaded)
+        {
+            return;
+        }
+
+        string label = FormatCrosshairDate(GetTs(_hoverLocalIndex));
+        var text = new FormattedText(
+            label,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            new Typeface("Inter"),
+            10,
+            CurrentPriceTextBrush);
+        double width = text.Width + 10;
+        double height = Math.Max(15, text.Height + 2);
+        double centerX = GetCrosshairX(plot);
+        double left = Clamp(centerX - width / 2, plot.Left, plot.Right - width);
+        var labelRect = new Rect(left, plot.Bottom, width, height);
+        ctx.FillRectangle(CurrentPriceLabelBrush, labelRect);
+        ctx.DrawText(text, new Point(left + 5, plot.Bottom + (height - text.Height) / 2));
+    }
+
+    internal static string FormatCrosshairDate(long timestampNs)
+    {
+        long seconds = timestampNs / 1_000_000_000L;
+        return DateTimeOffset
+            .FromUnixTimeSeconds(seconds)
+            .UtcDateTime
+            .ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
     }
 
     private int GetXAxisStepSeconds()
@@ -226,19 +344,17 @@ public sealed partial class CandleChartControl
             double y = _yTickPixels[i];
             double price = _yTickPrices[i];
 
-            ctx.DrawLine(axisPen, new Point(plot.Left - 4, y), new Point(plot.Left, y));
-
             string label = FormatYAxisLabel(price, _yTickStepPrice);
 
             var ft = new FormattedText(
                 label,
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"),
-                12,
+                new Typeface("Inter"),
+                10,
                 labelBrush);
 
-            double textX = 4;
+            double textX = 6;
             double textY = y - ft.Height / 2.0;
 
             ctx.DrawText(ft, new Point(textX, textY));
@@ -252,10 +368,8 @@ public sealed partial class CandleChartControl
             double x = _xTickPixels[i];
             double timeSec = _xTickTimes[i];
 
-            ctx.DrawLine(axisPen, new Point(x, plot.Bottom), new Point(x, plot.Bottom + 4));
-
             string label = FormatXAxisLabel(timeSec, _xTickStepSec);
-            DrawText(ctx, label, x - 22, plot.Bottom + 6, labelBrush);
+            DrawText(ctx, label, x - 20, plot.Bottom + 5, labelBrush);
         }
     }
 
@@ -265,8 +379,8 @@ public sealed partial class CandleChartControl
             text,
             CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"),
-            12,
+            new Typeface("Inter"),
+            10,
             brush);
 
         ctx.DrawText(ft, new Point(x, y));
@@ -274,15 +388,15 @@ public sealed partial class CandleChartControl
 
     private static Rect GetPlotRect(Rect bounds)
     {
-        double leftAxisW = 70;
-        double bottomAxisH = 28;
-        double pad = 10;
+        const double leftAxisW = 66;
+        const double bottomAxisH = 24;
+        const double topPad = 8;
 
         return new Rect(
-            x: leftAxisW + pad,
-            y: pad,
-            width: Math.Max(0, bounds.Width - (leftAxisW + pad) - pad),
-            height: Math.Max(0, bounds.Height - bottomAxisH - pad - pad)
+            x: leftAxisW,
+            y: topPad,
+            width: Math.Max(0, bounds.Width - leftAxisW),
+            height: Math.Max(0, bounds.Height - bottomAxisH - topPad)
         );
     }
 

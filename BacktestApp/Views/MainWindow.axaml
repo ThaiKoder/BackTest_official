@@ -3,450 +3,393 @@
         xmlns:vm="using:BacktestApp.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:dock="https://github.com/avaloniaui"
         xmlns:controls="using:BacktestApp.Controls"
+        xmlns:views="using:BacktestApp.Views"
+        xmlns:lucide="clr-namespace:LucideAvalonia;assembly=LucideAvalonia"
         mc:Ignorable="d"
-        d:DesignWidth="1400"
-        d:DesignHeight="850"
+        d:DesignWidth="1440"
+        d:DesignHeight="810"
         x:Class="BacktestApp.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="BacktestApp"
-        Width="1400"
-        Height="850"
-        MinWidth="1100"
-        MinHeight="650"
+        Title="Backtest · Trading terminal"
+        Width="1440"
+        Height="810"
+        MinWidth="900"
+        MinHeight="560"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
-        ExtendClientAreaTitleBarHeightHint="40">
+        ExtendClientAreaTitleBarHeightHint="44">
 
-  <Grid RowDefinitions="40,*,24"
+  <Window.Styles>
+    <Style Selector="Button.terminal-icon">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.terminal-icon:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.terminal-action">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.terminal-action:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.timeframe-quick">
+      <Setter Property="MinWidth" Value="34" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.timeframe-quick:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.timeframe-quick.active">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+      <Setter Property="Background" Value="{DynamicResource Color.Accent.Surface}" />
+    </Style>
+    <Style Selector="ComboBox.terminal">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background.Focus}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Color.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="44,*,31"
         Background="{DynamicResource Color.Background}">
-
-    <!-- Application header -->
     <Border Grid.Row="0"
             Background="{DynamicResource Color.Surface}"
             BorderBrush="{DynamicResource Color.Border}"
             BorderThickness="0,0,0,1"
             PointerPressed="Header_PointerPressed">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto">
         <Border Grid.Column="0"
-                Width="24"
-                Height="24"
-                Margin="12,0,10,0"
+                Width="28"
+                Height="28"
+                Margin="10,0,8,0"
                 VerticalAlignment="Center"
-                Background="{DynamicResource Color.Accent}"
+                Background="{DynamicResource Color.Positive}"
                 CornerRadius="4">
-          <TextBlock Text="BT"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center"
-                     FontSize="10"
-                     FontWeight="Bold"
-                     Foreground="White" />
+          <TextBlock Text="BT" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     FontSize="10" FontWeight="Bold" Foreground="#0E0E0E" />
         </Border>
-
-        <StackPanel Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Spacing="1">
-          <TextBlock Text="Backtest"
-                     FontSize="12"
-                     FontWeight="SemiBold" />
-          <TextBlock Text="Market replay"
-                     FontSize="10"
-                     Foreground="{DynamicResource Color.Text.Muted}" />
+        <StackPanel Grid.Column="1" Margin="0,0,14,0" VerticalAlignment="Center" Spacing="1">
+          <TextBlock Text="NQ FUTURES" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Color.Text.Primary}" />
+          <TextBlock Text="CME · USD" FontSize="9" Foreground="{DynamicResource Color.Text.Muted}" />
         </StackPanel>
-
-        <Border Grid.Column="2"
-                Width="1"
-                Height="20"
-                Margin="16,0"
+        <StackPanel Grid.Column="3" MaxWidth="320" Margin="0,0,8,0"
+                    Orientation="Horizontal" VerticalAlignment="Center" Spacing="7">
+          <Ellipse Width="6" Height="6" Fill="{DynamicResource Color.Positive}" />
+          <TextBlock x:Name="DatasetStatusText" Text="Dataset ready" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" FontSize="10"
+                     Foreground="{DynamicResource Color.Text.Secondary}" />
+        </StackPanel>
+        <Button x:Name="SettingsButton" Grid.Column="4" Classes="terminal-icon"
+                Click="ToggleSettingsPanel_Click"
+                ToolTip.Tip="Open terminal controls"
+                AutomationProperties.Name="Open terminal controls">
+          <lucide:Lucide Icon="Settings" Width="15" Height="15"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
+        </Button>
+        <Border Grid.Column="5" Width="1" Height="20" Margin="5,0"
                 Background="{DynamicResource Color.Border}" />
-
-        <StackPanel Grid.Column="3"
-                    Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="8">
-          <Ellipse Width="6"
-                   Height="6"
-                   VerticalAlignment="Center"
-                   Fill="{DynamicResource Color.Accent}" />
-          <ComboBox x:Name="DatasetSelector"
-                    MinWidth="120"
-                    SelectionChanged="DatasetSelector_SelectionChanged"
-                    ToolTip.Tip="Select the base candle dataset"
-                    AutomationProperties.Name="Base dataset" />
-          <ComboBox x:Name="TimeframeSelector"
-                    Classes="timeframe"
-                    SelectionChanged="TimeframeSelector_SelectionChanged"
-                    ToolTip.Tip="Use a locally converted candle timeframe"
-                    AutomationProperties.Name="Candle timeframe" />
-          <TextBlock Text="Historical data"
-                     VerticalAlignment="Center"
-                     Foreground="{DynamicResource Color.Text.Secondary}"
-                     FontSize="12" />
-        </StackPanel>
-
-        <Button x:Name="ImportDatasetButton"
-                Grid.Column="4"
-                Classes="toolbar"
-                Margin="0,0,8,0"
-                Click="ImportDataset_Click"
-                ToolTip.Tip="Import a folder of OHLCV JSON files as a local binary dataset"
-                AutomationProperties.Name="Import JSON dataset">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon Width="15" Height="15" Data="{StaticResource Icon.DataHistogram}" Foreground="{DynamicResource Color.Accent}" />
-            <TextBlock Text="Import JSON" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-
-        <Button x:Name="ConvertTimeframesButton"
-                Grid.Column="5"
-                Classes="toolbar"
-                Margin="0,0,8,0"
-                Click="ConvertTimeframes_Click"
-                ToolTip.Tip="Precompute local candle timeframes"
-                AutomationProperties.Name="Convert candle timeframes">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon Width="15"
-                      Height="15"
-                      Data="{StaticResource Icon.DataHistogram}"
-                      Foreground="{DynamicResource Color.Warning}" />
-            <TextBlock Text="Convert data" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-
-        <Button x:Name="DeleteDatasetButton"
-                Grid.Column="6"
-                Classes="toolbar"
-                Margin="0,0,8,0"
-                IsEnabled="False"
-                Click="DeleteDataset_Click"
-                ToolTip.Tip="Permanently delete the selected local binary dataset and all of its caches"
-                AutomationProperties.Name="Delete local binary dataset">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon Width="15" Height="15" Data="{StaticResource Icon.Dismiss}" Foreground="{DynamicResource Color.Negative}" />
-            <TextBlock x:Name="DeleteDatasetButtonText" Text="Delete local" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-
-        <StackPanel Grid.Column="7"
-                    Margin="0,0,12,0"
-                    Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="7">
-          <PathIcon Width="15"
-                    Height="15"
-                    Data="{StaticResource Icon.CheckmarkCircle}"
-                    Foreground="{DynamicResource Color.Positive}" />
-          <TextBlock x:Name="DatasetStatusText"
-                     Text="Dataset ready"
-                     VerticalAlignment="Center"
-                     Foreground="{DynamicResource Color.Positive}"
-                     FontSize="11" />
-        </StackPanel>
-
-        <Button Grid.Column="8"
-                Classes="chrome"
-                Click="Minimize_Click"
+        <Button Grid.Column="6" Classes="chrome" Click="Minimize_Click"
                 AutomationProperties.Name="Minimize window">
-          <PathIcon Data="{StaticResource Icon.Subtract}"
-                    Width="13"
-                    Height="13" />
+          <lucide:Lucide Icon="Minus" Width="13" Height="13"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
         </Button>
-
-        <Button Grid.Column="9"
-                Classes="chrome"
-                Click="Maximize_Click"
+        <Button Grid.Column="7" Classes="chrome" Click="Maximize_Click"
                 AutomationProperties.Name="Maximize window">
-          <PathIcon Data="{StaticResource Icon.Square}"
-                    Width="12"
-                    Height="12" />
+          <lucide:Lucide Icon="Square" Width="12" Height="12"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
         </Button>
-
-        <Button Grid.Column="10"
-                Classes="chrome close"
-                Click="Close_Click"
+        <Button Grid.Column="8" Classes="chrome close" Click="Close_Click"
                 AutomationProperties.Name="Close window">
-          <PathIcon Data="{StaticResource Icon.Dismiss}"
-                    Width="13"
-                    Height="13" />
+          <lucide:Lucide Icon="X" Width="13" Height="13"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
         </Button>
       </Grid>
     </Border>
 
-    <!-- Dockable workspace -->
-    <dock:DockControl Grid.Row="1"
-                      InitializeLayout="True"
-                      InitializeFactory="True"
-                      Background="{DynamicResource Color.Background}">
-      <dock:DockControl.Factory>
-        <dock:Factory />
-      </dock:DockControl.Factory>
+    <Grid Grid.Row="1" ClipToBounds="True">
+      <controls:CandleChartControl x:Name="SkiaChart"
+                                   AttachedToVisualTree="Chart_Attached"
+                                   DetachedFromVisualTree="Chart_Detached" />
+      <Border Margin="78,12,0,0" Padding="9,6" HorizontalAlignment="Left"
+              VerticalAlignment="Top" Background="{DynamicResource Color.Background}"
+              BorderBrush="{DynamicResource Color.Border}" BorderThickness="1"
+              CornerRadius="3" IsHitTestVisible="False">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="NQ" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Color.Text.Primary}" />
+          <Border Width="1" Height="13" Background="{DynamicResource Color.Border}" />
+          <TextBlock x:Name="ChartTimeframeText"
+                     Text="{Binding TimeframeDisplayName, ElementName=SkiaChart}"
+                     FontSize="10" Foreground="{DynamicResource Color.Text.Secondary}" />
+          <TextBlock Text="· CME" FontSize="10" Foreground="{DynamicResource Color.Text.Muted}" />
+          <Border Width="1" Height="13" Background="{DynamicResource Color.Border}" />
+          <StackPanel Orientation="Horizontal" Spacing="0">
+            <StackPanel.Styles>
+              <Style Selector="TextBlock">
+                <Setter Property="FontSize" Value="10" />
+                <Setter Property="FontWeight" Value="Medium" />
+              </Style>
+            </StackPanel.Styles>
+            <Grid Width="88" ColumnDefinitions="12,*">
+              <TextBlock Text="O" Foreground="White" />
+              <TextBlock Grid.Column="1" Text="{Binding CandleOpenText, ElementName=SkiaChart}"
+                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+            </Grid>
+            <Grid Width="88" ColumnDefinitions="12,*">
+              <TextBlock Text="H" Foreground="White" />
+              <TextBlock Grid.Column="1" Text="{Binding CandleHighText, ElementName=SkiaChart}"
+                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+            </Grid>
+            <Grid Width="88" ColumnDefinitions="12,*">
+              <TextBlock Text="L" Foreground="White" />
+              <TextBlock Grid.Column="1" Text="{Binding CandleLowText, ElementName=SkiaChart}"
+                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+            </Grid>
+            <Grid Width="88" ColumnDefinitions="12,*">
+              <TextBlock Text="C" Foreground="White" />
+              <TextBlock Grid.Column="1" Text="{Binding CandleCloseText, ElementName=SkiaChart}"
+                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+            </Grid>
+            <Grid Width="72" ColumnDefinitions="12,*">
+              <TextBlock Text="V" Foreground="White" />
+              <TextBlock Grid.Column="1" Text="{Binding CandleVolumeText, ElementName=SkiaChart}"
+                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+            </Grid>
+            <TextBlock x:Name="CandleReadoutText" Width="145"
+                       Text="{Binding CandleChangeText, ElementName=SkiaChart}"
+                       FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                       Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Margin="0,12,12,0" Padding="8,5" HorizontalAlignment="Right"
+              VerticalAlignment="Top" Background="{DynamicResource Color.Background}"
+              BorderBrush="{DynamicResource Color.Border}" BorderThickness="1"
+              CornerRadius="3" IsHitTestVisible="False">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Ellipse Width="5" Height="5" Fill="{DynamicResource Color.Accent}" />
+            <TextBlock Text="Sessions" FontSize="10" Foreground="{DynamicResource Color.Text.Secondary}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Ellipse Width="5" Height="5" Fill="{DynamicResource Color.Warning}" />
+            <TextBlock Text="IFVG" FontSize="10" Foreground="{DynamicResource Color.Text.Secondary}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
 
-      <dock:RootDock>
-        <dock:ProportionalDock Orientation="Horizontal">
+      <Border x:Name="SettingsPanel"
+              Width="360"
+              Margin="0,10,10,10"
+              Padding="16"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Stretch"
+              Background="{DynamicResource Color.Surface.Elevated}"
+              BorderBrush="{DynamicResource Color.Border.Strong}"
+              BorderThickness="1"
+              CornerRadius="5"
+              IsVisible="False">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Text="TERMINAL CONTROLS"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Color.Text.Primary}" />
+                <TextBlock Text="Data, timeframes and navigation"
+                           FontSize="10"
+                           Foreground="{DynamicResource Color.Text.Muted}" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="terminal-icon"
+                      Click="ToggleSettingsPanel_Click"
+                      AutomationProperties.Name="Close terminal controls">
+                <lucide:Lucide Icon="X" Width="14" Height="14"
+                               StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                               StrokeThickness="1.5" />
+              </Button>
+            </Grid>
 
-          <dock:ToolDock Proportion="0.11" Alignment="Left">
-            <dock:Tool Id="navigation" Title="Navigation">
-              <Border MinWidth="132"
-                      Padding="8"
-                      Background="{DynamicResource Color.Surface}">
-                <Grid RowDefinitions="Auto,*,Auto">
-                  <TextBlock Grid.Row="0"
-                             Text="NAVIGATION"
-                             Classes="section-title"
-                             Margin="4,4,4,8" />
+            <Border Height="1" Background="{DynamicResource Color.Border}" />
 
-                  <StackPanel Grid.Row="1" Spacing="6">
-                    <Button x:Name="PreviousButton"
-                            Classes="nav"
-                            Click="ClickPrevious"
-                            ToolTip.Tip="Previous candle window"
-                            AutomationProperties.Name="Previous candle window">
-                      <StackPanel Orientation="Horizontal" Spacing="9">
-                        <PathIcon Width="16"
-                                  Height="16"
-                                  Data="{StaticResource Icon.ArrowPrevious}"
-                                  Foreground="{DynamicResource Color.Accent}" />
-                        <TextBlock Text="Previous" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="NextButton"
-                            Classes="nav"
-                            Click="ClickNext"
-                            ToolTip.Tip="Next candle window"
-                            AutomationProperties.Name="Next candle window">
-                      <StackPanel Orientation="Horizontal" Spacing="9">
-                        <PathIcon Width="16"
-                                  Height="16"
-                                  Data="{StaticResource Icon.ArrowNext}"
-                                  Foreground="{DynamicResource Color.Accent}" />
-                        <TextBlock Text="Next" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="JumpToDateButton"
-                            Classes="nav"
-                            Click="JumpToDate"
-                            ToolTip.Tip="Jump to the selected date"
-                            AutomationProperties.Name="Jump to date">
-                      <StackPanel Orientation="Horizontal" Spacing="9">
-                        <PathIcon Width="16"
-                                  Height="16"
-                                  Data="{StaticResource Icon.CalendarClock}"
-                                  Foreground="{DynamicResource Color.Warning}" />
-                        <TextBlock Text="Jump to date" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
+            <StackPanel Spacing="8">
+              <TextBlock Text="DATASET" Classes="section-title" />
+              <ComboBox x:Name="DatasetSelector"
+                        Classes="terminal"
+                        HorizontalAlignment="Stretch"
+                        SelectionChanged="DatasetSelector_SelectionChanged"
+                        ToolTip.Tip="Select the base candle dataset"
+                        AutomationProperties.Name="Base dataset" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button x:Name="ImportDatasetButton"
+                        Grid.Column="0"
+                        Classes="terminal-action"
+                        HorizontalContentAlignment="Left"
+                        Click="ImportDataset_Click"
+                        ToolTip.Tip="Import an OHLCV, MBO, or MBP-10 JSON folder"
+                        AutomationProperties.Name="Import market data dataset">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <lucide:Lucide Icon="Download" Width="14" Height="14"
+                                   StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                                   StrokeThickness="1.6" />
+                    <TextBlock Text="Import data" VerticalAlignment="Center" />
                   </StackPanel>
+                </Button>
+                <Button x:Name="DeleteDatasetButton"
+                        Grid.Column="1"
+                        Classes="terminal-action"
+                        HorizontalContentAlignment="Left"
+                        IsEnabled="False"
+                        Click="DeleteDataset_Click"
+                        ToolTip.Tip="Permanently delete the selected local dataset"
+                        AutomationProperties.Name="Delete local binary dataset">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <lucide:Lucide Icon="Trash2" Width="14" Height="14"
+                                   StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                                   StrokeThickness="1.6" />
+                    <TextBlock x:Name="DeleteDatasetButtonText"
+                               Text="Delete local"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
 
-                  <Border Grid.Row="2"
-                          Padding="4,8"
-                          Background="Transparent"
-                          CornerRadius="0">
-                    <StackPanel Spacing="3">
-                      <TextBlock Text="VIEW"
-                                 Classes="section-title"
-                                 FontSize="10" />
-                      <TextBlock Text="Drag to pan"
-                                 FontSize="11"
-                                 Foreground="{DynamicResource Color.Text.Secondary}" />
-                      <TextBlock Text="Wheel to zoom"
-                                 FontSize="11"
-                                 Foreground="{DynamicResource Color.Text.Muted}" />
-                    </StackPanel>
-                  </Border>
-                </Grid>
-              </Border>
-            </dock:Tool>
-          </dock:ToolDock>
+            <Border Height="1" Background="{DynamicResource Color.Border}" />
 
-          <dock:ProportionalDockSplitter />
+            <StackPanel Spacing="8">
+              <TextBlock Text="TIMEFRAME" Classes="section-title" />
+              <ComboBox x:Name="TimeframeSelector"
+                        Classes="terminal"
+                        HorizontalAlignment="Stretch"
+                        SelectionChanged="TimeframeSelector_SelectionChanged"
+                        ToolTip.Tip="Use a locally converted candle timeframe"
+                        AutomationProperties.Name="Candle timeframe" />
+              <views:TimeframeManagerControl x:Name="InlineTimeframeManager" />
+            </StackPanel>
 
-          <dock:ProportionalDock Orientation="Vertical">
-            <dock:Document Id="chart" Title="Chart">
-              <Border Background="{DynamicResource Color.Background}"
-                      BorderThickness="0"
-                      ClipToBounds="True">
-                <Grid>
-                  <controls:CandleChartControl x:Name="SkiaChart"
-                                               AttachedToVisualTree="Chart_Attached"
-                                               DetachedFromVisualTree="Chart_Detached" />
+            <Border Height="1" Background="{DynamicResource Color.Border}" />
 
-                  <Border Margin="12"
-                          Padding="8,5"
-                          HorizontalAlignment="Left"
-                          VerticalAlignment="Top"
-                          Background="{DynamicResource Color.Surface}"
-                          BorderThickness="0"
-                          CornerRadius="3"
-                          IsHitTestVisible="False">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <PathIcon Width="15"
-                                Height="15"
-                                Data="{StaticResource Icon.ChartMultiple}"
-                                Foreground="{DynamicResource Color.Accent}" />
-                      <TextBlock Text="NQ FUTURES"
-                                 FontSize="11"
-                                 FontWeight="Medium" />
-                      <TextBlock x:Name="ChartTimeframeText"
-                                 Text="{Binding TimeframeDisplayName, ElementName=SkiaChart}"
-                                 FontSize="11"
-                                 Foreground="{DynamicResource Color.Text.Secondary}" />
-                    </StackPanel>
-                  </Border>
-                </Grid>
-              </Border>
-            </dock:Document>
-
-            <dock:ProportionalDockSplitter />
-
-            <dock:ToolDock Proportion="0.20" Alignment="Bottom">
-              <dock:Tool Id="replay" Title="Replay">
-                <Border MinHeight="120"
-                        Padding="14"
-                        Background="{DynamicResource Color.Surface}">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9">
-                      <PathIcon Width="19"
-                                Height="19"
-                                VerticalAlignment="Center"
-                                Data="{StaticResource Icon.Play}"
-                                Foreground="{DynamicResource Color.Accent}" />
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="REPLAY"
-                                   Classes="section-title" />
-                        <TextBlock Text="Historical navigation"
-                                   FontSize="12"
-                                   FontWeight="Medium" />
-                      </StackPanel>
-                    </StackPanel>
-
-                    <Border Grid.Column="1"
-                            Width="1"
-                            Height="34"
-                            Margin="18,0"
-                            Background="{DynamicResource Color.Border}" />
-
-                    <StackPanel Grid.Column="2"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"
-                                Spacing="10">
-                      <Border Padding="9,4"
-                              Background="{DynamicResource Color.Accent.Surface}"
-                              CornerRadius="3">
-                        <TextBlock Text="1×"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource Color.Accent}" />
-                      </Border>
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Width="13"
-                                  Height="13"
-                                  Data="{StaticResource Icon.CheckmarkCircle}"
-                                  Foreground="{DynamicResource Color.Positive}" />
-                        <TextBlock Text="Buffer synchronized"
-                                   VerticalAlignment="Center"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource Color.Positive}" />
-                      </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Grid.Column="3"
-                               VerticalAlignment="Center"
-                               Text="Ready"
-                               FontSize="10"
-                               Foreground="{DynamicResource Color.Positive}" />
-                  </Grid>
-                </Border>
-              </dock:Tool>
-
-              <dock:Tool Id="indicators" Title="Indicators">
-                <Border MinHeight="120"
-                        Padding="14"
-                        Background="{DynamicResource Color.Surface}">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9">
-                      <PathIcon Width="19"
-                                Height="19"
-                                VerticalAlignment="Center"
-                                Data="{StaticResource Icon.DataHistogram}"
-                                Foreground="{DynamicResource Color.Warning}" />
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="INDICATORS"
-                                   Classes="section-title" />
-                        <TextBlock Text="6 active studies"
-                                   FontSize="12"
-                                   FontWeight="Medium" />
-                      </StackPanel>
-                    </StackPanel>
-
-                    <Border Grid.Column="1"
-                            Width="1"
-                            Height="34"
-                            Margin="18,0"
-                            Background="{DynamicResource Color.Border}" />
-
-                    <StackPanel Grid.Column="2"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"
-                                Spacing="8">
-                      <Border Padding="10,7"
-                              Background="{DynamicResource Color.Accent.Surface}"
-                              CornerRadius="3">
-                        <StackPanel Spacing="2">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse Width="6" Height="6" Fill="{DynamicResource Color.Accent}" />
-                            <TextBlock Text="Session ranges" FontSize="11" FontWeight="Medium" />
-                          </StackPanel>
-                          <TextBlock Text="Five time ranges"
-                                     FontSize="10"
-                                     Foreground="{DynamicResource Color.Text.Muted}" />
-                        </StackPanel>
-                      </Border>
-
-                      <Border Padding="10,7"
-                              Background="{DynamicResource Color.Warning.Surface}"
-                              CornerRadius="3">
-                        <StackPanel Spacing="2">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse Width="6" Height="6" Fill="{DynamicResource Color.Warning}" />
-                            <TextBlock Text="Silver Bullet" FontSize="11" FontWeight="Medium" />
-                          </StackPanel>
-                          <TextBlock Text="IFVG target model"
-                                     FontSize="10"
-                                     Foreground="{DynamicResource Color.Text.Muted}" />
-                        </StackPanel>
-                      </Border>
-                    </StackPanel>
-
-                    <TextBlock Grid.Column="3"
-                               VerticalAlignment="Center"
-                               Text="Color coded"
-                               FontSize="10"
-                               Foreground="{DynamicResource Color.Warning}" />
-                  </Grid>
-                </Border>
-              </dock:Tool>
-            </dock:ToolDock>
-          </dock:ProportionalDock>
-        </dock:ProportionalDock>
-      </dock:RootDock>
-    </dock:DockControl>
-
-    <!-- Status bar -->
-    <Grid Grid.Row="2"
-          ColumnDefinitions="Auto,*,Auto"
-          Margin="12,0">
-      <TextBlock Grid.Column="0"
-                 VerticalAlignment="Center"
-                 Text="READY"
-                 FontSize="10"
-                 FontWeight="Medium"
-                 Foreground="{DynamicResource Color.Positive}" />
-      <TextBlock Grid.Column="2"
-                 VerticalAlignment="Center"
-                 Text="Backtest engine · Local dataset"
-                 FontSize="10"
-                 Foreground="{DynamicResource Color.Text.Muted}" />
+            <StackPanel Spacing="6">
+              <TextBlock Text="CHART INTERACTIONS" Classes="section-title" />
+              <TextBlock Text="Drag chart · Pan" FontSize="10"
+                         Foreground="{DynamicResource Color.Text.Secondary}" />
+              <TextBlock Text="Mouse wheel · Horizontal zoom" FontSize="10"
+                         Foreground="{DynamicResource Color.Text.Secondary}" />
+              <TextBlock Text="Drag the left or bottom axis · Scale" FontSize="10"
+                         Foreground="{DynamicResource Color.Text.Secondary}" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
     </Grid>
+
+    <Border Grid.Row="2" Background="{DynamicResource Color.Surface}"
+            BorderBrush="{DynamicResource Color.Border}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Grid.Column="0"
+                   Margin="10,0,4,0"
+                   VerticalAlignment="Center"
+                   Text="TIMEFRAME"
+                   FontSize="9"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource Color.Text.Muted}" />
+        <StackPanel x:Name="TimeframeQuickButtons"
+                    Grid.Column="1"
+                    Orientation="Horizontal"
+                    Margin="4,0" />
+        <StackPanel Grid.Column="2"
+                    HorizontalAlignment="Left"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="1">
+          <Border Width="1" Height="15" Margin="5,0"
+                  Background="{DynamicResource Color.Border}" />
+          <Button x:Name="PreviousButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  Click="ClickPrevious"
+                  ToolTip.Tip="Previous candle window"
+                  AutomationProperties.Name="Previous candle window">
+            <lucide:Lucide Icon="SkipBack" Width="13" Height="13"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
+          <Button x:Name="NextButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  Click="ClickNext"
+                  ToolTip.Tip="Next candle window"
+                  AutomationProperties.Name="Next candle window">
+            <lucide:Lucide Icon="SkipForward" Width="13" Height="13"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
+          <Button x:Name="JumpToDateButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  Click="JumpToDate"
+                  ToolTip.Tip="Jump to date and time"
+                  AutomationProperties.Name="Jump to date">
+            <lucide:Lucide Icon="CalendarClock" Width="13" Height="13"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="3"
+                    Margin="0,0,10,0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="8">
+          <TextBlock Text="UTC" FontSize="10"
+                     Foreground="{DynamicResource Color.Text.Secondary}" />
+          <Border Width="1" Height="15" Background="{DynamicResource Color.Border}" />
+          <TextBlock Text="Open controls from the settings button"
+                     FontSize="10"
+                     Foreground="{DynamicResource Color.Text.Muted}" />
+        </StackPanel>
+      </Grid>
+    </Border>
   </Grid>
 </Window>

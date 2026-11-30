@@ -103,13 +103,31 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   JSON annexes, intervalles `1s`/`1m`/personnalisés, Unix nanoseconde, prix
   fixed-point `Int64`, métadonnées et index, dédoublonnage, publication atomique,
   non-écrasement et agrégation d'une base seconde vers la minute.
+- `MboJsonDatasetImporterTests` : détection distincte de MBO et OHLCV,
+  conservation exacte de chaque champ, table des symboles, contrat NQ actif,
+  journée sans transaction, rejet explicite de l'ancien format CSV, corruption
+  JSON et fichiers désordonnés. La suite vérifie aussi le marquage partiel quand
+  la limite de `metadata.json` est atteinte ou que la taille/le SHA-256 réel ne
+  correspond pas à `manifest.json`, ainsi que l'avertissement UI. Le dossier de
+  référence `bin/Debug/net8.0/data/mbo` contrôle en plus les tailles et SHA-256
+  du manifeste, puis compare après conversion chacun de ses 907 213 événements
+  JSON avec chaque enregistrement binaire relu.
+- `Mbp10DatasetImporterTests` : conservation exacte des dix niveaux et des prix
+  nullable, timestamps Unix à la nanoseconde, prix fixed-point, sélection du
+  contrat NQ trimestriel actif et bougies 1 seconde. Les scénarios couvrent aussi
+  le filtrage par taille du manifeste, les jours incomplets ou absents, le rejet
+  atomique d'un SHA-256 invalide, la progression et l'adaptation du nombre de
+  workers aux ressources CPU/mémoire. Lorsque
+  `D:\main\Documents\Dev\Data\ftp\ftp` existe, un contrôle léger lit également
+  son manifeste et une vraie ligne Databento sans parcourir les gros fichiers.
 - La conversion NQ compare octet par octet l'import de dossier avec le pipeline
   historique `Program.cs`/`ConvertJson`, y compris lorsque plusieurs contrats et
   un spread partagent le même timestamp. Le rendu teste aussi une vraie échelle
   de prix NQ proche de `30 000 × 10^9`.
-- `MainWindowNavigationTests` vérifie aussi la sélection d'un dataset JSON importé
+- `MainWindowNavigationTests` vérifie aussi la sélection d'un dataset importé
   comme base réelle du graphique; `TimeframeConversionWindowTests` clique sur le
-  vrai bouton d'import et confirme que les fichiers sources restent inchangés.
+  vrai bouton d'import pour OHLCV, MBO et MBP-10, puis confirme le stockage des
+  événements/de la profondeur et la création d'une base graphique sélectionnable.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.
@@ -140,10 +158,10 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 29 novembre 2026
+## État de référence du 30 novembre 2026
 
-- 164 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ une seconde hors compilation.
+- 185 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ onze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

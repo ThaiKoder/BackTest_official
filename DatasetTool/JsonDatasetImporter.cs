@@ -18,7 +18,17 @@ public sealed record LocalDatasetManifest(
     string TimestampEncoding = "unix-nanoseconds-int64",
     string PriceEncoding = "fixed-point-int64",
     long PriceScale = 1_000_000_000L,
-    string ContractSelection = "none");
+    string ContractSelection = "none",
+    string SourceSchema = "ohlcv",
+    string? PrimarySymbol = null,
+    long? MboEventCount = null,
+    int? MboRecordSize = null,
+    long? Mbp10EventCount = null,
+    int? Mbp10RecordSize = null,
+    bool IsPartial = false,
+    string[]? IncompleteSourceFiles = null,
+    long? SourceRecordLimit = null,
+    string[]? ImportWarnings = null);
 
 public sealed record JsonDatasetImportResult(
     LocalDatasetManifest Manifest,
@@ -26,6 +36,8 @@ public sealed record JsonDatasetImportResult(
     string BinaryFilePath)
 {
     public IReadOnlyList<string> BinaryFilePaths { get; init; } = [BinaryFilePath];
+    public IReadOnlyList<string> MboBinaryFilePaths { get; init; } = [];
+    public IReadOnlyList<string> Mbp10BinaryFilePaths { get; init; } = [];
 }
 
 public static class JsonDatasetImporter
@@ -322,7 +334,26 @@ public static class JsonDatasetImporter
     }
 }
 
-public sealed record LocalDatasetInfo(LocalDatasetManifest Manifest, string DirectoryPath);
+public sealed record LocalDatasetInfo(LocalDatasetManifest Manifest, string DirectoryPath)
+{
+    public IReadOnlyList<string> MboBinaryFilePaths => Directory.Exists(DirectoryPath)
+        ? Directory.EnumerateFiles(
+                DirectoryPath,
+                "*.mbo.bin",
+                SearchOption.TopDirectoryOnly)
+            .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToArray()
+        : [];
+
+    public IReadOnlyList<string> Mbp10BinaryFilePaths => Directory.Exists(DirectoryPath)
+        ? Directory.EnumerateFiles(
+                DirectoryPath,
+                "*.mbp-10.bin",
+                SearchOption.TopDirectoryOnly)
+            .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToArray()
+        : [];
+}
 
 public static class LocalDatasetCatalog
 {

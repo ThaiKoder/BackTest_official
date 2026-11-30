@@ -37,6 +37,82 @@ public sealed partial class CandleChartControl : Control, IDisposable
         private set => SetValue(TimeframeDisplayNameProperty, value);
     }
 
+    public static readonly StyledProperty<string> CandleReadoutTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(
+            nameof(CandleReadoutText),
+            string.Empty);
+
+    public string CandleReadoutText
+    {
+        get => GetValue(CandleReadoutTextProperty);
+        private set => SetValue(CandleReadoutTextProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CandleOpenTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(nameof(CandleOpenText), string.Empty);
+
+    public string CandleOpenText
+    {
+        get => GetValue(CandleOpenTextProperty);
+        private set => SetValue(CandleOpenTextProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CandleHighTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(nameof(CandleHighText), string.Empty);
+
+    public string CandleHighText
+    {
+        get => GetValue(CandleHighTextProperty);
+        private set => SetValue(CandleHighTextProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CandleLowTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(nameof(CandleLowText), string.Empty);
+
+    public string CandleLowText
+    {
+        get => GetValue(CandleLowTextProperty);
+        private set => SetValue(CandleLowTextProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CandleCloseTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(nameof(CandleCloseText), string.Empty);
+
+    public string CandleCloseText
+    {
+        get => GetValue(CandleCloseTextProperty);
+        private set => SetValue(CandleCloseTextProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CandleVolumeTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(nameof(CandleVolumeText), string.Empty);
+
+    public string CandleVolumeText
+    {
+        get => GetValue(CandleVolumeTextProperty);
+        private set => SetValue(CandleVolumeTextProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CandleChangeTextProperty =
+        AvaloniaProperty.Register<CandleChartControl, string>(nameof(CandleChangeText), string.Empty);
+
+    public string CandleChangeText
+    {
+        get => GetValue(CandleChangeTextProperty);
+        private set => SetValue(CandleChangeTextProperty, value);
+    }
+
+    public static readonly StyledProperty<IBrush> CandleReadoutBrushProperty =
+        AvaloniaProperty.Register<CandleChartControl, IBrush>(
+            nameof(CandleReadoutBrush),
+            new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C)));
+
+    public IBrush CandleReadoutBrush
+    {
+        get => GetValue(CandleReadoutBrushProperty);
+        private set => SetValue(CandleReadoutBrushProperty, value);
+    }
+
     private static string? _defaultDataDirectoryOverride;
     private string _dataDirectory =
         _defaultDataDirectoryOverride ?? Path.Combine("data", "bin");
@@ -120,36 +196,36 @@ public sealed partial class CandleChartControl : Control, IDisposable
             "Asian",
             new TimeSpan(1, 0, 0),
             new TimeSpan(5, 0, 0),
-            new SolidColorBrush(Color.FromArgb(24, 117, 167, 247)),
-            new Pen(new SolidColorBrush(Color.FromArgb(155, 117, 167, 247)), 1.2)));
+            new SolidColorBrush(Color.FromArgb(24, 19, 78, 195)),
+            new Pen(new SolidColorBrush(Color.FromArgb(155, 19, 78, 195)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "London",
             new TimeSpan(7, 0, 0),
             new TimeSpan(10, 0, 0),
-            new SolidColorBrush(Color.FromArgb(23, 233, 163, 91)),
-            new Pen(new SolidColorBrush(Color.FromArgb(150, 233, 163, 91)), 1.2)));
+            new SolidColorBrush(Color.FromArgb(23, 8, 153, 130)),
+            new Pen(new SolidColorBrush(Color.FromArgb(150, 8, 153, 130)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "NY AM",
             new TimeSpan(13, 30, 0),
             new TimeSpan(16, 0, 0),
-            new SolidColorBrush(Color.FromArgb(22, 97, 201, 139)),
-            new Pen(new SolidColorBrush(Color.FromArgb(145, 97, 201, 139)), 1.2)));
+            new SolidColorBrush(Color.FromArgb(22, 19, 78, 195)),
+            new Pen(new SolidColorBrush(Color.FromArgb(145, 19, 78, 195)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "Between London - NY AM",
             new TimeSpan(10, 0, 0),
             new TimeSpan(13, 30, 0),
-            new SolidColorBrush(Color.FromArgb(18, 239, 116, 128)),
-            new Pen(new SolidColorBrush(Color.FromArgb(125, 239, 116, 128)), 1.2)));
+            new SolidColorBrush(Color.FromArgb(18, 242, 54, 69)),
+            new Pen(new SolidColorBrush(Color.FromArgb(125, 242, 54, 69)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "Traverse la nuit",
             new TimeSpan(22, 0, 0),
             new TimeSpan(3, 0, 0),
-            new SolidColorBrush(Color.FromArgb(18, 105, 129, 180)),
-            new Pen(new SolidColorBrush(Color.FromArgb(120, 105, 129, 180)), 1.2)));
+            new SolidColorBrush(Color.FromArgb(18, 124, 124, 124)),
+            new Pen(new SolidColorBrush(Color.FromArgb(120, 124, 124, 124)), 1.2)));
 
         //_indicators.Add(new SessionHighLowIndicator(
         //    "Silver Bullet",

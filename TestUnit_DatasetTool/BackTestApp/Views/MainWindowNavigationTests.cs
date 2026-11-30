@@ -1,8 +1,6 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -36,6 +34,7 @@ public sealed class MainWindowNavigationTests
             window = new MainWindow(data.DirectoryPath, datasetsRoot);
             window.Show();
             Dispatcher.UIThread.RunJobs();
+            OpenSettingsPanel(window);
             ComboBox selector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
                 comboBox => comboBox.Name == "DatasetSelector");
@@ -85,6 +84,7 @@ public sealed class MainWindowNavigationTests
             window = new MainWindow(data.DirectoryPath, datasetsRoot);
             window.Show();
             Dispatcher.UIThread.RunJobs();
+            OpenSettingsPanel(window);
             ComboBox datasetSelector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
                 comboBox => comboBox.Name == "DatasetSelector");
@@ -123,6 +123,7 @@ public sealed class MainWindowNavigationTests
             window = new MainWindow(data.DirectoryPath);
             window.Show();
             Dispatcher.UIThread.RunJobs();
+            OpenSettingsPanel(window);
             ComboBox selector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
                 comboBox => comboBox.Name == "TimeframeSelector");
@@ -145,7 +146,65 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
-    public void Timeframe_Selector_Opens_When_Clicked_In_Custom_Header()
+    public void Settings_Panel_Centralizes_Controls_And_Quick_Timeframes_Mirror_Caches()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        BinaryTimeframeConverter.Convert(
+            data.DirectoryPath,
+            data.PathFor("timeframes"),
+            [3]);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Border settingsPanel = window.FindControl<Border>("SettingsPanel")!;
+            Assert.False(settingsPanel.IsVisible);
+
+            Button settingsButton = window.FindControl<Button>("SettingsButton")!;
+            settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, settingsButton));
+            Assert.True(settingsPanel.IsVisible);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(
+                settingsPanel.GetVisualDescendants().OfType<TimeframeManagerControl>());
+            Assert.Contains(
+                settingsPanel.GetVisualDescendants().OfType<NumericUpDown>(),
+                control => control.Name == "MinutesInput");
+            Assert.Contains(
+                settingsPanel.GetVisualDescendants().OfType<Button>(),
+                button => button.Name == "DeleteCachesButton");
+
+            StackPanel quickButtons = window.FindControl<StackPanel>("TimeframeQuickButtons")!;
+            Button[] timeframeButtons = quickButtons.Children.OfType<Button>().ToArray();
+            Assert.Equal(["1m", "3m"], timeframeButtons.Select(button => button.Content));
+            Assert.Contains("active", timeframeButtons[0].Classes);
+
+            timeframeButtons[1].RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent, timeframeButtons[1]));
+            Dispatcher.UIThread.RunJobs();
+
+            ComboBox selector = window.FindControl<ComboBox>("TimeframeSelector")!;
+            Assert.Equal("3m", selector.SelectedItem?.ToString());
+            Assert.Equal(4, window.AttachedChart!.Test_GetRingCandles().Count);
+            Button activeButton = Assert.Single(
+                quickButtons.Children.OfType<Button>(),
+                button => button.Classes.Contains("active"));
+            Assert.Equal("3m", activeButton.Content);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Timeframe_Selector_Remains_Available_In_Settings_Panel()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 10);
@@ -154,21 +213,16 @@ public sealed class MainWindowNavigationTests
 
         try
         {
-            window = new MainWindow();
+            window = new MainWindow(data.DirectoryPath);
             window.Show();
             Dispatcher.UIThread.RunJobs();
+            OpenSettingsPanel(window);
             ComboBox selector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
                 comboBox => comboBox.Name == "TimeframeSelector");
-            Point clickPoint = selector.TranslatePoint(
-                new Point(selector.Bounds.Width - 8, selector.Bounds.Height / 2),
-                window)!.Value;
-
-            window.MouseDown(clickPoint, MouseButton.Left, RawInputModifiers.None);
-            window.MouseUp(clickPoint, MouseButton.Left, RawInputModifiers.None);
-            Dispatcher.UIThread.RunJobs();
-
-            Assert.True(selector.IsDropDownOpen);
+            Assert.True(selector.IsVisible);
+            Assert.True(selector.IsEnabled);
+            Assert.NotNull(selector.SelectedItem);
         }
         finally
         {
@@ -193,6 +247,7 @@ public sealed class MainWindowNavigationTests
             window = new MainWindow();
             window.Show();
             Dispatcher.UIThread.RunJobs();
+            OpenSettingsPanel(window);
 
             var chart = Assert.IsType<CandleChartControl>(window.AttachedChart);
             var initial = chart.Test_GetRingCandles().Select(x => x.Ts).ToArray();
@@ -269,5 +324,12 @@ public sealed class MainWindowNavigationTests
             window?.Close();
             CandleChartControl.Test_SetDefaultDataDirectory(null);
         }
+    }
+
+    private static void OpenSettingsPanel(MainWindow window)
+    {
+        Button settingsButton = window.FindControl<Button>("SettingsButton")!;
+        settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, settingsButton));
+        Dispatcher.UIThread.RunJobs();
     }
 }

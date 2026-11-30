@@ -13,6 +13,109 @@ namespace DatasetToolTest.BackTestApp.Views;
 public sealed class TimeframeConversionWindowTests
 {
     [AvaloniaFact]
+    public async Task Import_Button_Detects_Mbp10_Preserves_Depth_And_Creates_A_Selectable_Dataset()
+    {
+        using var data = new TemporaryBinaryDataset();
+        string sourceDirectory = data.PathFor("mbp-folder");
+        Directory.CreateDirectory(sourceDirectory);
+        string emptyLevel =
+            "{\"bid_px\":null,\"ask_px\":null,\"bid_sz\":0,\"ask_sz\":0,\"bid_ct\":0,\"ask_ct\":0}";
+        string levels = string.Join(',', Enumerable.Repeat(emptyLevel, 10));
+        File.WriteAllText(
+            Path.Combine(sourceDirectory, "glbx-mdp3-20261029.mbp-10.json"),
+            "{\"ts_recv\":\"2026-10-29T00:00:01Z\",\"hd\":{" +
+            "\"ts_event\":\"2026-10-29T00:00:01Z\",\"rtype\":10,\"publisher_id\":1," +
+            "\"instrument_id\":261401},\"action\":\"T\",\"side\":\"N\",\"depth\":0," +
+            "\"price\":\"29675.000000000\",\"size\":2,\"flags\":0,\"ts_in_delta\":0," +
+            $"\"sequence\":1,\"levels\":[{levels}],\"symbol\":\"NQZ6\"}}");
+        var window = new JsonImportWindow(data.PathFor("datasets"), sourceDirectory);
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(window.FindControl<NumericUpDown>("IntervalValueInput")!.IsEnabled);
+            Button import = window.FindControl<Button>("ImportButton")!;
+            import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, import));
+            for (int attempt = 0;
+                 attempt < 100 && LocalDatasetCatalog.List(data.PathFor("datasets")).Count == 0;
+                 attempt++)
+            {
+                await Task.Delay(20);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            LocalDatasetInfo imported = Assert.Single(
+                LocalDatasetCatalog.List(data.PathFor("datasets")));
+            Assert.Equal("mbp-10", imported.Manifest.SourceSchema);
+            Assert.Equal("1s", imported.Manifest.BaseIntervalSlug);
+            string mbpPath = Assert.Single(imported.Mbp10BinaryFilePaths);
+            using var reader = new Mbp10BinaryReader(mbpPath);
+            Assert.Equal(10, reader.Read(0).Levels.Count);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Import_Button_Detects_Mbo_Preserves_Events_And_Creates_A_Selectable_Dataset()
+    {
+        using var data = new TemporaryBinaryDataset();
+        string sourceDirectory = data.PathFor("mbo-folder");
+        Directory.CreateDirectory(sourceDirectory);
+        string source = Path.Combine(sourceDirectory, "xnas-itch-20220610.mbo.json");
+        File.WriteAllText(
+            source,
+            "{\"ts_recv\":\"1654864201100858345\",\"hd\":{" +
+            "\"ts_event\":\"1654864201100846675\",\"rtype\":160,\"publisher_id\":2," +
+            "\"instrument_id\":10888},\"action\":\"T\",\"side\":\"A\"," +
+            "\"price\":\"265760000000\",\"size\":14,\"channel_id\":0," +
+            "\"order_id\":\"0\",\"flags\":0,\"ts_in_delta\":11670," +
+            "\"sequence\":11404021,\"symbol\":\"MSFT\"}");
+        File.WriteAllText(
+            Path.Combine(sourceDirectory, "metadata.json"),
+            "{\"query\":{\"schema\":\"mbo\",\"limit\":1}}");
+        var window = new JsonImportWindow(data.PathFor("datasets"), sourceDirectory);
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(window.FindControl<NumericUpDown>("IntervalValueInput")!.IsEnabled);
+            Button import = window.FindControl<Button>("ImportButton")!;
+
+            import.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, import));
+            for (int attempt = 0;
+                 attempt < 100 && LocalDatasetCatalog.List(data.PathFor("datasets")).Count == 0;
+                 attempt++)
+            {
+                await Task.Delay(20);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            LocalDatasetInfo imported = Assert.Single(
+                LocalDatasetCatalog.List(data.PathFor("datasets")));
+            Assert.Equal("mbo", imported.Manifest.SourceSchema);
+            Assert.True(imported.Manifest.IsPartial);
+            Assert.Equal("1s", imported.Manifest.BaseIntervalSlug);
+            string mboPath = Assert.Single(imported.MboBinaryFilePaths);
+            using var reader = new MboBinaryReader(mboPath);
+            Assert.Equal(1, reader.Count);
+            Assert.Equal("MSFT", reader.Read(0).Symbol);
+            Assert.Contains(
+                "partial",
+                window.FindControl<TextBlock>("StatusText")!.Text!,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Json_Import_Button_Converts_The_Selected_File_Without_Modifying_It()
     {
         using var data = new TemporaryBinaryDataset();

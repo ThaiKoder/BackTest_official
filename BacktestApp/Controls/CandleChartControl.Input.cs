@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using BacktestApp.Controls;
 
 namespace BacktestApp.Controls;
@@ -36,6 +37,7 @@ public sealed partial class CandleChartControl
         // met à jour le crosshair immédiatement
         _hasMouseInPlot = plot.Contains(p);
         _mousePlotPosition = p;
+        UpdateHoveredCandleForPointer(p, plot);
 
         bool inYAxis = p.X < plot.Left && p.Y >= plot.Top && p.Y <= plot.Bottom;
         bool inXAxis = p.Y > plot.Bottom && p.X >= plot.Left && p.X <= plot.Right;
@@ -83,6 +85,7 @@ public sealed partial class CandleChartControl
 
         _hasMouseInPlot = plot.Contains(p);
         _mousePlotPosition = p;
+        UpdateHoveredCandleForPointer(p, plot);
 
         InvalidateVisual();
 
@@ -102,13 +105,11 @@ public sealed partial class CandleChartControl
         bool wasInPlot = _hasMouseInPlot;
         _hasMouseInPlot = plot.Contains(p);
         _mousePlotPosition = p;
+        UpdateHoveredCandleForPointer(p, plot);
 
         // --- Hover quand on ne pan/zoom pas ---
         if (!_isPanning && !_isZoomingX && !_isZoomingY)
         {
-            int hit = HitTestCandleLocalIndex(p, plot);
-            DebugHoverCandleIfChanged(hit);
-
             // redraw si entrée/sortie ou déplacement dans le plot
             if (_hasMouseInPlot || wasInPlot != _hasMouseInPlot)
                 InvalidateVisual();
@@ -165,7 +166,7 @@ public sealed partial class CandleChartControl
         base.OnPointerExited(e);
 
         _hasMouseInPlot = false;
-        _hoverLocalIndex = -1;
+        UpdateHoveredCandle(-1);
         InvalidateVisual();
     }
 
@@ -198,46 +199,40 @@ public sealed partial class CandleChartControl
         _centerTimeSec += (t0 - t1);
 
         EnsureWindowAroundView(plot);
+        UpdateHoveredCandleForPointer(mouse, plot);
 
         InvalidateVisual();
         e.Handled = true;
     }
 
-    private int HitTestCandleLocalIndex(Point mouse, Rect plot)
+    private void UpdateHoveredCandleForPointer(Point mouse, Rect plot)
     {
-        if (_windowLoaded <= 0) return -1;
-        if (!plot.Contains(mouse)) return -1;
+        if (_windowLoaded <= 0 || !plot.Contains(mouse))
+        {
+            UpdateHoveredCandle(-1);
+            return;
+        }
 
-        // 1) temps sous la souris
         double timeSec = ScreenXToWorldTime(mouse.X, plot);
-
-        // 2) bougie la plus proche en temps
-        int i = FindClosestIndexInWindow(timeSec);
-        if (i < 0) return -1;
-
-        // 3) check "sur la bougie" en X (hit-test simple)
-        double tSec = TsNsToEpochSeconds(GetTs(i));
-        double xCenter = WorldTimeToScreenX(tSec, plot);
-
-        double bodyW = ComputeBodyWidthWindow();
-        double halfW = bodyW * 0.5;
-
-        // tolérance pour être moins “strict”
-        const double Tol = 2.0;
-
-        if (Math.Abs(mouse.X - xCenter) <= (halfW + Tol))
-            return i;
-
-        return -1;
+        UpdateHoveredCandle(FindClosestIndexInWindow(timeSec));
     }
 
-    private void DebugHoverCandleIfChanged(int newHoverIndex)
+    private void UpdateHoveredCandle(int newHoverIndex)
     {
-        if (newHoverIndex == _hoverLocalIndex) return; // pas de spam
-
+        bool selectionChanged = newHoverIndex != _hoverLocalIndex;
         _hoverLocalIndex = newHoverIndex;
 
-        if (newHoverIndex < 0) return;
+        if (newHoverIndex < 0)
+        {
+            CandleReadoutText = string.Empty;
+            CandleOpenText = string.Empty;
+            CandleHighText = string.Empty;
+            CandleLowText = string.Empty;
+            CandleCloseText = string.Empty;
+            CandleVolumeText = string.Empty;
+            CandleChangeText = string.Empty;
+            return;
+        }
 
         long ts = GetTs(newHoverIndex);
         double o = GetO(newHoverIndex) / PriceScale;
@@ -245,14 +240,38 @@ public sealed partial class CandleChartControl
         double l = GetL(newHoverIndex) / PriceScale;
         double c = GetC(newHoverIndex) / PriceScale;
         uint v = GetV(newHoverIndex);
+        double change = c - o;
+        double changePercent = Math.Abs(o) > 1e-12 ? (change / o) * 100.0 : 0.0;
+
+        CandleOpenText = FormatReadoutPrice(o);
+        CandleHighText = FormatReadoutPrice(h);
+        CandleLowText = FormatReadoutPrice(l);
+        CandleCloseText = FormatReadoutPrice(c);
+        CandleVolumeText = v.ToString(CultureInfo.InvariantCulture);
+        CandleChangeText = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{change:+0.########;-0.########;0} " +
+            $"({changePercent:+0.00;-0.00;0.00}%)");
+
+        CandleReadoutText =
+            $"O{CandleOpenText}  H{CandleHighText}  " +
+            $"L{CandleLowText}  C{CandleCloseText}  V{CandleVolumeText}  " +
+            CandleChangeText;
+        CandleReadoutBrush = c >= o ? UpBrush : DownBrush;
 
         // Symbol: 1 byte (ton format actuel)
         byte sym = GetSym(newHoverIndex);
 
-        DebugMessage.Write($"[HOVER] i={newHoverIndex} " +
-            $"date(UTC)={FormatTsUtc(ts)} " +
-            $"O={o} H={h} L={l} C={c} V={v} Sym={sym}");
+        if (selectionChanged)
+        {
+            DebugMessage.Write($"[HOVER] i={newHoverIndex} " +
+                $"date(UTC)={FormatTsUtc(ts)} " +
+                $"O={o} H={h} L={l} C={c} V={v} Sym={sym}");
+        }
     }
+
+    private static string FormatReadoutPrice(double price)
+        => price.ToString("0.########", CultureInfo.InvariantCulture);
 
     private static string FormatTsUtc(long tsNs)
     {

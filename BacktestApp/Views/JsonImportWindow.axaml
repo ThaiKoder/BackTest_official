@@ -1,21 +1,21 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="BacktestApp.Views.JsonImportWindow"
-        Title="Import OHLCV JSON folder"
+        Title="Import market data folder"
         Width="620" Height="500" MinWidth="560" MinHeight="460"
         CanResize="True" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Color.Background}">
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
     <StackPanel Grid.Row="0" Spacing="6">
       <TextBlock Text="Import a local dataset folder" FontSize="20" FontWeight="SemiBold" />
-      <TextBlock Text="Choose a folder containing daily *.ohlcv-&lt;interval&gt;.json files. Metadata, manifest and condition files are ignored, and every original file remains unchanged."
+      <TextBlock Text="Choose an OHLCV JSON, Databento-style *.mbo.json, or *.mbp-10.json folder. Original files remain unchanged. Order events and depth are preserved while trades also create 1-second chart candles."
                  FontSize="12" Foreground="{DynamicResource Color.Text.Secondary}" TextWrapping="Wrap" />
     </StackPanel>
 
     <StackPanel Grid.Row="1" Margin="0,22,0,0" Spacing="7">
       <TextBlock Text="SOURCE FOLDER" Classes="section-title" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBox x:Name="SourcePathTextBox" IsReadOnly="True" Watermark="Select a folder containing OHLCV JSON files" />
+        <TextBox x:Name="SourcePathTextBox" IsReadOnly="True" Watermark="Select an OHLCV, MBO, or MBP-10 JSON folder" />
         <Button Grid.Column="1" x:Name="BrowseButton" Content="Browse..." MinWidth="100" Click="Browse_Click" />
       </Grid>
     </StackPanel>
@@ -26,7 +26,7 @@
     </StackPanel>
 
     <StackPanel Grid.Row="3" Margin="0,18,0,0" Spacing="7">
-      <TextBlock Text="ONE CANDLE REPRESENTS" Classes="section-title" />
+      <TextBlock Text="BASE CANDLE INTERVAL" Classes="section-title" />
       <Grid ColumnDefinitions="140,180,*" ColumnSpacing="8">
         <NumericUpDown x:Name="IntervalValueInput" Minimum="1" Maximum="604800" Increment="1" Value="1" FormatString="0" />
         <ComboBox x:Name="IntervalUnitSelector" Grid.Column="1" SelectedIndex="0">
@@ -47,7 +47,7 @@
 
     <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button x:Name="CancelButton" Content="Close" MinWidth="90" Click="Cancel_Click" />
-      <Button x:Name="ImportButton" Content="Import as .bin" MinWidth="130" IsEnabled="False" Click="Import_Click" />
+      <Button x:Name="ImportButton" Content="Import dataset" MinWidth="130" IsEnabled="False" Click="Import_Click" />
     </StackPanel>
   </Grid>
 </Window>

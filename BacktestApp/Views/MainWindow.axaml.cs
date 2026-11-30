@@ -40,8 +40,12 @@ namespace BacktestApp.Views
                 datasetsRootDirectory ??
                 Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             InitializeComponent();
+            InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
+            InlineTimeframeManager.CloseRequested += (_, _) => SettingsPanel.IsVisible = false;
+            InlineTimeframeManager.BusyStateChanged += TimeframeManager_BusyStateChanged;
             RefreshDatasetChoices();
             RefreshTimeframeChoices();
+            ConfigureTimeframeManager();
         }
 
 
@@ -139,19 +143,12 @@ namespace BacktestApp.Views
         }
 
 
-        private async void ConvertTimeframes_Click(object? sender, RoutedEventArgs e)
-        {
-            var window = new TimeframeConversionWindow(
-                _activeBaseDirectory,
-                _activeTimeframeSlug,
-                _activeBaseInterval);
-            await window.ShowDialog(this);
-            RefreshTimeframeChoices();
-        }
-
         private async void ImportDataset_Click(object? sender, RoutedEventArgs e)
         {
-            var window = new JsonImportWindow(_datasetsRootDirectory);
+            string? initialSource = Directory.Exists(JsonImportWindow.OfficialMbp10SourceDirectory)
+                ? JsonImportWindow.OfficialMbp10SourceDirectory
+                : null;
+            var window = new JsonImportWindow(_datasetsRootDirectory, initialSource);
             await window.ShowDialog(this);
             RefreshDatasetChoices();
         }
@@ -185,6 +182,7 @@ namespace BacktestApp.Views
                 LocalDatasetCatalog.Delete(_datasetsRootDirectory, choice.Directory);
                 RefreshDatasetChoices();
                 RefreshTimeframeChoices();
+                ConfigureTimeframeManager();
                 DatasetStatusText.Text = "Local binary dataset deleted.";
                 DatasetStatusText.Foreground = FindBrush("Color.Positive", Avalonia.Media.Brushes.LightGreen);
             }
@@ -222,6 +220,7 @@ namespace BacktestApp.Views
                 _activeBaseInterval = choice.BaseInterval;
                 _activeTimeframeSlug = choice.BaseInterval.Slug;
                 RefreshTimeframeChoices();
+                ConfigureTimeframeManager();
                 UpdateDatasetDeletionState();
             }
             catch (Exception exception)
@@ -240,9 +239,14 @@ namespace BacktestApp.Views
         {
             if (_isRefreshingTimeframes ||
                 _chart is null ||
-                TimeframeSelector.SelectedItem is not TimeframeChoice choice ||
-                choice.Slug == _activeTimeframeSlug)
+                TimeframeSelector.SelectedItem is not TimeframeChoice choice)
             {
+                return;
+            }
+
+            if (choice.Slug == _activeTimeframeSlug)
+            {
+                RefreshTimeframeQuickButtonsFromSelector();
                 return;
             }
 
@@ -256,6 +260,8 @@ namespace BacktestApp.Views
                 }
 
                 _activeTimeframeSlug = choice.Slug;
+                RefreshTimeframeQuickButtonsFromSelector();
+                ConfigureTimeframeManager();
             }
             catch (Exception exception)
             {
@@ -291,6 +297,7 @@ namespace BacktestApp.Views
                 TimeframeSelector.SelectedItem =
                     choices.FirstOrDefault(choice => choice.Slug == _activeTimeframeSlug) ??
                     choices[0];
+                RefreshTimeframeQuickButtons(choices);
             }
             finally
             {
@@ -359,6 +366,91 @@ namespace BacktestApp.Views
             string Directory)
         {
             public override string ToString() => Slug;
+        }
+
+
+        private void RefreshTimeframeQuickButtonsFromSelector()
+        {
+            var choices = TimeframeSelector.ItemsSource?
+                .OfType<TimeframeChoice>()
+                .ToArray() ?? Array.Empty<TimeframeChoice>();
+            RefreshTimeframeQuickButtons(choices);
+        }
+
+
+        private void RefreshTimeframeQuickButtons(
+            IReadOnlyList<TimeframeChoice> choices)
+        {
+            TimeframeQuickButtons.Children.Clear();
+
+            foreach (TimeframeChoice choice in choices)
+            {
+                var button = new Button
+                {
+                    Content = choice.Slug,
+                    DataContext = choice
+                };
+                button.Classes.Add("timeframe-quick");
+                if (choice.Slug == _activeTimeframeSlug)
+                    button.Classes.Add("active");
+                ToolTip.SetTip(button, choice.DisplayName);
+                button.Click += TimeframeQuickButton_Click;
+                TimeframeQuickButtons.Children.Add(button);
+            }
+        }
+
+
+        private void TimeframeQuickButton_Click(
+            object? sender,
+            RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: TimeframeChoice choice })
+                return;
+
+            if (ReferenceEquals(TimeframeSelector.SelectedItem, choice))
+            {
+                RefreshTimeframeQuickButtonsFromSelector();
+                return;
+            }
+
+            TimeframeSelector.SelectedItem = choice;
+        }
+
+
+        private void ToggleSettingsPanel_Click(
+            object? sender,
+            RoutedEventArgs e)
+        {
+            SettingsPanel.IsVisible = !SettingsPanel.IsVisible;
+        }
+
+
+        private void ConfigureTimeframeManager()
+        {
+            InlineTimeframeManager.Configure(
+                _activeBaseDirectory,
+                _activeTimeframeSlug,
+                _activeBaseInterval);
+        }
+
+
+        private void TimeframeManager_CachesChanged(object? sender, EventArgs e)
+        {
+            RefreshTimeframeChoices();
+        }
+
+
+        private void TimeframeManager_BusyStateChanged(object? sender, EventArgs e)
+        {
+            bool isEnabled = !InlineTimeframeManager.IsConverting;
+            DatasetSelector.IsEnabled = isEnabled;
+            TimeframeSelector.IsEnabled = isEnabled;
+            ImportDatasetButton.IsEnabled = isEnabled;
+            DeleteDatasetButton.IsEnabled = isEnabled &&
+                                            DatasetSelector.SelectedItem is DatasetChoice
+                                            {
+                                                IsDeletable: true
+                                            };
         }
 
 

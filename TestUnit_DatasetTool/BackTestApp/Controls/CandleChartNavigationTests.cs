@@ -14,6 +14,89 @@ namespace DatasetToolTest.BackTestApp.Controls;
 public sealed class CandleChartNavigationTests
 {
     [AvaloniaFact]
+    public void Plot_Reserves_The_Price_Axis_On_The_Left()
+    {
+        var chart = new CandleChartControl();
+        var window = new Window
+        {
+            Width = 800,
+            Height = 500,
+            Content = chart
+        };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Rect plot = chart.Test_GetPlotRect();
+
+            Assert.True(plot.Left >= 60);
+            Assert.Equal(chart.Bounds.Width, plot.Right, precision: 5);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Crosshair_Snaps_To_The_Nearest_Candle_And_Updates_Ohlcv_Readout()
+    {
+        using var data = new TemporaryBinaryDataset();
+        IReadOnlyList<TemporaryBinaryDataset.Candle> candles =
+            data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window
+        {
+            Width = 800,
+            Height = 500,
+            Content = chart
+        };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            chart.Test_SetViewState(
+                centerTimeSec: candles[30].Ts / 1_000_000_000.0,
+                secondsPerPixel: 10,
+                centerPrice: candles[30].Close / 1_000_000_000.0,
+                pricePerPixel: 0.00000001);
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(
+                new Point(plot.Center.X + 2, plot.Center.Y),
+                window)!.Value;
+
+            window.MouseMove(pointer, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(30, chart.Test_HoverLocalIndex);
+            Assert.Equal(
+                chart.Test_GetCandleCenterX(30),
+                chart.Test_GetCrosshairX(),
+                precision: 5);
+            Assert.Contains("O0.00001003", chart.CandleReadoutText);
+            Assert.Contains("H0.00001004", chart.CandleReadoutText);
+            Assert.Contains("L0.00001002", chart.CandleReadoutText);
+            Assert.Contains("C0.00001004", chart.CandleReadoutText);
+            Assert.Contains("V130", chart.CandleReadoutText);
+            Assert.Equal("0.00001003", chart.CandleOpenText);
+            Assert.Equal("0.00001004", chart.CandleHighText);
+            Assert.Equal("0.00001002", chart.CandleLowText);
+            Assert.Equal("0.00001004", chart.CandleCloseText);
+            Assert.Equal("130", chart.CandleVolumeText);
+            Assert.Equal("0 (+0.05%)", chart.CandleChangeText);
+            Assert.Equal("2024/01/01", CandleChartControl.FormatCrosshairDate(candles[30].Ts));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Dragging_XAxis_Stretches_Time_Around_The_Anchor_Without_Panning()
     {
         using var data = new TemporaryBinaryDataset();

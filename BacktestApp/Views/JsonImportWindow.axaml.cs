@@ -12,11 +12,21 @@ namespace BacktestApp.Views;
 
 public partial class JsonImportWindow : Window
 {
+    internal const string OfficialMbp10SourceDirectory =
+        @"D:\main\Documents\Dev\Data\ftp\ftp";
+
     private readonly string _datasetsRootDirectory;
     private CancellationTokenSource? _cancellation;
     private bool _isImporting;
+    private MarketDataSourceKind? _sourceKind;
+    private Mbp10SourceAnalysis? _mbp10Analysis;
 
-    public JsonImportWindow() : this(Path.Combine("data", "datasets")) { }
+    public JsonImportWindow() : this(
+        Path.Combine("data", "datasets"),
+        Directory.Exists(OfficialMbp10SourceDirectory)
+            ? OfficialMbp10SourceDirectory
+            : null)
+    { }
 
     internal JsonImportWindow(string datasetsRootDirectory, string? selectedPath = null)
     {
@@ -30,7 +40,7 @@ public partial class JsonImportWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select the OHLCV JSON folder",
+            Title = "Select an OHLCV, MBO, or MBP-10 JSON folder",
             AllowMultiple = false
         });
         string? path = folders.SingleOrDefault()?.TryGetLocalPath();
@@ -43,12 +53,58 @@ public partial class JsonImportWindow : Window
         SourcePathTextBox.Text = Path.GetFullPath(path);
         if (string.IsNullOrWhiteSpace(DatasetNameTextBox.Text))
             DatasetNameTextBox.Text = new DirectoryInfo(path).Name;
-        ImportButton.IsEnabled = Directory.Exists(path);
-        if (JsonDatasetImporter.TryDetectDirectoryInterval(path, out CandleIntervalSpec interval))
+        _sourceKind = null;
+        _mbp10Analysis = null;
+        if (LocalMarketDataImporter.TryDetectSource(
+                path,
+                out MarketDataSourceKind kind,
+                out CandleIntervalSpec interval))
+        {
+            _sourceKind = kind;
             SetInterval(interval);
-        StatusText.Text = ImportButton.IsEnabled
-            ? "The interval was detected from the candle filenames. Verify it, then import."
-            : "The selected folder does not exist.";
+            if (kind == MarketDataSourceKind.Mbp10Json)
+            {
+                try
+                {
+                    _mbp10Analysis = Mbp10DatasetImporter.AnalyzeSource(path);
+                    if (string.Equals(
+                            Path.GetFullPath(path),
+                            Path.GetFullPath(OfficialMbp10SourceDirectory),
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        DatasetNameTextBox.Text = "NQ MBP-10 officiel";
+                    }
+                }
+                catch (Exception exception) when (
+                    exception is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    StatusText.Text = $"MBP-10 source analysis failed: {exception.Message}";
+                }
+            }
+        }
+
+        bool detected = _sourceKind.HasValue;
+        ImportButton.IsEnabled = CanImportSelectedSource();
+        IntervalValueInput.IsEnabled = detected && _sourceKind == MarketDataSourceKind.OhlcvJson;
+        IntervalUnitSelector.IsEnabled = IntervalValueInput.IsEnabled;
+        StatusText.Text = _sourceKind switch
+        {
+            MarketDataSourceKind.MboJson =>
+                "MBO JSON detected. Every event will be preserved; trades will also create 1-second chart candles.",
+            MarketDataSourceKind.Mbp10Json =>
+                _mbp10Analysis is null
+                    ? StatusText.Text
+                    : $"MBP-10 detected: {_mbp10Analysis.ImportableFilePaths.Count} complete file(s) " +
+                      $"of {_mbp10Analysis.ExpectedFileCount} ready. " +
+                      $"{_mbp10Analysis.IncompleteFileNames.Count} incomplete and " +
+                      $"{_mbp10Analysis.MissingFileNames.Count} missing file(s) will be ignored. " +
+                      "All ten levels will be preserved and trades will create 1-second candles.",
+            MarketDataSourceKind.OhlcvJson =>
+                "OHLCV JSON detected. Verify the interval, then import.",
+            _ when Directory.Exists(path) =>
+                "No supported OHLCV, MBO, or MBP-10 JSON source was detected, or formats are mixed.",
+            _ => "The selected folder does not exist."
+        };
     }
 
     private void SetInterval(CandleIntervalSpec interval)
@@ -77,9 +133,12 @@ public partial class JsonImportWindow : Window
             string path = SourcePathTextBox.Text ?? string.Empty;
             string name = DatasetNameTextBox.Text?.Trim() ?? string.Empty;
             if (!Directory.Exists(path))
-                throw new DirectoryNotFoundException("Select an existing JSON source folder.");
+                throw new DirectoryNotFoundException("Select an existing market data folder.");
             if (string.IsNullOrWhiteSpace(name))
                 throw new InvalidDataException("Enter a dataset name.");
+            if (!_sourceKind.HasValue)
+                throw new InvalidDataException(
+                    "Select a supported OHLCV, MBO, or MBP-10 JSON folder.");
 
             int value = decimal.ToInt32(IntervalValueInput.Value ?? 1);
             int multiplier = int.Parse(((ComboBoxItem)IntervalUnitSelector.SelectedItem!).Tag!.ToString()!);
@@ -87,11 +146,49 @@ public partial class JsonImportWindow : Window
 
             SetImportState(true);
             _cancellation = new CancellationTokenSource();
-            StatusText.Text = $"Converting the {Path.GetFileName(path)} folder to {interval.Slug} binary data...";
-            JsonDatasetImportResult result = await JsonDatasetImporter.ImportDirectoryAsync(
-                path, _datasetsRootDirectory, name, interval, _cancellation.Token);
-            StatusText.Text = $"Imported {result.Manifest.CandleCount:N0} candles from {result.Manifest.SourceFileCount:N0} files. The dataset is ready to select.";
-            StatusText.Foreground = FindBrush("Color.Positive", Brushes.LightGreen);
+            StatusText.Text = _sourceKind switch
+            {
+                MarketDataSourceKind.MboJson =>
+                    $"Preserving MBO events and creating 1-second candles from {Path.GetFileName(path)}...",
+                MarketDataSourceKind.Mbp10Json =>
+                    $"Preserving MBP-10 depth and creating 1-second candles from {Path.GetFileName(path)}...",
+                _ => $"Converting the {Path.GetFileName(path)} folder to {interval.Slug} binary data..."
+            };
+            IProgress<MarketDataImportProgress>? progress =
+                _sourceKind == MarketDataSourceKind.Mbp10Json
+                    ? new Progress<MarketDataImportProgress>(value =>
+                    {
+                        ImportProgressBar.IsIndeterminate = false;
+                        ImportProgressBar.Value = value.Percent;
+                        StatusText.Text =
+                            $"MBP-10 {value.Percent}% · file {value.FileNumber}/{value.FileCount} · " +
+                            $"{Path.GetFileName(value.FileName)}";
+                    })
+                    : null;
+            JsonDatasetImportResult result = await LocalMarketDataImporter.ImportDirectoryAsync(
+                path,
+                _datasetsRootDirectory,
+                name,
+                interval,
+                _cancellation.Token,
+                progress);
+            StatusText.Text = result.Manifest.SourceSchema switch
+            {
+                "mbo" => $"Imported {result.Manifest.MboEventCount:N0} MBO events and " +
+                         $"{result.Manifest.CandleCount:N0} one-second candles. " +
+                         (result.Manifest.IsPartial
+                             ? $"Source partial: {result.Manifest.ImportWarnings?.FirstOrDefault() ?? "completeness could not be verified"}"
+                             : "The dataset is ready to select."),
+                "mbp-10" => $"Imported {result.Manifest.Mbp10EventCount:N0} MBP-10 events and " +
+                            $"{result.Manifest.CandleCount:N0} one-second candles" +
+                            (result.Manifest.IsPartial ? " from the complete source records (partial source)." : ".") +
+                            " The dataset is ready to select.",
+                _ => $"Imported {result.Manifest.CandleCount:N0} candles from " +
+                     $"{result.Manifest.SourceFileCount:N0} files. The dataset is ready to select."
+            };
+            StatusText.Foreground = result.Manifest.IsPartial
+                ? FindBrush("Color.Warning", Brushes.Orange)
+                : FindBrush("Color.Positive", Brushes.LightGreen);
             ImportProgressBar.IsIndeterminate = false;
             ImportProgressBar.Value = 100;
             ImportButton.IsEnabled = false;
@@ -118,12 +215,18 @@ public partial class JsonImportWindow : Window
         _isImporting = importing;
         BrowseButton.IsEnabled = !importing;
         DatasetNameTextBox.IsEnabled = !importing;
-        IntervalValueInput.IsEnabled = !importing;
-        IntervalUnitSelector.IsEnabled = !importing;
-        ImportButton.IsEnabled = !importing && Directory.Exists(SourcePathTextBox.Text);
+        bool canEditInterval = !importing && _sourceKind == MarketDataSourceKind.OhlcvJson;
+        IntervalValueInput.IsEnabled = canEditInterval;
+        IntervalUnitSelector.IsEnabled = canEditInterval;
+        ImportButton.IsEnabled = !importing && CanImportSelectedSource();
         CancelButton.Content = importing ? "Cancel" : "Close";
         ImportProgressBar.IsIndeterminate = importing;
     }
+
+    private bool CanImportSelectedSource()
+        => _sourceKind.HasValue &&
+           (_sourceKind != MarketDataSourceKind.Mbp10Json ||
+            _mbp10Analysis?.ImportableFilePaths.Count > 0);
 
     private void Cancel_Click(object? sender, RoutedEventArgs e)
     {
