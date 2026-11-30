@@ -1,11 +1,10 @@
 ﻿using Avalonia;
-using Avalonia.Threading;
 using DatasetTool;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
+using MarketData.Core;
 
 
 namespace BacktestApp.Controls;
@@ -19,7 +18,7 @@ public sealed partial class CandleChartControl
     public sealed class MmapCandleFile : IDisposable
     {
         public const int SymbolSize = 1;
-        public const int CandleSize = 45;
+        public const int CandleSize = MarketDataFormat.CandleRecordSize;
 
         private readonly MemoryMappedFile _mmf;
         private readonly MemoryMappedViewAccessor _acc;
@@ -81,8 +80,8 @@ public sealed partial class CandleChartControl
     // =========================
     internal static bool IsValidRecord(long ts, long o, long h, long l, long c)
     {
-        const long MinTs = 946684800L * 1_000_000_000L;   // 2000-01-01
-        const long MaxTs = 4102444800L * 1_000_000_000L;  // 2100-01-01
+        const long MinTs = 946684800L * MarketDataFormat.NanosecondsPerSecond;   // 2000-01-01
+        const long MaxTs = 4102444800L * MarketDataFormat.NanosecondsPerSecond;  // 2100-01-01
 
         if (ts < MinTs || ts > MaxTs) return false;
         if (o <= 0 || h <= 0 || l <= 0 || c <= 0) return false;
@@ -102,20 +101,11 @@ public sealed partial class CandleChartControl
     // =========================
     private void LoadWindow(long startIndex)
     {
-        //Debug.WriteLine($"[LoadWindow] idx={_currentIdx} startIndex={startIndex} _fileCount={_fileCount} file.Count={_file?.Count}");
         if (_file is null) return;
         if (_sym == null || _sym.Length < WindowCount) _sym = new byte[WindowCount];
         long idx = startIndex;
         int filled = 0;
-        int isInvalidCount = 0;
-
-
-
-        //if (_currentIdx == 525)
-        //{
-        //    Debug.WriteLine($"[525] startIndex={startIndex} fileCount={_fileCount} WindowCount={WindowCount}");
-        //    Debug.WriteLine($"[525] loaded={_windowLoaded} invalidSkipped={isInvalidCount}");
-        //}
+        int invalidCount = 0;
 
         Span<byte> sym = stackalloc byte[MmapCandleFile.SymbolSize];
         while (filled < WindowCount && idx < _fileCount)
@@ -134,34 +124,21 @@ public sealed partial class CandleChartControl
 
                 _sym[filled] = sym[0]; // ✅ on stocke le symbole validé
 
-                //Debug.WriteLine($"Loaded record idx={idx} ts={ts} o={o} h={h} l={l} c={c} v={v} sym={(char)_sym[filled]}");
                 filled++;
             }
             else
             {
-                isInvalidCount++;
+                invalidCount++;
             }
 
             idx++;
         }
 
-        if (_currentIdx == 525 && startIndex >= 2280)
-        {
-            for (int i = 1; i < filled; i++)
-            {
-                if (_ts[i] <= _ts[i - 1])
-                {
-                    Debug.WriteLine($"[525][BAD] local i={i} ts[i-1]={_ts[i - 1]} ts[i]={_ts[i]} " +
-                                    $"deltaNs={_ts[i] - _ts[i - 1]} windowStart={startIndex}");
-                    break;
-                }
-            }
-        }
-
         _windowLoaded = filled;
         _windowStart = startIndex;
 
-        DebugMessage.Write($"Loaded window: start={startIndex} loaded={_windowLoaded} invalid skipped={isInvalidCount}");
+        DebugMessage.Write(
+            $"Loaded window: start={startIndex} loaded={_windowLoaded} invalid skipped={invalidCount}");
 
         DebugMessage.Write($"windowLoaded={_windowLoaded} windowStart={_windowStart}");
     }
@@ -299,56 +276,28 @@ public sealed partial class CandleChartControl
     }
     public void CursorNext()
     {
-
-        if (_currentIdx == 525)
-        {
-            long maxStart = Math.Max(0, _fileCount - WindowCount);
-            Debug.WriteLine($"[DBG] idx={_currentIdx} _fileCount={_fileCount} file.Count={_file?.Count} windowStart={_windowStart} loaded={_windowLoaded}");
-        }
-
         if (_file is null)
         {
-            //Debug.WriteLine("[CursorNext] _file is null");
             return;
         }
 
         if (_windowLoaded <= 1)
         {
-            //Debug.WriteLine($"[CursorNext] WINDOW EMPTY at contractIdx={_currentIdx}");
-            //Debug.WriteLine($"fileCount={_fileCount} windowStart={_windowStart}");
-            //Debug.WriteLine($"startDate={_starts?[_currentIdx]} endDate={_ends?[_currentIdx]}");
-
-            string path = BuildPathByIndex(_currentIdx);
-            //Debug.WriteLine($"filePath={path}");
-
             return;
         }
 
         if (_reloadInProgress)
         {
-            //Debug.WriteLine("[CursorNext] reload in progress");
             return;
-        }
-
-        //Debug.WriteLine($"[CursorNext] contractIdx={_currentIdx} windowStart={_windowStart} loaded={_windowLoaded}");
-
-        if (_currentIdx == 525)
-        {
-            long maxStart = Math.Max(0, _fileCount - WindowCount);
-            //Debug.WriteLine($"[525] BEFORE IsAtEndOfFile: windowStart={_windowStart} maxStart={maxStart} willEnd={_windowStart >= maxStart}");
         }
 
         if (IsAtEndOfFile())
         {
-            //Debug.WriteLine($"[SWITCH] end reached on idx={_currentIdx} windowStart={_windowStart}");
             int nextIdx = _currentIdx + 1;
-            //Debug.WriteLine($"[SWITCH] trying nextIdx={nextIdx} len={_starts?.Length}");
 
             if (_starts != null && nextIdx < _starts.Length)
             {
-                //Debug.WriteLine($"[SWITCH] next path={BuildPathByIndex(nextIdx)}");
                 LoadByIndexWithNeighbors(nextIdx);
-                //Debug.WriteLine($"[SWITCH] after load currentIdx={_currentIdx} fileCount={_fileCount}");
                 ReloadWindowForNavigation(0, desiredCenterGlobal: WindowCount / 2);
             }
             return;
@@ -364,22 +313,10 @@ public sealed partial class CandleChartControl
         long targetStart = ClampStart(newStart);
         ReloadWindowForNavigation(targetStart, desiredCenterGlobal: newCenterGlobal);
 
-        if (_currentIdx == 525 && _windowStart >= 2200 && _windowStart <= 2400)
-        {
-            Debug.WriteLine($"[525] centerTimeSec={_centerTimeSec}");
-            Debug.WriteLine($"[525] centerLocal={centerLocal} windowLoaded={_windowLoaded} windowStart={_windowStart}");
-            Debug.WriteLine($"[525] ts0={GetTs(0)} tsLast={GetTs(_windowLoaded - 1)}");
-        }
     }
 
     public void LoadIndex()
     {
-        if (_starts?.Length > 0)
-        {
-            //Debug.WriteLine($"=========INDEX: starts={_starts?.Length} ends={_ends?.Length}");
-            //Debug.WriteLine($"===========INDEX LAST: start={_starts?[^1]} end={_ends?[^1]}");
-
-        }
         // 1) Charger l'index une fois
         (_starts, _ends) = JsonToBinaryIndex.LoadAll(GetDataPath("_index.bin"));
     }
@@ -642,12 +579,7 @@ public sealed partial class CandleChartControl
 
     private bool IsAtEndOfFile()
     {
-        //Debug.WriteLine($"[IsAtEndOfFile] idx={_currentIdx} windowStart={_windowStart} maxStart(_fileCount)={Math.Max(0, _fileCount - WindowCount)} maxStart(file.Count)={Math.Max(0, (_file?.Count ?? 0) - WindowCount)}");
         long maxStart = Math.Max(0, _fileCount - WindowCount);
-        if (_windowStart == 3000)
-        {
-            //Debug.WriteLine("");
-        }
         return _windowStart >= maxStart;
     }
 

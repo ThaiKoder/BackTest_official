@@ -1,5 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Media;
+using MarketData.Core;
+using BacktestApp.Controls;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -123,7 +125,7 @@ public sealed class SilverBulletIfvgTargetIndicator : IGraphIndicator
     private readonly List<Setup> _setups = new();
     private Setup? _activeSetup;
 
-    private const long OneMinuteNs = 60L * 1_000_000_000L;
+    private const long OneMinuteNs = MarketDataFormat.NanosecondsPerMinute;
     private const int FvgProjectionCandles = 20;
     private const int TargetProjectionCandles = 30;
     private const int SlProjectionCandles = 30;
@@ -167,20 +169,29 @@ public sealed class SilverBulletIfvgTargetIndicator : IGraphIndicator
         _sessionStart = sessionStart ?? new TimeSpan(21, 0, 0);
         _sessionEnd = sessionEnd ?? new TimeSpan(22, 0, 0);
 
-        _sessionFill = sessionFill ?? new SolidColorBrush(Color.FromArgb(22, 19, 78, 195));
-        _sessionBorder = sessionBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(180, 19, 78, 195)), 1.2);
+        _sessionFill = sessionFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(22, ChartPalette.Accent));
+        _sessionBorder = sessionBorder ?? new Pen(
+            new SolidColorBrush(ChartPalette.WithAlpha(180, ChartPalette.Accent)), 1.2);
 
-        _bullIfvgFill = bullIfvgFill ?? new SolidColorBrush(Color.FromArgb(38, 8, 153, 130));
-        _bullIfvgBorder = bullIfvgBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(200, 8, 153, 130)), 1);
+        _bullIfvgFill = bullIfvgFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(38, ChartPalette.Positive));
+        _bullIfvgBorder = bullIfvgBorder ?? new Pen(
+            new SolidColorBrush(ChartPalette.WithAlpha(200, ChartPalette.Positive)), 1);
 
-        _bearIfvgFill = bearIfvgFill ?? new SolidColorBrush(Color.FromArgb(38, 242, 54, 69));
-        _bearIfvgBorder = bearIfvgBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(200, 242, 54, 69)), 1);
+        _bearIfvgFill = bearIfvgFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(38, ChartPalette.Negative));
+        _bearIfvgBorder = bearIfvgBorder ?? new Pen(
+            new SolidColorBrush(ChartPalette.WithAlpha(200, ChartPalette.Negative)), 1);
 
-        _targetFill = targetFill ?? new SolidColorBrush(Color.FromArgb(24, 19, 78, 195));
-        _targetBorder = targetBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 19, 78, 195)), 1.4);
+        _targetFill = targetFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(24, ChartPalette.Accent));
+        _targetBorder = targetBorder ?? new Pen(
+            new SolidColorBrush(ChartPalette.WithAlpha(220, ChartPalette.Accent)), 1.4);
 
-        _slFill = slFill ?? new SolidColorBrush(Color.FromArgb(25, 242, 54, 69));
-        _slBorder = slBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(255, 242, 54, 69)), 2);
+        _slFill = slFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(25, ChartPalette.Negative));
+        _slBorder = slBorder ?? new Pen(new SolidColorBrush(ChartPalette.Negative), 2);
     }
 
     public void Reset()
@@ -229,7 +240,7 @@ public sealed class SilverBulletIfvgTargetIndicator : IGraphIndicator
 
     private void HandleSession(long ts, double high, double low)
     {
-        long sec = ts / 1_000_000_000L;
+        long sec = ts / MarketDataFormat.NanosecondsPerSecond;
         var dt = DateTimeOffset.FromUnixTimeSeconds(sec).UtcDateTime;
         bool isIn = dt.TimeOfDay >= _sessionStart && dt.TimeOfDay < _sessionEnd;
 

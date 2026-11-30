@@ -67,7 +67,7 @@ public sealed record TimeframeConversionResult(
 
 public static class BinaryTimeframeConverter
 {
-    private const long NanosecondsPerMinute = 60_000_000_000L;
+    private const long NanosecondsPerMinute = MarketData.Core.MarketDataFormat.NanosecondsPerMinute;
 
     public static IReadOnlyList<TimeframeSpec> SuggestedTimeframes { get; } =
     [

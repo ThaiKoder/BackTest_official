@@ -97,6 +97,15 @@ public sealed partial class CandleChartControl
     internal double Test_GetCrosshairX()
         => GetCrosshairX(Test_GetPlotRect());
 
+    internal (
+        bool DrawVertical,
+        bool DrawHorizontal,
+        bool IsDashed,
+        Avalonia.Media.Color Color) Test_GetPointerGuideStyle()
+        => _isRewindMode
+            ? (true, false, false, ChartPalette.Accent)
+            : (true, true, true, ChartPalette.Text);
+
     internal double Test_GetCandleCenterX(int localIndex)
         => WorldTimeToScreenX(
             TsNsToEpochSeconds(GetTs(localIndex)),

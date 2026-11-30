@@ -1,12 +1,13 @@
-﻿using System.IO.MemoryMappedFiles;
+﻿using MarketData.Core;
+using System.IO.MemoryMappedFiles;
+
+namespace DatasetTool;
 
 public sealed class Binary : IDisposable
 {
     // TsNs(8) + O(8) + H(8) + L(8) + C(8) = 40
     // V (UInt32)                         = 4  => 44
     // SymbolCode (byte)                  = 1  => 45
-    private const int CandleSize = 45;
-
     private readonly MemoryMappedFile _mmf;
     private readonly MemoryMappedViewAccessor _accessor;
     private readonly long _candleCount;
@@ -19,10 +20,10 @@ public sealed class Binary : IDisposable
         if (!fileInfo.Exists)
             throw new FileNotFoundException(binPath);
 
-        if (fileInfo.Length <= 0 || fileInfo.Length % CandleSize != 0)
+        if (fileInfo.Length <= 0 || fileInfo.Length % MarketDataFormat.CandleRecordSize != 0)
             throw new InvalidDataException("Fichier corrompu (taille invalide)");
 
-        _candleCount = fileInfo.Length / CandleSize;
+        _candleCount = fileInfo.Length / MarketDataFormat.CandleRecordSize;
 
         _mmf = MemoryMappedFile.CreateFromFile(
             binPath,
@@ -50,7 +51,7 @@ public sealed class Binary : IDisposable
         if ((ulong)index >= (ulong)_candleCount)
             throw new ArgumentOutOfRangeException(nameof(index));
 
-        long offset = index * CandleSize;
+        long offset = index * MarketDataFormat.CandleRecordSize;
 
         ts = _accessor.ReadInt64(offset + 0);
         o = _accessor.ReadInt64(offset + 8);

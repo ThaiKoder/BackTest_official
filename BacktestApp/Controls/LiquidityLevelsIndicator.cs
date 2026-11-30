@@ -1,5 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Media;
+using MarketData.Core;
+using BacktestApp.Controls;
 using System;
 using System.Globalization;
 
@@ -68,7 +70,7 @@ public sealed class LiquidityLevelsIndicator : IGraphIndicator
     private double _legLowPrice;
     private long _legLowTs;
 
-    private const long TwelveHoursNs = 12L * 60L * 60L * 1_000_000_000L;
+    private const long TwelveHoursNs = 12L * MarketDataFormat.NanosecondsPerHour;
 
     public string Name { get; }
 
@@ -85,16 +87,16 @@ public sealed class LiquidityLevelsIndicator : IGraphIndicator
         Name = string.IsNullOrWhiteSpace(name) ? "ICT Liquidity" : name;
 
         _pdhPen = pdhPen ?? new Pen(
-            new SolidColorBrush(Color.FromArgb(255, 255, 215, 0)), 1);
+            new SolidColorBrush(ChartPalette.PreviousDayHigh), 1);
 
         _pdlPen = pdlPen ?? new Pen(
-            new SolidColorBrush(Color.FromArgb(255, 255, 140, 0)), 1);
+            new SolidColorBrush(ChartPalette.PreviousDayLow), 1);
 
         _swingHighPen = swingHighPen ?? new Pen(
-            new SolidColorBrush(Color.FromArgb(255, 255, 80, 80)), 1);
+            new SolidColorBrush(ChartPalette.SwingHigh), 1);
 
         _swingLowPen = swingLowPen ?? new Pen(
-            new SolidColorBrush(Color.FromArgb(255, 80, 170, 255)), 1);
+            new SolidColorBrush(ChartPalette.SwingLow), 1);
     }
 
     public void Reset()
@@ -372,7 +374,7 @@ public sealed class LiquidityLevelsIndicator : IGraphIndicator
 
     private static DateTime UtcDateFromNs(long tsNs)
     {
-        long sec = tsNs / 1_000_000_000L;
+        long sec = tsNs / MarketDataFormat.NanosecondsPerSecond;
         return DateTimeOffset.FromUnixTimeSeconds(sec).UtcDateTime.Date;
     }
 

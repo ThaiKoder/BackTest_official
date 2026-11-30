@@ -5,7 +5,8 @@ namespace BacktestApp.Controls;
 public sealed partial class CandleChartControl
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static double TsNsToEpochSeconds(long tsNs) => tsNs / 1_000_000_000.0;
+    private static double TsNsToEpochSeconds(long tsNs) =>
+        tsNs / (double)MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static double Clamp(double v, double min, double max)

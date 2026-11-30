@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using BacktestApp.Indicators;
 using Avalonia.Media;
+using MarketData.Core;
 using static BacktestApp.Controls.DebugMessage;
 
 
@@ -105,7 +106,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
     public static readonly StyledProperty<IBrush> CandleReadoutBrushProperty =
         AvaloniaProperty.Register<CandleChartControl, IBrush>(
             nameof(CandleReadoutBrush),
-            new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C)));
+            new SolidColorBrush(ChartPalette.Text));
 
     public IBrush CandleReadoutBrush
     {
@@ -151,7 +152,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
         double pricePerPixel = _pricePerPixel;
         bool yInited = _yInited;
         long centerTimestampNs = checked((long)Math.Round(
-            centerTimeSec * 1_000_000_000.0,
+            centerTimeSec * MarketDataFormat.NanosecondsPerSecond,
             MidpointRounding.AwayFromZero));
 
         Dispose();
@@ -196,48 +197,36 @@ public sealed partial class CandleChartControl : Control, IDisposable
             "Asian",
             new TimeSpan(1, 0, 0),
             new TimeSpan(5, 0, 0),
-            new SolidColorBrush(Color.FromArgb(24, 19, 78, 195)),
-            new Pen(new SolidColorBrush(Color.FromArgb(155, 19, 78, 195)), 1.2)));
+            new SolidColorBrush(ChartPalette.WithAlpha(24, ChartPalette.Accent)),
+            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(155, ChartPalette.Accent)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "London",
             new TimeSpan(7, 0, 0),
             new TimeSpan(10, 0, 0),
-            new SolidColorBrush(Color.FromArgb(23, 8, 153, 130)),
-            new Pen(new SolidColorBrush(Color.FromArgb(150, 8, 153, 130)), 1.2)));
+            new SolidColorBrush(ChartPalette.WithAlpha(23, ChartPalette.Positive)),
+            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(150, ChartPalette.Positive)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "NY AM",
             new TimeSpan(13, 30, 0),
             new TimeSpan(16, 0, 0),
-            new SolidColorBrush(Color.FromArgb(22, 19, 78, 195)),
-            new Pen(new SolidColorBrush(Color.FromArgb(145, 19, 78, 195)), 1.2)));
+            new SolidColorBrush(ChartPalette.WithAlpha(22, ChartPalette.Accent)),
+            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(145, ChartPalette.Accent)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "Between London - NY AM",
             new TimeSpan(10, 0, 0),
             new TimeSpan(13, 30, 0),
-            new SolidColorBrush(Color.FromArgb(18, 242, 54, 69)),
-            new Pen(new SolidColorBrush(Color.FromArgb(125, 242, 54, 69)), 1.2)));
+            new SolidColorBrush(ChartPalette.WithAlpha(18, ChartPalette.Negative)),
+            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(125, ChartPalette.Negative)), 1.2)));
 
         _indicators.Add(new SessionHighLowIndicator(
             "Traverse la nuit",
             new TimeSpan(22, 0, 0),
             new TimeSpan(3, 0, 0),
-            new SolidColorBrush(Color.FromArgb(18, 124, 124, 124)),
-            new Pen(new SolidColorBrush(Color.FromArgb(120, 124, 124, 124)), 1.2)));
-
-        //_indicators.Add(new SessionHighLowIndicator(
-        //    "Silver Bullet",
-        //    new TimeSpan(21, 0, 0),
-        //    new TimeSpan(22, 0, 0),
-        //    new SolidColorBrush(Color.FromArgb(20, 0, 0, 255)),
-        //    new Pen(new SolidColorBrush(Color.FromArgb(255, 0, 0, 255)), 2)));
-
-
-        //_indicators.Add(new FvgIndicator("FVG"));
-
-        //_indicators.Add(new LiquidityLevelsIndicator("ICT Liquidity"));
+            new SolidColorBrush(ChartPalette.WithAlpha(18, ChartPalette.Text)),
+            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(120, ChartPalette.Text)), 1.2)));
 
         _indicators.Add(new SilverBulletIfvgTargetIndicator());
     }
@@ -322,7 +311,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
     // =========================
     // Params rendu
     // =========================
-    private const double PriceScale = 1_000_000_000.0;
+    private const double PriceScale = MarketDataFormat.FixedPointScale;
 
     private const double BodyMin = 3.0;
     private const double BodyMax = 250;

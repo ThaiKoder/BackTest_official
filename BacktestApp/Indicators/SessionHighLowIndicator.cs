@@ -1,5 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Media;
+using MarketData.Core;
+using BacktestApp.Controls;
 using System;
 using System.Globalization;
 
@@ -103,8 +105,8 @@ public sealed class SessionHighLowIndicator : IGraphIndicator
             name,
             startTime,
             endTime,
-            new SolidColorBrush(Color.FromArgb(0, 255, 255, 255)),
-            new Pen(new SolidColorBrush(Color.FromArgb(0, 255, 255, 255)), 1))
+            new SolidColorBrush(ChartPalette.WithAlpha(0, ChartPalette.Text)),
+            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(0, ChartPalette.Text)), 1))
     {
     }
 
@@ -141,7 +143,7 @@ public sealed class SessionHighLowIndicator : IGraphIndicator
         byte sym,
         double priceScale)
     {
-        long sec = ts / 1_000_000_000L;
+        long sec = ts / MarketDataFormat.NanosecondsPerSecond;
         var dt = DateTimeOffset.FromUnixTimeSeconds(sec).UtcDateTime;
 
         bool isIn = IsInSession(dt.TimeOfDay);

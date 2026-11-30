@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using MarketData.Core;
 
 namespace BacktestApp.Controls;
 
@@ -252,7 +253,7 @@ public sealed partial class CandleChartControl
 
         DateTime targetUtc = targetDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         long targetTimestampNs = checked(
-            new DateTimeOffset(targetUtc).ToUnixTimeSeconds() * 1_000_000_000L);
+            new DateTimeOffset(targetUtc).ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond);
         return JumpToTimestamp(targetTimestampNs);
     }
 
@@ -267,7 +268,7 @@ public sealed partial class CandleChartControl
         try
         {
             target = DateTimeOffset.FromUnixTimeSeconds(
-                targetTimestampNs / 1_000_000_000L);
+                targetTimestampNs / MarketDataFormat.NanosecondsPerSecond);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -294,7 +295,7 @@ public sealed partial class CandleChartControl
             DateTimeKind.Utc);
         long dayEndNs = checked(
             (new DateTimeOffset(dayStartUtc).ToUnixTimeSeconds() + 86_400L) *
-            1_000_000_000L);
+            MarketDataFormat.NanosecondsPerSecond);
 
         string targetPath = GetCandleDataPath(startYmd, endYmd);
         using var targetIndex = new CandleIndex();
@@ -318,7 +319,8 @@ public sealed partial class CandleChartControl
         ApplyCandleStepToWindow(_uiCandleStep, replaceWindow: true, resetView: false);
         _uiCurrentFileIdx = fileIdx;
         _currentIdx = fileIdx;
-        _centerTimeSec = targetIndex.Read(targetCandleIdx).Ts / 1_000_000_000.0;
+        _centerTimeSec = targetIndex.Read(targetCandleIdx).Ts /
+            (double)MarketDataFormat.NanosecondsPerSecond;
         InvalidateVisual();
         return _ringCount > 0;
     }
@@ -353,12 +355,12 @@ public sealed partial class CandleChartControl
         }
 
         long suggestedTimestampNs = _xInited
-            ? checked((long)(_centerTimeSec * 1_000_000_000.0))
+            ? checked((long)(_centerTimeSec * MarketDataFormat.NanosecondsPerSecond))
             : RingTsAtLogical(_ringCount / 2);
         try
         {
             DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(
-                suggestedTimestampNs / 1_000_000_000L);
+                suggestedTimestampNs / MarketDataFormat.NanosecondsPerSecond);
             suggestedDate = DateOnly.FromDateTime(timestamp.UtcDateTime);
             suggestedTime = TimeOnly.FromDateTime(timestamp.UtcDateTime);
         }
@@ -394,7 +396,7 @@ public sealed partial class CandleChartControl
             return false;
 
         DateTimeOffset target = DateTimeOffset.FromUnixTimeSeconds(
-            targetTimestampNs / 1_000_000_000L);
+            targetTimestampNs / MarketDataFormat.NanosecondsPerSecond);
         uint targetYmd = checked((uint)(
             target.Year * 10_000 + target.Month * 100 + target.Day));
         int fileIdx = FindUiFileIndex(targetYmd);

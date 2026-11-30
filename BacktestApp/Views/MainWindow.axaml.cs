@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using BacktestApp.Controls;
 using DatasetTool;
+using MarketData.Core;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -87,6 +88,22 @@ namespace BacktestApp.Views
         }
 
 
+        public void ToggleRewind(object? sender, RoutedEventArgs args)
+        {
+            if (_chart == null)
+            {
+                DebugMessage.Write("Chart pas encore attache (dock/onglet pas actif / recreation)");
+                return;
+            }
+
+            _chart.IsRewindMode = !_chart.IsRewindMode;
+            if (_chart.IsRewindMode)
+                RewindButton.Classes.Add("active");
+            else
+                RewindButton.Classes.Remove("active");
+        }
+
+
         public async void JumpToDate(object? sender, RoutedEventArgs args)
         {
             DebugMessage.Write("JumpToDate clicked");
@@ -121,7 +138,7 @@ namespace BacktestApp.Views
 
             long targetTimestampNs = checked(
                 new DateTimeOffset(selectedUtc.Value).ToUnixTimeSeconds() *
-                1_000_000_000L);
+                MarketDataFormat.NanosecondsPerSecond);
             if (_chart.JumpToTimestamp(targetTimestampNs))
             {
                 DatasetStatusText.Text =
@@ -246,7 +263,6 @@ namespace BacktestApp.Views
 
             if (choice.Slug == _activeTimeframeSlug)
             {
-                RefreshTimeframeQuickButtonsFromSelector();
                 return;
             }
 
@@ -260,7 +276,6 @@ namespace BacktestApp.Views
                 }
 
                 _activeTimeframeSlug = choice.Slug;
-                RefreshTimeframeQuickButtonsFromSelector();
                 ConfigureTimeframeManager();
             }
             catch (Exception exception)
@@ -297,7 +312,6 @@ namespace BacktestApp.Views
                 TimeframeSelector.SelectedItem =
                     choices.FirstOrDefault(choice => choice.Slug == _activeTimeframeSlug) ??
                     choices[0];
-                RefreshTimeframeQuickButtons(choices);
             }
             finally
             {
@@ -366,54 +380,6 @@ namespace BacktestApp.Views
             string Directory)
         {
             public override string ToString() => Slug;
-        }
-
-
-        private void RefreshTimeframeQuickButtonsFromSelector()
-        {
-            var choices = TimeframeSelector.ItemsSource?
-                .OfType<TimeframeChoice>()
-                .ToArray() ?? Array.Empty<TimeframeChoice>();
-            RefreshTimeframeQuickButtons(choices);
-        }
-
-
-        private void RefreshTimeframeQuickButtons(
-            IReadOnlyList<TimeframeChoice> choices)
-        {
-            TimeframeQuickButtons.Children.Clear();
-
-            foreach (TimeframeChoice choice in choices)
-            {
-                var button = new Button
-                {
-                    Content = choice.Slug,
-                    DataContext = choice
-                };
-                button.Classes.Add("timeframe-quick");
-                if (choice.Slug == _activeTimeframeSlug)
-                    button.Classes.Add("active");
-                ToolTip.SetTip(button, choice.DisplayName);
-                button.Click += TimeframeQuickButton_Click;
-                TimeframeQuickButtons.Children.Add(button);
-            }
-        }
-
-
-        private void TimeframeQuickButton_Click(
-            object? sender,
-            RoutedEventArgs e)
-        {
-            if (sender is not Button { DataContext: TimeframeChoice choice })
-                return;
-
-            if (ReferenceEquals(TimeframeSelector.SelectedItem, choice))
-            {
-                RefreshTimeframeQuickButtonsFromSelector();
-                return;
-            }
-
-            TimeframeSelector.SelectedItem = choice;
         }
 
 

@@ -14,6 +14,48 @@ namespace DatasetToolTest.BackTestApp.Controls;
 public sealed class CandleChartNavigationTests
 {
     [AvaloniaFact]
+    public void Rewind_Mode_Uses_A_Solid_Blue_Vertical_Guide_With_The_Existing_X_Label()
+    {
+        using var data = new TemporaryBinaryDataset();
+        IReadOnlyList<TemporaryBinaryDataset.Candle> candles =
+            data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            chart.Test_SetViewState(
+                candles[30].Ts / 1_000_000_000.0,
+                10,
+                candles[30].Close / 1_000_000_000.0,
+                0.00000001);
+            chart.IsRewindMode = true;
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(
+                new Point(plot.Center.X + 2, plot.Center.Y),
+                window)!.Value;
+
+            window.MouseMove(pointer, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            var guide = chart.Test_GetPointerGuideStyle();
+            Assert.True(guide.DrawVertical);
+            Assert.False(guide.DrawHorizontal);
+            Assert.False(guide.IsDashed);
+            Assert.Equal(Avalonia.Media.Color.FromRgb(0x13, 0x4E, 0xC3), guide.Color);
+            Assert.Equal(30, chart.Test_HoverLocalIndex);
+            Assert.Equal("2024/01/01", CandleChartControl.FormatCrosshairDate(candles[30].Ts));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Plot_Reserves_The_Price_Axis_On_The_Left()
     {
         var chart = new CandleChartControl();

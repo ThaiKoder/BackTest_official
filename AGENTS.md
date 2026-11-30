@@ -21,6 +21,8 @@ au projet concerné et à ses dépendances directes.
 - Distinguer les échecs préexistants des régressions introduites. Une tâche
   affectée par un échec non résolu n'est pas entièrement validée.
 - Ne jamais supprimer, désactiver ou affaiblir un test pour masquer un défaut.
+- Lorsqu'un type de production est créé, renommé, déplacé ou supprimé, mettre à
+  jour son entrée dans `ARCHITECTURE.md` dans le même changement.
 - Ne pas versionner de secret, cache, fichier temporaire ou artefact généré.
 - Avant tout commit ou push autorisé, mettre à jour spontanément la documentation
   affectée par le changement (`DEVELOPMENT.md`, `TESTING.md` ou documentation
@@ -44,6 +46,8 @@ l'historique ni tous les tests pour une modification locale.
 
 - [DEVELOPMENT.md](DEVELOPMENT.md) : conventions C# cibles et état de leur
   harmonisation.
+- [ARCHITECTURE.md](ARCHITECTURE.md) : règles de conception objet, architecture
+  graphique et registre des types de production ajoutés.
 - [GIT_WORKFLOW.md](GIT_WORKFLOW.md) : conventions Git, sécurité, checklist et
   stratégie de versionnement proposée.
 - [TESTING.md](TESTING.md) : cartographie, commandes, conventions et lacunes de

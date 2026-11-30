@@ -10,7 +10,7 @@ public sealed partial class CandleChartControl
 {
     public sealed class FileIndex : IDisposable
     {
-        public const int IndexSize = 8;
+        public const int IndexSize = MarketData.Core.MarketDataFormat.FileIndexRecordSize;
 
         private MemoryMappedFile? _mmf;
         private MemoryMappedViewAccessor? _accessor;

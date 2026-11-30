@@ -5,7 +5,7 @@ namespace DatasetTool;
 
 public static class JsonToBinaryIndex
 {
-    public const int RecordSize = 8;
+    public const int RecordSize = MarketData.Core.MarketDataFormat.FileIndexRecordSize;
 
     public static void BuildRangesFromJsonFilenames_FastestPractical(
         string jsonDir,

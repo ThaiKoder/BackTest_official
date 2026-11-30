@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using System;
 using System.Globalization;
+using MarketData.Core;
 
 namespace BacktestApp.Controls;
 
@@ -17,44 +18,50 @@ public sealed partial class CandleChartControl
         (IBrush?)Application.Current?.FindResource("Color.Background") ?? Brushes.Black;
 
     private static readonly Pen AxisPen =
-        new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)), 1);
+        new Pen(new SolidColorBrush(ChartPalette.Surface), 1);
 
     private static readonly Pen GridPen =
-        new Pen(new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)), 1);
+        new Pen(new SolidColorBrush(ChartPalette.Surface), 1);
 
     private static readonly IBrush LabelBrush =
-        new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C));
+        new SolidColorBrush(ChartPalette.Text);
 
     private static readonly Pen WickPen =
-        new Pen(new SolidColorBrush(Color.FromRgb(0x08, 0x99, 0x82)), 1);
+        new Pen(new SolidColorBrush(ChartPalette.Positive), 1);
 
     private static readonly IBrush UpBrush =
-        new SolidColorBrush(Color.FromRgb(0x08, 0x99, 0x82));
+        new SolidColorBrush(ChartPalette.Positive);
 
     private static readonly IBrush DownBrush =
-        new SolidColorBrush(Color.FromRgb(0xF2, 0x36, 0x45));
+        new SolidColorBrush(ChartPalette.Negative);
 
     private static readonly Pen DownWickPen =
         new Pen(DownBrush, 1);
 
     private static readonly Pen CurrentPricePen =
         new Pen(
-            new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C)),
+            new SolidColorBrush(ChartPalette.Text),
             1,
             dashStyle: new DashStyle(new double[] { 2, 2 }, 0));
 
     private static readonly IBrush CurrentPriceLabelBrush =
-        new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C));
+        new SolidColorBrush(ChartPalette.Text);
 
     private static readonly IBrush CurrentPriceTextBrush =
-        new SolidColorBrush(Color.FromRgb(0x0E, 0x0E, 0x0E));
+        new SolidColorBrush(ChartPalette.Background);
 
     // Crosshair pointillé
     private static readonly Pen CrosshairPen =
         new Pen(
-            new SolidColorBrush(Color.FromRgb(0x7C, 0x7C, 0x7C)),
+            new SolidColorBrush(ChartPalette.Text),
             1,
             dashStyle: new DashStyle(new double[] { 6, 6 }, 0));
+
+    private static readonly IBrush RewindGuideBrush =
+        new SolidColorBrush(ChartPalette.Accent);
+
+    private static readonly Pen RewindGuidePen =
+        new Pen(RewindGuideBrush, 1);
 
     private static readonly double[] NicePriceSteps =
     {
@@ -230,6 +237,12 @@ public sealed partial class CandleChartControl
         double x = GetCrosshairX(plot);
         double y = Clamp(_mousePlotPosition.Y, plot.Top, plot.Bottom);
 
+        if (_isRewindMode)
+        {
+            ctx.DrawLine(RewindGuidePen, new Point(x, plot.Top), new Point(x, plot.Bottom));
+            return;
+        }
+
         ctx.DrawLine(CrosshairPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
         ctx.DrawLine(CrosshairPen, new Point(plot.Left, y), new Point(plot.Right, y));
     }
@@ -273,7 +286,7 @@ public sealed partial class CandleChartControl
 
     internal static string FormatCrosshairDate(long timestampNs)
     {
-        long seconds = timestampNs / 1_000_000_000L;
+        long seconds = timestampNs / MarketDataFormat.NanosecondsPerSecond;
         return DateTimeOffset
             .FromUnixTimeSeconds(seconds)
             .UtcDateTime

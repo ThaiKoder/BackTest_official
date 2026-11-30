@@ -3,6 +3,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using MarketData.Core;
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -20,6 +21,18 @@ public sealed partial class CandleChartControl
     // =========================
     private bool _hasMouseInPlot;
     private Point _mousePlotPosition;
+    private bool _isRewindMode;
+
+    public bool IsRewindMode
+    {
+        get => _isRewindMode;
+        set
+        {
+            if (_isRewindMode == value) return;
+            _isRewindMode = value;
+            InvalidateVisual();
+        }
+    }
 
     // =========================
     // Pointer interaction
@@ -275,8 +288,8 @@ public sealed partial class CandleChartControl
 
     private static string FormatTsUtc(long tsNs)
     {
-        long sec = tsNs / 1_000_000_000L;
-        long nsRemainder = tsNs - sec * 1_000_000_000L;
+        long sec = tsNs / MarketDataFormat.NanosecondsPerSecond;
+        long nsRemainder = tsNs - sec * MarketDataFormat.NanosecondsPerSecond;
         var dto = DateTimeOffset.FromUnixTimeSeconds(sec).ToUniversalTime();
         return $"{dto:yyyy-MM-dd HH:mm:ss} (+{nsRemainder}ns)";
     }

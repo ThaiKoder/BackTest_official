@@ -1,0 +1,45 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace BacktestApp.Controls;
+
+/// <summary>
+/// Centralizes colors used by code-rendered chart elements and indicators.
+/// XAML controls use the matching resources declared in App.axaml.
+/// </summary>
+internal static class ChartPalette
+{
+    internal static Color Background =>
+        FindThemeColor("Palette.Background", Color.FromRgb(0x0E, 0x0E, 0x0E));
+
+    internal static Color Surface =>
+        FindThemeColor("Palette.Surface", Color.FromRgb(0x1F, 0x1F, 0x1F));
+
+    internal static Color Text =>
+        FindThemeColor("Palette.Text", Color.FromRgb(0x7C, 0x7C, 0x7C));
+
+    internal static Color Accent =>
+        FindThemeColor("Palette.Accent", Color.FromRgb(0x13, 0x4E, 0xC3));
+
+    internal static Color Positive =>
+        FindThemeColor("Palette.Positive", Color.FromRgb(0x08, 0x99, 0x82));
+
+    internal static Color Negative =>
+        FindThemeColor("Palette.Negative", Color.FromRgb(0xF2, 0x36, 0x45));
+
+    internal static readonly Color FvgPositive = Color.FromRgb(0x00, 0xC8, 0x78);
+    internal static readonly Color FvgNegative = Color.FromRgb(0xDC, 0x46, 0x46);
+    internal static readonly Color PreviousDayHigh = Color.FromRgb(0xFF, 0xD7, 0x00);
+    internal static readonly Color PreviousDayLow = Color.FromRgb(0xFF, 0x8C, 0x00);
+    internal static readonly Color SwingHigh = Color.FromRgb(0xFF, 0x50, 0x50);
+    internal static readonly Color SwingLow = Color.FromRgb(0x50, 0xAA, 0xFF);
+
+    internal static Color WithAlpha(byte alpha, Color color) =>
+        Color.FromArgb(alpha, color.R, color.G, color.B);
+
+    private static Color FindThemeColor(string resourceKey, Color fallback) =>
+        Application.Current?.FindResource(resourceKey) is Color color
+            ? color
+            : fallback;
+}

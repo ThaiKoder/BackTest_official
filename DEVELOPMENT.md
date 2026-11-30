@@ -36,6 +36,57 @@ de conserver des différences révisables.
 - Supprimer le code mort au lieu de le commenter ; l'historique Git conserve les
   anciennes versions.
 
+## Conception orientée objet
+
+- Concevoir les nouvelles fonctionnalités sous forme d'objets aux responsabilités
+  métier clairement définies. Éviter de concentrer la logique dans l'interface,
+  des méthodes statiques globales ou des classes « fourre-tout ».
+- Avant de créer un type, rechercher les classes, interfaces et services déjà
+  présents. Réutiliser ou adapter l'abstraction existante lorsqu'elle porte
+  réellement la même responsabilité et que cette évolution reste cohérente.
+- Étendre un type par une sous-classe seulement lorsqu'il existe une véritable
+  relation « est un » et que le contrat de base reste respecté. Préférer la
+  composition et la délégation pour une relation « utilise un » ou pour combiner
+  des comportements indépendants.
+- Appliquer les principes SOLID : responsabilité unique, extension sans
+  modification injustifiée, substitution correcte, interfaces ciblées et
+  dépendances dirigées vers des abstractions utiles.
+- Encapsuler l'état et préserver les invariants : garder les champs privés,
+  limiter les setters publics et faire passer les changements d'état par des
+  méthodes métier explicites.
+- Utiliser le polymorphisme pour les variantes de comportement stables plutôt
+  que des chaînes croissantes de conditions sur un type, un format ou un mode.
+- Garder les interfaces petites et centrées sur les besoins de leurs
+  consommateurs. Ne pas créer une interface, une classe de base ou une couche
+  supplémentaire sans au moins une responsabilité ou un point de variation
+  concret.
+- Injecter les dépendances externes importantes (fichiers, horloge, conversion,
+  stockage) afin de séparer les responsabilités et de permettre des tests
+  déterministes. Éviter les dépendances cachées et les singletons mutables.
+- Privilégier des objets valides dès leur construction, l'immuabilité pour les
+  valeurs métier et des méthodes courtes dont le nom exprime l'intention.
+- Respecter la loi de Déméter : un objet collabore avec ses dépendances directes
+  et ne traverse pas inutilement leurs structures internes.
+- Une classe doit apporter une responsabilité, un invariant ou un comportement
+  identifiable. « Utiliser les classes au maximum » signifie exploiter les
+  abstractions pertinentes, et non découper artificiellement du code simple en
+  types sans valeur architecturale.
+- Toute adaptation d'une classe existante doit préserver ses usages actuels ou
+  être accompagnée des changements et tests nécessaires. Tester chaque contrat
+  public, les variantes polymorphes et les cas limites concernés.
+- Répertorier toute nouvelle classe, interface, structure ou record de production
+  dans [ARCHITECTURE.md](ARCHITECTURE.md), dans le même changement que sa
+  création. Documenter sa responsabilité, son emplacement et la raison pour
+  laquelle un type existant ne suffisait pas.
+- Centraliser les valeurs répétées et porteuses de sens (couleurs, unités,
+  tailles de records, seuils et clés) dans une ressource de thème, une constante
+  ou une classe dédiée au domaine concerné. Réutiliser cette source unique au
+  lieu de recopier des littéraux dans plusieurs composants.
+- Ces valeurs partagées doivent être immuables (`const`, `static readonly` ou
+  objet de configuration en lecture seule). Ne pas introduire de variable
+  globale mutable : lorsqu'une valeur doit varier par exécution, fenêtre ou jeu
+  de données, l'encapsuler dans un objet et l'injecter explicitement.
+
 ## Convention d'icônes
 
 - Utiliser `LucideAvalonia` pour les icônes de l'interface et choisir l'icône
@@ -61,6 +112,14 @@ de conserver des différences révisables.
 ## Mise en application
 
 - `.editorconfig` centralise encodage, indentation et conventions de nommage.
+- `MarketData.Core/MarketDataFormat.cs` est la source commune pour les unités,
+  l'échelle fixed-point et les tailles de records partagées entre lecture,
+  conversion et affichage.
+- Les couleurs de l'interface sont définies par les ressources `Palette.*` de
+  `App.axaml`. `ChartPalette` les expose au rendu C# et regroupe uniquement les
+  couleurs spécialisées des indicateurs.
+- [ARCHITECTURE.md](ARCHITECTURE.md) décrit les frontières objet, les règles
+  propres aux composants graphiques et le registre des nouveaux types.
 - Les règles de style restent des suggestions tant que le code historique n'est
   pas nettoyé ; les activer progressivement comme erreurs.
 - La CI devra exécuter la compilation et toute la suite de tests, puis vérifier le format
@@ -94,6 +153,13 @@ de conserver des différences révisables.
   actif. Après validation, la recherche binaire cible la première bougie UTC à
   partir de la date et de l'heure choisies. Une sélection sans bougie disponible
   ensuite le même jour est refusée sans déplacer le graphique.
+- Le dock inférieur reste volontairement limité aux commandes de navigation :
+  `Previous`, `Rewind`, `Next` et `Jump to date`. Le choix de timeframe reste
+  centralisé dans les réglages et aucun texte d'aide redondant n'occupe le dock.
+- `Rewind` est une bascule. Quand elle est active, le pointeur conserve
+  l'accrochage à la bougie et le libellé UTC sur l'axe X du crosshair existant,
+  mais affiche uniquement une ligne verticale continue avec le bleu d'accent
+  `#134EC3`. Un second clic restaure le crosshair gris pointillé complet.
 
 ## Jeux de données OHLCV JSON locaux
 

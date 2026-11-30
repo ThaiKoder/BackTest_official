@@ -9,6 +9,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using MarketData.Core;
 
 namespace DatasetTool
 {
@@ -42,7 +43,7 @@ namespace DatasetTool
 
     public static class JsonToBinaryConverter
     {
-        public const int CandleRecordSize = 45;
+        public const int CandleRecordSize = MarketDataFormat.CandleRecordSize;
 
         internal static Candle1m ReadCandle(ref Utf8JsonReader reader)
         {
@@ -516,7 +517,7 @@ namespace DatasetTool
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
-                return checked(dto.ToUnixTimeSeconds() * 1_000_000_000L);
+                return checked(dto.ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond);
             }
 
             int suffixStart = isoZ.IndexOfAny(['Z', '+', '-'], dot + 1);
@@ -534,7 +535,7 @@ namespace DatasetTool
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
-            long baseNs = checked(dto2.ToUnixTimeSeconds() * 1_000_000_000L);
+            long baseNs = checked(dto2.ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond);
 
             if (fracPart.Length > 9)
                 fracPart = fracPart[..9];

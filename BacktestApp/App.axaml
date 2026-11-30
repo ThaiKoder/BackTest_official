@@ -7,26 +7,33 @@
              RequestedThemeVariant="Dark">
 
   <Application.Resources>
-    <SolidColorBrush x:Key="Color.Background" Color="#0E0E0E" />
-    <SolidColorBrush x:Key="Color.Background.Unfocus" Color="#0E0E0E" />
-    <SolidColorBrush x:Key="Color.Background.Focus" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Surface" Color="#0E0E0E" />
-    <SolidColorBrush x:Key="Color.Surface.Elevated" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Surface.Hover" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Border" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Border.Strong" Color="#7C7C7C" />
-    <SolidColorBrush x:Key="Color.Text.Primary" Color="#7C7C7C" />
-    <SolidColorBrush x:Key="Color.Text.Secondary" Color="#7C7C7C" />
-    <SolidColorBrush x:Key="Color.Text.Muted" Color="#7C7C7C" />
-    <SolidColorBrush x:Key="Color.Accent" Color="#134EC3" />
-    <SolidColorBrush x:Key="Color.Accent.Hover" Color="#134EC3" />
-    <SolidColorBrush x:Key="Color.Accent.Surface" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Positive" Color="#089982" />
-    <SolidColorBrush x:Key="Color.Positive.Surface" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Negative" Color="#F23645" />
-    <SolidColorBrush x:Key="Color.Negative.Surface" Color="#1F1F1F" />
-    <SolidColorBrush x:Key="Color.Warning" Color="#7C7C7C" />
-    <SolidColorBrush x:Key="Color.Warning.Surface" Color="#1F1F1F" />
+    <Color x:Key="Palette.Background">#0E0E0E</Color>
+    <Color x:Key="Palette.Surface">#1F1F1F</Color>
+    <Color x:Key="Palette.Text">#7C7C7C</Color>
+    <Color x:Key="Palette.Accent">#134EC3</Color>
+    <Color x:Key="Palette.Positive">#089982</Color>
+    <Color x:Key="Palette.Negative">#F23645</Color>
+
+    <SolidColorBrush x:Key="Color.Background" Color="{StaticResource Palette.Background}" />
+    <SolidColorBrush x:Key="Color.Background.Unfocus" Color="{StaticResource Palette.Background}" />
+    <SolidColorBrush x:Key="Color.Background.Focus" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Surface" Color="{StaticResource Palette.Background}" />
+    <SolidColorBrush x:Key="Color.Surface.Elevated" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Surface.Hover" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Border" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Border.Strong" Color="{StaticResource Palette.Text}" />
+    <SolidColorBrush x:Key="Color.Text.Primary" Color="{StaticResource Palette.Text}" />
+    <SolidColorBrush x:Key="Color.Text.Secondary" Color="{StaticResource Palette.Text}" />
+    <SolidColorBrush x:Key="Color.Text.Muted" Color="{StaticResource Palette.Text}" />
+    <SolidColorBrush x:Key="Color.Accent" Color="{StaticResource Palette.Accent}" />
+    <SolidColorBrush x:Key="Color.Accent.Hover" Color="{StaticResource Palette.Accent}" />
+    <SolidColorBrush x:Key="Color.Accent.Surface" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Positive" Color="{StaticResource Palette.Positive}" />
+    <SolidColorBrush x:Key="Color.Positive.Surface" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Negative" Color="{StaticResource Palette.Negative}" />
+    <SolidColorBrush x:Key="Color.Negative.Surface" Color="{StaticResource Palette.Surface}" />
+    <SolidColorBrush x:Key="Color.Warning" Color="{StaticResource Palette.Text}" />
+    <SolidColorBrush x:Key="Color.Warning.Surface" Color="{StaticResource Palette.Surface}" />
 
   </Application.Resources>
 

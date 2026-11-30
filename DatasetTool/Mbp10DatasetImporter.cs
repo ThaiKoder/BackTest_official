@@ -23,8 +23,8 @@ internal readonly record struct Mbp10ImportTuning(
 
 public static class Mbp10DatasetImporter
 {
-    private const long NanosecondsPerSecond = 1_000_000_000L;
-    private const long PriceScale = 1_000_000_000L;
+    private const long NanosecondsPerSecond = MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
+    private const long PriceScale = MarketData.Core.MarketDataFormat.FixedPointScale;
 
     public static Task<JsonDatasetImportResult> ImportDirectoryAsync(
         string sourceDirectory,

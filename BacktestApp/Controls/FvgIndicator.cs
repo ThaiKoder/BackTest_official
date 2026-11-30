@@ -1,5 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Media;
+using MarketData.Core;
+using BacktestApp.Controls;
 using System;
 using System.Collections.Generic;
 
@@ -45,11 +47,15 @@ public sealed class FvgIndicator : IGraphIndicator
     {
         Name = string.IsNullOrWhiteSpace(name) ? "FVG" : name;
 
-        _bullFill = bullFill ?? new SolidColorBrush(Color.FromArgb(40, 0, 200, 120));
-        _bullBorder = bullBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 0, 200, 120)), 1);
+        _bullFill = bullFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(40, ChartPalette.FvgPositive));
+        _bullBorder = bullBorder ?? new Pen(
+            new SolidColorBrush(ChartPalette.WithAlpha(220, ChartPalette.FvgPositive)), 1);
 
-        _bearFill = bearFill ?? new SolidColorBrush(Color.FromArgb(40, 220, 70, 70));
-        _bearBorder = bearBorder ?? new Pen(new SolidColorBrush(Color.FromArgb(220, 220, 70, 70)), 1);
+        _bearFill = bearFill ?? new SolidColorBrush(
+            ChartPalette.WithAlpha(40, ChartPalette.FvgNegative));
+        _bearBorder = bearBorder ?? new Pen(
+            new SolidColorBrush(ChartPalette.WithAlpha(220, ChartPalette.FvgNegative)), 1);
     }
 
     public void Reset()
@@ -87,7 +93,7 @@ public sealed class FvgIndicator : IGraphIndicator
 
     private void TryCreateFvg(Candle c1, Candle c2, Candle c3)
     {
-        const long oneMinuteNs = 60L * 1_000_000_000L;
+        const long oneMinuteNs = MarketDataFormat.NanosecondsPerMinute;
         const int projectionCandles = 20;
 
         bool risingStructure =

@@ -15,6 +15,59 @@ namespace DatasetToolTest.BackTestApp.Views;
 public sealed class MainWindowNavigationTests
 {
     [AvaloniaFact]
+    public void Bottom_Dock_Removes_Obsolete_Text_And_Toggles_Rewind_Between_Navigation_Buttons()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            DockPanel dock = window.FindControl<DockPanel>("BottomDock")!;
+            Assert.NotNull(dock);
+            string[] visibleTexts = window.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Where(text => text.IsVisible)
+                .Select(text => text.Text ?? string.Empty)
+                .ToArray();
+            Assert.DoesNotContain("TIMEFRAME", visibleTexts);
+            Assert.DoesNotContain(
+                visibleTexts,
+                text => text.Contains(
+                    "Open controls from the settings button",
+                    StringComparison.OrdinalIgnoreCase));
+
+            Button[] navigationButtons = dock.GetVisualDescendants()
+                .OfType<Button>()
+                .Where(button => button.Name is "PreviousButton" or "RewindButton" or "NextButton")
+                .ToArray();
+            Assert.Equal(
+                ["PreviousButton", "RewindButton", "NextButton"],
+                navigationButtons.Select(button => button.Name));
+
+            CandleChartControl chart = window.AttachedChart!;
+            Button rewind = navigationButtons[1];
+            Assert.False(chart.IsRewindMode);
+            rewind.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, rewind));
+            Assert.True(chart.IsRewindMode);
+            Assert.Contains("active", rewind.Classes);
+            rewind.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, rewind));
+            Assert.False(chart.IsRewindMode);
+            Assert.DoesNotContain("active", rewind.Classes);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
     public void Delete_Local_Dataset_Requires_Confirmation_And_Returns_To_Default_Data()
     {
         using var data = new TemporaryBinaryDataset();
@@ -146,7 +199,7 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
-    public void Settings_Panel_Centralizes_Controls_And_Quick_Timeframes_Mirror_Caches()
+    public void Settings_Panel_Centralizes_Controls_And_Switches_Timeframe()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
@@ -179,22 +232,13 @@ public sealed class MainWindowNavigationTests
                 settingsPanel.GetVisualDescendants().OfType<Button>(),
                 button => button.Name == "DeleteCachesButton");
 
-            StackPanel quickButtons = window.FindControl<StackPanel>("TimeframeQuickButtons")!;
-            Button[] timeframeButtons = quickButtons.Children.OfType<Button>().ToArray();
-            Assert.Equal(["1m", "3m"], timeframeButtons.Select(button => button.Content));
-            Assert.Contains("active", timeframeButtons[0].Classes);
-
-            timeframeButtons[1].RaiseEvent(
-                new RoutedEventArgs(Button.ClickEvent, timeframeButtons[1]));
+            ComboBox selector = window.FindControl<ComboBox>("TimeframeSelector")!;
+            Assert.Equal(2, selector.ItemCount);
+            selector.SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
 
-            ComboBox selector = window.FindControl<ComboBox>("TimeframeSelector")!;
             Assert.Equal("3m", selector.SelectedItem?.ToString());
             Assert.Equal(4, window.AttachedChart!.Test_GetRingCandles().Count);
-            Button activeButton = Assert.Single(
-                quickButtons.Children.OfType<Button>(),
-                button => button.Classes.Contains("active"));
-            Assert.Equal("3m", activeButton.Content);
         }
         finally
         {

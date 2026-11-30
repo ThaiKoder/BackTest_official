@@ -17,7 +17,7 @@ public sealed record LocalDatasetManifest(
     int SourceFileCount = 1,
     string TimestampEncoding = "unix-nanoseconds-int64",
     string PriceEncoding = "fixed-point-int64",
-    long PriceScale = 1_000_000_000L,
+    long PriceScale = MarketData.Core.MarketDataFormat.FixedPointScale,
     string ContractSelection = "none",
     string SourceSchema = "ohlcv",
     string? PrimarySymbol = null,
@@ -328,7 +328,10 @@ public static class JsonDatasetImporter
 
     private static uint ToYmd(long timestampNs)
     {
-        long seconds = Math.DivRem(timestampNs, 1_000_000_000L, out _);
+        long seconds = Math.DivRem(
+            timestampNs,
+            MarketData.Core.MarketDataFormat.NanosecondsPerSecond,
+            out _);
         DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(seconds);
         return checked((uint)(timestamp.Year * 10_000 + timestamp.Month * 100 + timestamp.Day));
     }

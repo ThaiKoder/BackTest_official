@@ -138,23 +138,6 @@ public static class ContinuityChecker
             // les symboles qui ÉTAIENT hier mais NE SONT PAS aujourd'hui :
             // (ton message peut se lire comme ça aussi)
             //
-            // foreach (var s in prevDaySymbols)
-            // {
-            //     if (!TargetSymbols.Contains(s)) continue;
-            //     if (daySymbols.Contains(s)) continue;
-            //
-            //     var st = stateBySymbol[s];
-            //     // On ne connaît pas le nb exact d'occurrences manquantes (car absent),
-            //     // mais si tu considères "absence d'un jour" = 1440 :
-            //     st.BreakCount += 1440;
-            //
-            //     if (st.BreakCount >= BreakThreshold)
-            //     {
-            //         Debug.WriteLine($"[BREAK] Symbol={s} absent le {day} (+=1440) -> reset");
-            //         ResetSymbol(st);
-            //     }
-            // }
-
             prevDay = day;
             prevDaySymbols = new HashSet<int>(daySymbols);
         }

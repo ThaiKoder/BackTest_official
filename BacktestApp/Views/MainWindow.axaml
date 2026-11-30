@@ -36,6 +36,10 @@
       <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
     </Style>
+    <Style Selector="Button.terminal-icon.active">
+      <Setter Property="Background" Value="{DynamicResource Color.Accent.Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+    </Style>
     <Style Selector="Button.terminal-action">
       <Setter Property="Height" Value="30" />
       <Setter Property="Padding" Value="9,0" />
@@ -49,25 +53,6 @@
     <Style Selector="Button.terminal-action:pointerover">
       <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
-    </Style>
-    <Style Selector="Button.timeframe-quick">
-      <Setter Property="MinWidth" Value="34" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.timeframe-quick:pointerover">
-      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
-      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
-    </Style>
-    <Style Selector="Button.timeframe-quick.active">
-      <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
-      <Setter Property="Background" Value="{DynamicResource Color.Accent.Surface}" />
     </Style>
     <Style Selector="ComboBox.terminal">
       <Setter Property="Height" Value="28" />
@@ -97,7 +82,8 @@
                 Background="{DynamicResource Color.Positive}"
                 CornerRadius="4">
           <TextBlock Text="BT" HorizontalAlignment="Center" VerticalAlignment="Center"
-                     FontSize="10" FontWeight="Bold" Foreground="#0E0E0E" />
+                     FontSize="10" FontWeight="Bold"
+                     Foreground="{DynamicResource Color.Background}" />
         </Border>
         <StackPanel Grid.Column="1" Margin="0,0,14,0" VerticalAlignment="Center" Spacing="1">
           <TextBlock Text="NQ FUTURES" FontSize="11" FontWeight="SemiBold"
@@ -324,25 +310,12 @@
 
     <Border Grid.Row="2" Background="{DynamicResource Color.Surface}"
             BorderBrush="{DynamicResource Color.Border}" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-        <TextBlock Grid.Column="0"
-                   Margin="10,0,4,0"
-                   VerticalAlignment="Center"
-                   Text="TIMEFRAME"
-                   FontSize="9"
-                   FontWeight="Medium"
-                   Foreground="{DynamicResource Color.Text.Muted}" />
-        <StackPanel x:Name="TimeframeQuickButtons"
-                    Grid.Column="1"
-                    Orientation="Horizontal"
-                    Margin="4,0" />
-        <StackPanel Grid.Column="2"
-                    HorizontalAlignment="Left"
+      <DockPanel x:Name="BottomDock" LastChildFill="True">
+        <StackPanel DockPanel.Dock="Left"
+                    Margin="10,0,0,0"
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
                     Spacing="1">
-          <Border Width="1" Height="15" Margin="5,0"
-                  Background="{DynamicResource Color.Border}" />
           <Button x:Name="PreviousButton"
                   Classes="terminal-icon"
                   Width="30"
@@ -352,6 +325,17 @@
                   AutomationProperties.Name="Previous candle window">
             <lucide:Lucide Icon="SkipBack" Width="13" Height="13"
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
+          <Button x:Name="RewindButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  Click="ToggleRewind"
+                  ToolTip.Tip="Toggle the blue rewind time guide"
+                  AutomationProperties.Name="Toggle rewind time guide">
+            <lucide:Lucide Icon="Rewind" Width="14" Height="14"
+                           StrokeBrush="{DynamicResource Color.Accent}"
                            StrokeThickness="1.5" />
           </Button>
           <Button x:Name="NextButton"
@@ -377,19 +361,7 @@
                            StrokeThickness="1.5" />
           </Button>
         </StackPanel>
-        <StackPanel Grid.Column="3"
-                    Margin="0,0,10,0"
-                    Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="8">
-          <TextBlock Text="UTC" FontSize="10"
-                     Foreground="{DynamicResource Color.Text.Secondary}" />
-          <Border Width="1" Height="15" Background="{DynamicResource Color.Border}" />
-          <TextBlock Text="Open controls from the settings button"
-                     FontSize="10"
-                     Foreground="{DynamicResource Color.Text.Muted}" />
-        </StackPanel>
-      </Grid>
+      </DockPanel>
     </Border>
   </Grid>
 </Window>

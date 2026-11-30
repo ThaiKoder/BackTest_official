@@ -114,7 +114,7 @@ public static class LocalMarketDataImporter
 
 public static class MboDatasetImporter
 {
-    private const long NanosecondsPerSecond = 1_000_000_000L;
+    private const long NanosecondsPerSecond = MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
     public static Task<JsonDatasetImportResult> ImportDirectoryAsync(
         string sourceDirectory,
         string datasetsRootDirectory,

@@ -40,7 +40,7 @@ horloge locale ou d'un ordre d'énumération du système de fichiers.
 | `ContinuityChecker` | Couvert | Rapport métier, continuité inter-fichiers/inter-jours, ruptures, symboles et limites | — |
 | Fonctionnalités métier directes | Couvert | Conversion, validation, index, sessions, FVG, liquidité, Silver Bullet et navigation | Les futures fonctionnalités doivent ajouter leurs scénarios |
 | Appels publics `LoadNext()` / `LoadPrevious()` | Couvert | Aller-retour et restauration exacte de la fenêtre initiale | — |
-| Gestionnaires de navigation | Couvert | Fenêtre Avalonia headless, vrais boutons XAML `NEXT`, `PREV`, `Jump to date`, reprise bidirectionnelle sans déplacer le centre temporel ni réinitialiser zoom ou axes | — |
+| Gestionnaires de navigation | Couvert | Fenêtre Avalonia headless, vrais boutons XAML `Previous`, `Rewind`, `Next`, `Jump to date`, reprise bidirectionnelle sans déplacer le centre temporel ni réinitialiser zoom ou axes | — |
 | Parcours UI complet | Partiel | Chargement et clics de navigation, y compris une régression de rendu découverte par le test | Pan/zoom et validation visuelle pixel par pixel |
 
 « Couvert » signifie que les invariants listés sont automatisés ; cela ne remplace
@@ -82,10 +82,14 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,
   absence de doublon, champs complets, reprise après `Jump`, frontières dans les
-  deux sens, conservation du centre/zoom et clic sans effet aux bornes.
+  deux sens, conservation du centre/zoom et clic sans effet aux bornes. Le mode
+  `Rewind` contrôle aussi la ligne verticale seule, continue, bleue et accrochée
+  à la même bougie que le libellé de date X.
 - `MainWindowNavigationTests` : clics headless sur les vrais boutons XAML de
   navigation, y compris le saut de date, ouverture du sélecteur dans la barre de
-  titre et bascule 1m/3m avec mise à jour du graphique et de son libellé.
+  titre et bascule 1m/3m avec mise à jour du graphique et de son libellé. Le
+  dock inférieur vérifie l'ordre `Previous/Rewind/Next`, l'état actif de la
+  bascule et l'absence des anciens textes `TIMEFRAME` et d'aide Settings.
 - Le parcours `Jump to date` ouvre les vrais contrôles Avalonia `Calendar` et
   `TimePicker`, sélectionne une date et une heure UTC, puis contrôle la présence
   de la première bougie à partir de cet instant. Le cas d'une heure entre deux
@@ -160,7 +164,7 @@ tests superficiels.
 
 ## État de référence du 30 novembre 2026
 
-- 185 réussis, 0 échoué, 0 ignoré.
+- 187 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ onze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
