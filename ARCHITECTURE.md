@@ -56,4 +56,3 @@ registre.
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |
 | `FvgIndicator` | Calcul et rendu des fair value gaps. |
 | `LiquidityLevelsIndicator` | Calcul et rendu des niveaux de liquidité. |
-
