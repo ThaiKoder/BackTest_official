@@ -91,10 +91,28 @@ de conserver des différences révisables.
 
 - Utiliser `LucideAvalonia` pour les icônes de l'interface et choisir l'icône
   Lucide correspondant précisément à l'action (`FileUp`, `Trash2`,
-  `CalendarClock`, etc.).
+  `Calendar`, `ArrowRight`, `SquareCenterlineDashedHorizontal`, etc.). Dans la
+  version Avalonia 11 de la bibliothèque, ce dernier est le nom historique du
+  glyphe désormais appelé `square-axis-dashed-vertical` par Lucide.
 - Conserver un trait homogène de `1.8`, une couleur issue des ressources du thème
   et un libellé accessible sur le bouton. Ne pas réintroduire de géométries SVG
   ou `StreamGeometry` copiées manuellement pour les actions déjà couvertes.
+
+## Convention visuelle
+
+- Éviter les bordures purement décoratives, y compris les contours colorés et
+  les séparateurs ajoutés sans nécessité fonctionnelle. Structurer l'interface
+  avec l'espacement, l'alignement, le contraste des surfaces et la typographie.
+- Employer des formes légèrement arrondies pour les contrôles interactifs. Les
+  rayons réutilisés proviennent d'une ressource globale telle que
+  `Radius.Control`, au même titre que les couleurs `Palette.*`, plutôt que de
+  répéter des valeurs locales.
+- Une bordure reste acceptable uniquement lorsqu'elle communique un état ou une
+  limite indispensable à la compréhension ou à l'interaction.
+- Cette convention est appliquée globalement aux `Button`, `ComboBox`, `TextBox`
+  et `NumericUpDown`. Les panneaux existants du header, du dock, des réglages et
+  de la gestion des caches utilisent désormais les surfaces et l'espacement
+  sans contour ni séparateur décoratif.
 
 ## Conventions de tests
 
@@ -138,12 +156,29 @@ de conserver des différences révisables.
   de fichiers sont ignorés.
 - Les fichiers `.tmp` sont publiés seulement après une conversion complète ; une
   annulation préserve les caches existants.
-- Le sélecteur de timeframe n'affiche que la minute et les caches locaux valides.
+- Les boutons de timeframe sont affichés en haut à gauche, après le sélecteur de
+  dataset. Ils listent uniquement la source et les caches locaux valides et
+  pilotent le timeframe réellement affiché.
 - Une bascule de timeframe recharge les bougies autour du timestamp central
   courant et conserve le centre temporel, les secondes par pixel et la vue Y.
   Les largeurs restent proportionnelles au temps : à zoom identique, la cellule
   d'une bougie 5 minutes occupe exactement cinq fois celle d'une bougie 1 minute,
   dans les deux sens, sans recentrage automatique.
+- Au premier cadrage, l'axe X réserve 90 % de sa largeur à exactement 250
+  bougies continues : la dernière bougie chargée est placée à 90 % de la zone
+  du graphique et les 10 % restants restent libres à droite. L'échelle Y est
+  calculée uniquement sur les bougies effectivement visibles à l'écran; le plus
+  haut et le plus bas conservent chacun 15 % de la hauteur totale comme marge.
+  Les bougies hors écran mais présentes dans le buffer ne doivent pas influencer
+  ce cadrage initial.
+  Un clic droit sur le graphique ouvre un menu contextuel cohérent avec le thème ;
+  sa première action restaure exactement ce cadrage initial après un pan ou un
+  zoom.
+- Les boutons de timeframe placés près du sélecteur de dataset pilotent le
+  timeframe affiché. Le sélecteur de timeframe du dock inférieur est réservé au
+  pas de lecture et reste indépendant du graphique, tout comme le sélecteur de
+  vitesse (`x0.01` à `x100`). Ces contrôles reprennent le même fond, la même
+  hauteur, le même rayon et l'absence de bordure du sélecteur de dataset.
 - Un glisser horizontal directement sur l'axe X étire ou comprime l'échelle du
   temps. Le timestamp situé sous le point d'ancrage reste fixe, comme avec la
   molette, et la vue Y n'est pas modifiée. Un glisser dans la zone du graphique
@@ -153,13 +188,54 @@ de conserver des différences révisables.
   actif. Après validation, la recherche binaire cible la première bougie UTC à
   partir de la date et de l'heure choisies. Une sélection sans bougie disponible
   ensuite le même jour est refusée sans déplacer le graphique.
-- Le dock inférieur reste volontairement limité aux commandes de navigation :
-  `Previous`, `Rewind`, `Next` et `Jump to date`. Le choix de timeframe reste
-  centralisé dans les réglages et aucun texte d'aide redondant n'occupe le dock.
+- Le dock inférieur place Rewind tout à gauche, puis les emplacements réservés
+  `Previous`, `Play` et `Next`, le saut de date, la vitesse et le pas de lecture.
+  `Previous` et `Next` restent désactivés tant que leur comportement n'est pas
+  défini. Play est une bascule visuelle active : son icône devient `Pause` au
+  premier clic puis revient à `Play` au clic suivant. Les sélecteurs inférieurs
+  n'altèrent jamais le timeframe affiché et aucun texte d'aide redondant
+  n'occupe le dock.
+- Le bouton Lucide `Bug`, placé à droite de Settings dans le header, ouvre un
+  panneau de navigation technique. Ses contrôles `DebugPreviousButton` et
+  `DebugNextButton` portent seuls l'ancien comportement de chargement des
+  fenêtres de fichiers, via `ClickDebugPrevious` et `ClickDebugNext`. Les panneaux
+  Debug et Settings sont mutuellement exclusifs afin de ne pas se superposer.
+- Le sélecteur voisin affiche l'instrument, le contrat principal connu, le nom
+  du dataset et son intervalle source sous la forme
+  `NQ / NQZ26 (mbo 1s)`. Pour un ancien manifeste sans symbole principal, le
+  contrat se replie sur `NQ`; une sélection change immédiatement la base du
+  graphique. Les valeurs `O`, `H`, `L`, `C`, `V` et la variation sont disposées
+  verticalement sous ces sélecteurs, alignées sur leur bord gauche et en
+  superposition, sans réserver une barre horizontale au-dessus du graphique.
 - `Rewind` est une bascule. Quand elle est active, le pointeur conserve
   l'accrochage à la bougie et le libellé UTC sur l'axe X du crosshair existant,
   mais affiche uniquement une ligne verticale continue avec le bleu d'accent
   `#134EC3`. Un second clic restaure le crosshair gris pointillé complet.
+- `ChartCrosshair` possède l'état partagé par les modes standard et Rewind :
+  position, visibilité, bougie survolée, style et rendu du libellé X.
+  `CandleChartControl` lui transmet les événements et les coordonnées calculées,
+  sans dupliquer cet état dans le contrôle.
+- En mode Rewind, le libellé de l'axe X utilise le fond bleu d'accent
+  `Palette.Accent` et le texte blanc `Palette.OnAccent`. Les commandes de fenêtre
+  utilisent exclusivement les icônes Lucide `Minus`, `Square` et `X`.
+- Toujours en mode Rewind, `ChartCrosshair` applique uniquement à droite de la
+  ligne un voile noir neutre d'alpha `0xA8` (environ 66 %), limité au rectangle
+  du graphique. Il assombrit le rendu déjà composé sans modifier les couleurs
+  globales, notamment `Palette.Negative` qui reste `#F23645`.
+- Un clic gauche dans le graphique en mode Rewind identifie d'abord la bougie
+  sous la ligne, désactive le mode et saute à la fin inclusive de la bougie
+  précédente selon la durée du timeframe actif. La recherche traverse la
+  frontière du fichier précédent. S'il n'existe aucune bougie antérieure, le
+  mode est désactivé sans déplacer la vue. La barre d'outils est synchronisée par
+  l'événement `RewindModeChanged`.
+- Ce saut active `ChartReplayState` à la fin de la bougie précédente. Les bougies
+  postérieures peuvent rester dans le buffer, mais elles sont exclues des corps
+  de bougies, du survol, du prix courant, de l'auto-échelle et des indicateurs.
+  Une navigation explicite par `Debug Previous`, `Debug Next`, un nouveau Jump
+  ou un changement de timeframe quitte cette limite de replay.
+- Le centre temporel peut rester compris entre le début de la première bougie et
+  la fin de la dernière bougie chargée. Cette borne évite qu'un saut Rewind en
+  bord de fichier soit annulé par un recentrage automatique.
 
 ## Jeux de données OHLCV JSON locaux
 
@@ -193,7 +269,7 @@ de conserver des différences révisables.
   binaire de 45 octets, un `.bin` par fichier journalier, `_index.bin` et
   `dataset.json`. Un échec ou une annulation
   ne conserve aucun import partiel et un nouvel import n'écrase jamais l'ancien.
-- Le sélecteur de dataset de la barre principale permet d'utiliser immédiatement
+- Le sélecteur de dataset du bandeau du graphique permet d'utiliser immédiatement
   l'import comme base du graphique. `Convert data` agrège ensuite cette base vers
   des minutes supérieures uniquement si la cible est divisible par l'intervalle
   source.

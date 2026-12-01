@@ -149,7 +149,7 @@ public partial class TimeframeManagerControl : UserControl
         {
             Tag = minutes,
             Background = FindBrush("Color.Surface.Elevated", Brushes.DimGray),
-            CornerRadius = new CornerRadius(3),
+            CornerRadius = FindCornerRadius("Radius.Control", new CornerRadius(5)),
             Padding = new Thickness(7, 2),
             Margin = new Thickness(0, 0, 6, 6),
             Child = content
@@ -384,6 +384,9 @@ public partial class TimeframeManagerControl : UserControl
 
     private IBrush FindBrush(string key, IBrush fallback)
         => (IBrush?)this.FindResource(key) ?? fallback;
+
+    private CornerRadius FindCornerRadius(string key, CornerRadius fallback)
+        => this.FindResource(key) is CornerRadius value ? value : fallback;
 
     private static string FormatSize(long bytes)
     {

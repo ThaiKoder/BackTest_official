@@ -45,12 +45,18 @@ registre.
 |---|---|---|---|
 | `MarketDataFormat` | `MarketData.Core/MarketDataFormat.cs` | Centraliser les unités, l'échelle fixed-point et les tailles des formats binaires partagés. | Supprime les littéraux dupliqués entre conversion, stockage et affichage. |
 | `ChartPalette` | `BacktestApp/Controls/ChartPalette.cs` | Exposer au rendu C# les couleurs globales du thème et les couleurs spécialisées des indicateurs. | Évite les couleurs codées en dur dispersées tout en conservant `App.axaml` comme source du thème. |
+| `ChartCrosshair` | `BacktestApp/Controls/ChartCrosshair.cs` | Encapsuler le mode, la position, la visibilité, la bougie survolée et le rendu du guide de pointeur. | Le crosshair et Rewind partagent un état conservé mais possèdent des comportements de rendu distincts. |
+| `ChartCrosshairMode` | `BacktestApp/Controls/ChartCrosshair.cs` | Définir explicitement les modes `Standard` et `Rewind`. | Remplace un booléen de rendu dispersé par un état métier explicite et extensible. |
+| `ChartCrosshairStyle` | `BacktestApp/Controls/ChartCrosshair.cs` | Décrire de façon immuable les axes, le trait, la palette du libellé et le voile latéral rendus pour un mode. | Fournit un contrat observable et testable sans exposer les objets de dessin internes. |
+| `ChartReplayState` | `BacktestApp/Controls/ChartReplayState.cs` | Encapsuler la limite temporelle visible du replay sans tronquer le buffer chargé. | Empêche toute donnée future d'atteindre le rendu, le survol, l'auto-échelle ou les indicateurs après un saut Rewind. |
 
 ## Objets graphiques structurants existants
 
 | Type | Responsabilité graphique |
 |---|---|
 | `CandleChartControl` | Contrôle Avalonia du graphique, découpé en fichiers partiels par responsabilité technique. |
+| `ChartCrosshair` | Objet avec état chargé du crosshair standard, du mode Rewind, du voile temporel et du libellé de l'axe X. |
+| `ChartReplayState` | Filtre temporel avec état séparant les données préchargées des bougies autorisées à l'affichage. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |

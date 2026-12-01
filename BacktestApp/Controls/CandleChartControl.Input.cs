@@ -13,24 +13,22 @@ namespace BacktestApp.Controls;
 
 public sealed partial class CandleChartControl
 {
-    // Hover state (évite spam Debug)
-    private int _hoverLocalIndex = -1;
+    private readonly ChartCrosshair _crosshair = new();
 
-    // =========================
-    // Crosshair / souris
-    // =========================
-    private bool _hasMouseInPlot;
-    private Point _mousePlotPosition;
-    private bool _isRewindMode;
+    public event EventHandler? RewindModeChanged;
 
     public bool IsRewindMode
     {
-        get => _isRewindMode;
+        get => _crosshair.Mode == ChartCrosshairMode.Rewind;
         set
         {
-            if (_isRewindMode == value) return;
-            _isRewindMode = value;
+            ChartCrosshairMode mode = value
+                ? ChartCrosshairMode.Rewind
+                : ChartCrosshairMode.Standard;
+            if (_crosshair.Mode == mode) return;
+            _crosshair.Mode = mode;
             InvalidateVisual();
+            RewindModeChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -48,9 +46,20 @@ public sealed partial class CandleChartControl
         var p = e.GetPosition(this);
 
         // met à jour le crosshair immédiatement
-        _hasMouseInPlot = plot.Contains(p);
-        _mousePlotPosition = p;
         UpdateHoveredCandleForPointer(p, plot);
+
+        if (IsRewindMode && plot.Contains(p))
+        {
+            int hoveredCandleIndex = _crosshair.HoveredCandleIndex;
+            IsRewindMode = false;
+            TryJumpToPreviousCandleEnd(hoveredCandleIndex);
+            bool selectionChanged = _crosshair.HoveredCandleIndex >= 0;
+            _crosshair.Hide();
+            UpdateHoveredCandle(-1, selectionChanged);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
 
         bool inYAxis = p.X < plot.Left && p.Y >= plot.Top && p.Y <= plot.Bottom;
         bool inXAxis = p.Y > plot.Bottom && p.X >= plot.Left && p.X <= plot.Right;
@@ -96,8 +105,6 @@ public sealed partial class CandleChartControl
         var plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
         var p = e.GetPosition(this);
 
-        _hasMouseInPlot = plot.Contains(p);
-        _mousePlotPosition = p;
         UpdateHoveredCandleForPointer(p, plot);
 
         InvalidateVisual();
@@ -115,16 +122,14 @@ public sealed partial class CandleChartControl
         var p = e.GetPosition(this);
 
         // Mise à jour crosshair
-        bool wasInPlot = _hasMouseInPlot;
-        _hasMouseInPlot = plot.Contains(p);
-        _mousePlotPosition = p;
+        bool wasInPlot = _crosshair.IsVisible;
         UpdateHoveredCandleForPointer(p, plot);
 
         // --- Hover quand on ne pan/zoom pas ---
         if (!_isPanning && !_isZoomingX && !_isZoomingY)
         {
             // redraw si entrée/sortie ou déplacement dans le plot
-            if (_hasMouseInPlot || wasInPlot != _hasMouseInPlot)
+            if (_crosshair.IsVisible || wasInPlot != _crosshair.IsVisible)
                 InvalidateVisual();
 
             return;
@@ -178,8 +183,9 @@ public sealed partial class CandleChartControl
     {
         base.OnPointerExited(e);
 
-        _hasMouseInPlot = false;
-        UpdateHoveredCandle(-1);
+        bool selectionChanged = _crosshair.HoveredCandleIndex >= 0;
+        _crosshair.Hide();
+        UpdateHoveredCandle(-1, selectionChanged);
         InvalidateVisual();
     }
 
@@ -193,9 +199,6 @@ public sealed partial class CandleChartControl
         if (plot.Width <= 0 || plot.Height <= 0) return;
 
         var mouse = e.GetPosition(this);
-
-        _hasMouseInPlot = plot.Contains(mouse);
-        _mousePlotPosition = mouse;
 
         var anchor = plot.Contains(mouse)
             ? mouse
@@ -220,21 +223,17 @@ public sealed partial class CandleChartControl
 
     private void UpdateHoveredCandleForPointer(Point mouse, Rect plot)
     {
-        if (_windowLoaded <= 0 || !plot.Contains(mouse))
-        {
-            UpdateHoveredCandle(-1);
-            return;
-        }
-
-        double timeSec = ScreenXToWorldTime(mouse.X, plot);
-        UpdateHoveredCandle(FindClosestIndexInWindow(timeSec));
+        bool isVisible = _windowLoaded > 0 && plot.Contains(mouse);
+        int hoverIndex = isVisible
+            ? FindClosestIndexInWindow(ScreenXToWorldTime(mouse.X, plot))
+            : -1;
+        bool selectionChanged = hoverIndex != _crosshair.HoveredCandleIndex;
+        _crosshair.UpdatePointer(mouse, isVisible, hoverIndex);
+        UpdateHoveredCandle(hoverIndex, selectionChanged);
     }
 
-    private void UpdateHoveredCandle(int newHoverIndex)
+    private void UpdateHoveredCandle(int newHoverIndex, bool selectionChanged)
     {
-        bool selectionChanged = newHoverIndex != _hoverLocalIndex;
-        _hoverLocalIndex = newHoverIndex;
-
         if (newHoverIndex < 0)
         {
             CandleReadoutText = string.Empty;

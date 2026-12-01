@@ -27,6 +27,8 @@ namespace BacktestApp.Controls;
 /// </summary>
 public sealed partial class CandleChartControl : Control, IDisposable
 {
+    private readonly ChartReplayState _replayState = new();
+
     public static readonly StyledProperty<string> TimeframeDisplayNameProperty =
         AvaloniaProperty.Register<CandleChartControl, string>(
             nameof(TimeframeDisplayName),
@@ -145,6 +147,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
             return false;
         }
 
+        _replayState.Clear();
+
         bool preserveView = _ringCount > 0 && _xInited;
         double centerTimeSec = _centerTimeSec;
         double secondsPerPixel = _secondsPerPixel;
@@ -183,6 +187,14 @@ public sealed partial class CandleChartControl : Control, IDisposable
             ? interval.DisplayName
             : timeframeSlug;
     }
+
+    private int GetActiveCandleDurationSeconds()
+        => CandleIntervalSpec.TryParseSlug(_timeframeSlug, out CandleIntervalSpec interval)
+            ? interval.Seconds
+            : 60;
+
+    private int GetLastDisplayedCandleIndex()
+        => _replayState.FindLastIncludedIndex(_ringCount, RingTsAtLogical);
 
     // =========================
     // Indicators (black-box)
@@ -319,8 +331,10 @@ public sealed partial class CandleChartControl : Control, IDisposable
     private const double GapMinPx = 2.0;
     private const double GapMaxPx = 4.0;
 
-    private const int VisibleCount = 500;
-    private const int WindowCount = VisibleCount * 4; // divided by 4 to get candle in view
+    private const int InitialVisibleCandleCount = 250;
+    private const double InitialRightMarginFraction = 0.10;
+    private const double InitialVerticalMarginFraction = 0.15;
+    private const int WindowCount = 2_000;
 
     private const int UiFileRange = 3;
     private const int UiCandleRange = (WindowCount - 1) / 2;

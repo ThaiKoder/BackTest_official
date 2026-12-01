@@ -39,8 +39,6 @@
                  Orientation="Horizontal" />
     </StackPanel>
 
-    <Border Height="1" Background="{DynamicResource Color.Border}" />
-
     <StackPanel Spacing="8">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="2">
@@ -58,9 +56,8 @@
       </Grid>
       <Border Padding="9"
               Background="{DynamicResource Color.Background}"
-              BorderBrush="{DynamicResource Color.Border}"
-              BorderThickness="1"
-              CornerRadius="3">
+              BorderThickness="0"
+              CornerRadius="{StaticResource Radius.Control}">
         <StackPanel x:Name="LocalCachesPanel" Spacing="6" />
       </Border>
     </StackPanel>

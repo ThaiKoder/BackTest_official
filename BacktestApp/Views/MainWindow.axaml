@@ -29,7 +29,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.terminal-icon:pointerover">
@@ -46,7 +46,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
@@ -54,15 +54,51 @@
       <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
     </Style>
+    <Style Selector="Button.timeframe-quick">
+      <Setter Property="MinWidth" Value="34" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.timeframe-quick:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.timeframe-quick.active">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+    </Style>
     <Style Selector="ComboBox.terminal">
       <Setter Property="Height" Value="28" />
       <Setter Property="Padding" Value="8,0" />
       <Setter Property="Background" Value="{DynamicResource Color.Background.Focus}" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Color.Border}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="ContextMenu.chart-context">
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ContextMenu.chart-context MenuItem">
+      <Setter Property="MinWidth" Value="176" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="ContextMenu.chart-context MenuItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
     </Style>
   </Window.Styles>
 
@@ -70,8 +106,6 @@
         Background="{DynamicResource Color.Background}">
     <Border Grid.Row="0"
             Background="{DynamicResource Color.Surface}"
-            BorderBrush="{DynamicResource Color.Border}"
-            BorderThickness="0,0,0,1"
             PointerPressed="Header_PointerPressed">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto">
         <Border Grid.Column="0"
@@ -80,7 +114,7 @@
                 Margin="10,0,8,0"
                 VerticalAlignment="Center"
                 Background="{DynamicResource Color.Positive}"
-                CornerRadius="4">
+                CornerRadius="{StaticResource Radius.Control}">
           <TextBlock Text="BT" HorizontalAlignment="Center" VerticalAlignment="Center"
                      FontSize="10" FontWeight="Bold"
                      Foreground="{DynamicResource Color.Background}" />
@@ -104,19 +138,24 @@
           <lucide:Lucide Icon="Settings" Width="15" Height="15"
                          StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
         </Button>
-        <Border Grid.Column="5" Width="1" Height="20" Margin="5,0"
-                Background="{DynamicResource Color.Border}" />
-        <Button Grid.Column="6" Classes="chrome" Click="Minimize_Click"
+        <Button x:Name="DebugButton" Grid.Column="5" Classes="terminal-icon"
+                Click="ToggleDebugPanel_Click"
+                ToolTip.Tip="Open debug controls"
+                AutomationProperties.Name="Open debug controls">
+          <lucide:Lucide Icon="Bug" Width="15" Height="15"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
+        </Button>
+        <Button x:Name="MinimizeButton" Grid.Column="6" Classes="chrome" Click="Minimize_Click"
                 AutomationProperties.Name="Minimize window">
           <lucide:Lucide Icon="Minus" Width="13" Height="13"
                          StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
         </Button>
-        <Button Grid.Column="7" Classes="chrome" Click="Maximize_Click"
+        <Button x:Name="MaximizeButton" Grid.Column="7" Classes="chrome" Click="Maximize_Click"
                 AutomationProperties.Name="Maximize window">
           <lucide:Lucide Icon="Square" Width="12" Height="12"
                          StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
         </Button>
-        <Button Grid.Column="8" Classes="chrome close" Click="Close_Click"
+        <Button x:Name="CloseWindowButton" Grid.Column="8" Classes="chrome close" Click="Close_Click"
                 AutomationProperties.Name="Close window">
           <lucide:Lucide Icon="X" Width="13" Height="13"
                          StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
@@ -127,68 +166,75 @@
     <Grid Grid.Row="1" ClipToBounds="True">
       <controls:CandleChartControl x:Name="SkiaChart"
                                    AttachedToVisualTree="Chart_Attached"
-                                   DetachedFromVisualTree="Chart_Detached" />
-      <Border Margin="78,12,0,0" Padding="9,6" HorizontalAlignment="Left"
-              VerticalAlignment="Top" Background="{DynamicResource Color.Background}"
-              BorderBrush="{DynamicResource Color.Border}" BorderThickness="1"
-              CornerRadius="3" IsHitTestVisible="False">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock Text="NQ" FontSize="11" FontWeight="SemiBold"
-                     Foreground="{DynamicResource Color.Text.Primary}" />
-          <Border Width="1" Height="13" Background="{DynamicResource Color.Border}" />
-          <TextBlock x:Name="ChartTimeframeText"
-                     Text="{Binding TimeframeDisplayName, ElementName=SkiaChart}"
-                     FontSize="10" Foreground="{DynamicResource Color.Text.Secondary}" />
-          <TextBlock Text="· CME" FontSize="10" Foreground="{DynamicResource Color.Text.Muted}" />
-          <Border Width="1" Height="13" Background="{DynamicResource Color.Border}" />
-          <StackPanel Orientation="Horizontal" Spacing="0">
-            <StackPanel.Styles>
-              <Style Selector="TextBlock">
-                <Setter Property="FontSize" Value="10" />
-                <Setter Property="FontWeight" Value="Medium" />
-              </Style>
-            </StackPanel.Styles>
-            <Grid Width="88" ColumnDefinitions="12,*">
-              <TextBlock Text="O" Foreground="White" />
-              <TextBlock Grid.Column="1" Text="{Binding CandleOpenText, ElementName=SkiaChart}"
-                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
-                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
-            </Grid>
-            <Grid Width="88" ColumnDefinitions="12,*">
-              <TextBlock Text="H" Foreground="White" />
-              <TextBlock Grid.Column="1" Text="{Binding CandleHighText, ElementName=SkiaChart}"
-                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
-                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
-            </Grid>
-            <Grid Width="88" ColumnDefinitions="12,*">
-              <TextBlock Text="L" Foreground="White" />
-              <TextBlock Grid.Column="1" Text="{Binding CandleLowText, ElementName=SkiaChart}"
-                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
-                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
-            </Grid>
-            <Grid Width="88" ColumnDefinitions="12,*">
-              <TextBlock Text="C" Foreground="White" />
-              <TextBlock Grid.Column="1" Text="{Binding CandleCloseText, ElementName=SkiaChart}"
-                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
-                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
-            </Grid>
-            <Grid Width="72" ColumnDefinitions="12,*">
-              <TextBlock Text="V" Foreground="White" />
-              <TextBlock Grid.Column="1" Text="{Binding CandleVolumeText, ElementName=SkiaChart}"
-                         FontFamily="Consolas" TextTrimming="CharacterEllipsis"
-                         Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
-            </Grid>
-            <TextBlock x:Name="CandleReadoutText" Width="145"
-                       Text="{Binding CandleChangeText, ElementName=SkiaChart}"
+                                   DetachedFromVisualTree="Chart_Detached">
+        <controls:CandleChartControl.ContextMenu>
+          <ContextMenu Classes="chart-context">
+            <MenuItem Header="Reset chart view"
+                      Click="ResetChartView_Click" />
+          </ContextMenu>
+        </controls:CandleChartControl.ContextMenu>
+      </controls:CandleChartControl>
+      <StackPanel Margin="78,12,0,0" HorizontalAlignment="Left"
+                  VerticalAlignment="Top" Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <ComboBox x:Name="DatasetSelector"
+                    Classes="timeframe chart-selector dataset"
+                    SelectionChanged="DatasetSelector_SelectionChanged"
+                    ToolTip.Tip="Select the base candle dataset"
+                    AutomationProperties.Name="Base dataset" />
+          <StackPanel x:Name="TimeframeQuickButtons"
+                      Orientation="Horizontal" />
+        </StackPanel>
+        <StackPanel x:Name="CandleReadoutColumn"
+                    Orientation="Vertical"
+                    HorizontalAlignment="Left"
+                    Spacing="1"
+                    IsHitTestVisible="False">
+          <StackPanel.Styles>
+            <Style Selector="TextBlock">
+              <Setter Property="FontSize" Value="10" />
+              <Setter Property="FontWeight" Value="Medium" />
+            </Style>
+          </StackPanel.Styles>
+          <Grid Width="126" ColumnDefinitions="14,*">
+            <TextBlock Text="O" Foreground="White" />
+            <TextBlock Grid.Column="1" Text="{Binding CandleOpenText, ElementName=SkiaChart}"
                        FontFamily="Consolas" TextTrimming="CharacterEllipsis"
                        Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
-          </StackPanel>
+          </Grid>
+          <Grid Width="126" ColumnDefinitions="14,*">
+            <TextBlock Text="H" Foreground="White" />
+            <TextBlock Grid.Column="1" Text="{Binding CandleHighText, ElementName=SkiaChart}"
+                       FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                       Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+          </Grid>
+          <Grid Width="126" ColumnDefinitions="14,*">
+            <TextBlock Text="L" Foreground="White" />
+            <TextBlock Grid.Column="1" Text="{Binding CandleLowText, ElementName=SkiaChart}"
+                       FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                       Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+          </Grid>
+          <Grid Width="126" ColumnDefinitions="14,*">
+            <TextBlock Text="C" Foreground="White" />
+            <TextBlock Grid.Column="1" Text="{Binding CandleCloseText, ElementName=SkiaChart}"
+                       FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                       Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+          </Grid>
+          <Grid Width="126" ColumnDefinitions="14,*">
+            <TextBlock Text="V" Foreground="White" />
+            <TextBlock Grid.Column="1" Text="{Binding CandleVolumeText, ElementName=SkiaChart}"
+                       FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                       Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
+          </Grid>
+          <TextBlock x:Name="CandleReadoutText" Width="145"
+                     Text="{Binding CandleChangeText, ElementName=SkiaChart}"
+                     FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                     Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
         </StackPanel>
-      </Border>
+      </StackPanel>
       <Border Margin="0,12,12,0" Padding="8,5" HorizontalAlignment="Right"
               VerticalAlignment="Top" Background="{DynamicResource Color.Background}"
-              BorderBrush="{DynamicResource Color.Border}" BorderThickness="1"
-              CornerRadius="3" IsHitTestVisible="False">
+              CornerRadius="{StaticResource Radius.Control}" IsHitTestVisible="False">
         <StackPanel Orientation="Horizontal" Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="5">
             <Ellipse Width="5" Height="5" Fill="{DynamicResource Color.Accent}" />
@@ -201,6 +247,40 @@
         </StackPanel>
       </Border>
 
+      <Border x:Name="DebugPanel"
+              Width="176"
+              Margin="0,10,10,0"
+              Padding="12"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Top"
+              Background="{DynamicResource Color.Surface.Elevated}"
+              CornerRadius="{StaticResource Radius.Control}"
+              IsVisible="False">
+        <StackPanel Spacing="8">
+          <TextBlock Text="DEBUG NAVIGATION" Classes="section-title" />
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button x:Name="DebugPreviousButton"
+                    Classes="terminal-icon"
+                    Click="ClickDebugPrevious"
+                    ToolTip.Tip="Load the previous debug candle window"
+                    AutomationProperties.Name="Debug previous candle window">
+              <lucide:Lucide Icon="SkipBack" Width="13" Height="13"
+                             StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                             StrokeThickness="1.5" />
+            </Button>
+            <Button x:Name="DebugNextButton"
+                    Classes="terminal-icon"
+                    Click="ClickDebugNext"
+                    ToolTip.Tip="Load the next debug candle window"
+                    AutomationProperties.Name="Debug next candle window">
+              <lucide:Lucide Icon="SkipForward" Width="13" Height="13"
+                             StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                             StrokeThickness="1.5" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <Border x:Name="SettingsPanel"
               Width="360"
               Margin="0,10,10,10"
@@ -208,9 +288,8 @@
               HorizontalAlignment="Right"
               VerticalAlignment="Stretch"
               Background="{DynamicResource Color.Surface.Elevated}"
-              BorderBrush="{DynamicResource Color.Border.Strong}"
-              BorderThickness="1"
-              CornerRadius="5"
+              BorderThickness="0"
+              CornerRadius="{StaticResource Radius.Control}"
               IsVisible="False">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="14">
@@ -234,16 +313,8 @@
               </Button>
             </Grid>
 
-            <Border Height="1" Background="{DynamicResource Color.Border}" />
-
             <StackPanel Spacing="8">
               <TextBlock Text="DATASET" Classes="section-title" />
-              <ComboBox x:Name="DatasetSelector"
-                        Classes="terminal"
-                        HorizontalAlignment="Stretch"
-                        SelectionChanged="DatasetSelector_SelectionChanged"
-                        ToolTip.Tip="Select the base candle dataset"
-                        AutomationProperties.Name="Base dataset" />
               <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
                 <Button x:Name="ImportDatasetButton"
                         Grid.Column="0"
@@ -279,20 +350,10 @@
               </Grid>
             </StackPanel>
 
-            <Border Height="1" Background="{DynamicResource Color.Border}" />
-
             <StackPanel Spacing="8">
               <TextBlock Text="TIMEFRAME" Classes="section-title" />
-              <ComboBox x:Name="TimeframeSelector"
-                        Classes="terminal"
-                        HorizontalAlignment="Stretch"
-                        SelectionChanged="TimeframeSelector_SelectionChanged"
-                        ToolTip.Tip="Use a locally converted candle timeframe"
-                        AutomationProperties.Name="Candle timeframe" />
               <views:TimeframeManagerControl x:Name="InlineTimeframeManager" />
             </StackPanel>
-
-            <Border Height="1" Background="{DynamicResource Color.Border}" />
 
             <StackPanel Spacing="6">
               <TextBlock Text="CHART INTERACTIONS" Classes="section-title" />
@@ -308,43 +369,59 @@
       </Border>
     </Grid>
 
-    <Border Grid.Row="2" Background="{DynamicResource Color.Surface}"
-            BorderBrush="{DynamicResource Color.Border}" BorderThickness="0,1,0,0">
+    <Border Grid.Row="2" Background="{DynamicResource Color.Surface}">
       <DockPanel x:Name="BottomDock" LastChildFill="True">
         <StackPanel DockPanel.Dock="Left"
                     Margin="10,0,0,0"
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
                     Spacing="1">
-          <Button x:Name="PreviousButton"
-                  Classes="terminal-icon"
-                  Width="30"
-                  Height="30"
-                  Click="ClickPrevious"
-                  ToolTip.Tip="Previous candle window"
-                  AutomationProperties.Name="Previous candle window">
-            <lucide:Lucide Icon="SkipBack" Width="13" Height="13"
-                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
-                           StrokeThickness="1.5" />
-          </Button>
           <Button x:Name="RewindButton"
                   Classes="terminal-icon"
                   Width="30"
                   Height="30"
                   Click="ToggleRewind"
-                  ToolTip.Tip="Toggle the blue rewind time guide"
-                  AutomationProperties.Name="Toggle rewind time guide">
-            <lucide:Lucide Icon="Rewind" Width="14" Height="14"
+                  ToolTip.Tip="Select the replay cutoff"
+                  AutomationProperties.Name="Select replay cutoff">
+            <lucide:Lucide Icon="SquareCenterlineDashedHorizontal" Width="14" Height="14"
                            StrokeBrush="{DynamicResource Color.Accent}"
                            StrokeThickness="1.5" />
+          </Button>
+          <Button x:Name="PreviousButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  IsEnabled="False"
+                  ToolTip.Tip="Previous replay step · coming later"
+                  AutomationProperties.Name="Previous replay step">
+            <lucide:Lucide Icon="SkipBack" Width="13" Height="13"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
+          <Button x:Name="PlayButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  Click="TogglePlay"
+                  ToolTip.Tip="Play replay"
+                  AutomationProperties.Name="Play replay">
+            <Grid>
+              <lucide:Lucide x:Name="PlayIcon" Icon="Play" Width="14" Height="14"
+                             StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                             StrokeThickness="1.5" />
+              <lucide:Lucide x:Name="PauseIcon" Icon="Pause" Width="14" Height="14"
+                             IsVisible="False"
+                             StrokeBrush="{DynamicResource Color.Accent}"
+                             StrokeThickness="1.5" />
+            </Grid>
           </Button>
           <Button x:Name="NextButton"
                   Classes="terminal-icon"
                   Width="30"
                   Height="30"
-                  Click="ClickNext"
-                  ToolTip.Tip="Next candle window"
-                  AutomationProperties.Name="Next candle window">
+                  IsEnabled="False"
+                  ToolTip.Tip="Next replay step · coming later"
+                  AutomationProperties.Name="Next replay step">
             <lucide:Lucide Icon="SkipForward" Width="13" Height="13"
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
                            StrokeThickness="1.5" />
@@ -356,10 +433,30 @@
                   Click="JumpToDate"
                   ToolTip.Tip="Jump to date and time"
                   AutomationProperties.Name="Jump to date">
-            <lucide:Lucide Icon="CalendarClock" Width="13" Height="13"
-                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
-                           StrokeThickness="1.5" />
+            <Grid Width="16" Height="16">
+              <lucide:Lucide Icon="Calendar" Width="13" Height="13"
+                             HorizontalAlignment="Left" VerticalAlignment="Top"
+                             StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                             StrokeThickness="1.5" />
+              <lucide:Lucide Icon="ArrowRight" Width="8" Height="8"
+                             Margin="8,8,0,0"
+                             HorizontalAlignment="Left" VerticalAlignment="Top"
+                             StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                             StrokeThickness="1.7" />
+            </Grid>
           </Button>
+          <ComboBox x:Name="ReplaySpeedSelector"
+                    Classes="timeframe chart-selector"
+                    Width="76"
+                    Margin="6,0,0,0"
+                    ToolTip.Tip="Replay speed"
+                    AutomationProperties.Name="Replay speed" />
+          <ComboBox x:Name="ReplayTimeframeSelector"
+                    Classes="timeframe chart-selector"
+                    Width="104"
+                    SelectionChanged="ReplayTimeframeSelector_SelectionChanged"
+                    ToolTip.Tip="Independent replay step timeframe"
+                    AutomationProperties.Name="Replay step timeframe" />
         </StackPanel>
       </DockPanel>
     </Border>

@@ -1,13 +1,17 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BacktestApp.Controls;
 using BacktestApp.Views;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
+using LucideAvalonia;
 
 namespace DatasetToolTest.BackTestApp.Views;
 
@@ -15,7 +19,175 @@ namespace DatasetToolTest.BackTestApp.Views;
 public sealed class MainWindowNavigationTests
 {
     [AvaloniaFact]
-    public void Bottom_Dock_Removes_Obsolete_Text_And_Toggles_Rewind_Between_Navigation_Buttons()
+    public void Existing_Interactive_Controls_Use_Global_Borderless_Rounded_Style()
+    {
+        var button = new Button { Content = "Action" };
+        var comboBox = new ComboBox { ItemsSource = new[] { "Choice" }, SelectedIndex = 0 };
+        var textBox = new TextBox { Text = "Value" };
+        var numericInput = new NumericUpDown { Value = 1 };
+        var content = new StackPanel
+        {
+            Children = { button, comboBox, textBox, numericInput }
+        };
+        var window = new Window { Content = content };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(new Thickness(0), button.BorderThickness);
+            Assert.Equal(new CornerRadius(5), button.CornerRadius);
+            Assert.Equal(new Thickness(0), comboBox.BorderThickness);
+            Assert.Equal(new CornerRadius(5), comboBox.CornerRadius);
+            Assert.Equal(new Thickness(0), textBox.BorderThickness);
+            Assert.Equal(new CornerRadius(5), textBox.CornerRadius);
+            Assert.Equal(new Thickness(0), numericInput.BorderThickness);
+            Assert.Equal(new CornerRadius(5), numericInput.CornerRadius);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Chart_Header_Exposes_Dataset_And_Timeframe_Buttons_With_Vertical_Ohlcv()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        string source = data.PathFor("mbo-source.json");
+        string datasetsRoot = data.PathFor("datasets");
+        File.WriteAllText(source,
+            "{\"hd\":{\"ts_event\":\"2026-12-01T00:00:00Z\"},\"open\":100,\"high\":110,\"low\":90,\"close\":105,\"volume\":10}");
+        JsonDatasetImportResult imported = JsonDatasetImporter.Import(
+            source, datasetsRoot, "mbo", CandleIntervalSpec.Create(1));
+        LocalDatasetManifest manifest = imported.Manifest with
+        {
+            SourceSchema = "mbo",
+            PrimarySymbol = "NQZ26"
+        };
+        File.WriteAllText(
+            Path.Combine(imported.DatasetDirectory, JsonDatasetImporter.ManifestFileName),
+            System.Text.Json.JsonSerializer.Serialize(manifest));
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, datasetsRoot);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            ComboBox datasetSelector = window.FindControl<ComboBox>("DatasetSelector")!;
+            Assert.True(datasetSelector.IsVisible);
+            Assert.Contains("chart-selector", datasetSelector.Classes);
+            Assert.Equal(new Thickness(0), datasetSelector.BorderThickness);
+            Assert.Equal(new CornerRadius(5), datasetSelector.CornerRadius);
+
+            datasetSelector.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("NQ / NQZ26 (mbo 1s)", datasetSelector.SelectedItem?.ToString());
+            StackPanel quickChoices = window.FindControl<StackPanel>("TimeframeQuickButtons")!;
+            Assert.True(quickChoices.IsVisible);
+            Assert.Same(datasetSelector.Parent, quickChoices.Parent);
+            Assert.Equal(["1s"], quickChoices.Children.OfType<Button>()
+                .Select(button => button.Content?.ToString()));
+
+            StackPanel readout = window.FindControl<StackPanel>("CandleReadoutColumn")!;
+            Assert.True(readout.IsVisible);
+            Assert.Equal(Orientation.Vertical, readout.Orientation);
+            Assert.Equal(HorizontalAlignment.Left, readout.HorizontalAlignment);
+            Assert.Equal(6, readout.Children.Count);
+            Assert.False(window.FindControl<Border>("SettingsPanel")!.IsVisible);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Header_Timeframe_Buttons_List_Available_Choices_And_Switch_The_Chart()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        BinaryTimeframeConverter.Convert(
+            data.DirectoryPath,
+            data.PathFor("timeframes"),
+            [3]);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            StackPanel quickChoices = window.FindControl<StackPanel>("TimeframeQuickButtons")!;
+            StackPanel headerControls = Assert.IsType<StackPanel>(quickChoices.Parent);
+            ComboBox dataset = window.FindControl<ComboBox>("DatasetSelector")!;
+            Assert.True(
+                headerControls.Children.IndexOf(quickChoices) >
+                headerControls.Children.IndexOf(dataset));
+            Button[] buttons = quickChoices.Children.OfType<Button>().ToArray();
+            Assert.Equal(
+                ["1m", "3m"],
+                buttons.Select(button => button.Content?.ToString()));
+            Assert.Contains("active", buttons[0].Classes);
+            Assert.DoesNotContain("active", buttons[1].Classes);
+            Assert.Equal(dataset.Background, buttons[0].Background);
+            Assert.Equal(dataset.BorderThickness, buttons[0].BorderThickness);
+            Assert.Equal(dataset.CornerRadius, buttons[0].CornerRadius);
+            Assert.Equal(dataset.Bounds.Height, buttons[0].Bounds.Height, precision: 3);
+
+            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent, buttons[1]));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(4, window.AttachedChart!.Test_GetRingCandles().Count);
+            buttons = quickChoices.Children.OfType<Button>().ToArray();
+            Assert.DoesNotContain("active", buttons[0].Classes);
+            Assert.Contains("active", buttons[1].Classes);
+            Assert.Equal("3 minutes", window.AttachedChart.TimeframeDisplayName);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Window_Chrome_Uses_The_Official_Lucide_Icons()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            AssertLucideIcon(window, "MinimizeButton", "Minus");
+            AssertLucideIcon(window, "MaximizeButton", "Square");
+            AssertLucideIcon(window, "CloseWindowButton", "X");
+            AssertLucideIcon(window, "DebugButton", "Bug");
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Bottom_Dock_Exposes_Replay_Controls_And_Toggles_Rewind()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
@@ -44,19 +216,56 @@ public sealed class MainWindowNavigationTests
 
             Button[] navigationButtons = dock.GetVisualDescendants()
                 .OfType<Button>()
-                .Where(button => button.Name is "PreviousButton" or "RewindButton" or "NextButton")
+                .Where(button => button.Name is "RewindButton" or "PreviousButton" or "PlayButton" or "NextButton")
                 .ToArray();
             Assert.Equal(
-                ["PreviousButton", "RewindButton", "NextButton"],
+                ["RewindButton", "PreviousButton", "PlayButton", "NextButton"],
                 navigationButtons.Select(button => button.Name));
+            Assert.False(navigationButtons[1].IsEnabled);
+            Assert.True(navigationButtons[2].IsEnabled);
+            Assert.False(navigationButtons[3].IsEnabled);
+            AssertLucideIcon(window, "RewindButton", "SquareCenterlineDashedHorizontal");
+            Button play = navigationButtons[2];
+            Lucide playIcon = window.FindControl<Lucide>("PlayIcon")!;
+            Lucide pauseIcon = window.FindControl<Lucide>("PauseIcon")!;
+            Assert.True(playIcon.IsVisible);
+            Assert.False(pauseIcon.IsVisible);
+
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, play));
+
+            Assert.False(playIcon.IsVisible);
+            Assert.True(pauseIcon.IsVisible);
+            Assert.Contains("active", play.Classes);
+
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, play));
+
+            Assert.True(playIcon.IsVisible);
+            Assert.False(pauseIcon.IsVisible);
+            Assert.DoesNotContain("active", play.Classes);
+            Button calendarButton = window.FindControl<Button>("JumpToDateButton")!;
+            Assert.Equal(
+                ["Calendar", "ArrowRight"],
+                Assert.IsType<Grid>(calendarButton.Content)
+                    .Children
+                    .OfType<Lucide>()
+                    .Select(icon => icon.Icon.ToString()));
+            Assert.DoesNotContain(
+                dock.GetVisualDescendants().OfType<Button>(),
+                button => button.Name is "DebugPreviousButton" or "DebugNextButton");
 
             CandleChartControl chart = window.AttachedChart!;
-            Button rewind = navigationButtons[1];
+            Button rewind = navigationButtons[0];
             Assert.False(chart.IsRewindMode);
             rewind.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, rewind));
             Assert.True(chart.IsRewindMode);
             Assert.Contains("active", rewind.Classes);
-            rewind.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, rewind));
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(
+                new Point(plot.Center.X, plot.Center.Y),
+                window)!.Value;
+            window.MouseMove(pointer, RawInputModifiers.None);
+            window.MouseDown(pointer, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Assert.False(chart.IsRewindMode);
             Assert.DoesNotContain("active", rewind.Classes);
         }
@@ -65,6 +274,99 @@ public sealed class MainWindowNavigationTests
             window?.Close();
             CandleChartControl.Test_SetDefaultDataDirectory(null);
         }
+    }
+
+    [AvaloniaFact]
+    public void Bottom_Replay_Selectors_Are_Independent_From_The_Chart_Timeframe()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        BinaryTimeframeConverter.Convert(
+            data.DirectoryPath,
+            data.PathFor("timeframes"),
+            [3]);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            ComboBox speed = window.FindControl<ComboBox>("ReplaySpeedSelector")!;
+            ComboBox timeframe = window.FindControl<ComboBox>("ReplayTimeframeSelector")!;
+            Assert.Equal(
+                ["x0.01", "x0.02", "x0.05", "x0.1", "x0.2", "x0.5", "x1", "x2", "x5", "x10", "x20", "x50", "x100"],
+                speed.Items.Cast<object>().Select(item => item.ToString()));
+            Assert.Equal(["1 minute", "3 minutes"],
+                timeframe.Items.Cast<object>().Select(item => item.ToString()));
+            Assert.True(speed.Bounds.Left < timeframe.Bounds.Left);
+            ComboBox dataset = window.FindControl<ComboBox>("DatasetSelector")!;
+            foreach (ComboBox selector in new[] { speed, timeframe })
+            {
+                Assert.Contains("chart-selector", selector.Classes);
+                Assert.Equal(dataset.Background, selector.Background);
+                Assert.Equal(dataset.BorderThickness, selector.BorderThickness);
+                Assert.Equal(dataset.CornerRadius, selector.CornerRadius);
+                Assert.Equal(dataset.Bounds.Height, selector.Bounds.Height, precision: 3);
+            }
+
+            timeframe.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(12, window.AttachedChart!.Test_GetRingCandles().Count);
+            Assert.Equal("1 minute", window.AttachedChart.TimeframeDisplayName);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Chart_Context_Menu_First_Action_Restores_The_Initial_Viewport()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 400);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            CandleChartControl chart = window.AttachedChart!;
+            var initialView = chart.Test_GetViewState();
+            chart.Test_SetViewState(
+                initialView.CenterTimeSec - 500,
+                initialView.SecondsPerPixel * 2,
+                initialView.CenterPrice + 100,
+                initialView.PricePerPixel * 2);
+
+            ContextMenu menu = Assert.IsType<ContextMenu>(chart.ContextMenu);
+            MenuItem reset = Assert.IsType<MenuItem>(menu.Items[0]);
+            Assert.Equal("Reset chart view", reset.Header);
+            reset.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, reset));
+
+            Assert.Equal(initialView, chart.Test_GetViewState());
+            Assert.Contains("chart-context", menu.Classes);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    private static void AssertLucideIcon(MainWindow window, string buttonName, string iconName)
+    {
+        Button button = window.FindControl<Button>(buttonName)!;
+        Assert.NotNull(button);
+        Lucide icon = Assert.IsType<Lucide>(button.Content);
+        Assert.Equal(iconName, icon.Icon.ToString());
     }
 
     [AvaloniaFact]
@@ -145,12 +447,14 @@ public sealed class MainWindowNavigationTests
             datasetSelector.SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal("One-second source · 1s", datasetSelector.SelectedItem?.ToString());
+            Assert.Equal(
+                "NQ / NQ (One-second source 1s)",
+                datasetSelector.SelectedItem?.ToString());
             Assert.Equal(2, window.AttachedChart!.Test_GetRingCandles().Count);
             ComboBox timeframeSelector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
-                comboBox => comboBox.Name == "TimeframeSelector");
-            Assert.Equal("1s", timeframeSelector.SelectedItem?.ToString());
+                comboBox => comboBox.Name == "ReplayTimeframeSelector");
+            Assert.Equal("1 second", timeframeSelector.SelectedItem?.ToString());
         }
         finally
         {
@@ -160,7 +464,7 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
-    public void Timeframe_Selector_Switches_Chart_And_Visible_Label()
+    public void Replay_Timeframe_Selector_Does_Not_Switch_The_Chart()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
@@ -176,20 +480,17 @@ public sealed class MainWindowNavigationTests
             window = new MainWindow(data.DirectoryPath);
             window.Show();
             Dispatcher.UIThread.RunJobs();
-            OpenSettingsPanel(window);
             ComboBox selector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
-                comboBox => comboBox.Name == "TimeframeSelector");
+                comboBox => comboBox.Name == "ReplayTimeframeSelector");
 
             selector.SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal("3m", selector.SelectedItem?.ToString());
-            Assert.Equal(4, window.AttachedChart!.Test_GetRingCandles().Count);
-            TextBlock label = Assert.Single(
-                window.GetVisualDescendants().OfType<TextBlock>(),
-                textBlock => textBlock.Name == "ChartTimeframeText");
-            Assert.Equal("3 minutes", label.Text);
+            Assert.Equal("3 minutes", selector.SelectedItem?.ToString());
+            Assert.Equal(12, window.AttachedChart!.Test_GetRingCandles().Count);
+            Assert.Equal("1 minute", window.AttachedChart.TimeframeDisplayName);
+            Assert.True(selector.IsVisible);
         }
         finally
         {
@@ -232,13 +533,13 @@ public sealed class MainWindowNavigationTests
                 settingsPanel.GetVisualDescendants().OfType<Button>(),
                 button => button.Name == "DeleteCachesButton");
 
-            ComboBox selector = window.FindControl<ComboBox>("TimeframeSelector")!;
+            ComboBox selector = window.FindControl<ComboBox>("ReplayTimeframeSelector")!;
             Assert.Equal(2, selector.ItemCount);
             selector.SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal("3m", selector.SelectedItem?.ToString());
-            Assert.Equal(4, window.AttachedChart!.Test_GetRingCandles().Count);
+            Assert.Equal("3 minutes", selector.SelectedItem?.ToString());
+            Assert.Equal(12, window.AttachedChart!.Test_GetRingCandles().Count);
         }
         finally
         {
@@ -248,7 +549,7 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
-    public void Timeframe_Selector_Remains_Available_In_Settings_Panel()
+    public void Replay_Timeframe_Selector_Remains_Available_When_Settings_Are_Closed()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 10);
@@ -260,10 +561,10 @@ public sealed class MainWindowNavigationTests
             window = new MainWindow(data.DirectoryPath);
             window.Show();
             Dispatcher.UIThread.RunJobs();
-            OpenSettingsPanel(window);
             ComboBox selector = Assert.Single(
                 window.GetVisualDescendants().OfType<ComboBox>(),
-                comboBox => comboBox.Name == "TimeframeSelector");
+                comboBox => comboBox.Name == "ReplayTimeframeSelector");
+            Assert.False(window.FindControl<Border>("SettingsPanel")!.IsVisible);
             Assert.True(selector.IsVisible);
             Assert.True(selector.IsEnabled);
             Assert.NotNull(selector.SelectedItem);
@@ -276,7 +577,7 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
-    public async Task Navigation_Buttons_Drive_The_Real_Chart_Control()
+    public async Task Debug_Navigation_Buttons_Drive_The_Real_Chart_Control()
     {
         using var data = new TemporaryBinaryDataset();
         var expected = data.WriteNavigationDataset(
@@ -292,18 +593,22 @@ public sealed class MainWindowNavigationTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
             OpenSettingsPanel(window);
+            Assert.True(window.FindControl<Border>("SettingsPanel")!.IsVisible);
+            OpenDebugPanel(window);
+            Assert.True(window.FindControl<Border>("DebugPanel")!.IsVisible);
+            Assert.False(window.FindControl<Border>("SettingsPanel")!.IsVisible);
 
             var chart = Assert.IsType<CandleChartControl>(window.AttachedChart);
             var initial = chart.Test_GetRingCandles().Select(x => x.Ts).ToArray();
             Assert.NotEmpty(initial);
 
             var buttons = window.GetVisualDescendants().OfType<Button>().ToArray();
-            var next = Assert.Single(buttons, button => button.Name == "NextButton");
+            var next = Assert.Single(buttons, button => button.Name == "DebugNextButton");
             next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, next));
             var afterNext = chart.Test_GetRingCandles().Select(x => x.Ts).ToArray();
             Assert.NotEqual(initial, afterNext);
 
-            var previous = Assert.Single(buttons, button => button.Name == "PreviousButton");
+            var previous = Assert.Single(buttons, button => button.Name == "DebugPreviousButton");
             previous.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, previous));
             Assert.Equal(initial, chart.Test_GetRingCandles().Select(x => x.Ts));
 
@@ -374,6 +679,13 @@ public sealed class MainWindowNavigationTests
     {
         Button settingsButton = window.FindControl<Button>("SettingsButton")!;
         settingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, settingsButton));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void OpenDebugPanel(MainWindow window)
+    {
+        Button debugButton = window.FindControl<Button>("DebugButton")!;
+        debugButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, debugButton));
         Dispatcher.UIThread.RunJobs();
     }
 }

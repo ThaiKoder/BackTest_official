@@ -22,6 +22,9 @@ internal static class ChartPalette
     internal static Color Accent =>
         FindThemeColor("Palette.Accent", Color.FromRgb(0x13, 0x4E, 0xC3));
 
+    internal static Color OnAccent =>
+        FindThemeColor("Palette.OnAccent", Colors.White);
+
     internal static Color Positive =>
         FindThemeColor("Palette.Positive", Color.FromRgb(0x08, 0x99, 0x82));
 

@@ -304,6 +304,7 @@ public sealed partial class CandleChartControl
         if (targetCandleIdx < 0 || targetIndex.Read(targetCandleIdx).Ts >= dayEndNs)
             return false;
 
+        _replayState.Clear();
         ResetNextNavigationState();
         ResetPreviousNavigationState();
         _uiFileIndex.ResetCursor();
@@ -323,6 +324,55 @@ public sealed partial class CandleChartControl
             (double)MarketDataFormat.NanosecondsPerSecond;
         InvalidateVisual();
         return _ringCount > 0;
+    }
+
+    private bool TryJumpToPreviousCandleEnd(int hoveredLocalIndex)
+    {
+        if (_uiFileIndex is null ||
+            _uiCandleIndex is null ||
+            hoveredLocalIndex < 0 ||
+            hoveredLocalIndex >= _ringCount ||
+            _uiCurrentFileIdx < 0)
+        {
+            return false;
+        }
+
+        long hoveredFileIndex = _ringFirstGlobalIdx + hoveredLocalIndex;
+        int previousFileIndex = _uiCurrentFileIdx;
+        long previousCandleIndex = hoveredFileIndex - 1;
+        CandleIndex.CandleItem previousCandle;
+
+        if (previousCandleIndex >= 0)
+        {
+            previousCandle = _uiCandleIndex.Read(previousCandleIndex);
+        }
+        else
+        {
+            previousFileIndex--;
+            if (previousFileIndex < 0)
+                return false;
+
+            var (startYmd, endYmd) = _uiFileIndex.Read(previousFileIndex);
+            using var previousIndex = new CandleIndex();
+            previousIndex.Load(GetCandleDataPath(startYmd, endYmd));
+            if (previousIndex.Count <= 0)
+                return false;
+
+            previousCandle = previousIndex.Read(previousIndex.Count - 1);
+        }
+
+        long candleDurationNs = checked(
+            (long)GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond);
+        long previousCandleEndNs = checked(previousCandle.Ts + candleDurationNs - 1);
+        if (!JumpToTimestamp(previousCandle.Ts))
+            return false;
+
+        _replayState.Activate(previousCandleEndNs);
+        _centerTimeSec = previousCandleEndNs /
+            (double)MarketDataFormat.NanosecondsPerSecond;
+        RebuildIndicatorsFromRing();
+        InvalidateVisual();
+        return true;
     }
 
     internal bool TryGetAvailableDateRange(
@@ -551,7 +601,8 @@ public sealed partial class CandleChartControl
     {
         ResetIndicators();
 
-        for (int i = 0; i < _ringCount; i++)
+        int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+        for (int i = 0; i <= lastDisplayedIndex; i++)
         {
             FeedIndicators(
                 RingTsAtLogical(i),

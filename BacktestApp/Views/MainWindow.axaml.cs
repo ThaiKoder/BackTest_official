@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -23,7 +24,15 @@ namespace BacktestApp.Views
         private bool _isRefreshingDatasets;
         private bool _isRefreshingTimeframes;
         private bool _deleteDatasetConfirmationPending;
+        private bool _isReplayPlaying;
         private string _activeTimeframeSlug = "1m";
+        private string _replayTimeframeSlug = "1m";
+
+        private static readonly string[] ReplaySpeeds =
+        [
+            "x0.01", "x0.02", "x0.05", "x0.1", "x0.2", "x0.5", "x1",
+            "x2", "x5", "x10", "x20", "x50", "x100"
+        ];
 
         internal CandleChartControl? AttachedChart => _chart;
 
@@ -44,6 +53,8 @@ namespace BacktestApp.Views
             InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
             InlineTimeframeManager.CloseRequested += (_, _) => SettingsPanel.IsVisible = false;
             InlineTimeframeManager.BusyStateChanged += TimeframeManager_BusyStateChanged;
+            ReplaySpeedSelector.ItemsSource = ReplaySpeeds;
+            ReplaySpeedSelector.SelectedItem = "x1";
             RefreshDatasetChoices();
             RefreshTimeframeChoices();
             ConfigureTimeframeManager();
@@ -52,19 +63,27 @@ namespace BacktestApp.Views
 
         private void Chart_Attached(object? sender, VisualTreeAttachmentEventArgs e)
         {
+            if (_chart is not null)
+                _chart.RewindModeChanged -= Chart_RewindModeChanged;
             _chart = (CandleChartControl)sender!;
+            _chart.RewindModeChanged += Chart_RewindModeChanged;
+            RefreshRewindButtonState();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
         }
 
 
         private void Chart_Detached(object? sender, VisualTreeAttachmentEventArgs e)
         {
-            if (ReferenceEquals(_chart, sender)) _chart = null;
+            if (sender is CandleChartControl chart && ReferenceEquals(_chart, chart))
+            {
+                chart.RewindModeChanged -= Chart_RewindModeChanged;
+                _chart = null;
+            }
             DebugMessage.Write("Chart detached");
         }
 
 
-        public void ClickPrevious(object? sender, RoutedEventArgs args)
+        public void ClickDebugPrevious(object? sender, RoutedEventArgs args)
         {
             if (_chart == null)
             {
@@ -76,7 +95,7 @@ namespace BacktestApp.Views
         }
 
 
-        public void ClickNext(object? sender, RoutedEventArgs args)
+        public void ClickDebugNext(object? sender, RoutedEventArgs args)
         {
             if (_chart == null)
             {
@@ -97,7 +116,41 @@ namespace BacktestApp.Views
             }
 
             _chart.IsRewindMode = !_chart.IsRewindMode;
-            if (_chart.IsRewindMode)
+        }
+
+
+        public void TogglePlay(object? sender, RoutedEventArgs args)
+        {
+            _isReplayPlaying = !_isReplayPlaying;
+            PlayIcon.IsVisible = !_isReplayPlaying;
+            PauseIcon.IsVisible = _isReplayPlaying;
+
+            if (_isReplayPlaying)
+                PlayButton.Classes.Add("active");
+            else
+                PlayButton.Classes.Remove("active");
+
+            string action = _isReplayPlaying ? "Pause replay" : "Play replay";
+            ToolTip.SetTip(PlayButton, action);
+            AutomationProperties.SetName(PlayButton, action);
+        }
+
+
+        private void ResetChartView_Click(object? sender, RoutedEventArgs args)
+        {
+            _chart?.ResetViewport();
+        }
+
+
+        private void Chart_RewindModeChanged(object? sender, EventArgs e)
+        {
+            RefreshRewindButtonState();
+        }
+
+
+        private void RefreshRewindButtonState()
+        {
+            if (_chart?.IsRewindMode == true)
                 RewindButton.Classes.Add("active");
             else
                 RewindButton.Classes.Remove("active");
@@ -196,6 +249,7 @@ namespace BacktestApp.Views
                 _activeBaseDirectory = _defaultDataDirectory;
                 _activeBaseInterval = CandleIntervalSpec.Create(60);
                 _activeTimeframeSlug = "1m";
+                _replayTimeframeSlug = "1m";
                 LocalDatasetCatalog.Delete(_datasetsRootDirectory, choice.Directory);
                 RefreshDatasetChoices();
                 RefreshTimeframeChoices();
@@ -236,6 +290,7 @@ namespace BacktestApp.Views
                 _activeBaseDirectory = choice.Directory;
                 _activeBaseInterval = choice.BaseInterval;
                 _activeTimeframeSlug = choice.BaseInterval.Slug;
+                _replayTimeframeSlug = choice.BaseInterval.Slug;
                 RefreshTimeframeChoices();
                 ConfigureTimeframeManager();
                 UpdateDatasetDeletionState();
@@ -250,39 +305,17 @@ namespace BacktestApp.Views
         }
 
 
-        private void TimeframeSelector_SelectionChanged(
+        private void ReplayTimeframeSelector_SelectionChanged(
             object? sender,
             SelectionChangedEventArgs e)
         {
             if (_isRefreshingTimeframes ||
-                _chart is null ||
-                TimeframeSelector.SelectedItem is not TimeframeChoice choice)
+                ReplayTimeframeSelector.SelectedItem is not TimeframeChoice choice)
             {
                 return;
             }
 
-            if (choice.Slug == _activeTimeframeSlug)
-            {
-                return;
-            }
-
-            try
-            {
-                if (!_chart.SwitchTimeframe(choice.Directory, choice.Slug))
-                {
-                    DebugMessage.Write($"Timeframe cache unavailable: {choice.Slug}");
-                    RefreshTimeframeChoices();
-                    return;
-                }
-
-                _activeTimeframeSlug = choice.Slug;
-                ConfigureTimeframeManager();
-            }
-            catch (Exception exception)
-            {
-                DebugMessage.Write($"Timeframe switch failed: {exception.Message}");
-                RefreshTimeframeChoices();
-            }
+            _replayTimeframeSlug = choice.Slug;
         }
 
 
@@ -308,10 +341,13 @@ namespace BacktestApp.Views
                         cache.DirectoryPath));
                 }
 
-                TimeframeSelector.ItemsSource = choices;
-                TimeframeSelector.SelectedItem =
-                    choices.FirstOrDefault(choice => choice.Slug == _activeTimeframeSlug) ??
+                ReplayTimeframeSelector.ItemsSource = choices;
+                ReplayTimeframeSelector.SelectedItem =
+                    choices.FirstOrDefault(choice => choice.Slug == _replayTimeframeSlug) ??
                     choices[0];
+                _replayTimeframeSlug =
+                    ((TimeframeChoice)ReplayTimeframeSelector.SelectedItem).Slug;
+                RefreshTimeframeQuickButtons(choices);
             }
             finally
             {
@@ -326,14 +362,15 @@ namespace BacktestApp.Views
             {
                 var choices = new List<DatasetChoice>
                 {
-                    new("NQ", _defaultDataDirectory, CandleIntervalSpec.Create(60), false)
+                    new("default", _defaultDataDirectory, CandleIntervalSpec.Create(60), false)
                 };
                 choices.AddRange(LocalDatasetCatalog.List(_datasetsRootDirectory).Select(dataset =>
                     new DatasetChoice(
                         dataset.Manifest.Name,
                         dataset.DirectoryPath,
                         CandleIntervalSpec.Create(dataset.Manifest.BaseIntervalSeconds),
-                        true)));
+                        true,
+                        dataset.Manifest.PrimarySymbol)));
                 DatasetSelector.ItemsSource = choices;
                 DatasetSelector.SelectedItem = choices.FirstOrDefault(choice =>
                     string.Equals(choice.Directory, _activeBaseDirectory, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
@@ -349,9 +386,16 @@ namespace BacktestApp.Views
             string Name,
             string Directory,
             CandleIntervalSpec BaseInterval,
-            bool IsDeletable)
+            bool IsDeletable,
+            string? PrimarySymbol = null)
         {
-            public override string ToString() => $"{Name} · {BaseInterval.Slug}";
+            public override string ToString()
+            {
+                string contract = string.IsNullOrWhiteSpace(PrimarySymbol)
+                    ? "NQ"
+                    : PrimarySymbol.Trim();
+                return $"NQ / {contract} ({Name} {BaseInterval.Slug})";
+            }
         }
 
         private void UpdateDatasetDeletionState()
@@ -379,7 +423,72 @@ namespace BacktestApp.Views
             string DisplayName,
             string Directory)
         {
-            public override string ToString() => Slug;
+            public override string ToString() => DisplayName;
+        }
+
+
+        private void RefreshTimeframeQuickButtonsFromSelector()
+        {
+            var choices = ReplayTimeframeSelector.ItemsSource?
+                .OfType<TimeframeChoice>()
+                .ToArray() ?? Array.Empty<TimeframeChoice>();
+            RefreshTimeframeQuickButtons(choices);
+        }
+
+
+        private void RefreshTimeframeQuickButtons(
+            IReadOnlyList<TimeframeChoice> choices)
+        {
+            TimeframeQuickButtons.Children.Clear();
+
+            foreach (TimeframeChoice choice in choices)
+            {
+                var button = new Button
+                {
+                    Content = choice.Slug,
+                    DataContext = choice
+                };
+                button.Classes.Add("timeframe-quick");
+                if (choice.Slug == _activeTimeframeSlug)
+                    button.Classes.Add("active");
+                ToolTip.SetTip(button, choice.DisplayName);
+                button.Click += TimeframeQuickButton_Click;
+                TimeframeQuickButtons.Children.Add(button);
+            }
+        }
+
+
+        private void TimeframeQuickButton_Click(
+            object? sender,
+            RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: TimeframeChoice choice })
+                return;
+
+            if (choice.Slug == _activeTimeframeSlug)
+            {
+                RefreshTimeframeQuickButtonsFromSelector();
+                return;
+            }
+
+            try
+            {
+                if (_chart is null || !_chart.SwitchTimeframe(choice.Directory, choice.Slug))
+                {
+                    DebugMessage.Write($"Timeframe cache unavailable: {choice.Slug}");
+                    RefreshTimeframeChoices();
+                    return;
+                }
+
+                _activeTimeframeSlug = choice.Slug;
+                RefreshTimeframeQuickButtonsFromSelector();
+                ConfigureTimeframeManager();
+            }
+            catch (Exception exception)
+            {
+                DebugMessage.Write($"Timeframe switch failed: {exception.Message}");
+                RefreshTimeframeChoices();
+            }
         }
 
 
@@ -387,7 +496,21 @@ namespace BacktestApp.Views
             object? sender,
             RoutedEventArgs e)
         {
-            SettingsPanel.IsVisible = !SettingsPanel.IsVisible;
+            bool show = !SettingsPanel.IsVisible;
+            SettingsPanel.IsVisible = show;
+            if (show)
+                DebugPanel.IsVisible = false;
+        }
+
+
+        private void ToggleDebugPanel_Click(
+            object? sender,
+            RoutedEventArgs e)
+        {
+            bool show = !DebugPanel.IsVisible;
+            DebugPanel.IsVisible = show;
+            if (show)
+                SettingsPanel.IsVisible = false;
         }
 
 
@@ -410,7 +533,9 @@ namespace BacktestApp.Views
         {
             bool isEnabled = !InlineTimeframeManager.IsConverting;
             DatasetSelector.IsEnabled = isEnabled;
-            TimeframeSelector.IsEnabled = isEnabled;
+            ReplayTimeframeSelector.IsEnabled = isEnabled;
+            ReplaySpeedSelector.IsEnabled = isEnabled;
+            TimeframeQuickButtons.IsEnabled = isEnabled;
             ImportDatasetButton.IsEnabled = isEnabled;
             DeleteDatasetButton.IsEnabled = isEnabled &&
                                             DatasetSelector.SelectedItem is DatasetChoice

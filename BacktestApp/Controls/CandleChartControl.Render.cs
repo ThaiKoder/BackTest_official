@@ -50,19 +50,6 @@ public sealed partial class CandleChartControl
     private static readonly IBrush CurrentPriceTextBrush =
         new SolidColorBrush(ChartPalette.Background);
 
-    // Crosshair pointillé
-    private static readonly Pen CrosshairPen =
-        new Pen(
-            new SolidColorBrush(ChartPalette.Text),
-            1,
-            dashStyle: new DashStyle(new double[] { 6, 6 }, 0));
-
-    private static readonly IBrush RewindGuideBrush =
-        new SolidColorBrush(ChartPalette.Accent);
-
-    private static readonly Pen RewindGuidePen =
-        new Pen(RewindGuideBrush, 1);
-
     private static readonly double[] NicePriceSteps =
     {
         0.0001, 0.0002, 0.0005,
@@ -90,16 +77,23 @@ public sealed partial class CandleChartControl
 
         if (_windowLoaded <= 0) return;
 
-        if (!_xInited)
+        if (!_xInited && !_yInited)
         {
-            InitViewXFromWindow(plot);
-            _xInited = true;
+            ApplyInitialViewport(plot);
         }
-
-        if (!_yInited)
+        else
         {
-            AutoScaleYFromWindow(plot);
-            _yInited = true;
+            if (!_xInited)
+            {
+                InitViewXFromWindow(plot);
+                _xInited = true;
+            }
+
+            if (!_yInited)
+            {
+                AutoScaleYFromWindow(plot);
+                _yInited = true;
+            }
         }
 
         ClampCenterTimeToWindow(plot);
@@ -119,7 +113,8 @@ public sealed partial class CandleChartControl
         {
             DrawGrid(ctx, plot);
 
-            for (int i = 0; i < _windowLoaded; i++)
+            int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+            for (int i = 0; i <= lastDisplayedIndex; i++)
             {
                 double tSec = TsNsToEpochSeconds(GetTs(i));
                 double xCenter = WorldTimeToScreenX(tSec, plot);
@@ -154,7 +149,7 @@ public sealed partial class CandleChartControl
             DrawIndicators(ctx, plot);
 
             // Crosshair souris
-            DrawMouseCrosshair(ctx, plot);
+            _crosshair.RenderGuide(ctx, plot, GetCrosshairX(plot));
         }
 
         var leftAxisRect = new Rect(0, 0, plot.Left, bounds.Height);
@@ -198,7 +193,8 @@ public sealed partial class CandleChartControl
     private void DrawCurrentPrice(DrawingContext ctx, Rect plot)
     {
         int lastVisibleIndex = -1;
-        for (int i = 0; i < _windowLoaded; i++)
+        int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+        for (int i = 0; i <= lastDisplayedIndex; i++)
         {
             double x = WorldTimeToScreenX(TsNsToEpochSeconds(GetTs(i)), plot);
             if (x >= plot.Left && x <= plot.Right)
@@ -229,59 +225,19 @@ public sealed partial class CandleChartControl
         ctx.DrawText(text, new Point(4, y - text.Height / 2));
     }
 
-    private void DrawMouseCrosshair(DrawingContext ctx, Rect plot)
-    {
-        if (!_hasMouseInPlot)
-            return;
-
-        double x = GetCrosshairX(plot);
-        double y = Clamp(_mousePlotPosition.Y, plot.Top, plot.Bottom);
-
-        if (_isRewindMode)
-        {
-            ctx.DrawLine(RewindGuidePen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-            return;
-        }
-
-        ctx.DrawLine(CrosshairPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-        ctx.DrawLine(CrosshairPen, new Point(plot.Left, y), new Point(plot.Right, y));
-    }
-
     private double GetCrosshairX(Rect plot)
-    {
-        if (_hoverLocalIndex >= 0 && _hoverLocalIndex < _windowLoaded)
-        {
-            double candleTime = TsNsToEpochSeconds(GetTs(_hoverLocalIndex));
-            return Clamp(WorldTimeToScreenX(candleTime, plot), plot.Left, plot.Right);
-        }
-
-        return Clamp(_mousePlotPosition.X, plot.Left, plot.Right);
-    }
+        => _crosshair.GetX(
+            plot,
+            _windowLoaded,
+            index => WorldTimeToScreenX(TsNsToEpochSeconds(GetTs(index)), plot));
 
     private void DrawCrosshairDateLabel(DrawingContext ctx, Rect plot)
     {
-        if (!_hasMouseInPlot ||
-            _hoverLocalIndex < 0 ||
-            _hoverLocalIndex >= _windowLoaded)
-        {
-            return;
-        }
-
-        string label = FormatCrosshairDate(GetTs(_hoverLocalIndex));
-        var text = new FormattedText(
-            label,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface("Inter"),
-            10,
-            CurrentPriceTextBrush);
-        double width = text.Width + 10;
-        double height = Math.Max(15, text.Height + 2);
-        double centerX = GetCrosshairX(plot);
-        double left = Clamp(centerX - width / 2, plot.Left, plot.Right - width);
-        var labelRect = new Rect(left, plot.Bottom, width, height);
-        ctx.FillRectangle(CurrentPriceLabelBrush, labelRect);
-        ctx.DrawText(text, new Point(left + 5, plot.Bottom + (height - text.Height) / 2));
+        int hoverIndex = _crosshair.HoveredCandleIndex;
+        string? label = hoverIndex >= 0 && hoverIndex < _windowLoaded
+            ? FormatCrosshairDate(GetTs(hoverIndex))
+            : null;
+        _crosshair.RenderXAxisLabel(ctx, plot, GetCrosshairX(plot), label);
     }
 
     internal static string FormatCrosshairDate(long timestampNs)

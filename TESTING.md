@@ -84,12 +84,38 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   absence de doublon, champs complets, reprise après `Jump`, frontières dans les
   deux sens, conservation du centre/zoom et clic sans effet aux bornes. Le mode
   `Rewind` contrôle aussi la ligne verticale seule, continue, bleue et accrochée
-  à la même bougie que le libellé de date X.
+  à la même bougie que le libellé de date X. Un test objet vérifie que le passage
+  de `Standard` à `Rewind` conserve position, visibilité et bougie survolée,
+  puis applique un fond bleu et un texte blanc au libellé X. Il contrôle aussi
+  que le voile noir semi-transparent apparaît uniquement à droite en mode
+  Rewind et reste absent en mode standard. Trois scénarios de clic vérifient le
+  saut à la fin de la bougie précédente dans le même fichier, à travers une
+  frontière de fichiers et l'absence de déplacement à la première bougie. Un
+  test de `ChartReplayState` et les tests d'intégration confirment que les
+  timestamps futurs restent chargés mais ne sont plus affichables.
 - `MainWindowNavigationTests` : clics headless sur les vrais boutons XAML de
-  navigation, y compris le saut de date, ouverture du sélecteur dans la barre de
-  titre et bascule 1m/3m avec mise à jour du graphique et de son libellé. Le
-  dock inférieur vérifie l'ordre `Previous/Rewind/Next`, l'état actif de la
-  bascule et l'absence des anciens textes `TIMEFRAME` et d'aide Settings.
+  navigation, y compris le saut de date, et bascule 1m/3m depuis les boutons du
+  graphique avec mise à jour des bougies et du libellé lisible. Un scénario
+  contrôle aussi que le dataset et les timeframes restent visibles lorsque les
+  réglages sont fermés, que le dataset expose instrument, contrat, nom et
+  intervalle (`NQ / NQZ26 (mbo 1s)`), que leur style reste arrondi sans bordure
+  décorative et que le readout OHLCV est vertical et aligné à gauche.
+  Un clic sur les boutons de timeframe supérieurs vérifie leur génération
+  dynamique, leur position après le dataset, leur style identique au sélecteur
+  de dataset et la bascule réelle `1m → 3m`.
+  Un test de convention instancie aussi les contrôles Avalonia existants
+  (`Button`, `ComboBox`, `TextBox`, `NumericUpDown`) et vérifie le rayon global
+  ainsi que l'absence de bordure.
+  Le dock inférieur vérifie l'ordre `Rewind/Previous/Play/Next`, l'état désactivé
+  de Previous et Next, la bascule réversible `Play/Pause`, les sélecteurs
+  indépendants reprenant le style du dataset, l'état actif de Rewind et
+  l'absence des anciens textes
+  `TIMEFRAME` et d'aide Settings. Les glyphes Lucide du rewind, du play et du
+  calendrier sont également vérifiés. Le bouton Lucide
+  `Bug` et son panneau sont testés séparément : seuls `DebugPreviousButton` et
+  `DebugNextButton` chargent les fenêtres de fichiers dans les deux sens, y
+  compris après un Jump. Les commandes de fenêtre vérifient aussi les composants
+  Lucide `Minus`, `Square` et `X`.
 - Le parcours `Jump to date` ouvre les vrais contrôles Avalonia `Calendar` et
   `TimePicker`, sélectionne une date et une heure UTC, puis contrôle la présence
   de la première bougie à partir de cet instant. Le cas d'une heure entre deux
@@ -102,6 +128,16 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   de la vue Y et le rapport de largeur temporelle `5:1` entre les bougies.
 - Un test Avalonia headless glisse réellement l'axe X dans les deux sens et
   vérifie l'étirement/compression, l'ancrage temporel et l'absence d'effet sur Y.
+- Un test de cadrage initial vérifie géométriquement 250 bougies visibles sur
+  90 % de la largeur, la dernière bougie à 90 % de l'axe X et des marges de
+  15 % au-dessus et au-dessous des extrêmes visibles. Un pic volontairement
+  placé hors écran garantit que le reste du buffer n'influence pas l'échelle Y.
+  Après une modification artificielle du pan et des deux zooms, le même test
+  vérifie que `ResetViewport` restaure exactement le cadrage de démarrage.
+- Les tests de fenêtre vérifient que le menu contextuel expose ce recentrage en
+  première action, que les boutons supérieurs changent le timeframe affiché,
+  que les sélecteurs inférieurs de vitesse et de pas restent indépendants et
+  que les icônes de lecture utilisent les glyphes Lucide attendus.
 - `ContinuityCheckerTests` : rapport de continuité, frontières et limites.
 - `JsonDatasetImporterTests` : import d'un dossier multi-fichiers, exclusion des
   JSON annexes, intervalles `1s`/`1m`/personnalisés, Unix nanoseconde, prix
@@ -162,10 +198,10 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 30 novembre 2026
+## État de référence du 1er décembre 2026
 
-- 187 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ onze secondes hors compilation.
+- 199 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ neuf secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

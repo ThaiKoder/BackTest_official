@@ -11,8 +11,10 @@
     <Color x:Key="Palette.Surface">#1F1F1F</Color>
     <Color x:Key="Palette.Text">#7C7C7C</Color>
     <Color x:Key="Palette.Accent">#134EC3</Color>
+    <Color x:Key="Palette.OnAccent">#FFFFFF</Color>
     <Color x:Key="Palette.Positive">#089982</Color>
     <Color x:Key="Palette.Negative">#F23645</Color>
+    <CornerRadius x:Key="Radius.Control">5</CornerRadius>
 
     <SolidColorBrush x:Key="Color.Background" Color="{StaticResource Palette.Background}" />
     <SolidColorBrush x:Key="Color.Background.Unfocus" Color="{StaticResource Palette.Background}" />
@@ -20,12 +22,11 @@
     <SolidColorBrush x:Key="Color.Surface" Color="{StaticResource Palette.Background}" />
     <SolidColorBrush x:Key="Color.Surface.Elevated" Color="{StaticResource Palette.Surface}" />
     <SolidColorBrush x:Key="Color.Surface.Hover" Color="{StaticResource Palette.Surface}" />
-    <SolidColorBrush x:Key="Color.Border" Color="{StaticResource Palette.Surface}" />
-    <SolidColorBrush x:Key="Color.Border.Strong" Color="{StaticResource Palette.Text}" />
     <SolidColorBrush x:Key="Color.Text.Primary" Color="{StaticResource Palette.Text}" />
     <SolidColorBrush x:Key="Color.Text.Secondary" Color="{StaticResource Palette.Text}" />
     <SolidColorBrush x:Key="Color.Text.Muted" Color="{StaticResource Palette.Text}" />
     <SolidColorBrush x:Key="Color.Accent" Color="{StaticResource Palette.Accent}" />
+    <SolidColorBrush x:Key="Color.Text.OnAccent" Color="{StaticResource Palette.OnAccent}" />
     <SolidColorBrush x:Key="Color.Accent.Hover" Color="{StaticResource Palette.Accent}" />
     <SolidColorBrush x:Key="Color.Accent.Surface" Color="{StaticResource Palette.Surface}" />
     <SolidColorBrush x:Key="Color.Positive" Color="{StaticResource Palette.Positive}" />
@@ -52,6 +53,26 @@
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
     </Style>
 
+    <Style Selector="Button">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    </Style>
+
+    <Style Selector="ComboBox">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    </Style>
+
+    <Style Selector="TextBox">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    </Style>
+
+    <Style Selector="NumericUpDown">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    </Style>
+
     <Style Selector="TextBlock.section-title">
       <Setter Property="FontSize" Value="10" />
       <Setter Property="FontWeight" Value="Medium" />
@@ -62,7 +83,7 @@
     <Style Selector="Border.panel">
       <Setter Property="Background" Value="{DynamicResource Color.Surface}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
     </Style>
 
     <Style Selector="Button.nav">
@@ -71,9 +92,8 @@
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
-      <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Cursor" Value="Hand" />
@@ -96,7 +116,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
 
@@ -116,7 +136,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="Cursor" Value="Hand" />
@@ -134,9 +154,23 @@
       <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
+    <Style Selector="ComboBox.chart-selector">
+      <Setter Property="MinWidth" Value="104" />
+      <Setter Property="MaxWidth" Value="180" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="ComboBox.chart-selector.dataset">
+      <Setter Property="MinWidth" Value="230" />
+      <Setter Property="MaxWidth" Value="360" />
     </Style>
 
     <Style Selector="dockControls|ToolChromeControl /template/ Grid#PART_Grip">

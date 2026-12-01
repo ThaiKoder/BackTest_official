@@ -231,9 +231,10 @@ public sealed partial class CandleChartControl
 
     private int FindClosestIndexInWindow(double targetTimeSec)
     {
-        if (_windowLoaded <= 0) return -1;
+        int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+        if (lastDisplayedIndex < 0) return -1;
 
-        int lo = 0, hi = _windowLoaded - 1;
+        int lo = 0, hi = lastDisplayedIndex;
         while (lo <= hi)
         {
             int mid = (lo + hi) >> 1;
@@ -244,8 +245,8 @@ public sealed partial class CandleChartControl
             else return mid;
         }
 
-        int i0 = ClampInt(lo, 0, _windowLoaded - 1);
-        int i1 = ClampInt(lo - 1, 0, _windowLoaded - 1);
+        int i0 = ClampInt(lo, 0, lastDisplayedIndex);
+        int i1 = ClampInt(lo - 1, 0, lastDisplayedIndex);
 
         double d0 = Math.Abs(TsNsToEpochSeconds(RingTsAtLogical(i0)) - targetTimeSec);
         double d1 = Math.Abs(TsNsToEpochSeconds(RingTsAtLogical(i1)) - targetTimeSec);
@@ -261,13 +262,25 @@ public sealed partial class CandleChartControl
     public void LoadPrevious()
     {
         DebugMessage.Write("previous clicked");
+        ClearReplayCutoff();
         AdvanceCandlesPrevious();
     }
 
     public void LoadNext()
     {
         DebugMessage.Write("next clicked");
+        ClearReplayCutoff();
         AdvanceCandlesNext();
+    }
+
+    private void ClearReplayCutoff()
+    {
+        if (!_replayState.IsActive)
+            return;
+
+        _replayState.Clear();
+        RebuildIndicatorsFromRing();
+        InvalidateVisual();
     }
 
     public void CursorPrevious()

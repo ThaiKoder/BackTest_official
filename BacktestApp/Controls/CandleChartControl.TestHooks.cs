@@ -92,7 +92,18 @@ public sealed partial class CandleChartControl
     internal Rect Test_GetPlotRect()
         => GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
 
-    internal int Test_HoverLocalIndex => _hoverLocalIndex;
+    internal int Test_HoverLocalIndex => _crosshair.HoveredCandleIndex;
+
+    internal bool Test_IsReplayCutoffActive => _replayState.IsActive;
+
+    internal IReadOnlyList<CandleIndex.CandleItem> Test_GetDisplayedCandles()
+    {
+        int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+        if (lastDisplayedIndex < 0)
+            return Array.Empty<CandleIndex.CandleItem>();
+
+        return Test_GetRingCandles().Take(lastDisplayedIndex + 1).ToArray();
+    }
 
     internal double Test_GetCrosshairX()
         => GetCrosshairX(Test_GetPlotRect());
@@ -102,9 +113,10 @@ public sealed partial class CandleChartControl
         bool DrawHorizontal,
         bool IsDashed,
         Avalonia.Media.Color Color) Test_GetPointerGuideStyle()
-        => _isRewindMode
-            ? (true, false, false, ChartPalette.Accent)
-            : (true, true, true, ChartPalette.Text);
+    {
+        ChartCrosshairStyle style = _crosshair.Style;
+        return (style.DrawVertical, style.DrawHorizontal, style.IsDashed, style.Color);
+    }
 
     internal double Test_GetCandleCenterX(int localIndex)
         => WorldTimeToScreenX(

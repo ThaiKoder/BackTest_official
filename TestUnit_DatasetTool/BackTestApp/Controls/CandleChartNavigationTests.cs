@@ -13,6 +13,50 @@ namespace DatasetToolTest.BackTestApp.Controls;
 [Collection(CandleChartTestCollection.Name)]
 public sealed class CandleChartNavigationTests
 {
+    [Fact]
+    public void ChartReplayState_Hides_Timestamps_After_The_Active_Cutoff()
+    {
+        var replay = new ChartReplayState();
+
+        Assert.True(replay.Includes(300));
+        replay.Activate(200);
+
+        Assert.True(replay.IsActive);
+        Assert.True(replay.Includes(199));
+        Assert.True(replay.Includes(200));
+        Assert.False(replay.Includes(201));
+        replay.Clear();
+        Assert.False(replay.IsActive);
+        Assert.True(replay.Includes(201));
+    }
+
+    [Fact]
+    public void ChartCrosshair_SwitchingToRewind_PreservesPointerAndHoveredCandleState()
+    {
+        var crosshair = new ChartCrosshair();
+        var pointer = new Point(320, 180);
+        var plot = new Rect(50, 20, 700, 400);
+
+        crosshair.UpdatePointer(pointer, isVisible: true, hoveredCandleIndex: 27);
+        Assert.False(crosshair.Style.ShadeRight);
+        Assert.Null(crosshair.GetShadeRect(plot, pointer.X));
+        crosshair.Mode = ChartCrosshairMode.Rewind;
+
+        Assert.True(crosshair.IsVisible);
+        Assert.Equal(pointer, crosshair.PointerPosition);
+        Assert.Equal(27, crosshair.HoveredCandleIndex);
+        Assert.True(crosshair.Style.DrawVertical);
+        Assert.False(crosshair.Style.DrawHorizontal);
+        Assert.False(crosshair.Style.IsDashed);
+        Assert.Equal(Avalonia.Media.Color.FromRgb(0x13, 0x4E, 0xC3), crosshair.Style.Color);
+        Assert.Equal(Avalonia.Media.Color.FromRgb(0x13, 0x4E, 0xC3), crosshair.Style.LabelBackground);
+        Assert.Equal(Avalonia.Media.Colors.White, crosshair.Style.LabelForeground);
+        Assert.True(crosshair.Style.ShadeRight);
+        Assert.Equal(Avalonia.Media.Color.FromArgb(0xA8, 0, 0, 0), crosshair.Style.ShadeColor);
+        Assert.Equal(new Rect(pointer.X, plot.Top, plot.Right - pointer.X, plot.Height),
+            crosshair.GetShadeRect(plot, pointer.X));
+    }
+
     [AvaloniaFact]
     public void Rewind_Mode_Uses_A_Solid_Blue_Vertical_Guide_With_The_Existing_X_Label()
     {
@@ -56,6 +100,167 @@ public sealed class CandleChartNavigationTests
     }
 
     [AvaloniaFact]
+    public void Rewind_Click_Jumps_To_The_End_Of_The_Previous_Candle()
+    {
+        using var data = new TemporaryBinaryDataset();
+        long firstTimestamp = new DateTimeOffset(
+            2024, 1, 1, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+        var candles = new[]
+        {
+            new TemporaryBinaryDataset.Candle(firstTimestamp, 100, 110, 90, 105, 10, 1),
+            new TemporaryBinaryDataset.Candle(firstTimestamp + 120_000_000_000L, 105, 115, 95, 110, 11, 1),
+            new TemporaryBinaryDataset.Candle(firstTimestamp + 240_000_000_000L, 110, 120, 100, 115, 12, 1)
+        };
+        data.WriteCandles("glbx-mdp3-20240101-20240101.ohlcv-1m.bin", candles);
+        File.Move(data.WriteIndex((20240101, 20240101)), data.PathFor("_index.bin"));
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            chart.Test_SetViewState(
+                candles[1].Ts / 1_000_000_000.0,
+                0.1,
+                candles[1].Close / 1_000_000_000.0,
+                0.00000001);
+            chart.IsRewindMode = true;
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(
+                new Point(chart.Test_GetCandleCenterX(1), plot.Center.Y),
+                window)!.Value;
+
+            window.MouseMove(pointer, RawInputModifiers.None);
+            window.MouseDown(pointer, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(chart.IsRewindMode);
+            Assert.Equal(
+                candles[0].Ts / 1_000_000_000.0 + 60,
+                chart.Test_GetViewState().CenterTimeSec,
+                precision: 6);
+            Assert.True(chart.Test_IsReplayCutoffActive);
+            Assert.Equal(
+                [candles[0].Ts],
+                chart.Test_GetDisplayedCandles().Select(candle => candle.Ts));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Rewind_Click_Finds_The_Previous_Candle_Across_A_File_Boundary()
+    {
+        using var data = new TemporaryBinaryDataset();
+        long previousTimestamp = new DateTimeOffset(
+            2024, 1, 1, 23, 58, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+        long currentTimestamp = new DateTimeOffset(
+            2024, 1, 2, 0, 1, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+        data.WriteCandles(
+            "glbx-mdp3-20240101-20240101.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(previousTimestamp, 100, 110, 90, 105, 10, 1));
+        data.WriteCandles(
+            "glbx-mdp3-20240102-20240102.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(currentTimestamp, 105, 115, 95, 110, 11, 1));
+        File.Move(
+            data.WriteIndex((20240101, 20240101), (20240102, 20240102)),
+            data.PathFor("_index.bin"));
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        chart.Test_InitializeFilesAndCandlesMode();
+        Assert.True(chart.JumpToTimestamp(currentTimestamp));
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            chart.Test_SetViewState(
+                currentTimestamp / 1_000_000_000.0,
+                0.1,
+                0.00000011,
+                0.00000001);
+            chart.IsRewindMode = true;
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(
+                new Point(chart.Test_GetCandleCenterX(0), plot.Center.Y),
+                window)!.Value;
+
+            window.MouseMove(pointer, RawInputModifiers.None);
+            window.MouseDown(pointer, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(chart.IsRewindMode);
+            Assert.Equal(0, chart.Test_CurrentFileIndex);
+            Assert.Equal(
+                previousTimestamp / 1_000_000_000.0 + 60,
+                chart.Test_GetViewState().CenterTimeSec,
+                precision: 6);
+            Assert.True(chart.Test_IsReplayCutoffActive);
+            Assert.Equal(
+                [previousTimestamp],
+                chart.Test_GetDisplayedCandles().Select(candle => candle.Ts));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Rewind_Click_On_The_First_Available_Candle_Disables_Mode_Without_Moving()
+    {
+        using var data = new TemporaryBinaryDataset();
+        long timestamp = new DateTimeOffset(
+            2024, 1, 1, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+        data.WriteCandles(
+            "glbx-mdp3-20240101-20240101.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(timestamp, 100, 110, 90, 105, 10, 1));
+        File.Move(data.WriteIndex((20240101, 20240101)), data.PathFor("_index.bin"));
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            chart.Test_SetViewState(
+                timestamp / 1_000_000_000.0,
+                0.1,
+                0.000000105,
+                0.00000001);
+            chart.IsRewindMode = true;
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(
+                new Point(chart.Test_GetCandleCenterX(0), plot.Center.Y),
+                window)!.Value;
+            double centerBeforeClick = chart.Test_GetViewState().CenterTimeSec;
+
+            window.MouseMove(pointer, RawInputModifiers.None);
+            window.MouseDown(pointer, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(chart.IsRewindMode);
+            Assert.Equal(centerBeforeClick, chart.Test_GetViewState().CenterTimeSec);
+            Assert.Equal(0, chart.Test_CurrentFileIndex);
+            Assert.False(chart.Test_IsReplayCutoffActive);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Plot_Reserves_The_Price_Axis_On_The_Left()
     {
         var chart = new CandleChartControl();
@@ -75,6 +280,74 @@ public sealed class CandleChartNavigationTests
 
             Assert.True(plot.Left >= 60);
             Assert.Equal(chart.Bounds.Width, plot.Right, precision: 5);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Initial_Viewport_Shows_250_Candles_With_Ten_Percent_Right_And_Fifteen_Percent_Price_Margins()
+    {
+        using var data = new TemporaryBinaryDataset();
+        long firstTimestamp = new DateTimeOffset(
+            2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            1_000_000_000L;
+        var candles = Enumerable.Range(0, 400)
+            .Select(index => new TemporaryBinaryDataset.Candle(
+                firstTimestamp + index * 60_000_000_000L,
+                Open: 1_200,
+                High: index < 150 ? 1_000_000 : 2_000,
+                Low: index < 150 ? 500 : 1_000,
+                Close: 1_800,
+                Volume: 100,
+                Symbol: 1))
+            .ToArray();
+        data.WriteCandles("glbx-mdp3-20240101-20240101.ohlcv-1m.bin", candles);
+        File.Move(data.WriteIndex((20240101, 20240101)), data.PathFor("_index.bin"));
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 1_440, Height = 810, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Rect plot = chart.Test_GetPlotRect();
+            var view = chart.Test_GetViewState();
+            IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> loaded =
+                chart.Test_GetRingCandles();
+            double lastX = chart.Test_GetCandleCenterX(loaded.Count - 1);
+            int visibleCount = Enumerable.Range(0, loaded.Count).Count(index =>
+            {
+                double x = chart.Test_GetCandleCenterX(index);
+                return x >= plot.Left - 0.01 && x <= plot.Right + 0.01;
+            });
+
+            Assert.Equal(plot.Left + plot.Width * 0.9, lastX, precision: 5);
+            Assert.Equal(250, visibleCount);
+            Assert.Equal(plot.Width * 0.9 / 249, chart.Test_GetCandlePitchPixels(), precision: 5);
+
+            double visibleSpan = view.PricePerPixel * plot.Height;
+            double visibleMin = view.CenterPrice - visibleSpan / 2;
+            double visibleMax = view.CenterPrice + visibleSpan / 2;
+            double candleMin = 1_000d / MarketData.Core.MarketDataFormat.FixedPointScale;
+            double candleMax = 2_000d / MarketData.Core.MarketDataFormat.FixedPointScale;
+            Assert.Equal(0.15, (candleMin - visibleMin) / visibleSpan, precision: 6);
+            Assert.Equal(0.15, (visibleMax - candleMax) / visibleSpan, precision: 6);
+
+            var initialView = chart.Test_GetViewState();
+            chart.Test_SetViewState(
+                centerTimeSec: initialView.CenterTimeSec - 1_000,
+                secondsPerPixel: initialView.SecondsPerPixel * 2,
+                centerPrice: initialView.CenterPrice + 500,
+                pricePerPixel: initialView.PricePerPixel * 3);
+
+            chart.ResetViewport();
+
+            Assert.Equal(initialView, chart.Test_GetViewState());
         }
         finally
         {

@@ -6,6 +6,27 @@ namespace BacktestApp.Controls;
 
 public sealed partial class CandleChartControl
 {
+    public void ResetViewport()
+    {
+        if (_windowLoaded <= 0)
+            return;
+
+        Rect plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
+        if (plot.Width <= 0 || plot.Height <= 0)
+            return;
+
+        ApplyInitialViewport(plot);
+        InvalidateVisual();
+    }
+
+    private void ApplyInitialViewport(Rect plot)
+    {
+        InitViewXFromWindow(plot);
+        AutoScaleYFromWindow(plot);
+        _xInited = true;
+        _yInited = true;
+    }
+
     // =========================
     // Init X/Y (une seule fois)
     // =========================
@@ -16,12 +37,17 @@ public sealed partial class CandleChartControl
         double dt = EstimateDtSecondsWindow();
         if (dt <= 0) dt = 60;
 
-        _secondsPerPixel = (VisibleCount * dt) / Math.Max(1.0, plot.Width);
+        double candleAreaWidth = Math.Max(
+            1.0,
+            plot.Width * (1.0 - InitialRightMarginFraction));
+        int visibleIntervals = Math.Max(1, InitialVisibleCandleCount - 1);
+        _secondsPerPixel = (visibleIntervals * dt) / candleAreaWidth;
 
         double lastT = TsNsToEpochSeconds(RingTsAtLogical(_windowLoaded - 1));
-        _centerTimeSec = lastT - (plot.Width * 0.5) * _secondsPerPixel;
+        double lastCandlePosition = 1.0 - InitialRightMarginFraction;
+        _centerTimeSec = lastT -
+            ((lastCandlePosition - 0.5) * plot.Width * _secondsPerPixel);
 
-        ClampZoomToGapWindow();
         ClampCenterTimeToWindow(plot);
     }
 
@@ -33,8 +59,14 @@ public sealed partial class CandleChartControl
         double minP = double.PositiveInfinity;
         double maxP = double.NegativeInfinity;
 
-        for (int i = 0; i < _windowLoaded; i++)
+        int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+        for (int i = 0; i <= lastDisplayedIndex; i++)
         {
+            double time = TsNsToEpochSeconds(RingTsAtLogical(i));
+            double x = WorldTimeToScreenX(time, plot);
+            if (x < plot.Left || x > plot.Right)
+                continue;
+
             double low = RingLAtLogical(i) / PriceScale;
             double high = RingHAtLogical(i) / PriceScale;
             if (low < minP) minP = low;
@@ -48,7 +80,8 @@ public sealed partial class CandleChartControl
         }
 
         _centerPrice = (minP + maxP) * 0.5;
-        _pricePerPixel = ((maxP - minP) * 1.20) / plot.Height;
+        double candleHeightFraction = 1.0 - 2.0 * InitialVerticalMarginFraction;
+        _pricePerPixel = ((maxP - minP) / candleHeightFraction) / plot.Height;
         if (_pricePerPixel <= 0) _pricePerPixel = 1e-6;
     }
 
@@ -59,19 +92,15 @@ public sealed partial class CandleChartControl
     {
         if (_windowLoaded <= 0) return;
 
+        int lastDisplayedIndex = GetLastDisplayedCandleIndex();
+        if (lastDisplayedIndex < 0) return;
+
         double firstT = TsNsToEpochSeconds(RingTsAtLogical(0));
-        double lastT = TsNsToEpochSeconds(RingTsAtLogical(_windowLoaded - 1));
+        double lastT = TsNsToEpochSeconds(RingTsAtLogical(lastDisplayedIndex)) +
+            GetActiveCandleDurationSeconds();
 
-        double halfSpan = (plot.Width * 0.5) * _secondsPerPixel;
-
-        double minCenter = firstT + halfSpan;
-        double maxCenter = lastT - halfSpan;
-
-        if (maxCenter < minCenter)
-        {
-            _centerTimeSec = 0.5 * (firstT + lastT);
-            return;
-        }
+        double minCenter = firstT;
+        double maxCenter = lastT;
 
         if (_centerTimeSec < minCenter) _centerTimeSec = minCenter;
         if (_centerTimeSec > maxCenter) _centerTimeSec = maxCenter;
