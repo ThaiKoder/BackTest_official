@@ -26,25 +26,37 @@ public sealed partial class CandleChartControl
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private long GetO(int logicalIndex)
-        => RingOAtLogical(logicalIndex);
+        => TryGetPartialReplayCandle(logicalIndex, out CandleIndex.CandleItem candle)
+            ? candle.O
+            : RingOAtLogical(logicalIndex);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private long GetH(int logicalIndex)
-        => RingHAtLogical(logicalIndex);
+        => TryGetPartialReplayCandle(logicalIndex, out CandleIndex.CandleItem candle)
+            ? candle.H
+            : RingHAtLogical(logicalIndex);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private long GetL(int logicalIndex)
-        => RingLAtLogical(logicalIndex);
+        => TryGetPartialReplayCandle(logicalIndex, out CandleIndex.CandleItem candle)
+            ? candle.L
+            : RingLAtLogical(logicalIndex);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private long GetC(int logicalIndex)
-        => RingCAtLogical(logicalIndex);
+        => TryGetPartialReplayCandle(logicalIndex, out CandleIndex.CandleItem candle)
+            ? candle.C
+            : RingCAtLogical(logicalIndex);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint GetV(int logicalIndex)
-        => RingVAtLogical(logicalIndex);
+        => TryGetPartialReplayCandle(logicalIndex, out CandleIndex.CandleItem candle)
+            ? candle.V
+            : RingVAtLogical(logicalIndex);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte GetSym(int logicalIndex)
-        => RingSymAtLogical(logicalIndex);
+        => TryGetPartialReplayCandle(logicalIndex, out CandleIndex.CandleItem candle)
+            ? candle.Sym
+            : RingSymAtLogical(logicalIndex);
 }

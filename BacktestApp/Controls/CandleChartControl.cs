@@ -147,7 +147,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
             return false;
         }
 
-        _replayState.Clear();
+        ClearReplayState();
 
         bool preserveView = _ringCount > 0 && _xInited;
         double centerTimeSec = _centerTimeSec;
@@ -445,6 +445,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
         _uiFileIndex = null;
         _uiCandleStep = null;
         _uiFileStep = null;
+
+        _replayTimeline.Dispose();
 
         ResetNextNavigationState();
         ResetPreviousNavigationState();

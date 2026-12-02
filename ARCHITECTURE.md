@@ -49,6 +49,7 @@ registre.
 | `ChartCrosshairMode` | `BacktestApp/Controls/ChartCrosshair.cs` | Définir explicitement les modes `Standard` et `Rewind`. | Remplace un booléen de rendu dispersé par un état métier explicite et extensible. |
 | `ChartCrosshairStyle` | `BacktestApp/Controls/ChartCrosshair.cs` | Décrire de façon immuable les axes, le trait, la palette du libellé et le voile latéral rendus pour un mode. | Fournit un contrat observable et testable sans exposer les objets de dessin internes. |
 | `ChartReplayState` | `BacktestApp/Controls/ChartReplayState.cs` | Encapsuler la limite temporelle visible du replay sans tronquer le buffer chargé. | Empêche toute donnée future d'atteindre le rendu, le survol, l'auto-échelle ou les indicateurs après un saut Rewind. |
+| `ReplayTimeline` | `BacktestApp/Controls/ReplayTimeline.cs` | Lire la timeline OHLCV source la plus fine et agréger la portion réellement écoulée d'une bougie en formation. | Sépare les accès binaires et le calcul OHLCV partiel de l'orchestration graphique de `CandleChartControl`. |
 
 ## Objets graphiques structurants existants
 
@@ -57,6 +58,7 @@ registre.
 | `CandleChartControl` | Contrôle Avalonia du graphique, découpé en fichiers partiels par responsabilité technique. |
 | `ChartCrosshair` | Objet avec état chargé du crosshair standard, du mode Rewind, du voile temporel et du libellé de l'axe X. |
 | `ChartReplayState` | Filtre temporel avec état séparant les données préchargées des bougies autorisées à l'affichage. |
+| `ReplayTimeline` | Source locale du replay permettant de reconstruire une bougie partielle sans exposer ses données futures. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |

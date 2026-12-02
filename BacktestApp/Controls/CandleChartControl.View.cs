@@ -67,8 +67,8 @@ public sealed partial class CandleChartControl
             if (x < plot.Left || x > plot.Right)
                 continue;
 
-            double low = RingLAtLogical(i) / PriceScale;
-            double high = RingHAtLogical(i) / PriceScale;
+            double low = GetL(i) / PriceScale;
+            double high = GetH(i) / PriceScale;
             if (low < minP) minP = low;
             if (high > maxP) maxP = high;
         }

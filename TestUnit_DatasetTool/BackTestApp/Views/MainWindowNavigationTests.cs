@@ -221,9 +221,9 @@ public sealed class MainWindowNavigationTests
             Assert.Equal(
                 ["RewindButton", "PreviousButton", "PlayButton", "NextButton"],
                 navigationButtons.Select(button => button.Name));
-            Assert.False(navigationButtons[1].IsEnabled);
+            Assert.True(navigationButtons[1].IsEnabled);
             Assert.True(navigationButtons[2].IsEnabled);
-            Assert.False(navigationButtons[3].IsEnabled);
+            Assert.True(navigationButtons[3].IsEnabled);
             AssertLucideIcon(window, "RewindButton", "SquareCenterlineDashedHorizontal");
             Button play = navigationButtons[2];
             Lucide playIcon = window.FindControl<Lucide>("PlayIcon")!;
@@ -254,6 +254,13 @@ public sealed class MainWindowNavigationTests
                 button => button.Name is "DebugPreviousButton" or "DebugNextButton");
 
             CandleChartControl chart = window.AttachedChart!;
+            int initiallyDisplayed = chart.Test_GetDisplayedCandles().Count;
+            navigationButtons[1].RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent, navigationButtons[1]));
+            Assert.Equal(initiallyDisplayed - 1, chart.Test_GetDisplayedCandles().Count);
+            navigationButtons[3].RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent, navigationButtons[3]));
+            Assert.Equal(initiallyDisplayed, chart.Test_GetDisplayedCandles().Count);
             Button rewind = navigationButtons[0];
             Assert.False(chart.IsRewindMode);
             rewind.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, rewind));
@@ -316,6 +323,16 @@ public sealed class MainWindowNavigationTests
             Dispatcher.UIThread.RunJobs();
 
             Assert.Equal(12, window.AttachedChart!.Test_GetRingCandles().Count);
+            Assert.Equal("1 minute", window.AttachedChart.TimeframeDisplayName);
+
+            IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> candles =
+                window.AttachedChart.Test_GetRingCandles();
+            window.AttachedChart.Test_SetReplayCutoff(
+                candles[0].Ts + 60L * 1_000_000_000L - 1);
+            Button next = window.FindControl<Button>("NextButton")!;
+            next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, next));
+
+            Assert.Equal(4, window.AttachedChart.Test_GetDisplayedCandles().Count);
             Assert.Equal("1 minute", window.AttachedChart.TimeframeDisplayName);
         }
         finally

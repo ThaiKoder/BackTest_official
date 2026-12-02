@@ -58,6 +58,7 @@ namespace BacktestApp.Views
             RefreshDatasetChoices();
             RefreshTimeframeChoices();
             ConfigureTimeframeManager();
+            ConfigureChartReplay();
         }
 
 
@@ -68,6 +69,7 @@ namespace BacktestApp.Views
             _chart = (CandleChartControl)sender!;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
             RefreshRewindButtonState();
+            ConfigureChartReplay();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
         }
 
@@ -104,6 +106,18 @@ namespace BacktestApp.Views
             }
 
             _chart.LoadNext();
+        }
+
+
+        public void ClickReplayPrevious(object? sender, RoutedEventArgs args)
+        {
+            _chart?.StepReplay(-1);
+        }
+
+
+        public void ClickReplayNext(object? sender, RoutedEventArgs args)
+        {
+            _chart?.StepReplay(1);
         }
 
 
@@ -254,6 +268,7 @@ namespace BacktestApp.Views
                 RefreshDatasetChoices();
                 RefreshTimeframeChoices();
                 ConfigureTimeframeManager();
+                ConfigureChartReplay();
                 DatasetStatusText.Text = "Local binary dataset deleted.";
                 DatasetStatusText.Foreground = FindBrush("Color.Positive", Avalonia.Media.Brushes.LightGreen);
             }
@@ -293,6 +308,7 @@ namespace BacktestApp.Views
                 _replayTimeframeSlug = choice.BaseInterval.Slug;
                 RefreshTimeframeChoices();
                 ConfigureTimeframeManager();
+                ConfigureChartReplay();
                 UpdateDatasetDeletionState();
             }
             catch (Exception exception)
@@ -316,6 +332,7 @@ namespace BacktestApp.Views
             }
 
             _replayTimeframeSlug = choice.Slug;
+            ConfigureChartReplay();
         }
 
 
@@ -483,6 +500,7 @@ namespace BacktestApp.Views
                 _activeTimeframeSlug = choice.Slug;
                 RefreshTimeframeQuickButtonsFromSelector();
                 ConfigureTimeframeManager();
+                ConfigureChartReplay();
             }
             catch (Exception exception)
             {
@@ -523,9 +541,28 @@ namespace BacktestApp.Views
         }
 
 
+        private void ConfigureChartReplay()
+        {
+            if (_chart is null ||
+                ReplayTimeframeSelector.SelectedItem is not TimeframeChoice choice ||
+                !CandleIntervalSpec.TryParseSlug(
+                    choice.Slug,
+                    out CandleIntervalSpec replayInterval))
+            {
+                return;
+            }
+
+            _chart.ConfigureReplay(
+                _activeBaseDirectory,
+                _activeBaseInterval.Slug,
+                replayInterval.Seconds);
+        }
+
+
         private void TimeframeManager_CachesChanged(object? sender, EventArgs e)
         {
             RefreshTimeframeChoices();
+            ConfigureChartReplay();
         }
 
 

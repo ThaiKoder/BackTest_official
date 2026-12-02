@@ -106,8 +106,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Un test de convention instancie aussi les contrôles Avalonia existants
   (`Button`, `ComboBox`, `TextBox`, `NumericUpDown`) et vérifie le rayon global
   ainsi que l'absence de bordure.
-  Le dock inférieur vérifie l'ordre `Rewind/Previous/Play/Next`, l'état désactivé
-  de Previous et Next, la bascule réversible `Play/Pause`, les sélecteurs
+  Le dock inférieur vérifie l'ordre `Rewind/Previous/Play/Next`, les clics
+  fonctionnels de Previous et Next, la bascule réversible `Play/Pause`, les sélecteurs
   indépendants reprenant le style du dataset, l'état actif de Rewind et
   l'absence des anciens textes
   `TIMEFRAME` et d'aide Settings. Les glyphes Lucide du rewind, du play et du
@@ -116,6 +116,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `DebugNextButton` chargent les fenêtres de fichiers dans les deux sens, y
   compris après un Jump. Les commandes de fenêtre vérifient aussi les composants
   Lucide `Minus`, `Square` et `X`.
+- Quatre tests de replay couvrent les rapports entre le pas inférieur et le
+  timeframe affiché : égal (une bougie), supérieur (plusieurs bougies), inférieur
+  (OHLCV partiel évolutif sans fuite future) et retour Previous sans recentrage.
+  Un test headless sélectionne aussi 3 minutes dans la liste inférieure alors que
+  le graphique reste en 1 minute, puis vérifie que Next révèle bien trois minutes.
 - Le parcours `Jump to date` ouvre les vrais contrôles Avalonia `Calendar` et
   `TimePicker`, sélectionne une date et une heure UTC, puis contrôle la présence
   de la première bougie à partir de cet instant. Le cas d'une heure entre deux
@@ -200,7 +205,7 @@ tests superficiels.
 
 ## État de référence du 1er décembre 2026
 
-- 199 réussis, 0 échoué, 0 ignoré.
+- 203 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ neuf secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

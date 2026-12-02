@@ -190,11 +190,19 @@ de conserver des différences révisables.
   ensuite le même jour est refusée sans déplacer le graphique.
 - Le dock inférieur place Rewind tout à gauche, puis les emplacements réservés
   `Previous`, `Play` et `Next`, le saut de date, la vitesse et le pas de lecture.
-  `Previous` et `Next` restent désactivés tant que leur comportement n'est pas
-  défini. Play est une bascule visuelle active : son icône devient `Pause` au
+  `Previous` et `Next` déplacent la limite du replay d'un pas choisi dans le
+  sélecteur inférieur, indépendamment du timeframe affiché. Play est une bascule
+  visuelle active : son icône devient `Pause` au
   premier clic puis revient à `Play` au clic suivant. Les sélecteurs inférieurs
   n'altèrent jamais le timeframe affiché et aucun texte d'aide redondant
   n'occupe le dock.
+- Lorsque le pas de replay égale le timeframe affiché, Next révèle exactement
+  une bougie. Lorsqu'il est supérieur, toutes les bougies d'affichage couvertes
+  par ce pas sont révélées. Lorsqu'il est inférieur, `ReplayTimeline` reconstruit
+  OHLCV depuis le dataset source le plus fin jusqu'à la limite courante : la
+  dernière bougie reste en formation et évolue sans lire ses données futures.
+  Previous applique exactement le déplacement inverse. Ces actions conservent
+  le centre et les zooms du graphique.
 - Le bouton Lucide `Bug`, placé à droite de Settings dans le header, ouvre un
   panneau de navigation technique. Ses contrôles `DebugPreviousButton` et
   `DebugNextButton` portent seuls l'ancien comportement de chargement des

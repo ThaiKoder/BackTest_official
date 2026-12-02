@@ -391,8 +391,8 @@
                   Classes="terminal-icon"
                   Width="30"
                   Height="30"
-                  IsEnabled="False"
-                  ToolTip.Tip="Previous replay step · coming later"
+                  Click="ClickReplayPrevious"
+                  ToolTip.Tip="Move replay back by the selected step"
                   AutomationProperties.Name="Previous replay step">
             <lucide:Lucide Icon="SkipBack" Width="13" Height="13"
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
@@ -419,8 +419,8 @@
                   Classes="terminal-icon"
                   Width="30"
                   Height="30"
-                  IsEnabled="False"
-                  ToolTip.Tip="Next replay step · coming later"
+                  Click="ClickReplayNext"
+                  ToolTip.Tip="Move replay forward by the selected step"
                   AutomationProperties.Name="Next replay step">
             <lucide:Lucide Icon="SkipForward" Width="13" Height="13"
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"

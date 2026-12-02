@@ -553,6 +553,126 @@ public sealed class CandleChartNavigationTests
     }
 
     [Fact]
+    public void Replay_Next_With_The_Display_Timeframe_Reveals_Exactly_One_Candle()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> all =
+            chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[4].Ts, 60));
+        var view = chart.Test_GetViewState();
+
+        Assert.True(chart.StepReplay(1));
+
+        Assert.Equal(6, chart.Test_GetDisplayedCandles().Count);
+        Assert.Equal(all[5], chart.Test_GetDisplayedCandles()[5]);
+        Assert.Equal(view, chart.Test_GetViewState());
+    }
+
+    [Fact]
+    public void Replay_Next_With_A_Larger_Step_Reveals_All_Required_Display_Candles()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> all =
+            chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 5 * 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[4].Ts, 60));
+
+        Assert.True(chart.StepReplay(1));
+
+        Assert.Equal(10, chart.Test_GetDisplayedCandles().Count);
+        Assert.Equal(all[9], chart.Test_GetDisplayedCandles()[9]);
+    }
+
+    [Fact]
+    public void Replay_Next_With_A_Smaller_Step_Evolves_The_Forming_Display_Candle()
+    {
+        using var data = CreateReplayDataset();
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        using var chart = CreateChart(data);
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> complete =
+            chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(complete[0].Ts, 5 * 60));
+
+        Assert.True(chart.StepReplay(1));
+
+        CandleChartControl.CandleIndex.CandleItem firstPartial =
+            chart.Test_GetDisplayedCandles()[1];
+        Assert.Equal(2, chart.Test_GetDisplayedCandles().Count);
+        Assert.Equal(1_500, firstPartial.O);
+        Assert.Equal(1_550, firstPartial.H);
+        Assert.Equal(1_490, firstPartial.L);
+        Assert.Equal(1_540, firstPartial.C);
+        Assert.Equal(15U, firstPartial.V);
+        Assert.NotEqual(complete[1], firstPartial);
+
+        Assert.True(chart.StepReplay(1));
+
+        CandleChartControl.CandleIndex.CandleItem secondPartial =
+            chart.Test_GetDisplayedCandles()[1];
+        Assert.Equal(1_500, secondPartial.O);
+        Assert.Equal(1_650, secondPartial.H);
+        Assert.Equal(1_490, secondPartial.L);
+        Assert.Equal(1_640, secondPartial.C);
+        Assert.Equal(31U, secondPartial.V);
+        Assert.NotEqual(complete[1], secondPartial);
+    }
+
+    [Fact]
+    public void Replay_Previous_Reverses_The_Selected_Step_Without_Recentering()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> all =
+            chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 5 * 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[9].Ts, 60));
+        var view = chart.Test_GetViewState();
+
+        Assert.True(chart.StepReplay(-1));
+
+        Assert.Equal(5, chart.Test_GetDisplayedCandles().Count);
+        Assert.Equal(all[4], chart.Test_GetDisplayedCandles()[4]);
+        Assert.Equal(view, chart.Test_GetViewState());
+    }
+
+    [Fact]
+    public void Replay_Next_And_Previous_Cross_File_Boundaries_Without_Data_Loss()
+    {
+        using var data = new TemporaryBinaryDataset();
+        long minute = 60L * MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
+        long firstTimestamp = new DateTimeOffset(
+            2024, 1, 1, 23, 59, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
+        long secondTimestamp = firstTimestamp + minute;
+        data.WriteCandles(
+            "glbx-mdp3-20240101-20240101.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(
+                firstTimestamp, 1_000, 1_050, 990, 1_040, 10, 1));
+        data.WriteCandles(
+            "glbx-mdp3-20240102-20240102.ohlcv-1m.bin",
+            new TemporaryBinaryDataset.Candle(
+                secondTimestamp, 1_100, 1_150, 1_090, 1_140, 11, 1));
+        File.Move(
+            data.WriteIndex((20240101, 20240101), (20240102, 20240102)),
+            data.PathFor("_index.bin"));
+        using var chart = CreateChart(data);
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(firstTimestamp, 60));
+
+        Assert.True(chart.StepReplay(1));
+        Assert.Equal(secondTimestamp, Assert.Single(chart.Test_GetDisplayedCandles()).Ts);
+
+        Assert.True(chart.StepReplay(-1));
+        Assert.Equal(firstTimestamp, Assert.Single(chart.Test_GetDisplayedCandles()).Ts);
+    }
+
+    [Fact]
     public void JumpToDate_Rejects_A_Gap_Without_Moving_The_Chart()
     {
         using var data = new TemporaryBinaryDataset();
@@ -831,6 +951,43 @@ public sealed class CandleChartNavigationTests
         chart.Test_InitializeFilesAndCandlesMode();
         return chart;
     }
+
+    private static TemporaryBinaryDataset CreateReplayDataset()
+    {
+        var data = new TemporaryBinaryDataset();
+        long firstTimestamp = new DateTimeOffset(
+            2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
+        var candles = Enumerable.Range(0, 15)
+            .Select(index =>
+            {
+                long open = 1_000 + index * 100;
+                return new TemporaryBinaryDataset.Candle(
+                    firstTimestamp + index * 60L *
+                    MarketData.Core.MarketDataFormat.NanosecondsPerSecond,
+                    open,
+                    open + 50,
+                    open - 10,
+                    open + 40,
+                    checked((uint)(10 + index)),
+                    1);
+            })
+            .ToArray();
+        data.WriteCandles(
+            "glbx-mdp3-20240101-20240101.ohlcv-1m.bin",
+            candles);
+        File.Move(
+            data.WriteIndex((20240101, 20240101)),
+            data.PathFor("_index.bin"));
+        return data;
+    }
+
+    private static long CandleEnd(long timestampNs, int durationSeconds)
+        => checked(
+            timestampNs +
+            (long)durationSeconds *
+            MarketData.Core.MarketDataFormat.NanosecondsPerSecond -
+            1);
 
     private static void SetStableViewState(CandleChartControl chart)
     {

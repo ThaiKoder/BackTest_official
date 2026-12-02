@@ -278,7 +278,7 @@ public sealed partial class CandleChartControl
         if (!_replayState.IsActive)
             return;
 
-        _replayState.Clear();
+        ClearReplayState();
         RebuildIndicatorsFromRing();
         InvalidateVisual();
     }

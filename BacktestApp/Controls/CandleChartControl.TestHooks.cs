@@ -102,7 +102,21 @@ public sealed partial class CandleChartControl
         if (lastDisplayedIndex < 0)
             return Array.Empty<CandleIndex.CandleItem>();
 
-        return Test_GetRingCandles().Take(lastDisplayedIndex + 1).ToArray();
+        var result = new CandleIndex.CandleItem[lastDisplayedIndex + 1];
+        for (int i = 0; i <= lastDisplayedIndex; i++)
+        {
+            result[i] = new CandleIndex.CandleItem(
+                checked((int)(_ringFirstGlobalIdx + i)),
+                GetTs(i),
+                GetO(i),
+                GetH(i),
+                GetL(i),
+                GetC(i),
+                GetV(i),
+                GetSym(i));
+        }
+
+        return result;
     }
 
     internal double Test_GetCrosshairX()
@@ -122,6 +136,9 @@ public sealed partial class CandleChartControl
         => WorldTimeToScreenX(
             TsNsToEpochSeconds(GetTs(localIndex)),
             Test_GetPlotRect());
+
+    internal void Test_SetReplayCutoff(long visibleThroughTimestampNs)
+        => SetReplayCutoff(visibleThroughTimestampNs);
 
     internal IReadOnlyList<CandleIndex.CandleItem> Test_GetLastAddedCandles()
     {

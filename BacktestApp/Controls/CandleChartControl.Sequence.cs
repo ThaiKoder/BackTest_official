@@ -304,7 +304,7 @@ public sealed partial class CandleChartControl
         if (targetCandleIdx < 0 || targetIndex.Read(targetCandleIdx).Ts >= dayEndNs)
             return false;
 
-        _replayState.Clear();
+        ClearReplayState();
         ResetNextNavigationState();
         ResetPreviousNavigationState();
         _uiFileIndex.ResetCursor();
@@ -367,11 +367,9 @@ public sealed partial class CandleChartControl
         if (!JumpToTimestamp(previousCandle.Ts))
             return false;
 
-        _replayState.Activate(previousCandleEndNs);
+        SetReplayCutoff(previousCandleEndNs);
         _centerTimeSec = previousCandleEndNs /
             (double)MarketDataFormat.NanosecondsPerSecond;
-        RebuildIndicatorsFromRing();
-        InvalidateVisual();
         return true;
     }
 
@@ -606,12 +604,12 @@ public sealed partial class CandleChartControl
         {
             FeedIndicators(
                 RingTsAtLogical(i),
-                RingOAtLogical(i),
-                RingHAtLogical(i),
-                RingLAtLogical(i),
-                RingCAtLogical(i),
-                RingVAtLogical(i),
-                RingSymAtLogical(i));
+                GetO(i),
+                GetH(i),
+                GetL(i),
+                GetC(i),
+                GetV(i),
+                GetSym(i));
         }
     }
 
