@@ -37,8 +37,10 @@ public sealed partial class CandleChartControl
 
     public bool StepReplay(int direction)
     {
-        if (direction is not (-1 or 1) ||
-            _ringCount <= 0 ||
+        if (direction is not (-1 or 1))
+            return false;
+
+        if (_ringCount <= 0 ||
             !_replayTimeline.TryGetBounds(
                 out long firstTimestampNs,
                 out long lastTimestampNs))
@@ -77,6 +79,9 @@ public sealed partial class CandleChartControl
 
         EnsureReplayTargetLoaded(targetCutoff, activeDurationNs);
         SetReplayCutoff(targetCutoff);
+        if (direction > 0)
+            EvaluateSimulatedOrdersAfterNext();
+
         return true;
     }
 

@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using BacktestApp.Controls;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
+using MarketData.Core;
 
 namespace DatasetToolTest.BackTestApp.Controls;
 
@@ -285,6 +286,285 @@ public sealed class CandleChartNavigationTests
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void Market_Uses_Last_Close_While_Limit_Uses_The_Right_Click_Price()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Rect plot = chart.Test_GetPlotRect();
+            long lastClose = chart.Test_GetDisplayedCandles()[^1].C;
+            long limitPrice = lastClose + MarketDataFormat.FixedPointScale;
+            chart.Test_SetViewState(
+                centerTimeSec: chart.Test_GetViewState().CenterTimeSec,
+                secondsPerPixel: chart.Test_GetViewState().SecondsPerPixel,
+                centerPrice: limitPrice / (double)MarketDataFormat.FixedPointScale,
+                pricePerPixel: 0.25);
+
+            Point pointer = chart.TranslatePoint(plot.Center, window)!.Value;
+            window.MouseDown(pointer, MouseButton.Right, RawInputModifiers.None);
+            window.MouseUp(pointer, MouseButton.Right, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(limitPrice, chart.Test_ContextMenuPriceFixed);
+            Assert.True(chart.PlaceMarketOrderAtLastDisplayedPrice(
+                SimulatedOrderSide.Buy));
+            Assert.True(chart.PlaceLimitOrderAtContextPrice(
+                SimulatedOrderSide.Buy));
+            SimulatedOrder[] orders = chart.Test_SimulatedOrders.ToArray();
+            Assert.Equal(lastClose, orders[0].PriceFixed);
+            Assert.Equal(SimulatedOrderKind.Market, orders[0].Kind);
+            Assert.Equal(limitPrice, orders[1].PriceFixed);
+            Assert.Equal(SimulatedOrderKind.Limit, orders[1].Kind);
+            Assert.Equal(SimulatedOrderSide.Buy, orders[1].Side);
+
+            Dispatcher.UIThread.RunJobs();
+            Point closeButton = chart.TranslatePoint(
+                chart.Test_GetOrderCloseTargetCenter(orders[1].Id),
+                window)!.Value;
+            window.MouseDown(closeButton, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(closeButton, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal([orders[0]], chart.Test_SimulatedOrders);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Only_The_Limit_Name_Label_Can_Drag_Its_Price()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(chart.PlaceMarketOrderAtLastDisplayedPrice(
+                SimulatedOrderSide.Buy));
+            SimulatedOrder market = Assert.Single(chart.Test_SimulatedOrders);
+            Dispatcher.UIThread.RunJobs();
+
+            Point localLabelCenter = chart.Test_GetOrderNameTargetCenter(market.Id);
+            Assert.True(chart.Test_GetPlotRect().Contains(localLabelCenter));
+            Point labelCenter = chart.TranslatePoint(
+                localLabelCenter,
+                window)!.Value;
+            Point moved = new(labelCenter.X, labelCenter.Y - 10);
+            window.MouseDown(labelCenter, MouseButton.Left, RawInputModifiers.None);
+            Assert.Null(chart.Test_MovingLimitOrderId);
+            window.MouseMove(moved, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(moved, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(market.PriceFixed,
+                Assert.Single(chart.Test_SimulatedOrders).PriceFixed);
+            chart.ResetViewport();
+            Dispatcher.UIThread.RunJobs();
+
+            var view = chart.Test_GetViewState();
+            chart.Test_SetViewState(
+                view.CenterTimeSec,
+                view.SecondsPerPixel,
+                market.PriceFixed / (double)MarketDataFormat.FixedPointScale,
+                pricePerPixel: 0.01);
+            chart.Test_SetContextMenuPrice(
+                market.PriceFixed + MarketDataFormat.FixedPointScale / 10);
+            Assert.True(chart.PlaceLimitOrderAtContextPrice(
+                SimulatedOrderSide.Buy));
+            SimulatedOrder limit = chart.Test_SimulatedOrders[^1];
+            Dispatcher.UIThread.RunJobs();
+            Point limitLabel = chart.TranslatePoint(
+                chart.Test_GetOrderNameTargetCenter(limit.Id),
+                window)!.Value;
+            Point limitMoved = new(limitLabel.X, limitLabel.Y - 10);
+            window.MouseDown(limitLabel, MouseButton.Left, RawInputModifiers.None);
+            Assert.Equal(limit.Id, chart.Test_MovingLimitOrderId);
+            window.MouseMove(limitMoved, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(limitMoved, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            SimulatedOrder movedLimit = chart.Test_SimulatedOrders.Single(
+                order => order.Id == limit.Id);
+            Assert.True(movedLimit.PriceFixed > limit.PriceFixed);
+            Assert.True(chart.Test_GetOrderNameTargetCenter(movedLimit.Id).X <
+                        chart.Test_GetPlotRect().Left + 150);
+
+            for (int actionIndex = 0; actionIndex < 2; actionIndex++)
+            {
+                Point actionLocal = chart.Test_GetOrderActionTargetCenter(
+                    movedLimit.Id,
+                    actionIndex);
+                Point action = chart.TranslatePoint(actionLocal, window)!.Value;
+                Point targetLocal = new(
+                    actionLocal.X + 80,
+                    actionLocal.Y + (actionIndex == 0 ? 40 : -40));
+                Point target = chart.TranslatePoint(targetLocal, window)!.Value;
+                window.MouseDown(action, MouseButton.Left, RawInputModifiers.None);
+                Assert.Equal(
+                    (movedLimit.Id, actionIndex),
+                    chart.Test_DraggedOrderAxis);
+                window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(target, MouseButton.Left, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Null(chart.Test_DraggedOrderAxis);
+
+                SimulatedOrderAxisKind kind = actionIndex == 0
+                    ? SimulatedOrderAxisKind.StopLoss
+                    : SimulatedOrderAxisKind.TakeProfit;
+                SimulatedOrderAxis axis = Assert.Single(
+                    chart.Test_SimulatedOrderAxes,
+                    axis => axis.ParentOrderId == movedLimit.Id && axis.Kind == kind);
+                Assert.Equal(
+                    chart.Test_PriceAtYFixed(targetLocal.Y),
+                    axis.PriceFixed);
+
+                Point secondTargetLocal = new(targetLocal.X, targetLocal.Y + 5);
+                Point secondTarget = chart.TranslatePoint(
+                    secondTargetLocal,
+                    window)!.Value;
+                window.MouseDown(action, MouseButton.Left, RawInputModifiers.None);
+                window.MouseMove(secondTarget, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(secondTarget, MouseButton.Left, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Single(
+                    chart.Test_SimulatedOrderAxes,
+                    existing => existing.ParentOrderId == movedLimit.Id &&
+                                existing.Kind == kind);
+                Assert.Equal(
+                    chart.Test_PriceAtYFixed(secondTargetLocal.Y),
+                    chart.Test_SimulatedOrderAxes.Single(
+                        existing => existing.ParentOrderId == movedLimit.Id &&
+                                    existing.Kind == kind).PriceFixed);
+            }
+
+            SimulatedOrderAxis yellow = chart.Test_SimulatedOrderAxes.Single(
+                axis => axis.ParentOrderId == movedLimit.Id &&
+                        axis.Kind == SimulatedOrderAxisKind.StopLoss);
+            Point yellowLabelLocal = chart.Test_GetAxisNameTargetCenter(
+                movedLimit.Id,
+                SimulatedOrderAxisKind.StopLoss);
+            Point yellowLabel = chart.TranslatePoint(yellowLabelLocal, window)!.Value;
+            Point yellowMovedLocal = new(yellowLabelLocal.X, yellowLabelLocal.Y - 8);
+            Point yellowMoved = chart.TranslatePoint(yellowMovedLocal, window)!.Value;
+            window.MouseDown(yellowLabel, MouseButton.Left, RawInputModifiers.None);
+            Assert.Equal(
+                (movedLimit.Id, SimulatedOrderAxisKind.StopLoss),
+                chart.Test_MovingChildAxis);
+            window.MouseMove(yellowMoved, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(yellowMoved, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotEqual(yellow.PriceFixed,
+                chart.Test_SimulatedOrderAxes.Single(
+                    axis => axis.ParentOrderId == movedLimit.Id &&
+                            axis.Kind == SimulatedOrderAxisKind.StopLoss).PriceFixed);
+
+            Point greenClose = chart.TranslatePoint(
+                chart.Test_GetAxisCloseTargetCenter(
+                    movedLimit.Id,
+                    SimulatedOrderAxisKind.TakeProfit),
+                window)!.Value;
+            window.MouseDown(greenClose, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(greenClose, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(chart.Test_SimulatedOrderAxes,
+                axis => axis.ParentOrderId == movedLimit.Id &&
+                        axis.Kind == SimulatedOrderAxisKind.TakeProfit);
+
+            Point movedLabelCenter = chart.Test_GetOrderNameTargetCenter(movedLimit.Id);
+            Point linePoint = chart.TranslatePoint(
+                new Point(chart.Test_GetPlotRect().Center.X, movedLabelCenter.Y),
+                window)!.Value;
+            Point movedLinePoint = new(linePoint.X, linePoint.Y - 20);
+            window.MouseDown(linePoint, MouseButton.Left, RawInputModifiers.None);
+            Assert.Null(chart.Test_MovingLimitOrderId);
+            window.MouseMove(movedLinePoint, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(movedLinePoint, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(movedLimit.PriceFixed,
+                chart.Test_SimulatedOrders.Single(
+                    order => order.Id == movedLimit.Id).PriceFixed);
+
+            Point parentClose = chart.TranslatePoint(
+                chart.Test_GetOrderCloseTargetCenter(movedLimit.Id),
+                window)!.Value;
+            window.MouseDown(parentClose, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(parentClose, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(chart.Test_SimulatedOrders,
+                order => order.Id == movedLimit.Id);
+            Assert.DoesNotContain(chart.Test_SimulatedOrderAxes,
+                axis => axis.ParentOrderId == movedLimit.Id);
+
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Replay_Next_Immediately_Closes_Market_From_The_New_Candle_Wick()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> all =
+            chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[4].Ts, 60));
+        Assert.True(chart.PlaceMarketOrderAtLastDisplayedPrice(
+            SimulatedOrderSide.Buy));
+        SimulatedOrder order = Assert.Single(chart.Test_SimulatedOrders);
+        Assert.True(chart.Test_SetOrderAxis(
+            order.Id,
+            SimulatedOrderAxisKind.TakeProfit,
+            all[5].H));
+
+        Assert.True(chart.StepReplay(1));
+
+        Assert.Empty(chart.Test_SimulatedOrders);
+        CompletedSimulatedOrder completed = Assert.Single(
+            chart.Test_CompletedOrders);
+        Assert.Equal(SimulatedOrderOutcome.TakeProfit, completed.Outcome);
+        Assert.Equal(all[5].H, completed.ExitPriceFixed);
+    }
+
+    [AvaloniaFact]
+    public void Replay_Next_Immediately_Activates_Limit_From_The_New_Candle_Wick()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        IReadOnlyList<CandleChartControl.CandleIndex.CandleItem> all =
+            chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[4].Ts, 60));
+        long limitPrice = all[5].H;
+        chart.Test_SetContextMenuPrice(limitPrice);
+        Assert.True(chart.PlaceLimitOrderAtContextPrice(
+            SimulatedOrderSide.Buy));
+
+        Assert.True(chart.StepReplay(1));
+
+        SimulatedOrder activated = Assert.Single(chart.Test_SimulatedOrders);
+        Assert.Equal(SimulatedOrderKind.Limit, activated.Kind);
+        Assert.Equal(SimulatedOrderStatus.Active, activated.Status);
+        Assert.False(activated.CanMove);
     }
 
     [AvaloniaFact]
@@ -598,6 +878,9 @@ public sealed class CandleChartNavigationTests
             chart.Test_GetRingCandles();
         chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
         chart.Test_SetReplayCutoff(CandleEnd(complete[0].Ts, 5 * 60));
+        chart.Test_SetContextMenuPrice(1_520);
+        Assert.True(chart.PlaceLimitOrderAtContextPrice(
+            SimulatedOrderSide.Buy));
 
         Assert.True(chart.StepReplay(1));
 
@@ -610,6 +893,9 @@ public sealed class CandleChartNavigationTests
         Assert.Equal(1_540, firstPartial.C);
         Assert.Equal(15U, firstPartial.V);
         Assert.NotEqual(complete[1], firstPartial);
+        Assert.Equal(
+            SimulatedOrderStatus.Active,
+            Assert.Single(chart.Test_SimulatedOrders).Status);
 
         Assert.True(chart.StepReplay(1));
 

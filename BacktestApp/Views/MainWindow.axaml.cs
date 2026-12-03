@@ -9,6 +9,7 @@ using MarketData.Core;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -19,22 +20,23 @@ namespace BacktestApp.Views
         private CandleChartControl? _chart;
         private readonly string _defaultDataDirectory;
         private readonly string _datasetsRootDirectory;
+        private readonly ReplayPlaybackController _replayPlayback;
         private string _activeBaseDirectory;
         private CandleIntervalSpec _activeBaseInterval = CandleIntervalSpec.Create(60);
         private bool _isRefreshingDatasets;
         private bool _isRefreshingTimeframes;
         private bool _deleteDatasetConfirmationPending;
-        private bool _isReplayPlaying;
         private string _activeTimeframeSlug = "1m";
         private string _replayTimeframeSlug = "1m";
 
         private static readonly string[] ReplaySpeeds =
         [
-            "x0.01", "x0.02", "x0.05", "x0.1", "x0.2", "x0.5", "x1",
-            "x2", "x5", "x10", "x20", "x50", "x100"
+            "x0.2", "x0.5", "x1", "x2", "x5", "x10", "x20", "x50", "x100"
         ];
 
         internal CandleChartControl? AttachedChart => _chart;
+        internal bool IsReplayPlaying => _replayPlayback.IsPlaying;
+        internal TimeSpan ReplayPlaybackInterval => _replayPlayback.Interval;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"))
@@ -50,6 +52,13 @@ namespace BacktestApp.Views
                 datasetsRootDirectory ??
                 Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             InitializeComponent();
+            _replayPlayback = new ReplayPlaybackController(
+                () => _chart?.StepReplay(1) == true);
+            _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
+            OrderTicket.SubmitRequested += OrderTicket_SubmitRequested;
+            OrderTicket.ConfigurationChanged += OrderTicket_ConfigurationChanged;
+            OrderTicket.CloseRequested += OrderTicket_CloseRequested;
+            Closed += (_, _) => _replayPlayback.Dispose();
             InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
             InlineTimeframeManager.CloseRequested += (_, _) => SettingsPanel.IsVisible = false;
             InlineTimeframeManager.BusyStateChanged += TimeframeManager_BusyStateChanged;
@@ -65,9 +74,15 @@ namespace BacktestApp.Views
         private void Chart_Attached(object? sender, VisualTreeAttachmentEventArgs e)
         {
             if (_chart is not null)
+            {
                 _chart.RewindModeChanged -= Chart_RewindModeChanged;
+                _chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
+                _chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
+            }
             _chart = (CandleChartControl)sender!;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
+            _chart.LimitDraftPriceChanged += Chart_LimitDraftPriceChanged;
+            _chart.LimitDraftExitTicksChanged += Chart_LimitDraftExitTicksChanged;
             RefreshRewindButtonState();
             ConfigureChartReplay();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
@@ -78,7 +93,10 @@ namespace BacktestApp.Views
         {
             if (sender is CandleChartControl chart && ReferenceEquals(_chart, chart))
             {
+                _replayPlayback.Pause();
                 chart.RewindModeChanged -= Chart_RewindModeChanged;
+                chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
+                chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
                 _chart = null;
             }
             DebugMessage.Write("Chart detached");
@@ -111,12 +129,16 @@ namespace BacktestApp.Views
 
         public void ClickReplayPrevious(object? sender, RoutedEventArgs args)
         {
+            _replayPlayback.Pause();
             _chart?.StepReplay(-1);
         }
 
 
         public void ClickReplayNext(object? sender, RoutedEventArgs args)
         {
+            if (_replayPlayback.IsPlaying)
+                return;
+
             _chart?.StepReplay(1);
         }
 
@@ -135,24 +157,87 @@ namespace BacktestApp.Views
 
         public void TogglePlay(object? sender, RoutedEventArgs args)
         {
-            _isReplayPlaying = !_isReplayPlaying;
-            PlayIcon.IsVisible = !_isReplayPlaying;
-            PauseIcon.IsVisible = _isReplayPlaying;
+            if (_replayPlayback.IsPlaying)
+                _replayPlayback.Pause();
+            else
+                _replayPlayback.Start();
+        }
 
-            if (_isReplayPlaying)
+
+        private void ReplayPlayback_StateChanged(object? sender, EventArgs e)
+        {
+            bool isPlaying = _replayPlayback.IsPlaying;
+            PlayIcon.IsVisible = !isPlaying;
+            PauseIcon.IsVisible = isPlaying;
+
+            if (isPlaying)
                 PlayButton.Classes.Add("active");
             else
                 PlayButton.Classes.Remove("active");
 
-            string action = _isReplayPlaying ? "Pause replay" : "Play replay";
+            NextButton.IsEnabled = !isPlaying && !InlineTimeframeManager.IsConverting;
+            string action = isPlaying ? "Pause replay" : "Play replay";
             ToolTip.SetTip(PlayButton, action);
             AutomationProperties.SetName(PlayButton, action);
         }
 
 
+        private void ReplaySpeedSelector_SelectionChanged(
+            object? sender,
+            SelectionChangedEventArgs e)
+        {
+            if (ReplaySpeedSelector.SelectedItem is not string selection ||
+                selection.Length < 2 ||
+                !double.TryParse(
+                    selection.AsSpan(1),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out double speed))
+            {
+                return;
+            }
+
+            _replayPlayback.SetSpeed(speed);
+        }
+
+
+        internal void Test_AdvanceReplayPlayback()
+            => _replayPlayback.AdvanceOnce();
+
+
         private void ResetChartView_Click(object? sender, RoutedEventArgs args)
         {
             _chart?.ResetViewport();
+        }
+
+
+        private void BuyMarketOrder_Click(object? sender, RoutedEventArgs args)
+        {
+            _chart?.PlaceMarketOrderAtLastDisplayedPrice(SimulatedOrderSide.Buy);
+        }
+
+
+        private void SellMarketOrder_Click(object? sender, RoutedEventArgs args)
+        {
+            _chart?.PlaceMarketOrderAtLastDisplayedPrice(SimulatedOrderSide.Sell);
+        }
+
+
+        private void BuyLimitOrder_Click(object? sender, RoutedEventArgs args)
+        {
+            _chart?.PlaceLimitOrderAtContextPrice(SimulatedOrderSide.Buy);
+        }
+
+
+        private void SellLimitOrder_Click(object? sender, RoutedEventArgs args)
+        {
+            _chart?.PlaceLimitOrderAtContextPrice(SimulatedOrderSide.Sell);
+        }
+
+
+        private void CloseAllSimulatedOrders_Click(object? sender, RoutedEventArgs args)
+        {
+            _chart?.CloseAllSimulatedOrders();
         }
 
 
@@ -532,6 +617,92 @@ namespace BacktestApp.Views
         }
 
 
+        private void OpenSellOrderTicket_Click(
+            object? sender,
+            RoutedEventArgs e) =>
+            OpenOrderTicket(SimulatedOrderSide.Sell);
+
+
+        private void OpenBuyOrderTicket_Click(
+            object? sender,
+            RoutedEventArgs e) =>
+            OpenOrderTicket(SimulatedOrderSide.Buy);
+
+
+        private void OpenOrderTicket(SimulatedOrderSide side)
+        {
+            SettingsPanel.IsVisible = false;
+            DebugPanel.IsVisible = false;
+            _chart?.CancelLimitDraft();
+            string instrument = DatasetSelector.SelectedItem?.ToString() ?? "NQ";
+            OrderTicket.Open(
+                side,
+                instrument,
+                _chart?.GetCurrentOrderPriceFixed() ?? 0);
+        }
+
+
+        private void OrderTicket_SubmitRequested(object? sender, EventArgs e)
+        {
+            bool submitted = OrderTicket.SelectedType switch
+            {
+                OrderTicketType.Market =>
+                    _chart?.PlaceMarketOrderAtLastDisplayedPrice(
+                        OrderTicket.SelectedSide,
+                        stopLossTicks: OrderTicket.EnabledStopLossTicks,
+                        takeProfitTicks: OrderTicket.EnabledTakeProfitTicks) == true,
+                OrderTicketType.Limit =>
+                    _chart?.ConfirmLimitDraft(
+                        OrderTicket.SelectedSide,
+                        OrderTicket.EntryPriceFixed,
+                        OrderTicket.EnabledStopLossTicks,
+                        OrderTicket.EnabledTakeProfitTicks) == true,
+                _ => false
+            };
+            if (!submitted)
+            {
+                return;
+            }
+
+            OrderTicket.Close();
+        }
+
+
+        private void OrderTicket_ConfigurationChanged(object? sender, EventArgs e)
+        {
+            if (_chart is null)
+                return;
+
+            if (OrderTicket.SelectedType == OrderTicketType.Limit)
+            {
+                _chart.BeginOrUpdateLimitDraft(
+                    OrderTicket.SelectedSide,
+                    OrderTicket.EntryPriceFixed);
+                _chart.SynchronizeLimitDraftExits(
+                    OrderTicket.EnabledStopLossTicks,
+                    OrderTicket.EnabledTakeProfitTicks);
+            }
+            else
+            {
+                _chart.CancelLimitDraft();
+            }
+        }
+
+
+        private void OrderTicket_CloseRequested(object? sender, EventArgs e) =>
+            _chart?.CancelLimitDraft();
+
+
+        private void Chart_LimitDraftPriceChanged(long priceFixed) =>
+            OrderTicket.UpdateLimitPriceFromChart(priceFixed);
+
+
+        private void Chart_LimitDraftExitTicksChanged(
+            SimulatedOrderAxisKind kind,
+            int? ticks) =>
+            OrderTicket.UpdateLimitExitFromChart(kind, ticks);
+
+
         private void ConfigureTimeframeManager()
         {
             InlineTimeframeManager.Configure(
@@ -552,6 +723,7 @@ namespace BacktestApp.Views
                 return;
             }
 
+            _replayPlayback.Pause();
             _chart.ConfigureReplay(
                 _activeBaseDirectory,
                 _activeBaseInterval.Slug,
@@ -569,11 +741,17 @@ namespace BacktestApp.Views
         private void TimeframeManager_BusyStateChanged(object? sender, EventArgs e)
         {
             bool isEnabled = !InlineTimeframeManager.IsConverting;
+            if (!isEnabled)
+                _replayPlayback.Pause();
+
             DatasetSelector.IsEnabled = isEnabled;
             ReplayTimeframeSelector.IsEnabled = isEnabled;
             ReplaySpeedSelector.IsEnabled = isEnabled;
             TimeframeQuickButtons.IsEnabled = isEnabled;
             ImportDatasetButton.IsEnabled = isEnabled;
+            PreviousButton.IsEnabled = isEnabled;
+            PlayButton.IsEnabled = isEnabled;
+            NextButton.IsEnabled = isEnabled && !_replayPlayback.IsPlaying;
             DeleteDatasetButton.IsEnabled = isEnabled &&
                                             DatasetSelector.SelectedItem is DatasetChoice
                                             {

@@ -107,7 +107,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   (`Button`, `ComboBox`, `TextBox`, `NumericUpDown`) et vérifie le rayon global
   ainsi que l'absence de bordure.
   Le dock inférieur vérifie l'ordre `Rewind/Previous/Play/Next`, les clics
-  fonctionnels de Previous et Next, la bascule réversible `Play/Pause`, les sélecteurs
+  fonctionnels de Previous et Next, la lecture continue `Play/Pause`, la
+  désactivation de Next pendant Play, les sélecteurs
   indépendants reprenant le style du dataset, l'état actif de Rewind et
   l'absence des anciens textes
   `TIMEFRAME` et d'aide Settings. Les glyphes Lucide du rewind, du play et du
@@ -120,7 +121,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   timeframe affiché : égal (une bougie), supérieur (plusieurs bougies), inférieur
   (OHLCV partiel évolutif sans fuite future) et retour Previous sans recentrage.
   Un test headless sélectionne aussi 3 minutes dans la liste inférieure alors que
-  le graphique reste en 1 minute, puis vérifie que Next révèle bien trois minutes.
+  le graphique reste en 1 minute, puis vérifie que Next révèle bien trois minutes
+  et que deux pas Play réutilisent exactement la même progression.
+  Un cinquième scénario traverse une frontière de fichiers avec Next puis
+  Previous et vérifie que la bougie exacte est conservée dans les deux sens.
 - Le parcours `Jump to date` ouvre les vrais contrôles Avalonia `Calendar` et
   `TimePicker`, sélectionne une date et une heure UTC, puis contrôle la présence
   de la première bougie à partir de cet instant. Le cas d'une heure entre deux
@@ -143,6 +147,45 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   première action, que les boutons supérieurs changent le timeframe affiché,
   que les sélecteurs inférieurs de vitesse et de pas restent indépendants et
   que les icônes de lecture utilisent les glyphes Lucide attendus.
+- `ReplayPlaybackControllerTests` vérifie les cadences exactes de `x0.2` à
+  `x100`, la réutilisation répétée de Next, l'arrêt automatique en fin de données
+  et le rejet des vitesses hors de la plage affichée.
+- `ChartAxisLabelRendererTests` impose un rayon arrondi commun aux variantes
+  standard, accentuée, neutre, jaune et verte, leur fond issu de l'axe et un
+  contraste minimal de 4,5:1 obtenu avec un texte strictement noir ou blanc.
+- `SimulatedOrderOverlayTests` vérifie la conservation exacte du prix fixed-point,
+  les types, identifiants et libellés, le style bleu continu, la fermeture ciblée
+  et la fermeture globale. Les tests headless vérifient aussi Market fixe au
+  dernier prix affiché, Limit au prix exact du clic droit, les commandes du menu,
+  le bouton `X`, le déplacement de Limit exclusivement depuis son nom, l'alignement
+  du groupe à gauche et la création/déplacement sans doublon des axes jaune et vert
+  au prix exact du curseur. Ils couvrent aussi leurs libellés déplaçables, leur
+  fermeture individuelle, la suppression en cascade par le `X` parent et la
+  recoloration effective des traits issus des géométries Lucide. Une vérification
+  dédiée impose au `X` deux diagonales non nulles, contenues dans son bouton, avec
+  une épaisseur visible de 3 px.
+- `SimulatedOrderLifecycleTests` couvre les signes opposés des résultats Buy/Sell,
+  les placements SL/TP valides et invalides des deux côtés (égalité comprise),
+  leur caractère optionnel, les déclenchements par `H`/`L`, l'état invalide
+  lorsque les deux limites sont touchées dans la même bougie, l'encodage compact
+  sur un octet signé, ainsi que l'enregistrement
+  du résultat lors d'une fermeture manuelle. Les tests d'intégration imposent
+  que l'évaluation ait lieu après l'avance positive de `StepReplay`, sur la
+  bougie nouvellement révélée : sa mèche déclenche immédiatement un TP Market ou
+  un Limit dans le même clic. Le scénario de timeframe inférieur vérifie aussi
+  ce comportement sur la première évolution d'une bougie partielle. Ce chemin
+  est partagé par Next et Play.
+  Les scénarios Limit vérifient en plus le placement Buy et Sell des deux côtés
+  du prix courant, le refus de l'égalité, le non-déclenchement avant franchissement,
+  l'activation par `H` pour une ligne au-dessus et par `L` pour une ligne en
+  dessous, l'inversion du déclenchement après déplacement à travers le cours,
+  leur cycle SL symétrique, le verrouillage du déplacement après activation, le report de
+  l'évaluation SL/TP à la bougie suivante et la distinction entre annulation d'un
+  ordre en attente et clôture d'un ordre actif. Un test d'intégration confirme
+  aussi l'activation dans le chemin Next/Play. Un test de rendu impose que la
+  cible du `X` reste dans le graphique lorsque son prix est hors écran.
+  Un test headless reproduit enfin le parcours utilisateur complet des deux côtés
+  du cours : clic droit, capture du prix puis clic sur l'élément réel `Buy limit`.
 - `ContinuityCheckerTests` : rapport de continuité, frontières et limites.
 - `JsonDatasetImporterTests` : import d'un dossier multi-fichiers, exclusion des
   JSON annexes, intervalles `1s`/`1m`/personnalisés, Unix nanoseconde, prix
@@ -173,6 +216,22 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   comme base réelle du graphique; `TimeframeConversionWindowTests` clique sur le
   vrai bouton d'import pour OHLCV, MBO et MBP-10, puis confirme le stockage des
   événements/de la profondeur et la création d'une base graphique sélectionnable.
+- `OrderTicketControlTests` vérifie la réutilisation d'un ticket dessiné unique,
+  la présélection Buy/Sell, le changement de type Market/Limit, les sorties TP/SL
+  et la fermeture. La suite couvre aussi le déplacement par l'en-tête, les
+  curseurs contextuels, la saisie des distances en ticks et le refus de valider
+  Stop. Le ticket Limit vérifie son champ de prix fixed-point et sa validation.
+  `MainWindowNavigationTests` contrôle en complément que les deux
+  boutons précèdent les timeframes, ouvrent la même instance et créent l'ordre
+  Market existant avec ses axes SL/TP optionnels. Un test métier vérifie les
+  quatre directions de prix des sorties Buy/Sell à partir du tick fixed-point.
+  Le parcours Limit vérifie la création d'un brouillon non évalué, la
+  synchronisation champ/axe dans les deux sens, son annulation sans historique,
+  la création et la fermeture synchronisées de SL/TP, la conservation de leurs
+  distances lorsque l'entrée bouge, le retour des ticks après déplacement réel
+  d'un axe, sa confirmation au prix exact et son activation immédiate au cours
+  courant. L'unicité `(ordre parent, type d'axe)` est contrôlée avant et après
+  confirmation afin d'interdire tout doublon d'ordre, de SL ou de TP.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.
@@ -203,9 +262,9 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 1er décembre 2026
+## État de référence du 3 décembre 2026
 
-- 203 réussis, 0 échoué, 0 ignoré.
+- 274 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ neuf secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

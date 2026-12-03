@@ -35,6 +35,11 @@ de conserver des différences révisables.
   limité par `InternalsVisibleTo`.
 - Supprimer le code mort au lieu de le commenter ; l'historique Git conserve les
   anciennes versions.
+- Concevoir chaque parcours pour rester performant et rapide : éviter tout
+  recalcul, toute allocation et toute lecture répétée lorsqu'un résultat valide
+  peut être conservé, mis en cache ou mis à jour de façon incrémentale. Mesurer
+  avant d'ajouter une optimisation complexe et ne jamais sacrifier la justesse
+  des données à la vitesse.
 
 ## Conception orientée objet
 
@@ -159,6 +164,27 @@ de conserver des différences révisables.
 - Les boutons de timeframe sont affichés en haut à gauche, après le sélecteur de
   dataset. Ils listent uniquement la source et les caches locaux valides et
   pilotent le timeframe réellement affiché.
+- Les boutons `Sell` et `Buy`, placés entre le sélecteur de dataset et les
+  timeframes, ouvrent la même instance de `OrderTicketControl`. Le bouton utilisé
+  présélectionne le sens correspondant. Le ticket est dessiné par le contrôle,
+  reprend les surfaces arrondies et la palette globale, et présente les choix
+  Market/Limit/Stop, quantité et sorties sans créer une seconde fenêtre native.
+  Son en-tête permet de le déplacer dans la zone graphique ; les zones de
+  déplacement, d'action et de saisie utilisent respectivement les curseurs
+  adaptés. Market réutilise l'ordre simulé existant au dernier prix affiché.
+  Limit ajoute un champ de prix et crée à sa sélection un axe brouillon au
+  dernier cours, sans ordre actif. La saisie et le déplacement du libellé sur le
+  graphique synchronisent ce prix dans les deux sens. La validation transforme
+  le brouillon en véritable Limit au prix saisi ; à prix égal au cours il est
+  immédiatement actif, sinon il attend le franchissement existant. Les sorties
+  cochées créent dès le brouillon un SL et/ou un TP au nombre de ticks saisi,
+  avec un tick NQ de `0,25` ; Buy place le SL dessous et le TP dessus, Sell
+  applique le sens inverse. Déplacer l'entrée conserve ces distances ; déplacer
+  ou fermer un axe SL/TP met à jour le ticket. La confirmation change l'état du
+  même ordre et met à jour ses axes par `(ordre parent, type d'axe)` : elle ne
+  duplique ni l'ordre, ni SL, ni TP.
+  Fermer le ticket ou changer de type annule le brouillon. Stop reste visible
+  mais sa validation est désactivée.
 - Une bascule de timeframe recharge les bougies autour du timestamp central
   courant et conserve le centre temporel, les secondes par pixel et la vue Y.
   Les largeurs restent proportionnelles au temps : à zoom identique, la cellule
@@ -174,10 +200,76 @@ de conserver des différences révisables.
   Un clic droit sur le graphique ouvre un menu contextuel cohérent avec le thème ;
   sa première action restaure exactement ce cadrage initial après un pan ou un
   zoom.
+  Le menu contextuel mémorise aussi le prix fixed-point exact sous le curseur.
+  `Buy market` et `Sell market` créent une ligne horizontale bleue continue au
+  dernier prix de la dernière bougie actuellement affichée et restent immobiles.
+  `Buy limit` et `Sell limit` utilisent le prix exact du clic droit et peuvent
+  être placés au-dessus ou en dessous du dernier prix courant. Buy/Sell détermine
+  le sens du résultat et des protections, pas le sens du déclenchement. Un Limit
+  placé au-dessus mémorise `Above` et devient actif quand `H` traverse sa ligne
+  vers le haut ; placé en dessous, il mémorise `Below` et devient actif quand `L`
+  traverse sa ligne vers le bas. Le prix exactement égal au cours courant est
+  refusé puisqu'il ne définit aucun côté à traverser. Seul un glisser commencé sur
+  le nom
+  `BUY LIMIT #N` ou `SELL LIMIT #N` déplace un ordre en attente, sans pouvoir
+  rester égal au prix courant ni invalider ses axes SL/TP. Si le glisser traverse
+  le cours courant, le sens `Above`/`Below` est inversé. Dès son déclenchement,
+  l'ordre devient `Active`, son déplacement est verrouillé et son cycle SL/TP
+  commence à l'évaluation suivante afin de ne pas attribuer au trade un mouvement
+  antérieur au déclenchement dans la même bougie. La ligne et l'étiquette de
+  l'axe ne démarrent jamais ce déplacement. Chaque ordre possède une fermeture
+  Lucide `X` visible,
+  dont la couleur suit exactement le texte contrasté de l'étiquette. Le groupe
+  nom/boutons est aligné à gauche du graphique. Les boutons Lucide `Shield` jaune
+  et `Target` vert créent par glisser un axe horizontal au prix fixed-point exact
+  du curseur. Chaque axe enfant possède son propre libellé coloré, se déplace par
+  glisser de ce libellé et se supprime avec son propre `X`. Il existe au maximum
+  un axe de chaque couleur par ordre bleu ; un nouveau glisser depuis le même
+  bouton déplace l'axe existant. Fermer le `X` bleu supprime l'ordre et ses axes
+  jaune/vert en cascade. `Close all orders` supprime tous les ordres et axes sans
+  recalculer les données de marché. Les icônes d'action officielles Lucide sont
+  recolorées au niveau de leurs traits. Le `X` de fermeture reprend directement
+  la géométrie à deux diagonales du SVG Lucide fourni, avec un trait arrondi de
+  3 px dans la même couleur contrastée que le texte, afin de rester visible avec
+  tous les moteurs de rendu Avalonia.
+  Lorsque le prix d'un ordre ou d'un axe sort verticalement de la vue, son groupe
+  de commandes est contraint au bord supérieur ou inférieur du graphique : le
+  bouton `X` reste donc accessible pendant un pan ou un zoom.
+- Une bougie OHLC décrit quatre prix fixed-point : `O` (`Open`) est le prix
+  d'ouverture, `H` (`High`) le prix le plus haut atteint et donc l'extrémité de
+  la mèche haute, `L` (`Low`) le prix le plus bas et donc l'extrémité de la mèche
+  basse, et `C` (`Close`) le prix de clôture. Le corps relie `O` à `C`. Selon le
+  déplacement du prix, `H` ou `L` peut être égal à `O` ou à `C` et la mèche
+  correspondante est alors absente.
+- Après chaque avance positive réussie de `StepReplay`, commune au bouton Next
+  et à Play, les ordres sont évalués sur la bougie qui vient d'être révélée ou
+  actualisée. `H` et `L` détectent immédiatement, dans ce même pas, les traversées
+  Limit et les contacts avec SL/TP, y compris les deux protections dans une même
+  bougie. Cette règle s'applique aussi à une bougie partielle lorsque le pas de
+  replay est inférieur au timeframe affiché. `C` fournit le prix courant et la
+  plus-value ou moins-value latente. Un Buy est positif au-dessus de son entrée,
+  négatif en dessous et neutre à égalité ; un Sell applique exactement le sens
+  inverse. Une tentative qui n'avance pas la timeline ne réévalue pas les ordres.
+- Un Buy actif n'accepte qu'un SL strictement sous son entrée et un TP strictement
+  au-dessus. Pour un Sell, le SL doit être au-dessus et le TP en dessous. Une
+  position invalide n'ajoute ni ne déplace l'axe concerné. SL et TP restent
+  optionnels et l'ordre reste actif tant qu'aucune limite existante n'est
+  atteinte ou qu'il n'est pas fermé manuellement. Ces règles sont identiques
+  pour un Market actif et un Limit après son déclenchement.
+- Les résultats utilisent un stockage signé compact : `-1` signifie que SL et
+  TP ont été touchés dans la même bougie (`Invalid`), `0` un déclenchement SL et
+  `1` un déclenchement TP. Une clôture manuelle est enregistrée séparément avec
+  son prix de sortie et sa plus-value ou moins-value réalisée. Tout résultat
+  automatique supprime l'ordre Market parent et ses axes SL/TP en cascade.
+- Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
+  variantes standard, accentuée, neutre, jaune et verte prennent exactement la
+  couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement
+  noirs ou blancs selon le meilleur contraste. Elles partagent le même rayon
+  arrondi, la même typographie et les mêmes règles de mesure.
 - Les boutons de timeframe placés près du sélecteur de dataset pilotent le
   timeframe affiché. Le sélecteur de timeframe du dock inférieur est réservé au
   pas de lecture et reste indépendant du graphique, tout comme le sélecteur de
-  vitesse (`x0.01` à `x100`). Ces contrôles reprennent le même fond, la même
+  vitesse (`x0.2` à `x100`). Ces contrôles reprennent le même fond, la même
   hauteur, le même rayon et l'absence de bordure du sélecteur de dataset.
 - Un glisser horizontal directement sur l'axe X étire ou comprime l'échelle du
   temps. Le timestamp situé sous le point d'ancrage reste fixe, comme avec la
@@ -191,18 +283,23 @@ de conserver des différences révisables.
 - Le dock inférieur place Rewind tout à gauche, puis les emplacements réservés
   `Previous`, `Play` et `Next`, le saut de date, la vitesse et le pas de lecture.
   `Previous` et `Next` déplacent la limite du replay d'un pas choisi dans le
-  sélecteur inférieur, indépendamment du timeframe affiché. Play est une bascule
-  visuelle active : son icône devient `Pause` au
-  premier clic puis revient à `Play` au clic suivant. Les sélecteurs inférieurs
-  n'altèrent jamais le timeframe affiché et aucun texte d'aide redondant
-  n'occupe le dock.
+  sélecteur inférieur, indépendamment du timeframe affiché. Play appelle cette
+  même action Next en continu : `x0.2` signifie un pas toutes les 5 secondes,
+  `x0.5` un pas toutes les 2 secondes, `x1` un pas par seconde et `xN`, N pas
+  par seconde. Son icône devient `Pause`, Next est désactivé pendant la lecture,
+  puis tous deux retrouvent leur état initial à la pause. La lecture s'arrête
+  automatiquement lorsqu'aucun pas supplémentaire n'est possible. Les
+  sélecteurs inférieurs n'altèrent jamais le timeframe affiché et aucun texte
+  d'aide redondant n'occupe le dock.
 - Lorsque le pas de replay égale le timeframe affiché, Next révèle exactement
   une bougie. Lorsqu'il est supérieur, toutes les bougies d'affichage couvertes
   par ce pas sont révélées. Lorsqu'il est inférieur, `ReplayTimeline` reconstruit
   OHLCV depuis le dataset source le plus fin jusqu'à la limite courante : la
   dernière bougie reste en formation et évolue sans lire ses données futures.
   Previous applique exactement le déplacement inverse. Ces actions conservent
-  le centre et les zooms du graphique.
+  le centre et les zooms du graphique. Les bornes de la timeline source sont
+  mises en cache à sa configuration afin que chaque pas Play ne relise pas les
+  fichiers de début et de fin.
 - Le bouton Lucide `Bug`, placé à droite de Settings dans le header, ouvre un
   panneau de navigation technique. Ses contrôles `DebugPreviousButton` et
   `DebugNextButton` portent seuls l'ancien comportement de chargement des

@@ -73,6 +73,26 @@
       <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
       <Setter Property="Background" Value="{DynamicResource Color.Background}" />
     </Style>
+    <Style Selector="Button.order-ticket">
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.order-ticket:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+    </Style>
+    <Style Selector="Button.order-ticket.sell">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />
+    </Style>
+    <Style Selector="Button.order-ticket.buy">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Positive}" />
+    </Style>
     <Style Selector="ComboBox.terminal">
       <Setter Property="Height" Value="28" />
       <Setter Property="Padding" Value="8,0" />
@@ -171,6 +191,16 @@
           <ContextMenu Classes="chart-context">
             <MenuItem Header="Reset chart view"
                       Click="ResetChartView_Click" />
+            <MenuItem Header="Buy market"
+                      Click="BuyMarketOrder_Click" />
+            <MenuItem Header="Sell market"
+                      Click="SellMarketOrder_Click" />
+            <MenuItem Header="Buy limit"
+                      Click="BuyLimitOrder_Click" />
+            <MenuItem Header="Sell limit"
+                      Click="SellLimitOrder_Click" />
+            <MenuItem Header="Close all orders"
+                      Click="CloseAllSimulatedOrders_Click" />
           </ContextMenu>
         </controls:CandleChartControl.ContextMenu>
       </controls:CandleChartControl>
@@ -182,6 +212,18 @@
                     SelectionChanged="DatasetSelector_SelectionChanged"
                     ToolTip.Tip="Select the base candle dataset"
                     AutomationProperties.Name="Base dataset" />
+          <Button x:Name="SellOrderTicketButton"
+                  Classes="order-ticket sell"
+                  Content="Sell"
+                  Click="OpenSellOrderTicket_Click"
+                  ToolTip.Tip="Open a simulated sell order ticket"
+                  AutomationProperties.Name="Open sell order ticket" />
+          <Button x:Name="BuyOrderTicketButton"
+                  Classes="order-ticket buy"
+                  Content="Buy"
+                  Click="OpenBuyOrderTicket_Click"
+                  ToolTip.Tip="Open a simulated buy order ticket"
+                  AutomationProperties.Name="Open buy order ticket" />
           <StackPanel x:Name="TimeframeQuickButtons"
                       Orientation="Horizontal" />
         </StackPanel>
@@ -232,6 +274,13 @@
                      Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
         </StackPanel>
       </StackPanel>
+      <controls:OrderTicketControl x:Name="OrderTicket"
+                                   Width="390"
+                                   Height="675"
+                                   Margin="78,50,0,0"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Top"
+                                   ZIndex="20" />
       <Border Margin="0,12,12,0" Padding="8,5" HorizontalAlignment="Right"
               VerticalAlignment="Top" Background="{DynamicResource Color.Background}"
               CornerRadius="{StaticResource Radius.Control}" IsHitTestVisible="False">
@@ -449,6 +498,7 @@
                     Classes="timeframe chart-selector"
                     Width="76"
                     Margin="6,0,0,0"
+                    SelectionChanged="ReplaySpeedSelector_SelectionChanged"
                     ToolTip.Tip="Replay speed"
                     AutomationProperties.Name="Replay speed" />
           <ComboBox x:Name="ReplayTimeframeSelector"

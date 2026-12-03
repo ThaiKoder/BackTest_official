@@ -39,11 +39,68 @@ public sealed partial class CandleChartControl
     {
         base.OnPointerPressed(e);
 
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-            return;
-
+        PointerPoint currentPoint = e.GetCurrentPoint(this);
         var plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
         var p = e.GetPosition(this);
+
+        if (currentPoint.Properties.IsRightButtonPressed)
+        {
+            CaptureContextMenuPrice(p, plot);
+            return;
+        }
+
+        if (!currentPoint.Properties.IsLeftButtonPressed)
+            return;
+
+        if (_simulatedOrders.TryCloseAt(
+                p,
+                plot,
+                price => PriceToYForCurrentView(price, plot),
+                GetLastDisplayedCloseFixed()))
+        {
+            SynchronizeClosedLimitDraftAxes();
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (_simulatedOrders.TryBeginMove(
+                p,
+                plot,
+                price => PriceToYForCurrentView(price, plot),
+                out long orderId))
+        {
+            _movingLimitOrderId = orderId;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        if (_simulatedOrders.TryBeginAxisMove(
+                p,
+                plot,
+                price => PriceToYForCurrentView(price, plot),
+                out long axisParentOrderId,
+                out SimulatedOrderAxisKind axisKind))
+        {
+            _movingChildAxis = (axisParentOrderId, axisKind);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        if (_simulatedOrders.TryBeginAxisDrag(
+                p,
+                plot,
+                price => PriceToYForCurrentView(price, plot),
+                out long reservedOrderId,
+                out int actionIndex))
+        {
+            _draggedOrderAxis = (reservedOrderId, actionIndex);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
 
         // met à jour le crosshair immédiatement
         UpdateHoveredCandleForPointer(p, plot);
@@ -100,6 +157,9 @@ public sealed partial class CandleChartControl
         _isPanning = false;
         _isZoomingX = false;
         _isZoomingY = false;
+        _movingLimitOrderId = null;
+        _draggedOrderAxis = null;
+        _movingChildAxis = null;
         e.Pointer.Capture(null);
 
         var plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
@@ -120,6 +180,65 @@ public sealed partial class CandleChartControl
 
         var plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
         var p = e.GetPosition(this);
+
+        if (_draggedOrderAxis is { } draggedAxis)
+        {
+            SimulatedOrderAxisKind kind = draggedAxis.ActionIndex == 0
+                ? SimulatedOrderAxisKind.StopLoss
+                : SimulatedOrderAxisKind.TakeProfit;
+            long priceFixed = PriceAtYToFixed(
+                Math.Clamp(p.Y, plot.Top, plot.Bottom),
+                plot);
+            if (!TrySetLimitDraftAxis(draggedAxis.OrderId, kind, priceFixed))
+            {
+                _simulatedOrders.SetAxisPrice(
+                    draggedAxis.OrderId,
+                    kind,
+                    priceFixed);
+            }
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (_movingChildAxis is { } movingAxis)
+        {
+            long priceFixed = PriceAtYToFixed(
+                Math.Clamp(p.Y, plot.Top, plot.Bottom),
+                plot);
+            if (!TrySetLimitDraftAxis(
+                    movingAxis.ParentOrderId,
+                    movingAxis.Kind,
+                    priceFixed))
+            {
+                _simulatedOrders.MoveAxis(
+                    movingAxis.ParentOrderId,
+                    movingAxis.Kind,
+                    priceFixed);
+            }
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (_movingLimitOrderId is long movingOrderId)
+        {
+            long priceFixed = PriceAtYToFixed(
+                Math.Clamp(p.Y, plot.Top, plot.Bottom),
+                plot);
+            bool moved = _simulatedOrders.Move(
+                movingOrderId,
+                priceFixed,
+                GetLastDisplayedCloseFixed());
+            if (moved && movingOrderId == _limitDraftOrderId)
+            {
+                SynchronizeLimitDraftAxes();
+                LimitDraftPriceChanged?.Invoke(priceFixed);
+            }
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
 
         // Mise à jour crosshair
         bool wasInPlot = _crosshair.IsVisible;

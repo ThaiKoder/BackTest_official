@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
 using System;
-using System.Globalization;
 
 namespace BacktestApp.Controls;
 
@@ -38,18 +37,6 @@ internal sealed class ChartCrosshair
         new SolidColorBrush(ChartPalette.Accent),
         1);
 
-    private static readonly IBrush StandardLabelBackground =
-        new SolidColorBrush(ChartPalette.Text);
-
-    private static readonly IBrush StandardLabelForeground =
-        new SolidColorBrush(ChartPalette.Background);
-
-    private static readonly IBrush RewindLabelBackground =
-        new SolidColorBrush(ChartPalette.Accent);
-
-    private static readonly IBrush RewindLabelForeground =
-        new SolidColorBrush(ChartPalette.OnAccent);
-
     private static readonly Color RewindShadeColor =
         Color.FromArgb(RewindShadeAlpha, 0, 0, 0);
 
@@ -61,25 +48,26 @@ internal sealed class ChartCrosshair
     public Point PointerPosition { get; private set; }
     public int HoveredCandleIndex { get; private set; } = -1;
 
-    public ChartCrosshairStyle Style => Mode == ChartCrosshairMode.Rewind
-        ? new ChartCrosshairStyle(
-            true,
-            false,
-            false,
-            ChartPalette.Accent,
-            ChartPalette.Accent,
-            ChartPalette.OnAccent,
-            true,
-            RewindShadeColor)
-        : new ChartCrosshairStyle(
-            true,
-            true,
-            true,
-            ChartPalette.Text,
-            ChartPalette.Text,
-            ChartPalette.Background,
-            false,
-            Colors.Transparent);
+    public ChartCrosshairStyle Style
+    {
+        get
+        {
+            bool rewind = Mode == ChartCrosshairMode.Rewind;
+            ChartAxisLabelStyle labelStyle = ChartAxisLabelRenderer.Shared.GetStyle(
+                rewind
+                    ? ChartAxisLabelVariant.Accent
+                    : ChartAxisLabelVariant.Standard);
+            return new ChartCrosshairStyle(
+                true,
+                !rewind,
+                !rewind,
+                rewind ? ChartPalette.Accent : ChartPalette.Text,
+                labelStyle.Background,
+                labelStyle.Foreground,
+                rewind,
+                rewind ? RewindShadeColor : Colors.Transparent);
+        }
+    }
 
     public void UpdatePointer(Point position, bool isVisible, int hoveredCandleIndex)
     {
@@ -144,25 +132,23 @@ internal sealed class ChartCrosshair
         if (!IsVisible || HoveredCandleIndex < 0 || string.IsNullOrEmpty(label))
             return;
 
-        IBrush labelBackground = Mode == ChartCrosshairMode.Rewind
-            ? RewindLabelBackground
-            : StandardLabelBackground;
-        IBrush labelForeground = Mode == ChartCrosshairMode.Rewind
-            ? RewindLabelForeground
-            : StandardLabelForeground;
-        var text = new FormattedText(
+        ChartAxisLabelVariant variant = Mode == ChartCrosshairMode.Rewind
+            ? ChartAxisLabelVariant.Accent
+            : ChartAxisLabelVariant.Standard;
+        ChartAxisLabelRenderer renderer = ChartAxisLabelRenderer.Shared;
+        renderer.DrawMeasured(
+            context,
             label,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface("Inter"),
-            10,
-            labelForeground);
-        double width = text.Width + 10;
-        double height = Math.Max(15, text.Height + 2);
-        double maxLeft = Math.Max(plot.Left, plot.Right - width);
-        double left = Math.Clamp(centerX - width / 2, plot.Left, maxLeft);
-        var labelRect = new Rect(left, plot.Bottom, width, height);
-        context.FillRectangle(labelBackground, labelRect);
-        context.DrawText(text, new Point(left + 5, plot.Bottom + (height - text.Height) / 2));
+            variant,
+            size =>
+            {
+                double maxLeft = Math.Max(plot.Left, plot.Right - size.Width);
+                double left = Math.Clamp(
+                    centerX - size.Width / 2,
+                    plot.Left,
+                    maxLeft);
+                return new Rect(left, plot.Bottom, size.Width, size.Height);
+            },
+            centerText: true);
     }
 }

@@ -37,6 +37,8 @@ internal static class ChartPalette
     internal static readonly Color PreviousDayLow = Color.FromRgb(0xFF, 0x8C, 0x00);
     internal static readonly Color SwingHigh = Color.FromRgb(0xFF, 0x50, 0x50);
     internal static readonly Color SwingLow = Color.FromRgb(0x50, 0xAA, 0xFF);
+    internal static readonly Color SimulatedOrderYellow = Color.FromRgb(0xD6, 0xA9, 0x3A);
+    internal static readonly Color SimulatedOrderGreen = Color.FromRgb(0x2D, 0xAD, 0x72);
 
     internal static Color WithAlpha(byte alpha, Color color) =>
         Color.FromArgb(alpha, color.R, color.G, color.B);

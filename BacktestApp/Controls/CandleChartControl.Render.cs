@@ -44,12 +44,6 @@ public sealed partial class CandleChartControl
             1,
             dashStyle: new DashStyle(new double[] { 2, 2 }, 0));
 
-    private static readonly IBrush CurrentPriceLabelBrush =
-        new SolidColorBrush(ChartPalette.Text);
-
-    private static readonly IBrush CurrentPriceTextBrush =
-        new SolidColorBrush(ChartPalette.Background);
-
     private static readonly double[] NicePriceSteps =
     {
         0.0001, 0.0002, 0.0005,
@@ -172,6 +166,11 @@ public sealed partial class CandleChartControl
         }
 
         DrawCurrentPrice(ctx, plot);
+        _simulatedOrders.Render(
+            ctx,
+            plot,
+            price => PriceToY(price, plot),
+            price => FormatYAxisLabel(price, _yTickStepPrice));
         DrawCrosshairDateLabel(ctx, plot);
     }
 
@@ -212,17 +211,16 @@ public sealed partial class CandleChartControl
         ctx.DrawLine(CurrentPricePen, new Point(plot.Left, y), new Point(plot.Right, y));
 
         string label = FormatYAxisLabel(price, _yTickStepPrice);
-        var text = new FormattedText(
+        ChartAxisLabelRenderer renderer = ChartAxisLabelRenderer.Shared;
+        renderer.DrawMeasured(
+            ctx,
             label,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface("Inter"),
-            10,
-            CurrentPriceTextBrush);
-        double labelHeight = Math.Max(15, text.Height + 2);
-        var labelRect = new Rect(0, y - labelHeight / 2, plot.Left - 2, labelHeight);
-        ctx.FillRectangle(CurrentPriceLabelBrush, labelRect);
-        ctx.DrawText(text, new Point(4, y - text.Height / 2));
+            ChartAxisLabelVariant.Standard,
+            size => new Rect(
+                0,
+                y - size.Height / 2,
+                plot.Left - 2,
+                size.Height));
     }
 
     private double GetCrosshairX(Rect plot)

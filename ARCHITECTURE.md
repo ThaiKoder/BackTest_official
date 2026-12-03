@@ -50,6 +50,24 @@ registre.
 | `ChartCrosshairStyle` | `BacktestApp/Controls/ChartCrosshair.cs` | Décrire de façon immuable les axes, le trait, la palette du libellé et le voile latéral rendus pour un mode. | Fournit un contrat observable et testable sans exposer les objets de dessin internes. |
 | `ChartReplayState` | `BacktestApp/Controls/ChartReplayState.cs` | Encapsuler la limite temporelle visible du replay sans tronquer le buffer chargé. | Empêche toute donnée future d'atteindre le rendu, le survol, l'auto-échelle ou les indicateurs après un saut Rewind. |
 | `ReplayTimeline` | `BacktestApp/Controls/ReplayTimeline.cs` | Lire la timeline OHLCV source la plus fine et agréger la portion réellement écoulée d'une bougie en formation. | Sépare les accès binaires et le calcul OHLCV partiel de l'orchestration graphique de `CandleChartControl`. |
+| `ReplayPlaybackController` | `BacktestApp/Controls/ReplayPlaybackController.cs` | Cadencer l'action Next du replay et porter son état Play/Pause ainsi que sa vitesse. | Isole la planification Avalonia de la fenêtre et réutilise l'unique logique temporelle de `CandleChartControl.StepReplay`. |
+| `ChartAxisLabelVariant` | `BacktestApp/Controls/ChartAxisLabelRenderer.cs` | Identifier les variantes standard, accentuée, neutre, jaune et verte des étiquettes du graphique. | Conserve les différences de palette sans dupliquer leur géométrie. |
+| `ChartAxisLabelStyle` | `BacktestApp/Controls/ChartAxisLabelRenderer.cs` | Décrire immuablement couleurs, typographie, espacements et rayon d'une étiquette d'axe. | Rend les variantes observables et testables sans valeurs dispersées. |
+| `ChartAxisLabelRenderer` | `BacktestApp/Controls/ChartAxisLabelRenderer.cs` | Mesurer et dessiner toutes les étiquettes d'axe avec une géométrie arrondie commune et un texte noir/blanc contrasté. | Uniformise le prix courant, le crosshair, Rewind et les ordres tout en dérivant le fond de la couleur de leur axe. |
+| `SimulatedOrderKind` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer explicitement les simulations Market et Limit. | Évite des branches fondées sur les libellés et porte leurs différences de comportement. |
+| `SimulatedOrderSide` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Porter la direction Buy ou Sell avec une valeur signée compacte. | Permet de calculer le résultat directionnel sans booléen ambigu. |
+| `SimulatedOrderValueState` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Représenter l'état latent négatif, neutre ou positif sur un octet signé. | Évite de recalculer le signe du résultat lors du rendu futur. |
+| `SimulatedOrderStatus` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer un brouillon Limit, un ordre en attente et un ordre actif sur un octet signé. | Empêche l'évaluation avant confirmation et verrouille le déplacement après franchissement sans confondre type et cycle de vie. |
+| `SimulatedOrderTriggerDirection` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Mémoriser si un Limit attend une traversée au-dessus ou en dessous du prix courant. | Découple le sens de déclenchement de la direction Buy/Sell et permet de placer chaque type des deux côtés du cours. |
+| `SimulatedOrderOutcome` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Encoder `Invalid=-1`, `StopLoss=0`, `TakeProfit=1` et la clôture manuelle. | Fournit un résultat métier compact, explicite et stable pour l'historique. |
+| `SimulatedOrder` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Représenter immuablement un ordre simulé avec identité, type, direction, état, prix et résultat latent fixed-point. | Préserve les invariants : Market actif et fixe, Limit déplaçable uniquement tant qu'il est en attente. |
+| `CompletedSimulatedOrder` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver le type, l'entrée, la sortie, le résultat réalisé et la cause de fin d'un ordre actif. | Enregistre SL, TP, état invalide ou clôture manuelle après le retrait de l'overlay. |
+| `SimulatedOrderAxisKind` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer les axes enfants Stop Loss jaune et Take Profit vert. | Fournit une identité stable pour valider, déplacer ou supprimer chaque limite sans duplication. |
+| `SimulatedOrderAxis` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver immuablement l'ordre parent, le rôle SL/TP et le prix fixed-point d'un axe auxiliaire. | Rend explicite la propriété des limites et permet leur suppression en cascade avec l'ordre bleu. |
+| `SimulatedOrderOverlay` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Gérer, évaluer, rendre, déplacer et fermer les ordres et leurs limites à partir des prix OHLC déjà chargés. | Isole le cycle de vie des ordres sans recalculer les données de marché ni conserver des zones de clic obsolètes. |
+
+| `OrderTicketType` | `BacktestApp/Controls/OrderTicketControl.cs` | Identifier les modes Market, Limit et Stop sélectionnables dans le ticket d'ordre. | Remplace des libellés interprétés par un état compact et explicite. |
+| `OrderTicketControl` | `BacktestApp/Controls/OrderTicketControl.cs` | Porter l'état, les zones interactives, le déplacement et le rendu dessiné du ticket d'ordre Buy/Sell. | Une seule instance réutilisable conserve la charte du graphique sans dupliquer une fenêtre ou disperser son état dans `MainWindow`; elle délègue l'exécution au moteur d'ordres existant. |
 
 ## Objets graphiques structurants existants
 
@@ -59,6 +77,10 @@ registre.
 | `ChartCrosshair` | Objet avec état chargé du crosshair standard, du mode Rewind, du voile temporel et du libellé de l'axe X. |
 | `ChartReplayState` | Filtre temporel avec état séparant les données préchargées des bougies autorisées à l'affichage. |
 | `ReplayTimeline` | Source locale du replay permettant de reconstruire une bougie partielle sans exposer ses données futures. |
+| `ReplayPlaybackController` | Contrôleur de lecture continue qui transforme une vitesse en cadence de pas Next, sans logique de marché dupliquée. |
+| `ChartAxisLabelRenderer` | Objet partagé des étiquettes d'axe, avec rayon commun et variantes de palette explicites. |
+| `SimulatedOrderOverlay` | Objet graphique avec état chargé des lignes Market/Limit, des axes auxiliaires jaune/vert, de leurs libellés et de leurs interactions. |
+| `OrderTicketControl` | Contrôle Avalonia dessiné et déplaçable qui présente, édite et valide un ticket Buy/Sell unique au-dessus du graphique. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |

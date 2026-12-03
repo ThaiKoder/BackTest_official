@@ -16,6 +16,9 @@ internal sealed class ReplayTimeline : IDisposable
     private string _timeframeSlug = string.Empty;
     private int _sourceIntervalSeconds;
     private int _openFileIndex = -1;
+    private bool _hasBounds;
+    private long _firstTimestampNs;
+    private long _lastTimestampNs;
 
     public bool IsConfigured => _sourceIntervalSeconds > 0 && _files.Count > 0;
     public int SourceIntervalSeconds => _sourceIntervalSeconds;
@@ -41,14 +44,23 @@ internal sealed class ReplayTimeline : IDisposable
         _directory = fullDirectory;
         _timeframeSlug = timeframeSlug;
         _sourceIntervalSeconds = sourceIntervalSeconds;
+        CacheBounds();
     }
 
     public bool TryGetBounds(out long firstTimestampNs, out long lastTimestampNs)
     {
-        firstTimestampNs = 0;
-        lastTimestampNs = 0;
+        firstTimestampNs = _firstTimestampNs;
+        lastTimestampNs = _lastTimestampNs;
+        return _hasBounds;
+    }
+
+    private void CacheBounds()
+    {
+        _hasBounds = false;
+        _firstTimestampNs = 0;
+        _lastTimestampNs = 0;
         if (!IsConfigured)
-            return false;
+            return;
 
         CandleChartControl.CandleIndex.CandleItem? first = null;
         for (int fileIndex = 0; fileIndex < _files.Count && first is null; fileIndex++)
@@ -69,14 +81,14 @@ internal sealed class ReplayTimeline : IDisposable
         }
 
         if (first is null || last is null)
-            return false;
+            return;
 
-        firstTimestampNs = first.Ts;
-        lastTimestampNs = checked(
+        _firstTimestampNs = first.Ts;
+        _lastTimestampNs = checked(
             last.Ts +
             (long)_sourceIntervalSeconds * MarketDataFormat.NanosecondsPerSecond -
             1);
-        return true;
+        _hasBounds = true;
     }
 
     public bool TryAggregate(
@@ -234,5 +246,8 @@ internal sealed class ReplayTimeline : IDisposable
         _files.Dispose();
         _openFileIndex = -1;
         _sourceIntervalSeconds = 0;
+        _hasBounds = false;
+        _firstTimestampNs = 0;
+        _lastTimestampNs = 0;
     }
 }
