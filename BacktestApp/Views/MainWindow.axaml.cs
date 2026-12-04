@@ -700,13 +700,15 @@ namespace BacktestApp.Views
                     _chart?.PlaceMarketOrderAtLastDisplayedPrice(
                         OrderTicket.SelectedSide,
                         stopLossTicks: OrderTicket.EnabledStopLossTicks,
-                        takeProfitTicks: OrderTicket.EnabledTakeProfitTicks) == true,
+                        takeProfitTicks: OrderTicket.EnabledTakeProfitTicks,
+                        quantity: OrderTicket.Quantity) == true,
                 OrderTicketType.Limit =>
                     _chart?.ConfirmLimitDraft(
                         OrderTicket.SelectedSide,
                         OrderTicket.EntryPriceFixed,
                         OrderTicket.EnabledStopLossTicks,
-                        OrderTicket.EnabledTakeProfitTicks) == true,
+                        OrderTicket.EnabledTakeProfitTicks,
+                        OrderTicket.Quantity) == true,
                 _ => false
             };
             if (!submitted)
@@ -727,7 +729,8 @@ namespace BacktestApp.Views
             {
                 _chart.BeginOrUpdateLimitDraft(
                     OrderTicket.SelectedSide,
-                    OrderTicket.EntryPriceFixed);
+                    OrderTicket.EntryPriceFixed,
+                    OrderTicket.Quantity);
                 _chart.SynchronizeLimitDraftExits(
                     OrderTicket.EnabledStopLossTicks,
                     OrderTicket.EnabledTakeProfitTicks);

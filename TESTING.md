@@ -169,6 +169,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   recoloration effective des traits issus des géométries Lucide. Une vérification
   dédiée impose au `X` deux diagonales non nulles, contenues dans son bouton, avec
   une épaisseur visible de 3 px.
+  La suite vérifie aussi les libellés potentiels `SL -500 USD` et
+  `TP +500 USD` pour Market/Limit et Buy/Sell, puis leur recalcul après le
+  déplacement d'un axe.
 - `SimulatedOrderLifecycleTests` couvre les signes opposés des résultats Buy/Sell,
   les placements SL/TP valides et invalides des deux côtés (égalité comprise),
   leur caractère optionnel, les déclenchements par `H`/`L`, l'état invalide
@@ -310,8 +313,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 316 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ vingt-sept secondes hors compilation.
+- 317 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ vingt-trois secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

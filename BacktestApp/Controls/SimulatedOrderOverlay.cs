@@ -60,6 +60,8 @@ internal sealed record SimulatedOrder(
     SimulatedOrderValueState ValueState,
     long UnrealizedPnlFixed)
 {
+    public int Quantity { get; init; } = 1;
+
     public bool CanMove =>
         Kind == SimulatedOrderKind.Limit && Status != SimulatedOrderStatus.Active;
 }
@@ -107,7 +109,7 @@ internal sealed class SimulatedOrderOverlay
 {
     private const double OrderLabelHeight = 22;
     private const double OrderNameWidth = 116;
-    private const double AxisNameWidth = 72;
+    private const double AxisNameWidth = 120;
     private const double ButtonWidth = 22;
     private const double ElementSpacing = 3;
     private const double CloseIconHalfSize = 5;
@@ -166,40 +168,45 @@ internal sealed class SimulatedOrderOverlay
 
     public SimulatedOrder AddMarket(
         SimulatedOrderSide side,
-        long priceFixed)
+        long priceFixed,
+        int quantity = 1)
         => Add(
             SimulatedOrderKind.Market,
             side,
             priceFixed,
             SimulatedOrderStatus.Active,
-            triggerDirection: null);
+            triggerDirection: null,
+            quantity);
 
     public SimulatedOrder AddMarket(
         SimulatedOrderSide side,
         long priceFixed,
         long tickSizeFixed,
         int? stopLossTicks,
-        int? takeProfitTicks)
+        int? takeProfitTicks,
+        int quantity = 1)
     {
         ValidateExitConfiguration(
             tickSizeFixed,
             stopLossTicks,
             takeProfitTicks);
-        SimulatedOrder order = AddMarket(side, priceFixed);
+        SimulatedOrder order = AddMarket(side, priceFixed, quantity);
         AddExitAxes(order, tickSizeFixed, stopLossTicks, takeProfitTicks);
         return order;
     }
 
     public SimulatedOrder AddLimitDraft(
         SimulatedOrderSide side,
-        long priceFixed)
+        long priceFixed,
+        int quantity = 1)
     {
         SimulatedOrder draft = Add(
             SimulatedOrderKind.Limit,
             side,
             priceFixed,
             SimulatedOrderStatus.Draft,
-            triggerDirection: null);
+            triggerDirection: null,
+            quantity);
         int index = _orders.Count - 1;
         draft = draft with { Label = $"{side.ToString().ToUpperInvariant()} LIMIT DRAFT" };
         _orders[index] = draft;
@@ -210,8 +217,12 @@ internal sealed class SimulatedOrderOverlay
         long orderId,
         SimulatedOrderSide side,
         long priceFixed,
-        long currentPriceFixed)
+        long currentPriceFixed,
+        int quantity = 1)
     {
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(quantity));
+
         int index = _orders.FindIndex(order =>
             order.Id == orderId && order.Status == SimulatedOrderStatus.Draft);
         if (index < 0)
@@ -225,6 +236,7 @@ internal sealed class SimulatedOrderOverlay
         {
             Side = side,
             PriceFixed = priceFixed,
+            Quantity = quantity,
             Label = $"{side.ToString().ToUpperInvariant()} LIMIT DRAFT",
             TriggerDirection = direction
         };
@@ -293,7 +305,8 @@ internal sealed class SimulatedOrderOverlay
         SimulatedOrderSide side,
         long limitPriceFixed,
         long currentPriceFixed,
-        out SimulatedOrder? order)
+        out SimulatedOrder? order,
+        int quantity = 1)
     {
         if (!TryGetTriggerDirection(
                 limitPriceFixed,
@@ -309,7 +322,8 @@ internal sealed class SimulatedOrderOverlay
             side,
             limitPriceFixed,
             SimulatedOrderStatus.Pending,
-            triggerDirection);
+            triggerDirection,
+            quantity);
         return true;
     }
 
@@ -318,8 +332,12 @@ internal sealed class SimulatedOrderOverlay
         SimulatedOrderSide? side,
         long priceFixed,
         SimulatedOrderStatus status,
-        SimulatedOrderTriggerDirection? triggerDirection)
+        SimulatedOrderTriggerDirection? triggerDirection,
+        int quantity)
     {
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(quantity));
+
         long id = _nextId++;
         string prefix = side is null
             ? kind.ToString().ToUpperInvariant()
@@ -333,7 +351,10 @@ internal sealed class SimulatedOrderOverlay
             status,
             triggerDirection,
             SimulatedOrderValueState.Neutral,
-            0);
+            0)
+        {
+            Quantity = quantity
+        };
         _orders.Add(order);
         return order;
     }
@@ -903,7 +924,7 @@ internal sealed class SimulatedOrderOverlay
         ChartAxisLabelRenderer renderer = ChartAxisLabelRenderer.Shared;
         renderer.Draw(
             context,
-            axis.Kind == SimulatedOrderAxisKind.StopLoss ? "SL" : "TP",
+            GetAxisLabel(axis.ParentOrderId, axis.Kind),
             nameBounds,
             variant);
 
@@ -960,6 +981,26 @@ internal sealed class SimulatedOrderOverlay
         Rect bounds = GetAxisBounds(axis, plot, priceToY) ??
             throw new InvalidOperationException("Axis is outside the visible plot.");
         return GetAxisNameBounds(bounds).Center;
+    }
+
+    internal string GetAxisLabel(
+        long parentOrderId,
+        SimulatedOrderAxisKind kind)
+    {
+        SimulatedOrder order = _orders.Single(order =>
+            order.Id == parentOrderId);
+        SimulatedOrderAxis axis = _axes.Single(axis =>
+            axis.ParentOrderId == parentOrderId && axis.Kind == kind);
+        SimulatedOrderSide side = order.Side ??
+            throw new InvalidOperationException(
+                "Potential PnL requires a directional order.");
+        decimal potentialPnl = NqFuturesContract.CalculatePnlUsd(
+            side,
+            order.PriceFixed,
+            axis.PriceFixed,
+            order.Quantity);
+        string prefix = kind == SimulatedOrderAxisKind.StopLoss ? "SL" : "TP";
+        return $"{prefix} {NqFuturesContract.FormatSignedPnlUsd(potentialPnl)}";
     }
 
     internal Point GetAxisCloseTargetCenter(

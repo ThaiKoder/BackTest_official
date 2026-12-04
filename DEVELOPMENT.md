@@ -247,6 +247,11 @@ de conserver des différences révisables.
   la géométrie à deux diagonales du SVG Lucide fourni, avec un trait arrondi de
   3 px dans la même couleur contrastée que le texte, afin de rester visible avec
   tous les moteurs de rendu Avalonia.
+  Les libellés SL et TP affichent également leur résultat potentiel signé en USD,
+  par exemple `SL -500 USD` et `TP +500 USD`. Le calcul commun aux ordres Market
+  et Limit utilise `NqFuturesContract` : tick NQ de `0,25`, valeur de `5 USD` par
+  tick et quantité portée par l'ordre. Tout déplacement d'un axe recalcule ce
+  montant directement depuis les prix fixed-point, sans parcourir les données.
   Lorsque le prix d'un ordre ou d'un axe sort verticalement de la vue, son groupe
   de commandes est contraint au bord supérieur ou inférieur du graphique : le
   bouton `X` reste donc accessible pendant un pan ou un zoom.

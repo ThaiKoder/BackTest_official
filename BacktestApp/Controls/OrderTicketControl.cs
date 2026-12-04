@@ -310,7 +310,12 @@ public sealed class OrderTicketControl : Control
         DrawSurface(context, summary);
         DrawSummaryLine(context, summary, 13, "Trade value", "—");
         DrawSummaryLine(context, summary, 35, "Available margin", "—");
-        DrawSummaryLine(context, summary, 57, "Tick value", "5.00 USD");
+        DrawSummaryLine(
+            context,
+            summary,
+            57,
+            "Tick value",
+            NqFuturesContract.TickValueLabel);
 
         DrawText(
             context,

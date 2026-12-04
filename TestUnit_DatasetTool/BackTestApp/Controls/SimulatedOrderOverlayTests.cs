@@ -129,6 +129,62 @@ public sealed class SimulatedOrderOverlayTests
     }
 
     [AvaloniaFact]
+    public void Market_And_Limit_Exit_Labels_Show_Signed_Potential_Pnl_In_Usd()
+    {
+        const long entry = 26_750L * MarketData.Core.MarketDataFormat.FixedPointScale;
+        const long twentyFivePoints =
+            25L * MarketData.Core.MarketDataFormat.FixedPointScale;
+        var overlay = new SimulatedOrderOverlay();
+        SimulatedOrder market = overlay.AddMarket(
+            SimulatedOrderSide.Buy,
+            entry);
+        Assert.True(overlay.SetAxisPrice(
+            market.Id,
+            SimulatedOrderAxisKind.StopLoss,
+            entry - twentyFivePoints));
+        Assert.True(overlay.SetAxisPrice(
+            market.Id,
+            SimulatedOrderAxisKind.TakeProfit,
+            entry + twentyFivePoints));
+
+        Assert.Equal(
+            "SL -500 USD",
+            overlay.GetAxisLabel(market.Id, SimulatedOrderAxisKind.StopLoss));
+        Assert.Equal(
+            "TP +500 USD",
+            overlay.GetAxisLabel(market.Id, SimulatedOrderAxisKind.TakeProfit));
+
+        Assert.True(overlay.TryAddLimit(
+            SimulatedOrderSide.Sell,
+            entry,
+            entry - MarketData.Core.MarketDataFormat.FixedPointScale,
+            out SimulatedOrder? limit));
+        Assert.True(overlay.SetAxisPrice(
+            limit!.Id,
+            SimulatedOrderAxisKind.StopLoss,
+            entry + twentyFivePoints));
+        Assert.True(overlay.SetAxisPrice(
+            limit.Id,
+            SimulatedOrderAxisKind.TakeProfit,
+            entry - twentyFivePoints));
+
+        Assert.Equal(
+            "SL -500 USD",
+            overlay.GetAxisLabel(limit.Id, SimulatedOrderAxisKind.StopLoss));
+        Assert.Equal(
+            "TP +500 USD",
+            overlay.GetAxisLabel(limit.Id, SimulatedOrderAxisKind.TakeProfit));
+
+        Assert.True(overlay.MoveAxis(
+            limit.Id,
+            SimulatedOrderAxisKind.StopLoss,
+            entry + twentyFivePoints / 2));
+        Assert.Equal(
+            "SL -250 USD",
+            overlay.GetAxisLabel(limit.Id, SimulatedOrderAxisKind.StopLoss));
+    }
+
+    [AvaloniaFact]
     public void Limit_Draft_Stays_Temporary_Until_Confirmed_At_The_Input_Price()
     {
         const long current = 26_750_000_000_000L;

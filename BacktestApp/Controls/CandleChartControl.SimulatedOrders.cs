@@ -8,7 +8,7 @@ namespace BacktestApp.Controls;
 
 public sealed partial class CandleChartControl
 {
-    private const long NqTickSizeFixed = MarketDataFormat.FixedPointScale / 4;
+    private const long NqTickSizeFixed = NqFuturesContract.TickSizeFixed;
 
     private readonly SimulatedOrderOverlay _simulatedOrders = new();
     private long? _contextMenuPriceFixed;
@@ -37,7 +37,8 @@ public sealed partial class CandleChartControl
         SimulatedOrderSide side,
         int? stopLossTicks = null,
         int? takeProfitTicks = null,
-        long tickSizeFixed = NqTickSizeFixed)
+        long tickSizeFixed = NqTickSizeFixed,
+        int quantity = 1)
     {
         int lastDisplayedIndex = GetLastDisplayedCandleIndex();
         if (lastDisplayedIndex < 0)
@@ -48,7 +49,8 @@ public sealed partial class CandleChartControl
             GetC(lastDisplayedIndex),
             tickSizeFixed,
             stopLossTicks,
-            takeProfitTicks);
+            takeProfitTicks,
+            quantity);
         InvalidateVisual();
         return true;
     }
@@ -73,20 +75,25 @@ public sealed partial class CandleChartControl
 
     internal bool BeginOrUpdateLimitDraft(
         SimulatedOrderSide side,
-        long priceFixed)
+        long priceFixed,
+        int quantity = 1)
     {
         if (_limitDraftOrderId is long existingId &&
             _simulatedOrders.UpdateLimitDraft(
                 existingId,
                 side,
                 priceFixed,
-                GetLastDisplayedCloseFixed()))
+                GetLastDisplayedCloseFixed(),
+                quantity))
         {
             InvalidateVisual();
             return true;
         }
 
-        SimulatedOrder draft = _simulatedOrders.AddLimitDraft(side, priceFixed);
+        SimulatedOrder draft = _simulatedOrders.AddLimitDraft(
+            side,
+            priceFixed,
+            quantity);
         _limitDraftOrderId = draft.Id;
         InvalidateVisual();
         return true;
@@ -108,14 +115,16 @@ public sealed partial class CandleChartControl
         SimulatedOrderSide side,
         long priceFixed,
         int? stopLossTicks,
-        int? takeProfitTicks)
+        int? takeProfitTicks,
+        int quantity = 1)
     {
         if (_limitDraftOrderId is not long orderId ||
             !_simulatedOrders.UpdateLimitDraft(
                 orderId,
                 side,
                 priceFixed,
-                GetLastDisplayedCloseFixed()) ||
+                GetLastDisplayedCloseFixed(),
+                quantity) ||
             !_simulatedOrders.ConfirmLimitDraft(
                 orderId,
                 GetLastDisplayedCloseFixed(),
