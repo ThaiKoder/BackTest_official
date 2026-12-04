@@ -201,11 +201,20 @@ de conserver des différences révisables.
   l'ouverture du ticket d'ordre afin de ne pas rogner ses actions, puis restaure
   exactement sa hauteur à la fermeture du ticket.
 - Une bascule de timeframe recharge les bougies autour du timestamp central
-  courant et conserve le centre temporel, les secondes par pixel et la vue Y.
-  Les largeurs restent proportionnelles au temps : à zoom identique, la cellule
-  d'une bougie 5 minutes occupe exactement cinq fois celle d'une bougie 1 minute,
-  dans les deux sens, sans recentrage automatique.
-- Au premier cadrage, l'axe X réserve 90 % de sa largeur à exactement 250
+  courant et conserve le centre temporel et la vue Y. Le zoom X est conservé
+  tant que la nouvelle vue reste dans la limite exceptionnelle. Depuis la
+  condition normale, une timeframe inférieure peut afficher jusqu'à 6 144
+  bougies; depuis une vue déjà exceptionnelle, une timeframe inférieure revient
+  à la cible normale de 1 024. Toute demande supérieure à 6 144 est plafonnée
+  sans recentrage. Hors de ces adaptations, les largeurs restent proportionnelles
+  au temps : à zoom identique, la cellule d'une bougie 5 minutes occupe exactement
+  cinq fois celle d'une bougie 1 minute.
+- `ChartCandleWindowPolicy` centralise les limites du graphique : 1 024 bougies
+  visibles en condition normale, 6 144 au maximum et 512 bougies préchargées de
+  chaque côté. Le buffer circulaire réserve donc 7 168 emplacements fixes. Les
+  boutons Previous/Next du volet Debug déplacent cette fenêtre préchargée sans
+  doublon, sans perte et restaurent le dernier curseur connu de chaque fichier.
+- Au premier cadrage, l'axe X réserve 90 % de sa largeur à exactement 1 024
   bougies continues : la dernière bougie chargée est placée à 90 % de la zone
   du graphique et les 10 % restants restent libres à droite. L'échelle Y est
   calculée uniquement sur les bougies effectivement visibles à l'écran; le plus

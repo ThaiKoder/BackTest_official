@@ -160,15 +160,17 @@ public sealed partial class CandleChartControl
         return 60.0;
     }
 
-    private void ClampZoomToGapWindow()
+    private void ClampZoomToGapWindow(Rect plot)
     {
         double dtSec = EstimateDtSecondsWindow();
 
-        double minPitch = BodyMin + GapMinPx;
         double maxPitch = BodyMax + GapMaxPx;
 
         double minSecondsPerPixel = dtSec / maxPitch;
-        double maxSecondsPerPixel = dtSec / minPitch;
+        double maxSecondsPerPixel = CandleWindowPolicy.SecondsPerPixelForVisibleCount(
+            Math.Max(1, plot.Width),
+            dtSec,
+            CandleWindowPolicy.MaximumVisibleCount);
 
         _secondsPerPixel = Clamp(_secondsPerPixel, minSecondsPerPixel, maxSecondsPerPixel);
     }
@@ -178,6 +180,9 @@ public sealed partial class CandleChartControl
     {
         double dtSec = EstimateDtSecondsWindow();
         double pxPerCandle = dtSec / _secondsPerPixel;
+
+        if (pxPerCandle < GapMinPx + 1.0)
+            return Math.Max(0.5, pxPerCandle * 0.70);
 
         double pxClamped = Clamp(pxPerCandle, GapMinPx + 1.0, GapMaxPx + BodyMax);
         double desired = pxClamped * 0.70;
@@ -192,7 +197,6 @@ public sealed partial class CandleChartControl
     // =========================
     private int GetPrefetchMargin()
     {
-        // 1/4 des données réellement chargées, clampé
-        return ClampInt(_windowLoaded / 4, 10, 60);
+        return Math.Min(CandleWindowPolicy.PreloadCountPerSide, _windowLoaded / 2);
     }
 }

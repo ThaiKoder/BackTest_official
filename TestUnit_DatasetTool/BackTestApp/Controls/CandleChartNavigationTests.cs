@@ -697,18 +697,18 @@ public sealed class CandleChartNavigationTests
     }
 
     [AvaloniaFact]
-    public void Initial_Viewport_Shows_250_Candles_With_Ten_Percent_Right_And_Fifteen_Percent_Price_Margins()
+    public void Initial_Viewport_Shows_1024_Candles_With_Ten_Percent_Right_And_Fifteen_Percent_Price_Margins()
     {
         using var data = new TemporaryBinaryDataset();
         long firstTimestamp = new DateTimeOffset(
             2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
             1_000_000_000L;
-        var candles = Enumerable.Range(0, 400)
+        var candles = Enumerable.Range(0, 1_400)
             .Select(index => new TemporaryBinaryDataset.Candle(
                 firstTimestamp + index * 60_000_000_000L,
                 Open: 1_200,
-                High: index < 150 ? 1_000_000 : 2_000,
-                Low: index < 150 ? 500 : 1_000,
+                High: index < 300 ? 1_000_000 : 2_000,
+                Low: index < 300 ? 500 : 1_000,
                 Close: 1_800,
                 Volume: 100,
                 Symbol: 1))
@@ -736,8 +736,8 @@ public sealed class CandleChartNavigationTests
             });
 
             Assert.Equal(plot.Left + plot.Width * 0.9, lastX, precision: 5);
-            Assert.Equal(250, visibleCount);
-            Assert.Equal(plot.Width * 0.9 / 249, chart.Test_GetCandlePitchPixels(), precision: 5);
+            Assert.Equal(1_024, visibleCount);
+            Assert.Equal(plot.Width * 0.9 / 1_023, chart.Test_GetCandlePitchPixels(), precision: 5);
 
             double visibleSpan = view.PricePerPixel * plot.Height;
             double visibleMin = view.CenterPrice - visibleSpan / 2;
@@ -972,6 +972,92 @@ public sealed class CandleChartNavigationTests
         Assert.Equal(oneMinutePitch, chart.Test_GetCandlePitchPixels(), precision: 10);
     }
 
+    [AvaloniaTheory]
+    [InlineData(1_024, 5_116)]
+    [InlineData(2_048, 1_024)]
+    public void Switching_To_A_Finer_Timeframe_Uses_The_Normal_Or_Exceptional_Viewport_Rule(
+        int previousVisibleCount,
+        int expectedVisibleCount)
+    {
+        using var data = new TemporaryBinaryDataset();
+        IReadOnlyList<TemporaryBinaryDataset.Candle> source =
+            data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 20_000);
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        var chart = CreateChart(data);
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        var window = new Window { Width = 1_440, Height = 810, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Rect plot = chart.Test_GetPlotRect();
+            chart.Test_SetViewState(
+                source[10_000].Ts / 1_000_000_000.0,
+                ChartCandleWindowPolicy.Default.SecondsPerPixelForVisibleCount(
+                    plot.Width,
+                    candleDurationSeconds: 300,
+                    previousVisibleCount),
+                centerPrice: 29_675.25,
+                pricePerPixel: 1.75);
+
+            Assert.True(chart.SwitchTimeframe(data.DirectoryPath, "1m"));
+
+            double actualVisibleCount = ChartCandleWindowPolicy.Default.GetVisibleCandleCount(
+                plot.Width,
+                candleDurationSeconds: 60,
+                chart.Test_GetViewState().SecondsPerPixel);
+            Assert.Equal(expectedVisibleCount, actualVisibleCount, precision: 8);
+        }
+        finally
+        {
+            window.Close();
+            chart.Dispose();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Switching_To_A_Much_Finer_Timeframe_Clamps_The_Viewport_To_The_Exceptional_Limit()
+    {
+        using var data = new TemporaryBinaryDataset();
+        IReadOnlyList<TemporaryBinaryDataset.Candle> source =
+            data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 20_000);
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [15]);
+        var chart = CreateChart(data);
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "15m"), "15m"));
+        var window = new Window { Width = 1_440, Height = 810, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Rect plot = chart.Test_GetPlotRect();
+            chart.Test_SetViewState(
+                source[10_000].Ts / 1_000_000_000.0,
+                ChartCandleWindowPolicy.Default.SecondsPerPixelForVisibleCount(
+                    plot.Width,
+                    candleDurationSeconds: 900,
+                    visibleCandleCount: 1_024),
+                centerPrice: 29_675.25,
+                pricePerPixel: 1.75);
+
+            Assert.True(chart.SwitchTimeframe(data.DirectoryPath, "1m"));
+
+            double actualVisibleCount = ChartCandleWindowPolicy.Default.GetVisibleCandleCount(
+                plot.Width,
+                candleDurationSeconds: 60,
+                chart.Test_GetViewState().SecondsPerPixel);
+            Assert.Equal(6_144, actualVisibleCount, precision: 8);
+        }
+        finally
+        {
+            window.Close();
+            chart.Dispose();
+        }
+    }
+
     [Fact]
     public void SwitchTimeframe_Preserves_The_Exact_Replay_Cutoff()
     {
@@ -1194,6 +1280,8 @@ public sealed class CandleChartNavigationTests
         using var chart = CreateChart(data);
         var visited = new List<CandleChartControl.CandleIndex.CandleItem>();
 
+        Assert.Equal(7_168, chart.Test_WindowCount);
+
         visited.AddRange(chart.Test_GetRingCandles());
         AssertRingMatchesSource(chart, expected);
 
@@ -1362,7 +1450,7 @@ public sealed class CandleChartNavigationTests
     public void Ring_Buffer_Wraps_While_Preserving_Logical_Order_And_All_Fields()
     {
         using var data = new TemporaryBinaryDataset();
-        var expected = data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 5_000);
+        var expected = data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 15_000);
         using var chart = CreateChart(data);
 
         Assert.Equal(0, chart.Test_GetRingHead());
@@ -1371,6 +1459,7 @@ public sealed class CandleChartNavigationTests
 
         Assert.NotEqual(0, chart.Test_GetRingHead());
         AssertRingMatchesSource(chart, expected);
+        Assert.Equal(7_168, chart.Test_GetRingCandles().Count);
         Assert.Equal(
             chart.Test_GetRingCandles().Count,
             chart.Test_GetRingCandles().Select(x => x.Ts).Distinct().Count());

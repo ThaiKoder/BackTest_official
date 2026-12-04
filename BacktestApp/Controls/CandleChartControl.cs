@@ -154,6 +154,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
             ClearReplayState();
 
         bool preserveView = _ringCount > 0 && _xInited;
+        int previousCandleDurationSeconds = GetActiveCandleDurationSeconds();
         double centerTimeSec = _centerTimeSec;
         double secondsPerPixel = _secondsPerPixel;
         double centerPrice = _centerPrice;
@@ -174,6 +175,29 @@ public sealed partial class CandleChartControl : Control, IDisposable
         InitializeFilesAndCandlesMode();
         if (preserveView && LoadAroundTimestamp(centerTimestampNs))
         {
+            int newCandleDurationSeconds = GetActiveCandleDurationSeconds();
+            Rect plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
+            if (plot.Width > 0)
+            {
+                double previousVisibleCount = CandleWindowPolicy.GetVisibleCandleCount(
+                    plot.Width,
+                    previousCandleDurationSeconds,
+                    secondsPerPixel);
+                double requestedVisibleCount = CandleWindowPolicy.GetVisibleCandleCount(
+                    plot.Width,
+                    newCandleDurationSeconds,
+                    secondsPerPixel);
+                double resolvedVisibleCount =
+                    CandleWindowPolicy.ResolveVisibleCountAfterTimeframeChange(
+                        previousVisibleCount,
+                        requestedVisibleCount,
+                        newCandleDurationSeconds < previousCandleDurationSeconds);
+                secondsPerPixel = CandleWindowPolicy.SecondsPerPixelForVisibleCount(
+                    plot.Width,
+                    newCandleDurationSeconds,
+                    resolvedVisibleCount);
+            }
+
             _centerTimeSec = centerTimeSec;
             _secondsPerPixel = secondsPerPixel;
             _centerPrice = centerPrice;
@@ -335,13 +359,16 @@ public sealed partial class CandleChartControl : Control, IDisposable
     private const double GapMinPx = 2.0;
     private const double GapMaxPx = 4.0;
 
-    private const int InitialVisibleCandleCount = 250;
+    private static readonly ChartCandleWindowPolicy CandleWindowPolicy =
+        ChartCandleWindowPolicy.Default;
+    private const int InitialVisibleCandleCount =
+        ChartCandleWindowPolicy.NormalVisibleCountValue;
     private const double InitialRightMarginFraction = 0.10;
     private const double InitialVerticalMarginFraction = 0.15;
-    private const int WindowCount = 2_000;
+    private const int WindowCount = ChartCandleWindowPolicy.LoadedCapacityValue;
 
     private const int UiFileRange = 3;
-    private const int UiCandleRange = (WindowCount - 1) / 2;
+    private const int UiCandleRange = WindowCount / 2;
     // =========================
     // Interaction state
     // =========================
@@ -454,6 +481,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
 
         ResetNextNavigationState();
         ResetPreviousNavigationState();
+        _uiLastCandleCursorByFile.Clear();
         RingClear();
     }
 

@@ -138,9 +138,14 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `CandleChartNavigationTests` vérifie aussi le chargement exact d'un cache 3m.
 - La bascule `1m → 5m → 1m` vérifie la conservation exacte du centre, du zoom X,
   de la vue Y et le rapport de largeur temporelle `5:1` entre les bougies.
+- Les tests de `ChartCandleWindowPolicy` figent la cible normale de 1 024, la
+  limite visible de 6 144, les préchargements de 512 par côté et la capacité de
+  7 168. Deux scénarios Avalonia vérifient aussi qu'une timeframe inférieure
+  conserve une vue normale devenue exceptionnelle, ramène une vue déjà
+  exceptionnelle à 1 024 et plafonne un saut 15m → 1m à 6 144.
 - Un test Avalonia headless glisse réellement l'axe X dans les deux sens et
   vérifie l'étirement/compression, l'ancrage temporel et l'absence d'effet sur Y.
-- Un test de cadrage initial vérifie géométriquement 250 bougies visibles sur
+- Un test de cadrage initial vérifie géométriquement 1 024 bougies visibles sur
   90 % de la largeur, la dernière bougie à 90 % de l'axe X et des marges de
   15 % au-dessus et au-dessous des extrêmes visibles. Un pic volontairement
   placé hors écran garantit que le reste du buffer n'influence pas l'échelle Y.
@@ -313,8 +318,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 317 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ vingt-trois secondes hors compilation.
+- 326 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ dix-neuf secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

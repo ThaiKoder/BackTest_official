@@ -278,7 +278,7 @@ public sealed partial class CandleChartControl
         {
             double factor = Math.Exp(-dx * 0.01);
             _secondsPerPixel = Clamp(_secondsPerPixel * factor, 1e-6, 1e6);
-            ClampZoomToGapWindow();
+            ClampZoomToGapWindow(plot);
 
             double newSpan = plot.Width * _secondsPerPixel;
             _centerTimeSec = _xZoomAnchorTime - (_xZoomAnchorT - 0.5) * newSpan;
@@ -328,7 +328,7 @@ public sealed partial class CandleChartControl
         double factor = e.Delta.Y > 0 ? 1.10 : 1.0 / 1.10;
         _secondsPerPixel = Clamp(_secondsPerPixel / factor, 1e-6, 1e6);
 
-        ClampZoomToGapWindow();
+        ClampZoomToGapWindow(plot);
 
         double t1 = ScreenXToWorldTime(anchor.X, plot);
         _centerTimeSec += (t0 - t1);
