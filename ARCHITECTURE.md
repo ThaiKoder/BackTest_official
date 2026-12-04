@@ -76,6 +76,23 @@ registre.
 | `OrderTicketControl` | `BacktestApp/Controls/OrderTicketControl.cs` | Porter l'état, les zones interactives, le déplacement et le rendu dessiné du ticket d'ordre Buy/Sell. | Une seule instance réutilisable conserve la charte du graphique sans dupliquer une fenêtre ou disperser son état dans `MainWindow`; elle délègue l'exécution au moteur d'ordres existant. |
 | `DockableBottomPanelController` | `BacktestApp/Controls/DockableBottomPanelController.cs` | Déplacer une même instance de panneau entre la grille principale et une fenêtre flottante, puis restaurer sa hauteur et son séparateur. | Encapsule le cycle détacher/déplacer/rattacher sans dupliquer le contenu ni charger cette responsabilité dans `MainWindow`. |
 | `StrategyBuilderControl` | `BacktestApp/Views/StrategyBuilderControl.axaml.cs` | Présenter l'édition d'un nom et d'une liste dynamique de conditions OHLCV. | Le composant graphique orchestre `StrategyBuilder` sans porter les futures règles d'exécution. |
+| `CvdSourceSchema` | `DatasetTool/CvdModels.cs` | Distinguer une source MBO d'une source MBP-10. | Interdit de cumuler deux schémas couvrant les mêmes transactions. |
+| `CvdResetMode` | `DatasetTool/CvdModels.cs` | Décrire les resets aucun, journalier, hebdomadaire, RTH, ETH ou personnalisé. | Rend la frontière de cumul explicite et testable. |
+| `CvdDisplayMode` | `DatasetTool/CvdModels.cs` | Choisir courbe de clôtures ou bougies OHLC. | Sépare la donnée CVD de son rendu. |
+| `CvdRolloverPolicy` | `DatasetTool/CvdModels.cs` | Choisir contrats séparés, reset au rollover ou conservation du cumul. | Empêche tout mélange implicite d'échéances Futures. |
+| `DatabentoFlags` | `DatasetTool/CvdModels.cs` | Nommer les bits de qualité et de nature Databento. | Évite de comparer un champ de bits à une valeur unique. |
+| `CvdInstrumentKey` | `DatasetTool/CvdModels.cs` | Identifier une série par publisher, instrument et symbole. | Respecte la portée réelle de `instrument_id`. |
+| `CvdMarketEvent` | `DatasetTool/CvdModels.cs` | Porter l'événement minimal normalisé nécessaire au CVD. | Découple le calcul des structures MBO et MBP-10. |
+| `CvdOptions` | `DatasetTool/CvdModels.cs` | Valider timeframe, reset, fuseau, rendu, déduplication et rollover. | Centralise les invariants de configuration. |
+| `CvdTimeZones` | `DatasetTool/CvdModels.cs` | Résoudre les quatre fuseaux IANA supportés avec repli Windows. | Garde des resets identiques entre plateformes .NET. |
+| `CvdCandle` | `DatasetTool/CvdModels.cs` | Conserver OHLC du cumul, volumes classifiés, delta, compte et qualité. | Porte et valide toutes les égalités métier du CVD. |
+| `CvdDataQualityIssueKind` | `DatasetTool/CvdModels.cs` | Classer gaps, flags qualité et événements tardifs. | Fournit des diagnostics compacts. |
+| `CvdDataQualityIssue` | `DatasetTool/CvdModels.cs` | Signaler instrument, timestamp, séquence et cause d'une anomalie. | Identifie les périodes potentiellement incomplètes. |
+| `CvdEventNormalizer` | `DatasetTool/CvdEventNormalizer.cs` | Normaliser MBO, MBP-10 et JSON en `CvdMarketEvent`. | Préserve les nanosecondes et unifie historique et temps réel. |
+| `CumulativeVolumeDeltaProcessor` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Orchestrer cumul, resets, agrégation, gaps, déduplication et qualité. | Maintient un état borné sans charger les transactions. |
+| `CvdTradeFilter` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Accepter exclusivement `action=T`. | Écarte explicitement Add, Cancel, Modify, Reset et Fill. |
+| `CvdDeltaCalculator` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Transformer B/A/N en delta positif, négatif ou nul. | N'infère jamais l'agresseur depuis le prix. |
+| `CvdSourceReader` | `DatasetTool/CvdSourceReader.cs` | Lire séquentiellement JSON, MBO binaire ou MBP-10 binaire. | Offre un chemin incrémental commun au backtest et au live. |
 
 ## Objets graphiques structurants existants
 

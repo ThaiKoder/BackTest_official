@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using BacktestApp.Indicators;
 using System.Globalization;
 
@@ -5,7 +6,7 @@ namespace DatasetToolTest.BackTestApp.Indicators;
 
 public sealed class SessionHighLowIndicatorTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void Constructor_Rejects_Invalid_Configuration()
     {
         Assert.Throws<ArgumentException>(
@@ -14,7 +15,7 @@ public sealed class SessionHighLowIndicatorTests
             () => new SessionHighLowIndicator("London", TimeSpan.FromHours(8), TimeSpan.FromHours(8)));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Same_Day_Session_Is_Start_Inclusive_And_End_Exclusive()
     {
         var indicator = new SessionHighLowIndicator(
@@ -38,7 +39,7 @@ public sealed class SessionHighLowIndicatorTests
         Assert.Equal(Ts("2026-01-05T09:59:00Z"), output.LastEndTs);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Overnight_Session_Continues_Across_Midnight()
     {
         var indicator = new SessionHighLowIndicator(
@@ -58,7 +59,7 @@ public sealed class SessionHighLowIndicatorTests
         Assert.Equal(Ts("2026-01-06T07:59:00Z"), output.LastEndTs);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Closing_A_Second_Session_Shifts_Last_To_Previous()
     {
         var indicator = new SessionHighLowIndicator(
@@ -77,7 +78,7 @@ public sealed class SessionHighLowIndicatorTests
         Assert.Equal(200, output.LastLow);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Reset_Clears_All_Accumulated_State()
     {
         var indicator = new SessionHighLowIndicator(

@@ -541,8 +541,8 @@ public static class MboDatasetImporter
         JsonElement root = document.RootElement;
         JsonElement header = root.GetProperty("hd");
         return new MboEvent(
-            ParseJsonInt64(root.GetProperty("ts_recv")),
-            ParseJsonInt64(header.GetProperty("ts_event")),
+            CvdEventNormalizer.ParseTimestamp(root.GetProperty("ts_recv")),
+            CvdEventNormalizer.ParseTimestamp(header.GetProperty("ts_event")),
             header.GetProperty("rtype").GetByte(),
             header.GetProperty("publisher_id").GetUInt16(),
             header.GetProperty("instrument_id").GetUInt32(),

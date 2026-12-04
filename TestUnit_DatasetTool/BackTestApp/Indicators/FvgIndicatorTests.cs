@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using BacktestApp.Indicators;
 
 namespace DatasetToolTest.BackTestApp.Indicators;
@@ -6,7 +7,7 @@ public sealed class FvgIndicatorTests
 {
     private const long Minute = 60_000_000_000L;
 
-    [Fact]
+    [AvaloniaFact]
     public void Rising_Three_Candle_Structure_Creates_A_Bullish_Gap()
     {
         var indicator = new FvgIndicator("FVG");
@@ -23,7 +24,7 @@ public sealed class FvgIndicatorTests
         Assert.Equal(105, zone.High);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Falling_Three_Candle_Structure_Creates_A_Bearish_Gap()
     {
         var indicator = new FvgIndicator("FVG");
@@ -38,7 +39,7 @@ public sealed class FvgIndicatorTests
         Assert.Equal(110, zone.High);
     }
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData(100, 90, 110, 100, 120, 100)] // structure haussière sans gap strict
     [InlineData(100, 90, 95, 80, 120, 105)]   // gap sans structure haussière
     public void Invalid_Structures_Do_Not_Create_A_Zone(
@@ -58,7 +59,7 @@ public sealed class FvgIndicatorTests
         Assert.Empty(indicator.Zones);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Price_Scale_Is_Applied_To_Zone_Bounds()
     {
         var indicator = new FvgIndicator("FVG");
@@ -72,7 +73,7 @@ public sealed class FvgIndicatorTests
         Assert.Equal(105, zone.High);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Reset_Removes_Zones_And_Candle_History()
     {
         var indicator = new FvgIndicator("FVG");

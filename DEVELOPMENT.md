@@ -489,3 +489,36 @@ de conserver des différences révisables.
 - La fenêtre d'import affiche une progression globale en octets et la journée en
   cours. L'annulation est contrôlée entre les lots et conserve la publication
   atomique.
+
+## Cumulative Volume Delta Databento
+
+- `CvdEventNormalizer` accepte les timestamps Unix nanoseconde numériques ou
+  textuels et ISO 8601 jusqu'à neuf chiffres fractionnaires. Le parseur MBO
+  d'import partage cette précision. Le calcul utilise `hd.ts_event` sans passage
+  par des ticks `DateTime` qui tronqueraient les nanosecondes.
+- Le pipeline sépare lecture (`CvdSourceReader`), normalisation, filtrage
+  (`CvdTradeFilter`), delta (`CvdDeltaCalculator`) et agrégation
+  (`CumulativeVolumeDeltaProcessor`). Les binaires MBO/MBP-10 sont lus par index
+  séquentiel et le JSON ligne par ligne. Un callback de sortie évite de conserver
+  les bougies produites.
+- Seule `action=T` est comptée. B ajoute `size`, A le soustrait et N conserve le
+  cumul tout en alimentant `unknown_volume`. A/C/M/R/F sont ignorés : `R` ne
+  remet jamais le CVD à zéro et Trade/Fill ne sont jamais additionnés ensemble.
+- Chaque transaction modifie le cumul avant l'agrégation. Les intervalles vides
+  sont émis à plat. `CvdCandle.Validate` impose les égalités delta, clôture et
+  volume ainsi que les bornes OHLC. Le résultat final est indépendant de la
+  timeframe et du mode courbe/bougies.
+- L'état est séparé par `(publisher_id, instrument_id, symbol)`. Une série
+  continue exige une politique explicite : échéances séparées, reset au rollover
+  ou conservation du cumul. Une instance refuse de mélanger MBO et MBP-10.
+- Les resets `None`, journalier, hebdomadaire, RTH 08:30, ETH 17:00 et heure
+  personnalisée s'ancrent dans le fuseau configuré. Les identifiants supportés
+  sont `America/Chicago`, `America/New_York`, `Europe/Paris` et `UTC`.
+- La déduplication utilise une empreinte composite (timestamp, instrument, côté,
+  taille et séquence) : ni `sequence` ni `order_id` n'est unique seul. La fenêtre
+  possède une capacité FIFO stricte. Les gaps de séquence, `F_MAYBE_BAD_BOOK`,
+  `F_BAD_TS_RECV`, flags publisher et événements tardifs sont signalés; les
+  bougies concernées par un gap irrécupérable sont marquées incomplètes.
+- Le calcul est strictement incrémental, ne trie pas rétrospectivement le flux et
+  ne rouvre jamais une bougie déjà émise, ce qui empêche le look-ahead bias et
+  rend identiques les chemins backtest et temps réel.

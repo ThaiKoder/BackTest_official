@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using BacktestApp.Indicators;
 using System.Globalization;
 
@@ -5,7 +6,7 @@ namespace DatasetToolTest.BackTestApp.Indicators;
 
 public sealed class LiquidityLevelsIndicatorTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void New_Utc_Day_Publishes_Previous_Day_High_And_Low()
     {
         var indicator = new LiquidityLevelsIndicator();
@@ -23,7 +24,7 @@ public sealed class LiquidityLevelsIndicatorTests
         Assert.Equal(pdh.StartTs + 12L * 60 * 60 * 1_000_000_000L, pdh.EndTs);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Leg_Rotations_Publish_Swing_High_And_Swing_Low()
     {
         var indicator = new LiquidityLevelsIndicator();
@@ -46,7 +47,7 @@ public sealed class LiquidityLevelsIndicatorTests
         Assert.Equal(Ts("2026-01-05T10:04:00Z"), swingLow.StartTs);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Price_Scale_Is_Applied_To_All_Levels()
     {
         var indicator = new LiquidityLevelsIndicator();
@@ -57,7 +58,7 @@ public sealed class LiquidityLevelsIndicatorTests
         Assert.Equal(80, indicator.CurrentOutput.Pdl!.Price);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Reset_Clears_Daily_And_Swing_Levels()
     {
         var indicator = new LiquidityLevelsIndicator();

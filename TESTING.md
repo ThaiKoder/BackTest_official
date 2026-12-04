@@ -203,6 +203,20 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   référence `bin/Debug/net8.0/data/mbo` contrôle en plus les tailles et SHA-256
   du manifeste, puis compare après conversion chacun de ses 907 213 événements
   JSON avec chaque enregistrement binaire relu.
+- `CumulativeVolumeDeltaTests` couvre le filtrage exclusif des Trades, le rejet
+  de Fill/Add/Reset, les côtés B/A/N, les invariants OHLC-volume-delta, les
+  intervalles vides, l'indépendance de timeframe et d'instrument, les six modes
+  de reset, les quatre fuseaux, les trois politiques de rollover et le refus de
+  mélanger MBO avec MBP-10. Les tests comparent les deux schémas, préservent les
+  timestamps ISO/Unix à la nanoseconde, lisent un vrai binaire MBO et vérifient
+  déduplication, gaps, flags et événements tardifs. Un test de charge traite
+  exactement 1 000 000 Trades avec seulement 2 048 empreintes conservées. Une
+  non-régression multi-jours garantit aussi qu'un cumul antérieur ne traverse
+  aucune frontière de reset pendant une période sans transaction.
+- Les tests de `FvgIndicator`, `LiquidityLevelsIndicator`,
+  `SessionHighLowIndicator` et `SilverBulletIfvgTargetIndicator` utilisent les
+  attributs headless Avalonia : leurs brushes et ressources sont ainsi créés sur
+  le dispatcher UI même lorsque le test CVD de charge s'exécute en parallèle.
 - `Mbp10DatasetImporterTests` : conservation exacte des dix niveaux et des prix
   nullable, timestamps Unix à la nanoseconde, prix fixed-point, sélection du
   contrat NQ trimestriel actif et bougies 1 seconde. Les scénarios couvrent aussi
@@ -283,7 +297,7 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 283 réussis, 0 échoué, 0 ignoré.
+- 308 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ neuf secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using BacktestApp.Indicators;
 using System.Globalization;
 
@@ -5,7 +6,7 @@ namespace DatasetToolTest.BackTestApp.Indicators;
 
 public sealed class SilverBulletIfvgTargetIndicatorTests
 {
-    [Fact]
+    [AvaloniaFact]
     public void Bearish_Setup_Reaches_The_Opposite_Session_Extreme()
     {
         var indicator = CreateCompletedBearishSetup(hitStopLoss: false);
@@ -26,7 +27,7 @@ public sealed class SilverBulletIfvgTargetIndicatorTests
         Assert.Equal(95, setup.TargetPrice);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Stop_Loss_Wins_When_Stop_And_Target_Are_Touched_On_The_Same_Candle()
     {
         var indicator = CreateCompletedBearishSetup(hitStopLoss: true);
@@ -38,7 +39,7 @@ public sealed class SilverBulletIfvgTargetIndicatorTests
         Assert.False(setup.TargetReached);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void A_Candle_Sweeping_Both_Sides_Does_Not_Start_A_Setup_Direction()
     {
         var indicator = CreateIndicatorWithClosedSession();
@@ -52,7 +53,7 @@ public sealed class SilverBulletIfvgTargetIndicatorTests
         Assert.False(setup.HasFirstIfvg);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Reset_Removes_All_Setups_And_Active_State()
     {
         var indicator = CreateCompletedBearishSetup(hitStopLoss: false);
