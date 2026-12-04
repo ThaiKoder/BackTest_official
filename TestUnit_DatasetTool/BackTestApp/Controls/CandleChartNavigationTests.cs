@@ -528,6 +528,9 @@ public sealed class CandleChartNavigationTests
             chart.Test_GetRingCandles();
         chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
         chart.Test_SetReplayCutoff(CandleEnd(all[4].Ts, 60));
+        SimulatedOrderStatistics? publishedStatistics = null;
+        chart.SimulatedOrderStatisticsChanged += statistics =>
+            publishedStatistics = statistics;
         Assert.True(chart.PlaceMarketOrderAtLastDisplayedPrice(
             SimulatedOrderSide.Buy));
         SimulatedOrder order = Assert.Single(chart.Test_SimulatedOrders);
@@ -543,6 +546,14 @@ public sealed class CandleChartNavigationTests
             chart.Test_CompletedOrders);
         Assert.Equal(SimulatedOrderOutcome.TakeProfit, completed.Outcome);
         Assert.Equal(all[5].H, completed.ExitPriceFixed);
+        Assert.NotNull(publishedStatistics);
+        Assert.Equal(1, publishedStatistics.Value.TakeProfitCount);
+        Assert.Equal(100, publishedStatistics.Value.TakeProfitPercentage);
+
+        chart.ResetSimulatedOrderStatistics();
+
+        Assert.Equal(default, chart.SimulatedOrderStatistics);
+        Assert.Equal(default, publishedStatistics.Value);
     }
 
     [AvaloniaFact]

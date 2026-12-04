@@ -420,6 +420,89 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
+    public void Bottom_Workspace_Panel_Is_FullWidth_Resizable_And_Detachable()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Border panel = window.FindControl<Border>("BottomWorkspacePanel")!;
+            GridSplitter splitter = window.FindControl<GridSplitter>(
+                "BottomWorkspaceSplitter")!;
+            Button toggle = window.FindControl<Button>(
+                "ToggleBottomWorkspaceDetachButton")!;
+            Assert.Equal(HorizontalAlignment.Stretch, panel.HorizontalAlignment);
+            Assert.Equal(HorizontalAlignment.Stretch, splitter.HorizontalAlignment);
+            Assert.False(window.IsBottomWorkspaceDetached);
+            Border replayBar = window.FindControl<Border>("ReplayControlBar")!;
+            Grid chartWorkspace = window.FindControl<Grid>("ChartWorkspaceRegion")!;
+            Assert.Same(chartWorkspace, replayBar.Parent);
+            Assert.Contains(
+                chartWorkspace,
+                window.FindControl<CandleChartControl>("SkiaChart")!
+                    .GetVisualAncestors());
+            Assert.Equal(31, chartWorkspace.RowDefinitions[1].Height.Value);
+            Assert.Equal(4, window.FindControl<Grid>("MainLayout")!
+                .RowDefinitions.Count);
+            TabControl tabs = window.FindControl<TabControl>(
+                "BottomWorkspaceTabs")!;
+            TabItem summaryTab = window.FindControl<TabItem>(
+                "OrderSummaryTab")!;
+            Assert.Same(summaryTab, tabs.SelectedItem);
+            Assert.Equal("Résumé", summaryTab.Header);
+            Assert.NotNull(window.FindControl<Button>("ResetOrderStatisticsButton"));
+            TabItem strategyTab = window.FindControl<TabItem>("StrategyBuilderTab")!;
+            Assert.Equal("Stratégie", strategyTab.Header);
+            Assert.NotNull(window.FindControl<StrategyBuilderControl>(
+                "WorkspaceStrategyBuilder"));
+            Assert.Equal("0", window.FindControl<TextBlock>("StopLossCountText")!.Text);
+            Assert.Equal("0", window.FindControl<TextBlock>("TakeProfitCountText")!.Text);
+            Assert.Equal("0", window.FindControl<TextBlock>("InvalidTradeCountText")!.Text);
+            Assert.Equal("0.00", window.FindControl<TextBlock>("NetOutcomeValueText")!.Text);
+
+            Button buy = window.FindControl<Button>("BuyOrderTicketButton")!;
+            OrderTicketControl ticket = window.FindControl<OrderTicketControl>(
+                "OrderTicket")!;
+            buy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, buy));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(panel.IsVisible);
+            Assert.False(splitter.IsVisible);
+            ticket.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(panel.IsVisible);
+            Assert.True(splitter.IsVisible);
+
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, toggle));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(window.IsBottomWorkspaceDetached);
+            Window floating = Assert.Single(window.OwnedWindows);
+            Assert.Same(panel, floating.Content);
+            Assert.False(splitter.IsVisible);
+
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, toggle));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(window.IsBottomWorkspaceDetached);
+            Assert.Empty(window.OwnedWindows);
+            Assert.True(splitter.IsVisible);
+            Assert.Same(window.FindControl<Grid>("MainLayout"), panel.Parent);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
     public void Bottom_Dock_Exposes_Replay_Controls_And_Toggles_Rewind()
     {
         using var data = new TemporaryBinaryDataset();

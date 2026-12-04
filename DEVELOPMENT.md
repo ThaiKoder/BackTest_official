@@ -185,6 +185,17 @@ de conserver des différences révisables.
   duplique ni l'ordre, ni SL, ni TP.
   Fermer le ticket ou changer de type annule le brouillon. Stop reste visible
   mais sa validation est désactivée.
+- Le graphique et sa barre de replay de 31 px forment une seule région
+  redimensionnable : la barre reste la dernière ligne fixe de cette région et
+  ne peut donc pas absorber le redimensionnement du panneau inférieur. Le
+  panneau `WORKSPACE` occupe toute la largeur sous cet ensemble. Son séparateur
+  supérieur règle sa hauteur. Le bouton d'en-tête
+  déplace la même instance dans une fenêtre flottante ; l'en-tête déplace alors
+  cette fenêtre et le même bouton la rattache à sa rangée précédente. Fermer la
+  fenêtre flottante rattache également le panneau, sans recréer ni perdre son
+  futur contenu. Lorsqu'il est ancré, le panneau se replie temporairement pendant
+  l'ouverture du ticket d'ordre afin de ne pas rogner ses actions, puis restaure
+  exactement sa hauteur à la fermeture du ticket.
 - Une bascule de timeframe recharge les bougies autour du timestamp central
   courant et conserve le centre temporel, les secondes par pixel et la vue Y.
   Les largeurs restent proportionnelles au temps : à zoom identique, la cellule
@@ -261,6 +272,28 @@ de conserver des différences révisables.
   `1` un déclenchement TP. Une clôture manuelle est enregistrée séparément avec
   son prix de sortie et sa plus-value ou moins-value réalisée. Tout résultat
   automatique supprime l'ordre Market parent et ses axes SL/TP en cascade.
+- Un Limit encore `Pending` est évalué avec la plage complète `H`/`L` de la
+  bougie qui traverse son entrée. Si cette même bougie touche à la fois son SL
+  et son TP, il est clôturé directement en `Invalid` sans jamais devenir
+  `Active`; cette règle est identique pour Buy et Sell et couvre corps et mèches.
+- Le panneau `WORKSPACE`, placé sous les contrôles de replay lorsqu'il est ancré,
+  présente ce bilan dans l'onglet `Résumé` et affiche les nombres et pourcentages
+  de SL, TP et résultats invalides. Le
+  dénominateur est l'ensemble des résultats automatiques résolus; les clôtures
+  manuelles en sont exclues. La valeur nette SL/TP additionne uniquement leurs
+  résultats réalisés fixed-point. Ces compteurs sont maintenus au fil des fins
+  d'ordre et ne reparcourent pas l'historique à chaque bougie.
+  Le bouton `Reset` remet uniquement cette fenêtre statistique à zéro :
+  l'historique des ordres est préservé et les résultats suivants alimentent un
+  nouveau bilan immédiatement publié à l'interface.
+- L'onglet `Stratégie` permet de nommer une définition, d'empiler et de retirer
+  des conditions `O/H/L/C/Volume`, puis de la valider. Les conditions sont
+  combinées avec `ET` et proposent `>`, `>=`, `<`, `<=`, `=` et `!=`. Les seuils
+  de prix sont convertis une seule fois en entier fixed-point d'échelle `10^9`;
+  ceux de volume restent des entiers bruts. `StrategyBuilder` crée un instantané
+  immuable indépendant de la liste éditable. À ce stade, cette définition reste
+  en mémoire dans le contrôle : son exécution automatique par le replay fera
+  l'objet d'un branchement métier distinct.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

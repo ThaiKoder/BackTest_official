@@ -22,6 +22,16 @@ public sealed partial class CandleChartControl
     internal event Action<long>? LimitDraftPriceChanged;
     internal event Action<SimulatedOrderAxisKind, int?>?
         LimitDraftExitTicksChanged;
+    internal event Action<SimulatedOrderStatistics>?
+        SimulatedOrderStatisticsChanged;
+    internal SimulatedOrderStatistics SimulatedOrderStatistics =>
+        _simulatedOrders.Statistics;
+
+    internal void ResetSimulatedOrderStatistics()
+    {
+        _simulatedOrders.ResetStatistics();
+        SimulatedOrderStatisticsChanged?.Invoke(_simulatedOrders.Statistics);
+    }
 
     internal bool PlaceMarketOrderAtLastDisplayedPrice(
         SimulatedOrderSide side,
@@ -165,11 +175,15 @@ public sealed partial class CandleChartControl
         if (index < 0)
             return;
 
+        SimulatedOrderStatistics before = _simulatedOrders.Statistics;
         _simulatedOrders.EvaluateOrders(
             GetO(index),
             GetH(index),
             GetL(index),
             GetC(index));
+        SimulatedOrderStatistics after = _simulatedOrders.Statistics;
+        if (after != before)
+            SimulatedOrderStatisticsChanged?.Invoke(after);
         InvalidateVisual();
     }
 

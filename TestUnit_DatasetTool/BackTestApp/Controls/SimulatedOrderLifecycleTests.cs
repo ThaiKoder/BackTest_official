@@ -265,6 +265,76 @@ public sealed class SimulatedOrderLifecycleTests
         Assert.Equal(typeof(sbyte), Enum.GetUnderlyingType(typeof(SimulatedOrderOutcome)));
     }
 
+    [AvaloniaTheory]
+    [InlineData((int)SimulatedOrderSide.Buy, 110, 105, 115)]
+    [InlineData((int)SimulatedOrderSide.Sell, 90, 95, 85)]
+    public void Pending_Limit_That_Triggers_And_Hits_Sl_And_Tp_Is_Invalid(
+        int sideValue,
+        long limitPrice,
+        long stopLossPrice,
+        long takeProfitPrice)
+    {
+        var overlay = new SimulatedOrderOverlay();
+        Assert.True(overlay.TryAddLimit(
+            (SimulatedOrderSide)sideValue,
+            limitPrice,
+            currentPriceFixed: 100,
+            out SimulatedOrder? pending));
+        Assert.True(overlay.SetAxisPrice(
+            pending!.Id,
+            SimulatedOrderAxisKind.StopLoss,
+            stopLossPrice));
+        Assert.True(overlay.SetAxisPrice(
+            pending.Id,
+            SimulatedOrderAxisKind.TakeProfit,
+            takeProfitPrice));
+
+        overlay.EvaluateOrders(open: 100, high: 116, low: 84, close: 101);
+
+        CompletedSimulatedOrder completed = Assert.Single(overlay.History);
+        Assert.Equal(SimulatedOrderOutcome.Invalid, completed.Outcome);
+        Assert.Empty(overlay.Orders);
+        Assert.Empty(overlay.Axes);
+    }
+
+    [AvaloniaFact]
+    public void Statistics_Count_Resolved_Outcomes_And_Net_Sl_Tp_Value()
+    {
+        var overlay = new SimulatedOrderOverlay();
+
+        CompleteMarketOrder(overlay, SimulatedOrderOutcome.TakeProfit);
+        CompleteMarketOrder(overlay, SimulatedOrderOutcome.StopLoss);
+        CompleteMarketOrder(overlay, SimulatedOrderOutcome.Invalid);
+
+        SimulatedOrderStatistics statistics = overlay.Statistics;
+        Assert.Equal(1, statistics.StopLossCount);
+        Assert.Equal(1, statistics.TakeProfitCount);
+        Assert.Equal(1, statistics.InvalidCount);
+        Assert.Equal(3, statistics.ResolvedCount);
+        Assert.Equal(100.0 / 3.0, statistics.StopLossPercentage, 8);
+        Assert.Equal(100.0 / 3.0, statistics.TakeProfitPercentage, 8);
+        Assert.Equal(100.0 / 3.0, statistics.InvalidPercentage, 8);
+        Assert.Equal(0, statistics.NetStopLossTakeProfitValueFixed);
+    }
+
+    [AvaloniaFact]
+    public void Reset_Statistics_Keeps_History_And_Counts_Future_Outcomes()
+    {
+        var overlay = new SimulatedOrderOverlay();
+        CompleteMarketOrder(overlay, SimulatedOrderOutcome.TakeProfit);
+
+        overlay.ResetStatistics();
+
+        Assert.Equal(default, overlay.Statistics);
+        Assert.Single(overlay.History);
+
+        CompleteMarketOrder(overlay, SimulatedOrderOutcome.StopLoss);
+        Assert.Equal(1, overlay.Statistics.StopLossCount);
+        Assert.Equal(0, overlay.Statistics.TakeProfitCount);
+        Assert.Equal(-10, overlay.Statistics.NetStopLossTakeProfitValueFixed);
+        Assert.Equal(2, overlay.History.Count);
+    }
+
     [AvaloniaFact]
     public void Optional_Limits_Only_Trigger_When_Configured_And_Hit()
     {
@@ -344,5 +414,29 @@ public sealed class SimulatedOrderLifecycleTests
         Assert.Equal(SimulatedOrderOutcome.Cancelled, completed.Outcome);
         Assert.Equal(-6, completed.RealizedPnlFixed);
         Assert.Empty(overlay.Axes);
+    }
+
+    private static void CompleteMarketOrder(
+        SimulatedOrderOverlay overlay,
+        SimulatedOrderOutcome outcome)
+    {
+        SimulatedOrder order = overlay.AddMarket(SimulatedOrderSide.Buy, 100);
+        Assert.True(overlay.SetAxisPrice(
+            order.Id,
+            SimulatedOrderAxisKind.StopLoss,
+            90));
+        Assert.True(overlay.SetAxisPrice(
+            order.Id,
+            SimulatedOrderAxisKind.TakeProfit,
+            110));
+        (long High, long Low) range = outcome switch
+        {
+            SimulatedOrderOutcome.TakeProfit => (111, 95),
+            SimulatedOrderOutcome.StopLoss => (105, 89),
+            SimulatedOrderOutcome.Invalid => (111, 89),
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome))
+        };
+
+        overlay.EvaluateOrders(100, range.High, range.Low, 100);
     }
 }

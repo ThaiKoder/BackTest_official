@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lucide="clr-namespace:LucideAvalonia;assembly=LucideAvalonia"
+             x:Class="BacktestApp.Views.StrategyBuilderControl">
+  <Grid Margin="14,10" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,220,*" ColumnSpacing="8">
+      <TextBlock Grid.Column="0"
+                 Text="NOM"
+                 VerticalAlignment="Center"
+                 Classes="section-title" />
+      <TextBox x:Name="StrategyNameInput"
+               Grid.Column="1"
+               Height="30"
+               Watermark="Nom de la stratégie" />
+      <TextBlock Grid.Column="2"
+                 Text="Les conditions sont combinées avec ET."
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Color.Text.Muted}"
+                 FontSize="10" />
+    </Grid>
+
+    <Grid Grid.Row="1"
+          ColumnDefinitions="150,90,150,Auto,*"
+          ColumnSpacing="6">
+      <ComboBox x:Name="ConditionFieldSelector"
+                Grid.Column="0"
+                Height="30"
+                AutomationProperties.Name="Condition field" />
+      <ComboBox x:Name="ConditionOperatorSelector"
+                Grid.Column="1"
+                Height="30"
+                AutomationProperties.Name="Condition operator" />
+      <NumericUpDown x:Name="ConditionValueInput"
+                     Grid.Column="2"
+                     Height="30"
+                     Minimum="-1000000000"
+                     Maximum="1000000000"
+                     Increment="0.01"
+                     Value="0"
+                     FormatString="0.#########"
+                     AutomationProperties.Name="Condition value" />
+      <Button x:Name="AddStrategyConditionButton"
+              Grid.Column="3"
+              Classes="terminal-action"
+              MinWidth="94"
+              Click="AddCondition_Click">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <lucide:Lucide Icon="Plus" Width="13" Height="13"
+                         StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                         StrokeThickness="1.6" />
+          <TextBlock Text="Condition" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <ListBox x:Name="StrategyConditionList"
+             Grid.Row="2"
+             MinHeight="40"
+             Background="{DynamicResource Color.Background}"
+             BorderThickness="0"
+             AutomationProperties.Name="Strategy conditions" />
+
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <Button x:Name="RemoveStrategyConditionButton"
+              Grid.Column="0"
+              Classes="terminal-action"
+              Content="Supprimer la condition"
+              Click="RemoveCondition_Click" />
+      <TextBlock x:Name="StrategyBuilderStatusText"
+                 Grid.Column="1"
+                 VerticalAlignment="Center"
+                 Text="Ajoutez une première condition."
+                 TextTrimming="CharacterEllipsis"
+                 FontSize="10"
+                 Foreground="{DynamicResource Color.Text.Secondary}" />
+      <Button x:Name="CreateStrategyButton"
+              Grid.Column="2"
+              Classes="terminal-action"
+              MinWidth="126"
+              Content="Créer la stratégie"
+              Click="CreateStrategy_Click" />
+    </Grid>
+  </Grid>
+</UserControl>

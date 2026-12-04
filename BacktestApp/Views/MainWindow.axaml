@@ -120,10 +120,38 @@
     <Style Selector="ContextMenu.chart-context MenuItem:pointerover">
       <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
     </Style>
+    <Style Selector="TabControl.workspace-tabs">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TabControl.workspace-tabs TabItem">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="TabControl.workspace-tabs TabItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+    </Style>
+    <Style Selector="TabControl.workspace-tabs TabItem:selected">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="44,*,31"
+  <Grid x:Name="MainLayout"
         Background="{DynamicResource Color.Background}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="44" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="5" />
+      <RowDefinition Height="220" />
+    </Grid.RowDefinitions>
     <Border Grid.Row="0"
             Background="{DynamicResource Color.Surface}"
             PointerPressed="Header_PointerPressed">
@@ -183,7 +211,11 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ClipToBounds="True">
+    <Grid x:Name="ChartWorkspaceRegion"
+          Grid.Row="1"
+          RowDefinitions="*,31"
+          ClipToBounds="True">
+    <Grid Grid.Row="0" ClipToBounds="True">
       <controls:CandleChartControl x:Name="SkiaChart"
                                    AttachedToVisualTree="Chart_Attached"
                                    DetachedFromVisualTree="Chart_Detached">
@@ -418,7 +450,9 @@
       </Border>
     </Grid>
 
-    <Border Grid.Row="2" Background="{DynamicResource Color.Surface}">
+    <Border x:Name="ReplayControlBar"
+            Grid.Row="1"
+            Background="{DynamicResource Color.Surface}">
       <DockPanel x:Name="BottomDock" LastChildFill="True">
         <StackPanel DockPanel.Dock="Left"
                     Margin="10,0,0,0"
@@ -510,5 +544,151 @@
         </StackPanel>
       </DockPanel>
     </Border>
+    </Grid>
+
+    <GridSplitter x:Name="BottomWorkspaceSplitter"
+                  Grid.Row="2"
+                  Height="5"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  ResizeDirection="Rows"
+                  ResizeBehavior="PreviousAndNext"
+                  Background="{DynamicResource Color.Surface.Elevated}"
+                  Cursor="SizeNorthSouth" />
+
+    <Border x:Name="BottomWorkspacePanel"
+            Grid.Row="3"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            Background="{DynamicResource Color.Surface}">
+      <Grid RowDefinitions="32,*">
+        <Border x:Name="BottomWorkspaceHeader"
+                Grid.Row="0"
+                Background="{DynamicResource Color.Surface.Elevated}"
+                PointerPressed="BottomWorkspaceHeader_PointerPressed">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,6,0">
+            <lucide:Lucide Grid.Column="0"
+                           Icon="GripHorizontal"
+                           Width="15"
+                           Height="15"
+                           VerticalAlignment="Center"
+                           StrokeBrush="{DynamicResource Color.Text.Muted}"
+                           StrokeThickness="1.5" />
+            <TextBlock Grid.Column="1"
+                       Margin="8,0,0,0"
+                       VerticalAlignment="Center"
+                       Text="WORKSPACE"
+                       Classes="section-title" />
+            <Button x:Name="ToggleBottomWorkspaceDetachButton"
+                    Grid.Column="2"
+                    Classes="toolbar"
+                    Width="30"
+                    Height="28"
+                    Padding="0"
+                    Click="ToggleBottomWorkspaceDetach_Click"
+                    ToolTip.Tip="Detach workspace panel"
+                    AutomationProperties.Name="Detach workspace panel">
+              <Grid>
+                <lucide:Lucide x:Name="DetachBottomWorkspaceIcon"
+                               Icon="ExternalLink"
+                               Width="14"
+                               Height="14"
+                               StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                               StrokeThickness="1.5" />
+                <lucide:Lucide x:Name="AttachBottomWorkspaceIcon"
+                               Icon="PanelBottom"
+                               Width="14"
+                               Height="14"
+                               IsVisible="False"
+                               StrokeBrush="{DynamicResource Color.Accent}"
+                               StrokeThickness="1.5" />
+              </Grid>
+            </Button>
+          </Grid>
+        </Border>
+        <TabControl x:Name="BottomWorkspaceTabs"
+                    Classes="workspace-tabs"
+                    Grid.Row="1"
+                    SelectedIndex="0"
+                    Background="{DynamicResource Color.Background}">
+          <TabItem x:Name="OrderSummaryTab" Header="Résumé">
+        <Grid x:Name="BottomWorkspaceContent"
+              Margin="16,12"
+              RowDefinitions="30,*"
+              ColumnDefinitions="*,*,*,*"
+              Background="{DynamicResource Color.Background}">
+          <Button x:Name="ResetOrderStatisticsButton"
+                  Grid.Row="0"
+                  Grid.Column="3"
+                  Classes="terminal-action"
+                  HorizontalAlignment="Right"
+                  Click="ResetOrderStatistics_Click"
+                  ToolTip.Tip="Reset order summary"
+                  AutomationProperties.Name="Reset order summary">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <lucide:Lucide Icon="RotateCcw" Width="13" Height="13"
+                             StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                             StrokeThickness="1.6" />
+              <TextBlock Text="Reset" />
+            </StackPanel>
+          </Button>
+          <StackPanel Grid.Row="1" Grid.Column="0" Spacing="5">
+            <TextBlock Text="STOP LOSS TOUCHÉS" Classes="section-title" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock x:Name="StopLossCountText"
+                         Text="0"
+                         FontSize="22"
+                         Foreground="{DynamicResource Color.Negative}" />
+              <TextBlock x:Name="StopLossPercentageText"
+                         Text="0.0 %"
+                         VerticalAlignment="Bottom"
+                         Margin="0,0,0,3"
+                         Foreground="{DynamicResource Color.Text.Secondary}" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="5">
+            <TextBlock Text="TAKE PROFIT TOUCHÉS" Classes="section-title" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock x:Name="TakeProfitCountText"
+                         Text="0"
+                         FontSize="22"
+                         Foreground="{DynamicResource Color.Positive}" />
+              <TextBlock x:Name="TakeProfitPercentageText"
+                         Text="0.0 %"
+                         VerticalAlignment="Bottom"
+                         Margin="0,0,0,3"
+                         Foreground="{DynamicResource Color.Text.Secondary}" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="2" Spacing="5">
+            <TextBlock Text="TRADES INVALIDES" Classes="section-title" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock x:Name="InvalidTradeCountText"
+                         Text="0"
+                         FontSize="22"
+                         Foreground="{DynamicResource Color.Warning}" />
+              <TextBlock x:Name="InvalidTradePercentageText"
+                         Text="0.0 %"
+                         VerticalAlignment="Bottom"
+                         Margin="0,0,0,3"
+                         Foreground="{DynamicResource Color.Text.Secondary}" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="3" Spacing="5">
+            <TextBlock Text="VALEUR NETTE SL / TP" Classes="section-title" />
+            <TextBlock x:Name="NetOutcomeValueText"
+                       Text="0.00"
+                       FontSize="22"
+                       Foreground="{DynamicResource Color.Accent}" />
+          </StackPanel>
+        </Grid>
+          </TabItem>
+          <TabItem x:Name="StrategyBuilderTab" Header="Stratégie">
+            <views:StrategyBuilderControl x:Name="WorkspaceStrategyBuilder" />
+          </TabItem>
+        </TabControl>
+      </Grid>
+    </Border>
+
   </Grid>
 </Window>

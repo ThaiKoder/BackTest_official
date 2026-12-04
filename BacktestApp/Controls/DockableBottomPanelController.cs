@@ -1,0 +1,186 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using System;
+
+namespace BacktestApp.Controls;
+
+/// <summary>
+/// Moves one bottom workspace panel between its main-grid row and a floating
+/// window without recreating the panel or its future content.
+/// </summary>
+internal sealed class DockableBottomPanelController : IDisposable
+{
+    private readonly Window _owner;
+    private readonly Grid _host;
+    private readonly Control _panel;
+    private readonly GridSplitter _splitter;
+    private readonly RowDefinition _splitterRow;
+    private readonly RowDefinition _panelRow;
+    private GridLength _dockedPanelHeight;
+    private Window? _floatingWindow;
+    private bool _disposed;
+    private bool _temporarilyCollapsed;
+
+    internal DockableBottomPanelController(
+        Window owner,
+        Grid host,
+        Control panel,
+        GridSplitter splitter,
+        RowDefinition splitterRow,
+        RowDefinition panelRow)
+    {
+        _owner = owner;
+        _host = host;
+        _panel = panel;
+        _splitter = splitter;
+        _splitterRow = splitterRow;
+        _panelRow = panelRow;
+        _dockedPanelHeight = panelRow.Height;
+    }
+
+    internal bool IsDetached => _floatingWindow is not null;
+    internal Window? FloatingWindow => _floatingWindow;
+
+    internal event EventHandler? StateChanged;
+
+    internal void Toggle()
+    {
+        if (IsDetached)
+            Attach();
+        else
+            Detach();
+    }
+
+    internal void CollapseForOverlay()
+    {
+        if (IsDetached || _temporarilyCollapsed)
+            return;
+
+        if (_panelRow.Height.Value > 0)
+            _dockedPanelHeight = _panelRow.Height;
+        _temporarilyCollapsed = true;
+        _panel.IsVisible = false;
+        _splitter.IsVisible = false;
+        _splitterRow.Height = new GridLength(0);
+        _panelRow.Height = new GridLength(0);
+    }
+
+    internal void RestoreAfterOverlay()
+    {
+        if (!_temporarilyCollapsed)
+            return;
+
+        _temporarilyCollapsed = false;
+        if (!IsDetached)
+            RestoreDockedPanel();
+    }
+
+    internal void Detach()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (IsDetached)
+            return;
+
+        if (_panelRow.Height.Value > 0)
+            _dockedPanelHeight = _panelRow.Height;
+
+        _host.Children.Remove(_panel);
+        _panel.IsVisible = true;
+        _splitter.IsVisible = false;
+        _splitterRow.Height = new GridLength(0);
+        _panelRow.Height = new GridLength(0);
+
+        double width = Math.Max(640, _owner.ClientSize.Width);
+        double height = Math.Max(160, _dockedPanelHeight.Value);
+        var floating = new Window
+        {
+            Title = "Backtest workspace",
+            Width = width,
+            Height = height,
+            MinWidth = 480,
+            MinHeight = 120,
+            CanResize = true,
+            SystemDecorations = SystemDecorations.None,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = _panel
+        };
+        _floatingWindow = floating;
+        floating.Closed += FloatingWindow_Closed;
+        floating.Show(_owner);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void Attach()
+    {
+        if (_floatingWindow is null)
+            return;
+
+        Window floating = _floatingWindow;
+        _floatingWindow = null;
+        floating.Closed -= FloatingWindow_Closed;
+        floating.Content = null;
+        floating.Close();
+        RestoreDockedPanel();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void BeginFloatingMove(PointerPressedEventArgs e)
+    {
+        if (_floatingWindow is not null &&
+            e.GetCurrentPoint(_panel).Properties.IsLeftButtonPressed)
+        {
+            _floatingWindow.BeginMoveDrag(e);
+            e.Handled = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_floatingWindow is not null)
+        {
+            Window floating = _floatingWindow;
+            _floatingWindow = null;
+            floating.Closed -= FloatingWindow_Closed;
+            floating.Content = null;
+            floating.Close();
+        }
+    }
+
+    private void FloatingWindow_Closed(object? sender, EventArgs e)
+    {
+        if (_disposed || !ReferenceEquals(sender, _floatingWindow))
+            return;
+
+        _floatingWindow!.Closed -= FloatingWindow_Closed;
+        _floatingWindow.Content = null;
+        _floatingWindow = null;
+        RestoreDockedPanel();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RestoreDockedPanel()
+    {
+        if (!_host.Children.Contains(_panel))
+            _host.Children.Add(_panel);
+        if (_temporarilyCollapsed)
+        {
+            _panel.IsVisible = false;
+            _panelRow.Height = new GridLength(0);
+            _splitterRow.Height = new GridLength(0);
+            _splitter.IsVisible = false;
+            return;
+        }
+
+        _panel.IsVisible = true;
+        _panelRow.Height = _dockedPanelHeight.Value > 0
+            ? _dockedPanelHeight
+            : new GridLength(220);
+        _splitterRow.Height = new GridLength(5);
+        _splitter.IsVisible = true;
+    }
+}

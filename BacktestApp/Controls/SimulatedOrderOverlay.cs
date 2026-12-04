@@ -73,6 +73,21 @@ internal sealed record CompletedSimulatedOrder(
     long ExitPriceFixed,
     long RealizedPnlFixed);
 
+internal readonly record struct SimulatedOrderStatistics(
+    int StopLossCount,
+    int TakeProfitCount,
+    int InvalidCount,
+    long NetStopLossTakeProfitValueFixed)
+{
+    public int ResolvedCount => StopLossCount + TakeProfitCount + InvalidCount;
+    public double StopLossPercentage => GetPercentage(StopLossCount);
+    public double TakeProfitPercentage => GetPercentage(TakeProfitCount);
+    public double InvalidPercentage => GetPercentage(InvalidCount);
+
+    private double GetPercentage(int count) =>
+        ResolvedCount == 0 ? 0 : count * 100.0 / ResolvedCount;
+}
+
 internal enum SimulatedOrderAxisKind
 {
     StopLoss,
@@ -117,10 +132,27 @@ internal sealed class SimulatedOrderOverlay
     private readonly IImage?[] _iconImages = new IImage?[5];
     private readonly Pen?[] _closeIconPens = new Pen?[5];
     private long _nextId = 1;
+    private int _stopLossCount;
+    private int _takeProfitCount;
+    private int _invalidCount;
+    private long _netStopLossTakeProfitValueFixed;
 
     public IReadOnlyList<SimulatedOrder> Orders => _orders;
     public IReadOnlyList<SimulatedOrderAxis> Axes => _axes;
     public IReadOnlyList<CompletedSimulatedOrder> History => _history;
+    public SimulatedOrderStatistics Statistics => new(
+        _stopLossCount,
+        _takeProfitCount,
+        _invalidCount,
+        _netStopLossTakeProfitValueFixed);
+
+    public void ResetStatistics()
+    {
+        _stopLossCount = 0;
+        _takeProfitCount = 0;
+        _invalidCount = 0;
+        _netStopLossTakeProfitValueFixed = 0;
+    }
     internal static double LineThickness => OrderPen.Thickness;
     internal static Color LineColor => ChartPalette.Accent;
     internal static bool IsLineSolid => OrderPen.DashStyle is null;
@@ -409,10 +441,24 @@ internal sealed class SimulatedOrderOverlay
                 };
                 if (crossed)
                 {
-                    _orders[index] = order with
+                    (SimulatedOrderAxis? pendingSl,
+                        SimulatedOrderAxis? pendingTp,
+                        bool pendingSlHit,
+                        bool pendingTpHit) = GetExitHits(order, high, low);
+                    if (pendingSlHit && pendingTpHit)
                     {
-                        Status = SimulatedOrderStatus.Active
-                    };
+                        RecordCompletion(
+                            order,
+                            SimulatedOrderOutcome.Invalid,
+                            close);
+                        _orders.RemoveAt(index);
+                        _axes.RemoveAll(axis => axis.ParentOrderId == order.Id);
+                        continue;
+                    }
+
+                    _ = pendingSl;
+                    _ = pendingTp;
+                    _orders[index] = order with { Status = SimulatedOrderStatus.Active };
                 }
 
                 continue;
@@ -430,18 +476,10 @@ internal sealed class SimulatedOrderOverlay
                 }
             };
 
-            SimulatedOrderAxis? sl = _axes.Find(axis =>
-                axis.ParentOrderId == order.Id &&
-                axis.Kind == SimulatedOrderAxisKind.StopLoss);
-            SimulatedOrderAxis? tp = _axes.Find(axis =>
-                axis.ParentOrderId == order.Id &&
-                axis.Kind == SimulatedOrderAxisKind.TakeProfit);
-            bool slHit = sl is not null && (order.Side == SimulatedOrderSide.Buy
-                ? low <= sl.PriceFixed
-                : high >= sl.PriceFixed);
-            bool tpHit = tp is not null && (order.Side == SimulatedOrderSide.Buy
-                ? high >= tp.PriceFixed
-                : low <= tp.PriceFixed);
+            (SimulatedOrderAxis? sl,
+                SimulatedOrderAxis? tp,
+                bool slHit,
+                bool tpHit) = GetExitHits(order, high, low);
             if (!slHit && !tpHit)
                 continue;
 
@@ -599,14 +637,54 @@ internal sealed class SimulatedOrderOverlay
     {
         SimulatedOrderSide side = order.Side ??
             throw new InvalidOperationException("Only directional orders can complete.");
-        _history.Add(new CompletedSimulatedOrder(
+        var completed = new CompletedSimulatedOrder(
             order.Id,
             order.Kind,
             side,
             outcome,
             order.PriceFixed,
             exitPriceFixed,
-            GetPnl(side, order.PriceFixed, exitPriceFixed)));
+            GetPnl(side, order.PriceFixed, exitPriceFixed));
+        _history.Add(completed);
+        switch (outcome)
+        {
+            case SimulatedOrderOutcome.StopLoss:
+                _stopLossCount++;
+                _netStopLossTakeProfitValueFixed = checked(
+                    _netStopLossTakeProfitValueFixed + completed.RealizedPnlFixed);
+                break;
+            case SimulatedOrderOutcome.TakeProfit:
+                _takeProfitCount++;
+                _netStopLossTakeProfitValueFixed = checked(
+                    _netStopLossTakeProfitValueFixed + completed.RealizedPnlFixed);
+                break;
+            case SimulatedOrderOutcome.Invalid:
+                _invalidCount++;
+                break;
+        }
+    }
+
+    private (SimulatedOrderAxis? StopLoss,
+        SimulatedOrderAxis? TakeProfit,
+        bool StopLossHit,
+        bool TakeProfitHit) GetExitHits(
+        SimulatedOrder order,
+        long high,
+        long low)
+    {
+        SimulatedOrderAxis? sl = _axes.Find(axis =>
+            axis.ParentOrderId == order.Id &&
+            axis.Kind == SimulatedOrderAxisKind.StopLoss);
+        SimulatedOrderAxis? tp = _axes.Find(axis =>
+            axis.ParentOrderId == order.Id &&
+            axis.Kind == SimulatedOrderAxisKind.TakeProfit);
+        bool slHit = sl is not null && (order.Side == SimulatedOrderSide.Buy
+            ? low <= sl.PriceFixed
+            : high >= sl.PriceFixed);
+        bool tpHit = tp is not null && (order.Side == SimulatedOrderSide.Buy
+            ? high >= tp.PriceFixed
+            : low <= tp.PriceFixed);
+        return (sl, tp, slHit, tpHit);
     }
 
     private static bool TryGetTriggerDirection(

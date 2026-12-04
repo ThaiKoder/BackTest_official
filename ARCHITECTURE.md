@@ -62,14 +62,28 @@ registre.
 | `SimulatedOrderOutcome` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Encoder `Invalid=-1`, `StopLoss=0`, `TakeProfit=1` et la clôture manuelle. | Fournit un résultat métier compact, explicite et stable pour l'historique. |
 | `SimulatedOrder` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Représenter immuablement un ordre simulé avec identité, type, direction, état, prix et résultat latent fixed-point. | Préserve les invariants : Market actif et fixe, Limit déplaçable uniquement tant qu'il est en attente. |
 | `CompletedSimulatedOrder` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver le type, l'entrée, la sortie, le résultat réalisé et la cause de fin d'un ordre actif. | Enregistre SL, TP, état invalide ou clôture manuelle après le retrait de l'overlay. |
+| `SimulatedOrderStatistics` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Exposer un instantané immuable des nombres et pourcentages SL, TP et invalides ainsi que de la valeur nette SL/TP fixed-point. | Permet à l'interface de présenter le bilan sans reparcourir l'historique des ordres à chaque pas de replay. |
+| `StrategyConditionField` | `BacktestApp/Controls/StrategyBuilder.cs` | Identifier les champs OHLCV utilisables à gauche d'une condition. | Évite d'interpréter des libellés UI dans le futur moteur de stratégie. |
+| `StrategyComparisonOperator` | `BacktestApp/Controls/StrategyBuilder.cs` | Encoder les six comparaisons numériques disponibles. | Fournit un opérateur compact et indépendant de sa représentation graphique. |
+| `StrategyCondition` | `BacktestApp/Controls/StrategyBuilder.cs` | Conserver un champ, un opérateur et un seuil entier. | Les prix restent fixed-point et le volume reste entier, sans conversion pendant une future évaluation. |
+| `StrategyDefinition` | `BacktestApp/Controls/StrategyBuilder.cs` | Représenter immuablement une stratégie nommée et son instantané de conditions. | La définition validée ne dépend pas du contenu mutable de l'éditeur. |
+| `StrategyBuilder` | `BacktestApp/Controls/StrategyBuilder.cs` | Ajouter, retirer et valider les conditions d'une définition de stratégie. | Sépare les règles de création de la vue Avalonia et prépare leur réutilisation par le moteur. |
 | `SimulatedOrderAxisKind` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer les axes enfants Stop Loss jaune et Take Profit vert. | Fournit une identité stable pour valider, déplacer ou supprimer chaque limite sans duplication. |
 | `SimulatedOrderAxis` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver immuablement l'ordre parent, le rôle SL/TP et le prix fixed-point d'un axe auxiliaire. | Rend explicite la propriété des limites et permet leur suppression en cascade avec l'ordre bleu. |
 | `SimulatedOrderOverlay` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Gérer, évaluer, rendre, déplacer et fermer les ordres et leurs limites à partir des prix OHLC déjà chargés. | Isole le cycle de vie des ordres sans recalculer les données de marché ni conserver des zones de clic obsolètes. |
 
 | `OrderTicketType` | `BacktestApp/Controls/OrderTicketControl.cs` | Identifier les modes Market, Limit et Stop sélectionnables dans le ticket d'ordre. | Remplace des libellés interprétés par un état compact et explicite. |
 | `OrderTicketControl` | `BacktestApp/Controls/OrderTicketControl.cs` | Porter l'état, les zones interactives, le déplacement et le rendu dessiné du ticket d'ordre Buy/Sell. | Une seule instance réutilisable conserve la charte du graphique sans dupliquer une fenêtre ou disperser son état dans `MainWindow`; elle délègue l'exécution au moteur d'ordres existant. |
+| `DockableBottomPanelController` | `BacktestApp/Controls/DockableBottomPanelController.cs` | Déplacer une même instance de panneau entre la grille principale et une fenêtre flottante, puis restaurer sa hauteur et son séparateur. | Encapsule le cycle détacher/déplacer/rattacher sans dupliquer le contenu ni charger cette responsabilité dans `MainWindow`. |
+| `StrategyBuilderControl` | `BacktestApp/Views/StrategyBuilderControl.axaml.cs` | Présenter l'édition d'un nom et d'une liste dynamique de conditions OHLCV. | Le composant graphique orchestre `StrategyBuilder` sans porter les futures règles d'exécution. |
 
 ## Objets graphiques structurants existants
+
+La surface du graphique et sa barre de replay appartiennent au même conteneur
+visuel `ChartWorkspaceRegion`. Sa ligne graphique est extensible et sa ligne de
+commandes reste fixée à 31 px; le séparateur du panneau inférieur redimensionne
+le conteneur complet et non la barre isolément. Le contenu détachable inférieur
+est organisé en onglets, avec `Résumé` comme première vue.
 
 | Type | Responsabilité graphique |
 |---|---|
@@ -81,6 +95,8 @@ registre.
 | `ChartAxisLabelRenderer` | Objet partagé des étiquettes d'axe, avec rayon commun et variantes de palette explicites. |
 | `SimulatedOrderOverlay` | Objet graphique avec état chargé des lignes Market/Limit, des axes auxiliaires jaune/vert, de leurs libellés et de leurs interactions. |
 | `OrderTicketControl` | Contrôle Avalonia dessiné et déplaçable qui présente, édite et valide un ticket Buy/Sell unique au-dessus du graphique. |
+| `DockableBottomPanelController` | Contrôleur du panneau inférieur pleine largeur, redimensionnable lorsqu'il est ancré et déplaçable lorsqu'il est détaché. |
+| `StrategyBuilderControl` | Éditeur graphique de stratégie qui produit une `StrategyDefinition` validée sans exécuter directement les conditions. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |

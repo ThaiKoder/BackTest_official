@@ -180,9 +180,12 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   l'activation par `H` pour une ligne au-dessus et par `L` pour une ligne en
   dessous, l'inversion du déclenchement après déplacement à travers le cours,
   leur cycle SL symétrique, le verrouillage du déplacement après activation, le report de
-  l'évaluation SL/TP à la bougie suivante et la distinction entre annulation d'un
+  l'évaluation d'une protection unique à la bougie suivante, le rejet immédiat
+  en `Invalid` d'un Limit pending dont la bougie d'activation touche à la fois
+  SL et TP, et la distinction entre annulation d'un
   ordre en attente et clôture d'un ordre actif. Un test d'intégration confirme
-  aussi l'activation dans le chemin Next/Play. Un test de rendu impose que la
+  aussi l'activation dans le chemin Next/Play et la publication immédiate du
+  nouveau récapitulatif après une clôture. Un test de rendu impose que la
   cible du `X` reste dans le graphique lorsque son prix est hors écran.
   Un test headless reproduit enfin le parcours utilisateur complet des deux côtés
   du cours : clic droit, capture du prix puis clic sur l'élément réel `Buy limit`.
@@ -232,6 +235,22 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   d'un axe, sa confirmation au prix exact et son activation immédiate au cours
   courant. L'unicité `(ordre parent, type d'axe)` est contrôlée avant et après
   confirmation afin d'interdire tout doublon d'ordre, de SL ou de TP.
+- `MainWindowNavigationTests` vérifie que le panneau `WORKSPACE` et son
+  séparateur occupent toute la largeur, que le détachement transfère exactement
+  la même instance dans une fenêtre appartenant à `MainWindow`, puis que le
+  rattachement restaure le panneau et le séparateur dans la grille principale.
+  Le test couvre aussi l'appartenance du groupe de contrôles et du graphique à
+  une même région dont la ligne de commandes reste fixe à 31 px, les quatre
+  lignes seulement de la grille principale, l'onglet `Résumé`, ses compteurs
+  récapitulatifs initiaux, le bouton de remise à zéro et la présence de l'onglet
+  `Stratégie`, le repli temporaire pendant un ticket
+  d'ordre et la restauration du dock à sa fermeture. Les tests de cycle de vie
+  vérifient séparément les nombres, pourcentages, la valeur nette SL/TP et le
+  redémarrage des compteurs sans suppression de l'historique.
+- `StrategyBuilderTests` vérifie la validation du nom et de la présence d'au
+  moins une condition, l'instantané immuable après modification du brouillon,
+  ainsi que le parcours headless ajout/suppression/création. Le test UI impose
+  aussi la conversion d'un seuil de prix en fixed-point avant sa conservation.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.
@@ -262,9 +281,9 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 3 décembre 2026
+## État de référence du 4 décembre 2026
 
-- 274 réussis, 0 échoué, 0 ignoré.
+- 283 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ neuf secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

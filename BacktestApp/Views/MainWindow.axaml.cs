@@ -21,6 +21,7 @@ namespace BacktestApp.Views
         private readonly string _defaultDataDirectory;
         private readonly string _datasetsRootDirectory;
         private readonly ReplayPlaybackController _replayPlayback;
+        private readonly DockableBottomPanelController _bottomWorkspace;
         private string _activeBaseDirectory;
         private CandleIntervalSpec _activeBaseInterval = CandleIntervalSpec.Create(60);
         private bool _isRefreshingDatasets;
@@ -37,6 +38,7 @@ namespace BacktestApp.Views
         internal CandleChartControl? AttachedChart => _chart;
         internal bool IsReplayPlaying => _replayPlayback.IsPlaying;
         internal TimeSpan ReplayPlaybackInterval => _replayPlayback.Interval;
+        internal bool IsBottomWorkspaceDetached => _bottomWorkspace.IsDetached;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"))
@@ -52,12 +54,21 @@ namespace BacktestApp.Views
                 datasetsRootDirectory ??
                 Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             InitializeComponent();
+            _bottomWorkspace = new DockableBottomPanelController(
+                this,
+                MainLayout,
+                BottomWorkspacePanel,
+                BottomWorkspaceSplitter,
+                MainLayout.RowDefinitions[2],
+                MainLayout.RowDefinitions[3]);
+            _bottomWorkspace.StateChanged += BottomWorkspace_StateChanged;
             _replayPlayback = new ReplayPlaybackController(
                 () => _chart?.StepReplay(1) == true);
             _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
             OrderTicket.SubmitRequested += OrderTicket_SubmitRequested;
             OrderTicket.ConfigurationChanged += OrderTicket_ConfigurationChanged;
             OrderTicket.CloseRequested += OrderTicket_CloseRequested;
+            Closing += (_, _) => _bottomWorkspace.Dispose();
             Closed += (_, _) => _replayPlayback.Dispose();
             InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
             InlineTimeframeManager.CloseRequested += (_, _) => SettingsPanel.IsVisible = false;
@@ -78,11 +89,16 @@ namespace BacktestApp.Views
                 _chart.RewindModeChanged -= Chart_RewindModeChanged;
                 _chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
                 _chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
+                _chart.SimulatedOrderStatisticsChanged -=
+                    Chart_SimulatedOrderStatisticsChanged;
             }
             _chart = (CandleChartControl)sender!;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
             _chart.LimitDraftPriceChanged += Chart_LimitDraftPriceChanged;
             _chart.LimitDraftExitTicksChanged += Chart_LimitDraftExitTicksChanged;
+            _chart.SimulatedOrderStatisticsChanged +=
+                Chart_SimulatedOrderStatisticsChanged;
+            RefreshOrderStatistics(_chart.SimulatedOrderStatistics);
             RefreshRewindButtonState();
             ConfigureChartReplay();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
@@ -633,6 +649,7 @@ namespace BacktestApp.Views
         {
             SettingsPanel.IsVisible = false;
             DebugPanel.IsVisible = false;
+            _bottomWorkspace.CollapseForOverlay();
             _chart?.CancelLimitDraft();
             string instrument = DatasetSelector.SelectedItem?.ToString() ?? "NQ";
             OrderTicket.Open(
@@ -689,8 +706,11 @@ namespace BacktestApp.Views
         }
 
 
-        private void OrderTicket_CloseRequested(object? sender, EventArgs e) =>
+        private void OrderTicket_CloseRequested(object? sender, EventArgs e)
+        {
             _chart?.CancelLimitDraft();
+            _bottomWorkspace.RestoreAfterOverlay();
+        }
 
 
         private void Chart_LimitDraftPriceChanged(long priceFixed) =>
@@ -771,6 +791,79 @@ namespace BacktestApp.Views
             }
 
             BeginMoveDrag(e);
+        }
+
+
+        private void ToggleBottomWorkspaceDetach_Click(
+            object? sender,
+            RoutedEventArgs e) =>
+            _bottomWorkspace.Toggle();
+
+
+        private void BottomWorkspaceHeader_PointerPressed(
+            object? sender,
+            PointerPressedEventArgs e)
+        {
+            for (Control? control = e.Source as Control;
+                 control is not null && !ReferenceEquals(control, sender);
+                 control = control.Parent as Control)
+            {
+                if (control is Button)
+                    return;
+            }
+
+            _bottomWorkspace.BeginFloatingMove(e);
+        }
+
+
+        private void BottomWorkspace_StateChanged(object? sender, EventArgs e)
+        {
+            bool detached = _bottomWorkspace.IsDetached;
+            DetachBottomWorkspaceIcon.IsVisible = !detached;
+            AttachBottomWorkspaceIcon.IsVisible = detached;
+            string action = detached
+                ? "Attach workspace panel"
+                : "Detach workspace panel";
+            ToolTip.SetTip(ToggleBottomWorkspaceDetachButton, action);
+            AutomationProperties.SetName(ToggleBottomWorkspaceDetachButton, action);
+        }
+
+
+        private void Chart_SimulatedOrderStatisticsChanged(
+            SimulatedOrderStatistics statistics) =>
+            RefreshOrderStatistics(statistics);
+
+
+        private void RefreshOrderStatistics(SimulatedOrderStatistics statistics)
+        {
+            StopLossCountText.Text = statistics.StopLossCount.ToString(
+                CultureInfo.InvariantCulture);
+            StopLossPercentageText.Text = statistics.StopLossPercentage.ToString(
+                "0.0 ' %'",
+                CultureInfo.InvariantCulture);
+            TakeProfitCountText.Text = statistics.TakeProfitCount.ToString(
+                CultureInfo.InvariantCulture);
+            TakeProfitPercentageText.Text = statistics.TakeProfitPercentage.ToString(
+                "0.0 ' %'",
+                CultureInfo.InvariantCulture);
+            InvalidTradeCountText.Text = statistics.InvalidCount.ToString(
+                CultureInfo.InvariantCulture);
+            InvalidTradePercentageText.Text = statistics.InvalidPercentage.ToString(
+                "0.0 ' %'",
+                CultureInfo.InvariantCulture);
+            NetOutcomeValueText.Text =
+                (statistics.NetStopLossTakeProfitValueFixed /
+                    (decimal)MarketDataFormat.FixedPointScale)
+                .ToString("0.00", CultureInfo.InvariantCulture);
+        }
+
+
+        private void ResetOrderStatistics_Click(object? sender, RoutedEventArgs e)
+        {
+            if (_chart is not null)
+                _chart.ResetSimulatedOrderStatistics();
+            else
+                RefreshOrderStatistics(default);
         }
 
 
