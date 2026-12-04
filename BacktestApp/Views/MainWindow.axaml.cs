@@ -378,8 +378,12 @@ namespace BacktestApp.Views
 
             try
             {
+                _replayPlayback.Pause();
                 if (_chart is not null &&
-                    !_chart.SwitchTimeframe(_defaultDataDirectory, "1m"))
+                    !_chart.SwitchTimeframe(
+                        _defaultDataDirectory,
+                        "1m",
+                        preserveReplayState: false))
                 {
                     throw new InvalidDataException(
                         "The default dataset could not be loaded before deletion.");
@@ -424,7 +428,11 @@ namespace BacktestApp.Views
             CandleIntervalSpec previousInterval = _activeBaseInterval;
             try
             {
-                if (_chart is not null && !_chart.SwitchTimeframe(choice.Directory, choice.BaseInterval.Slug))
+                _replayPlayback.Pause();
+                if (_chart is not null && !_chart.SwitchTimeframe(
+                        choice.Directory,
+                        choice.BaseInterval.Slug,
+                        preserveReplayState: false))
                     throw new InvalidDataException("The selected dataset is incomplete or unavailable.");
 
                 _activeBaseDirectory = choice.Directory;
@@ -769,7 +777,6 @@ namespace BacktestApp.Views
                 return;
             }
 
-            _replayPlayback.Pause();
             _chart.ConfigureReplay(
                 _activeBaseDirectory,
                 _activeBaseInterval.Slug,

@@ -165,6 +165,117 @@ internal sealed class ReplayTimeline : IDisposable
             out candle);
     }
 
+    public int ForEachAggregate(
+        long startTimestampNs,
+        long endTimestampNs,
+        int aggregateSeconds,
+        Action<CandleChartControl.CandleIndex.CandleItem> visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        if (!IsConfigured ||
+            aggregateSeconds <= 0 ||
+            endTimestampNs < startTimestampNs)
+        {
+            return 0;
+        }
+
+        int firstFileIndex = FindFileIndex(startTimestampNs);
+        if (firstFileIndex < 0)
+            return 0;
+
+        long intervalNanoseconds = checked(
+            (long)aggregateSeconds * MarketDataFormat.NanosecondsPerSecond);
+        long intervalRemainder = startTimestampNs % intervalNanoseconds;
+        if (intervalRemainder < 0)
+            intervalRemainder += intervalNanoseconds;
+        long intervalStart = checked(startTimestampNs - intervalRemainder);
+        long intervalEnd = Math.Min(
+            endTimestampNs,
+            checked(intervalStart + intervalNanoseconds - 1));
+        bool hasValue = false;
+        long open = 0;
+        long high = long.MinValue;
+        long low = long.MaxValue;
+        long close = 0;
+        ulong volume = 0;
+        byte symbol = 0;
+        int emitted = 0;
+
+        void EmitCurrent()
+        {
+            if (!TryBuildAggregate(
+                    hasValue,
+                    intervalStart,
+                    open,
+                    high,
+                    low,
+                    close,
+                    volume,
+                    symbol,
+                    out CandleChartControl.CandleIndex.CandleItem aggregate))
+            {
+                return;
+            }
+
+            visitor(aggregate);
+            emitted++;
+        }
+
+        void ResetCurrent()
+        {
+            hasValue = false;
+            open = 0;
+            high = long.MinValue;
+            low = long.MaxValue;
+            close = 0;
+            volume = 0;
+            symbol = 0;
+        }
+
+        for (int fileIndex = firstFileIndex; fileIndex < _files.Count; fileIndex++)
+        {
+            OpenFile(fileIndex);
+            int candleIndex = _candles.FindFirstAtOrAfterTimestamp(startTimestampNs);
+            if (candleIndex < 0)
+                continue;
+
+            for (long index = candleIndex; index < _candles.Count; index++)
+            {
+                CandleChartControl.CandleIndex.CandleItem item = _candles.Read(index);
+                if (item.Ts > endTimestampNs)
+                {
+                    EmitCurrent();
+                    return emitted;
+                }
+
+                while (item.Ts > intervalEnd)
+                {
+                    EmitCurrent();
+                    ResetCurrent();
+                    intervalStart = checked(intervalEnd + 1);
+                    intervalEnd = Math.Min(
+                        endTimestampNs,
+                        checked(intervalStart + intervalNanoseconds - 1));
+                }
+
+                if (!hasValue)
+                {
+                    open = item.O;
+                    symbol = item.Sym;
+                    hasValue = true;
+                }
+
+                high = Math.Max(high, item.H);
+                low = Math.Min(low, item.L);
+                close = item.C;
+                volume += item.V;
+            }
+        }
+
+        EmitCurrent();
+        return emitted;
+    }
+
     private static bool TryBuildAggregate(
         bool hasValue,
         long timestamp,

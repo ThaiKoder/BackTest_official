@@ -257,8 +257,13 @@ de conserver des différences révisables.
   déplacement du prix, `H` ou `L` peut être égal à `O` ou à `C` et la mèche
   correspondante est alors absente.
 - Après chaque avance positive réussie de `StepReplay`, commune au bouton Next
-  et à Play, les ordres sont évalués sur l'agrégat OHLC du pas choisi dans la
-  liste de replay, jamais sur la bougie HTF affichée en cours de formation. Les
+  et à Play, les ordres sont évalués chronologiquement avec la timeframe la plus
+  fine entre le graphique et le pas choisi dans la liste de replay. Ainsi,
+  `graphique 5m / pas 1h` utilise les bougies 5m, tandis que
+  `graphique 1h / pas 5m` utilise les tranches 5m. Une avance lit la source une
+  seule fois et émet ses agrégats successifs sans rescanner le fichier. Les
+  ordres ne sont jamais évalués sur la bougie HTF affichée entière en cours de
+  formation. Les
   extrêmes HTF antérieurs à la création de l'ordre ne peuvent ainsi provoquer
   un faux résultat `Invalid`. `H` et `L` détectent immédiatement, dans ce même pas, les traversées
   Limit et les contacts avec SL/TP, y compris les deux protections dans une même
@@ -267,6 +272,11 @@ de conserver des différences révisables.
   plus-value ou moins-value latente. Un Buy est positif au-dessus de son entrée,
   négatif en dessous et neutre à égalité ; un Sell applique exactement le sens
   inverse. Une tentative qui n'avance pas la timeline ne réévalue pas les ordres.
+- Le cutoff de replay est un état temporel indépendant de la timeframe affichée.
+  Une bascule de timeframe du graphique ou du pas conserve sa valeur exacte,
+  ainsi que l'état Play/Pause et la vitesse. Seul un changement de dataset remet
+  volontairement le cutoff à zéro et interrompt Play afin de ne pas reporter un
+  instant provenant d'une autre source.
 - Un Buy actif n'accepte qu'un SL strictement sous son entrée et un TP strictement
   au-dessus. Pour un Sell, le SL doit être au-dessus et le TP en dessous. Une
   position invalide n'ajoute ni ne déplace l'axe concerné. SL et TP restent

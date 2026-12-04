@@ -95,6 +95,8 @@ public sealed partial class CandleChartControl
     internal int Test_HoverLocalIndex => _crosshair.HoveredCandleIndex;
 
     internal bool Test_IsReplayCutoffActive => _replayState.IsActive;
+    internal long? Test_ReplayCutoffTimestampNs =>
+        _replayState.VisibleThroughTimestampNs;
 
     internal IReadOnlyList<CandleIndex.CandleItem> Test_GetDisplayedCandles()
     {

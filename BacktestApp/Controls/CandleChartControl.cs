@@ -131,7 +131,10 @@ public sealed partial class CandleChartControl : Control, IDisposable
     internal static void Test_SetDefaultDataDirectory(string? path)
         => _defaultDataDirectoryOverride = path;
 
-    internal bool SwitchTimeframe(string dataDirectory, string timeframeSlug)
+    internal bool SwitchTimeframe(
+        string dataDirectory,
+        string timeframeSlug,
+        bool preserveReplayState = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(timeframeSlug);
@@ -147,7 +150,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
             return false;
         }
 
-        ClearReplayState();
+        if (!preserveReplayState)
+            ClearReplayState();
 
         bool preserveView = _ringCount > 0 && _xInited;
         double centerTimeSec = _centerTimeSec;

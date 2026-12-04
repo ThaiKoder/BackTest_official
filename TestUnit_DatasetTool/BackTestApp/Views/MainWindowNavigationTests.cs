@@ -708,6 +708,79 @@ public sealed class MainWindowNavigationTests
     }
 
     [AvaloniaFact]
+    public void Display_Timeframe_Change_Preserves_Cutoff_And_Play_State()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
+        BinaryTimeframeConverter.Convert(
+            data.DirectoryPath,
+            data.PathFor("timeframes"),
+            [5]);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            CandleChartControl chart = window.AttachedChart!;
+            long cutoff = chart.Test_GetRingCandles()[4].Ts +
+                60L * MarketDataFormat.NanosecondsPerSecond - 1;
+            chart.Test_SetReplayCutoff(cutoff);
+            Button play = window.FindControl<Button>("PlayButton")!;
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, play));
+            Assert.True(window.IsReplayPlaying);
+
+            Button fiveMinutes = window.FindControl<StackPanel>(
+                    "TimeframeQuickButtons")!
+                .Children
+                .OfType<Button>()
+                .Single(button => string.Equals(
+                    button.Content?.ToString(),
+                    "5m",
+                    StringComparison.Ordinal));
+            fiveMinutes.RaiseEvent(new RoutedEventArgs(
+                Button.ClickEvent,
+                fiveMinutes));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("5 minutes", chart.TimeframeDisplayName);
+            Assert.True(window.IsReplayPlaying);
+            Assert.True(chart.Test_IsReplayCutoffActive);
+            Assert.Equal(cutoff, chart.Test_ReplayCutoffTimestampNs);
+            Assert.False(window.FindControl<Button>("NextButton")!.IsEnabled);
+
+            window.Test_AdvanceReplayPlayback();
+
+            long firstAdvance = cutoff +
+                60L * MarketDataFormat.NanosecondsPerSecond;
+            Assert.Equal(firstAdvance, chart.Test_ReplayCutoffTimestampNs);
+
+            ComboBox replayTimeframe = window.FindControl<ComboBox>(
+                "ReplayTimeframeSelector")!;
+            replayTimeframe.SelectedItem = replayTimeframe.Items
+                .Cast<object>()
+                .Single(item => item.ToString() == "5 minutes");
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(window.IsReplayPlaying);
+            Assert.Equal(firstAdvance, chart.Test_ReplayCutoffTimestampNs);
+
+            window.Test_AdvanceReplayPlayback();
+
+            Assert.Equal(
+                firstAdvance + 5L * 60 * MarketDataFormat.NanosecondsPerSecond,
+                chart.Test_ReplayCutoffTimestampNs);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
     public void Chart_Context_Menu_First_Action_Restores_The_Initial_Viewport()
     {
         using var data = new TemporaryBinaryDataset();

@@ -125,6 +125,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   et que deux pas Play réutilisent exactement la même progression.
   Un cinquième scénario traverse une frontière de fichiers avec Next puis
   Previous et vérifie que la bougie exacte est conservée dans les deux sens.
+  Deux non-régressions conservent en plus le cutoff exact lors d'une bascule de
+  timeframe et maintiennent Play actif lors du changement de timeframe affichée
+  ou du pas de replay ; l'avance suivante repart du même timestamp.
 - Le parcours `Jump to date` ouvre les vrais contrôles Avalonia `Calendar` et
   `TimePicker`, sélectionne une date et une heure UTC, puis contrôle la présence
   de la première bougie à partir de cet instant. Le cas d'une heure entre deux
@@ -180,6 +183,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   et TP dans la même bougie HTF affichée : Market et Limit sont évalués sur les
   bougies de la timeframe LTF sélectionnée dans la liste de replay, sans tenir
   compte des extrêmes HTF survenus avant leur création.
+  Un scénario symétrique utilise un graphique 5m avec un pas 1h : Market et
+  Limit se résolvent chronologiquement sur les agrégats 5m, de sorte qu'un TP
+  antérieur au SL reste un TP au lieu de devenir `Invalid` sur l'agrégat 1h.
   Les scénarios Limit vérifient en plus le placement Buy et Sell des deux côtés
   du prix courant, le refus de l'égalité, le non-déclenchement avant franchissement,
   l'activation par `H` pour une ligne au-dessus et par `L` pour une ligne en
@@ -304,8 +310,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 313 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ vingt-deux secondes hors compilation.
+- 316 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ vingt-sept secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

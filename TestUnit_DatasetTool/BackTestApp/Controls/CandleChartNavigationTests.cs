@@ -638,6 +638,64 @@ public sealed class CandleChartNavigationTests
         Assert.Equal(0, chart.SimulatedOrderStatistics.InvalidCount);
     }
 
+    [Fact]
+    public void Replay_Next_Evaluates_Orders_On_Display_Timeframe_When_Step_Is_Larger()
+    {
+        using var data = CreateLargeStepOrderReplayDataset();
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+
+        using (var marketChart = CreateChart(data))
+        {
+            Assert.True(marketChart.SwitchTimeframe(
+                Path.Combine(cacheRoot, "5m"),
+                "5m"));
+            marketChart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 3_600);
+            marketChart.Test_SetReplayCutoff(CandleEnd(LargeStepReplayStart, 5 * 60));
+            Assert.True(marketChart.PlaceMarketOrderAtLastDisplayedPrice(
+                SimulatedOrderSide.Buy));
+            SimulatedOrder market = Assert.Single(marketChart.Test_SimulatedOrders);
+            Assert.True(marketChart.Test_SetOrderAxis(
+                market.Id,
+                SimulatedOrderAxisKind.StopLoss,
+                90));
+            Assert.True(marketChart.Test_SetOrderAxis(
+                market.Id,
+                SimulatedOrderAxisKind.TakeProfit,
+                110));
+
+            Assert.True(marketChart.StepReplay(1));
+
+            CompletedSimulatedOrder completed = Assert.Single(
+                marketChart.Test_CompletedOrders);
+            Assert.Equal(SimulatedOrderOutcome.TakeProfit, completed.Outcome);
+            Assert.Equal(0, marketChart.SimulatedOrderStatistics.InvalidCount);
+        }
+
+        using var limitChart = CreateChart(data);
+        Assert.True(limitChart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        limitChart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 3_600);
+        limitChart.Test_SetReplayCutoff(CandleEnd(LargeStepReplayStart, 5 * 60));
+        limitChart.Test_SetContextMenuPrice(100);
+        Assert.True(limitChart.PlaceLimitOrderAtContextPrice(SimulatedOrderSide.Buy));
+        SimulatedOrder limit = Assert.Single(limitChart.Test_SimulatedOrders);
+        Assert.True(limitChart.Test_SetOrderAxis(
+            limit.Id,
+            SimulatedOrderAxisKind.StopLoss,
+            90));
+        Assert.True(limitChart.Test_SetOrderAxis(
+            limit.Id,
+            SimulatedOrderAxisKind.TakeProfit,
+            110));
+
+        Assert.True(limitChart.StepReplay(1));
+
+        CompletedSimulatedOrder completedLimit = Assert.Single(
+            limitChart.Test_CompletedOrders);
+        Assert.Equal(SimulatedOrderOutcome.TakeProfit, completedLimit.Outcome);
+        Assert.Equal(0, limitChart.SimulatedOrderStatistics.InvalidCount);
+    }
+
     [AvaloniaFact]
     public void Initial_Viewport_Shows_250_Candles_With_Ten_Percent_Right_And_Fifteen_Percent_Price_Margins()
     {
@@ -912,6 +970,33 @@ public sealed class CandleChartNavigationTests
         Assert.True(chart.SwitchTimeframe(data.DirectoryPath, "1m"));
         Assert.Equal(originalView, chart.Test_GetViewState());
         Assert.Equal(oneMinutePitch, chart.Test_GetCandlePitchPixels(), precision: 10);
+    }
+
+    [Fact]
+    public void SwitchTimeframe_Preserves_The_Exact_Replay_Cutoff()
+    {
+        using var data = CreateReplayDataset();
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        using var chart = CreateChart(data);
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        long cutoff = CandleEnd(chart.Test_GetRingCandles()[6].Ts, 60);
+        chart.Test_SetReplayCutoff(cutoff);
+
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+
+        Assert.True(chart.Test_IsReplayCutoffActive);
+        Assert.Equal(cutoff, chart.Test_ReplayCutoffTimestampNs);
+        Assert.All(
+            chart.Test_GetDisplayedCandles(),
+            candle => Assert.True(candle.Ts <= cutoff));
+
+        Assert.True(chart.SwitchTimeframe(
+            data.DirectoryPath,
+            "1m",
+            preserveReplayState: false));
+        Assert.False(chart.Test_IsReplayCutoffActive);
     }
 
     [Fact]
@@ -1377,6 +1462,41 @@ public sealed class CandleChartNavigationTests
         data.WriteCandles("glbx-mdp3-20240101-20240101.ohlcv-1m.bin", candles);
         File.Move(
             data.WriteIndex((20240101, 20240101)),
+            data.PathFor("_index.bin"));
+        return data;
+    }
+
+    private static readonly long LargeStepReplayStart = new DateTimeOffset(
+        2024, 1, 2, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+        MarketDataFormat.NanosecondsPerSecond;
+
+    private static TemporaryBinaryDataset CreateLargeStepOrderReplayDataset()
+    {
+        var data = new TemporaryBinaryDataset();
+        long minute = 60L * MarketDataFormat.NanosecondsPerSecond;
+        var candles = Enumerable.Range(0, 70)
+            .Select(index =>
+            {
+                (long high, long low, long close) = index switch
+                {
+                    >= 5 and <= 9 => (106, 99, 101),
+                    >= 10 and <= 14 => (112, 99, 111),
+                    >= 15 and <= 19 => (106, 80, 95),
+                    _ => (106, 99, 105)
+                };
+                return new TemporaryBinaryDataset.Candle(
+                    LargeStepReplayStart + index * minute,
+                    105,
+                    high,
+                    low,
+                    close,
+                    1,
+                    1);
+            })
+            .ToArray();
+        data.WriteCandles("glbx-mdp3-20240102-20240102.ohlcv-1m.bin", candles);
+        File.Move(
+            data.WriteIndex((20240102, 20240102)),
             data.PathFor("_index.bin"));
         return data;
     }

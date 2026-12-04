@@ -175,20 +175,24 @@ public sealed partial class CandleChartControl
     {
         if (currentCutoffTimestampNs <= previousCutoffTimestampNs ||
             previousCutoffTimestampNs == long.MaxValue ||
-            !_replayTimeline.TryAggregate(
-                previousCutoffTimestampNs + 1,
-                currentCutoffTimestampNs,
-                out CandleIndex.CandleItem replayStepCandle))
+            _simulatedOrders.Orders.Count == 0)
         {
             return;
         }
 
         SimulatedOrderStatistics before = _simulatedOrders.Statistics;
-        _simulatedOrders.EvaluateOrders(
-            replayStepCandle.O,
-            replayStepCandle.H,
-            replayStepCandle.L,
-            replayStepCandle.C);
+        int evaluationSeconds = Math.Min(
+            _replayStepSeconds,
+            GetActiveCandleDurationSeconds());
+        _replayTimeline.ForEachAggregate(
+            previousCutoffTimestampNs + 1,
+            currentCutoffTimestampNs,
+            evaluationSeconds,
+            candle => _simulatedOrders.EvaluateOrders(
+                candle.O,
+                candle.H,
+                candle.L,
+                candle.C));
         SimulatedOrderStatistics after = _simulatedOrders.Statistics;
         if (after != before)
             SimulatedOrderStatisticsChanged?.Invoke(after);
