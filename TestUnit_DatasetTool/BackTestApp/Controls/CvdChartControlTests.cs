@@ -14,6 +14,35 @@ namespace TestUnit_DatasetTool.BackTestApp.Controls;
 public sealed class CvdChartControlTests
 {
     [Fact]
+    public void Aggregator_Builds_A_Higher_Timeframe_Without_Recomputing_The_Cvd()
+    {
+        long start = new DateTimeOffset(2024, 1, 1, 10, 0, 0, TimeSpan.Zero)
+            .ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond;
+        var instrument = new CvdInstrumentKey(1, 42, "NQZ6");
+        CvdCandle[] seconds =
+        [
+            Candle(start, instrument, 0, 3, -1, 2, buy: 3, sell: 1),
+            Candle(start + MarketDataFormat.NanosecondsPerSecond, instrument,
+                2, 5, 1, 4, buy: 2, sell: 0),
+            Candle(start + 2 * MarketDataFormat.NanosecondsPerSecond, instrument,
+                4, 6, 2, 3, buy: 0, sell: 1)
+        ];
+
+        IReadOnlyList<CvdCandle> result = CvdCandleAggregator.Aggregate(
+            seconds,
+            timeframeSeconds: 300);
+
+        CvdCandle candle = Assert.Single(result);
+        Assert.Equal(0, candle.Open);
+        Assert.Equal(6, candle.High);
+        Assert.Equal(-1, candle.Low);
+        Assert.Equal(3, candle.Close);
+        Assert.Equal((ulong)5, candle.BuyVolume);
+        Assert.Equal((ulong)2, candle.SellVolume);
+        Assert.Equal(3, candle.Delta);
+    }
+
+    [Fact]
     public void DatasetLoader_Reads_Mbo_Binary_And_Produces_Cvd_Candles()
     {
         using var data = new TemporaryBinaryDataset();
@@ -106,4 +135,75 @@ public sealed class CvdChartControlTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public void Changing_Display_Timeframe_Reuses_The_Loaded_Base_Candles()
+    {
+        long start = new DateTimeOffset(2024, 1, 1, 10, 0, 0, TimeSpan.Zero)
+            .ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond;
+        var instrument = new CvdInstrumentKey(1, 42, "NQZ6");
+        CvdCandle[] seconds = Enumerable.Range(0, 600)
+            .Select(index => Candle(
+                start + index * MarketDataFormat.NanosecondsPerSecond,
+                instrument,
+                index,
+                index + 1,
+                index,
+                index + 1,
+                buy: 1,
+                sell: 0))
+            .ToArray();
+        using var chart = new CvdChartControl();
+        chart.SetBaseCandles(seconds);
+
+        chart.SetDisplayTimeframe(300);
+
+        Assert.Equal(600, chart.Test_BaseCandleCount);
+        Assert.Equal(2, chart.Test_CandleCount);
+    }
+
+    [AvaloniaFact]
+    public void Configuring_Another_Timeframe_Does_Not_Restart_The_Source_Load()
+    {
+        using var data = new TemporaryBinaryDataset();
+        using var chart = new CvdChartControl();
+        chart.ConfigureDataset(
+            data.DirectoryPath,
+            "mbo",
+            timeframeSeconds: 1,
+            primarySymbol: "NQZ6");
+        int firstGeneration = chart.Test_SourceLoadGeneration;
+
+        chart.ConfigureDataset(
+            data.DirectoryPath,
+            "mbo",
+            timeframeSeconds: 300,
+            primarySymbol: "NQZ6");
+
+        Assert.Equal(firstGeneration, chart.Test_SourceLoadGeneration);
+    }
+
+    private static CvdCandle Candle(
+        long timestamp,
+        CvdInstrumentKey instrument,
+        long open,
+        long high,
+        long low,
+        long close,
+        ulong buy,
+        ulong sell) => new(
+            timestamp,
+            instrument,
+            CvdSourceSchema.Mbo,
+            open,
+            high,
+            low,
+            close,
+            buy,
+            sell,
+            0,
+            checked((long)buy - (long)sell),
+            buy + sell,
+            buy + sell,
+            false);
 }

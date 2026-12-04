@@ -533,6 +533,11 @@ de conserver des différences révisables.
   `CvdDatasetLoader`, sans revenir au JSON. La série reste limitée à un instrument
   physique; le libellé logique `NQ front contract` sélectionne le premier contrat
   physique disponible sans mélanger automatiquement les échéances.
+- Le chargement UI construit une seule série CVD de base à 1 seconde par source
+  et instrument. Un changement de timeframe ne rouvre pas les binaires MBO ou
+  MBP-10 : `CvdCandleAggregator` projette cette base en mémoire, en arrière-plan,
+  et annule une projection devenue obsolète. Le cumul n'est donc jamais recalculé
+  depuis les Trades lors d'un passage de 1 seconde à 5 minutes.
 - `ChartTimeViewport` porte le centre temporel et les secondes par pixel partagés
   par le graphique OHLCV et le CVD. Un pan ou zoom horizontal du CVD déplace les
   deux timelines, et tout déplacement du graphique principal invalide le CVD.

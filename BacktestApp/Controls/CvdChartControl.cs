@@ -8,6 +8,7 @@ using MarketData.Core;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,9 +36,14 @@ public sealed class CvdChartControl : Control, IDisposable
         [1, 5, 15, 30, 60, 300, 900, 1_800, 3_600, 14_400, 86_400];
 
     private ChartTimeViewport _timeViewport = new();
+    private CvdCandle[] _baseCandles = [];
     private CvdCandle[] _candles = [];
-    private CancellationTokenSource? _loadCancellation;
-    private int _loadGeneration;
+    private CancellationTokenSource? _sourceLoadCancellation;
+    private CancellationTokenSource? _projectionCancellation;
+    private int _sourceLoadGeneration;
+    private int _projectionGeneration;
+    private int _displayTimeframeSeconds = 1;
+    private string? _sourceKey;
     private bool _isPanning;
     private Point _lastPointer;
     private (double Minimum, double Maximum) _visibleValueRange;
@@ -67,6 +73,8 @@ public sealed class CvdChartControl : Control, IDisposable
     }
 
     internal int Test_CandleCount => _candles.Length;
+    internal int Test_BaseCandleCount => _baseCandles.Length;
+    internal int Test_SourceLoadGeneration => _sourceLoadGeneration;
     internal ChartTimeViewport Test_TimeViewport => _timeViewport;
     internal Rect Test_GetPlotRect() => GetPlotRect();
     internal (double Minimum, double Maximum) Test_GetVisibleValueRange() =>
@@ -74,8 +82,31 @@ public sealed class CvdChartControl : Control, IDisposable
 
     public void SetCandles(IEnumerable<CvdCandle> candles)
     {
+        SetBaseCandles(candles);
+    }
+
+    public void SetBaseCandles(IEnumerable<CvdCandle> candles)
+    {
         ArgumentNullException.ThrowIfNull(candles);
-        _candles = candles.OrderBy(candle => candle.TimestampNs).ToArray();
+        _baseCandles = candles.OrderBy(candle => candle.TimestampNs).ToArray();
+        ApplyDisplayCandles(CvdCandleAggregator.Aggregate(
+            _baseCandles,
+            _displayTimeframeSeconds));
+    }
+
+    public void SetDisplayTimeframe(int timeframeSeconds)
+    {
+        if (timeframeSeconds <= 0)
+            throw new ArgumentOutOfRangeException(nameof(timeframeSeconds));
+        _displayTimeframeSeconds = timeframeSeconds;
+        ApplyDisplayCandles(CvdCandleAggregator.Aggregate(
+            _baseCandles,
+            timeframeSeconds));
+    }
+
+    private void ApplyDisplayCandles(IReadOnlyList<CvdCandle> candles)
+    {
+        _candles = candles as CvdCandle[] ?? candles.ToArray();
         _statusText = _candles.Length == 0
             ? "No CVD trades for the selected instrument"
             : string.Empty;
@@ -88,12 +119,9 @@ public sealed class CvdChartControl : Control, IDisposable
         int timeframeSeconds,
         string? primarySymbol)
     {
-        _loadCancellation?.Cancel();
-        _loadCancellation?.Dispose();
-        _loadCancellation = new CancellationTokenSource();
-        CancellationToken cancellationToken = _loadCancellation.Token;
-        int generation = ++_loadGeneration;
-        _candles = [];
+        if (timeframeSeconds <= 0)
+            throw new ArgumentOutOfRangeException(nameof(timeframeSeconds));
+        _displayTimeframeSeconds = timeframeSeconds;
         bool isSupportedSchema =
             sourceSchema.Equals("mbo", StringComparison.OrdinalIgnoreCase) ||
             sourceSchema.Equals("mbp-10", StringComparison.OrdinalIgnoreCase);
@@ -103,13 +131,40 @@ public sealed class CvdChartControl : Control, IDisposable
         InvalidateVisual();
 
         if (!isSupportedSchema)
+        {
+            CancelSourceLoad();
+            CancelProjection();
+            _sourceKey = null;
+            _baseCandles = [];
+            _candles = [];
             return;
+        }
+
+        string sourceKey = BuildSourceKey(directory, sourceSchema, primarySymbol);
+        if (StringComparer.OrdinalIgnoreCase.Equals(sourceKey, _sourceKey))
+        {
+            if (_baseCandles.Length > 0)
+                QueueProjection();
+            return;
+        }
+
+        CancelSourceLoad();
+        CancelProjection();
+        _sourceKey = sourceKey;
+        _baseCandles = [];
+        _candles = [];
+        _statusText = "Loading CVD...";
+        InvalidateVisual();
+
+        _sourceLoadCancellation = new CancellationTokenSource();
+        CancellationToken cancellationToken = _sourceLoadCancellation.Token;
+        int generation = ++_sourceLoadGeneration;
 
         _ = Task.Run(
                 () => CvdDatasetLoader.Load(
                     directory,
                     sourceSchema,
-                    timeframeSeconds,
+                    timeframeSeconds: 1,
                     primarySymbol,
                     cancellationToken),
                 cancellationToken)
@@ -119,10 +174,11 @@ public sealed class CvdChartControl : Control, IDisposable
                     return;
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (generation != _loadGeneration || cancellationToken.IsCancellationRequested)
+                    if (generation != _sourceLoadGeneration || cancellationToken.IsCancellationRequested)
                         return;
                     if (task.IsFaulted)
                     {
+                        _baseCandles = [];
                         _candles = [];
                         _statusText = "Unable to load CVD";
                         DebugMessage.Write(
@@ -130,9 +186,83 @@ public sealed class CvdChartControl : Control, IDisposable
                         InvalidateVisual();
                         return;
                     }
-                    SetCandles(task.Result);
+                    _baseCandles = task.Result
+                        .OrderBy(candle => candle.TimestampNs)
+                        .ToArray();
+                    QueueProjection();
                 });
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void QueueProjection()
+    {
+        CancelProjection();
+        if (_baseCandles.Length == 0)
+        {
+            ApplyDisplayCandles(Array.Empty<CvdCandle>());
+            return;
+        }
+
+        _projectionCancellation = new CancellationTokenSource();
+        CancellationToken cancellationToken = _projectionCancellation.Token;
+        int generation = ++_projectionGeneration;
+        int timeframeSeconds = _displayTimeframeSeconds;
+        CvdCandle[] baseSnapshot = _baseCandles;
+        _statusText = "Building CVD timeframe...";
+        InvalidateVisual();
+
+        _ = Task.Run(
+                () => CvdCandleAggregator.Aggregate(
+                    baseSnapshot,
+                    timeframeSeconds,
+                    cancellationToken),
+                cancellationToken)
+            .ContinueWith(task =>
+            {
+                if (task.IsCanceled || cancellationToken.IsCancellationRequested)
+                    return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (generation != _projectionGeneration ||
+                        cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    if (task.IsFaulted)
+                    {
+                        _candles = [];
+                        _statusText = "Unable to build CVD timeframe";
+                        DebugMessage.Write(
+                            $"CVD aggregation failed: {task.Exception?.GetBaseException().Message}");
+                        InvalidateVisual();
+                        return;
+                    }
+                    ApplyDisplayCandles(task.Result);
+                });
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private static string BuildSourceKey(
+        string directory,
+        string sourceSchema,
+        string? primarySymbol) => string.Join(
+            '|',
+            Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar),
+            sourceSchema.Trim(),
+            primarySymbol?.Trim() ?? string.Empty);
+
+    private void CancelSourceLoad()
+    {
+        _sourceLoadCancellation?.Cancel();
+        _sourceLoadCancellation?.Dispose();
+        _sourceLoadCancellation = null;
+    }
+
+    private void CancelProjection()
+    {
+        _projectionCancellation?.Cancel();
+        _projectionCancellation?.Dispose();
+        _projectionCancellation = null;
     }
 
     public override void Render(DrawingContext context)
@@ -407,9 +537,8 @@ public sealed class CvdChartControl : Control, IDisposable
 
     public void Dispose()
     {
-        _loadCancellation?.Cancel();
-        _loadCancellation?.Dispose();
-        _loadCancellation = null;
+        CancelSourceLoad();
+        CancelProjection();
         _timeViewport.Changed -= TimeViewport_Changed;
     }
 }
