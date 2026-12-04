@@ -223,9 +223,10 @@ public sealed class MainWindowNavigationTests
                 "OrderTicket")!;
             buy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, buy));
             Dispatcher.UIThread.RunJobs();
-
             Click(window, ticket, ticket.Test_TakeProfitTarget);
             Click(window, ticket, ticket.Test_StopLossTarget);
+            Assert.True(ticket.IsTakeProfitEnabled);
+            Assert.True(ticket.IsStopLossEnabled);
             Click(window, ticket, ticket.Test_ActionTarget);
 
             CandleChartControl chart = window.AttachedChart!;
@@ -263,6 +264,7 @@ public sealed class MainWindowNavigationTests
             buy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, buy));
             Dispatcher.UIThread.RunJobs();
             Click(window, ticket, ticket.Test_LimitTarget);
+            Assert.Equal(OrderTicketType.Limit, ticket.SelectedType);
 
             SimulatedOrder draft = Assert.Single(chart.Test_SimulatedOrders);
             Assert.Equal(SimulatedOrderStatus.Draft, draft.Status);
@@ -461,6 +463,11 @@ public sealed class MainWindowNavigationTests
                 chartAndAxes,
                 window.FindControl<CandleChartControl>("SkiaChart")!
                     .GetVisualAncestors());
+            CvdChartControl cvdChart = window.FindControl<CvdChartControl>("CvdChart")!;
+            Assert.NotNull(cvdChart);
+            Assert.Same(
+                window.FindControl<CandleChartControl>("SkiaChart")!.TimeViewport,
+                cvdChart.TimeViewport);
             Assert.False(window.IsChartIndicatorWorkspaceDetached);
             Assert.Equal(4, window.FindControl<Grid>("MainLayout")!
                 .RowDefinitions.Count);

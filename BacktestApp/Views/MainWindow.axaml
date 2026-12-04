@@ -476,9 +476,9 @@
                     Background="{DynamicResource Color.Background}">
           <TabItem Header="CVD">
             <Grid Background="{DynamicResource Color.Background}">
-              <TextBlock Margin="16,12"
-                         Text="CVD"
-                         Classes="section-title" />
+              <controls:CvdChartControl x:Name="CvdChart"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Stretch" />
             </Grid>
           </TabItem>
         </TabControl>

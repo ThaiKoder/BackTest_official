@@ -124,6 +124,18 @@ public sealed partial class CandleChartControl
     internal double Test_GetCrosshairX()
         => GetCrosshairX(Test_GetPlotRect());
 
+    internal (string Text, Rect Bounds)? Test_GetCrosshairPriceAxisLabel()
+    {
+        Rect plot = Test_GetPlotRect();
+        if (!_crosshair.IsVisible || _crosshair.Mode != ChartCrosshairMode.Standard)
+            return null;
+        double y = Math.Clamp(_crosshair.PointerPosition.Y, plot.Top, plot.Bottom);
+        string text = FormatYAxisLabel(YToPrice(y, plot));
+        return _crosshair.TryGetYAxisLabelBounds(plot, y, text, out Rect bounds)
+            ? (text, bounds)
+            : null;
+    }
+
     internal (
         bool DrawVertical,
         bool DrawHorizontal,

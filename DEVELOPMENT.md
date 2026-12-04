@@ -383,7 +383,10 @@ de conserver des différences révisables.
   mais affiche uniquement une ligne verticale continue avec le bleu d'accent
   `#134EC3`. Un second clic restaure le crosshair gris pointillé complet.
 - `ChartCrosshair` possède l'état partagé par les modes standard et Rewind :
-  position, visibilité, bougie survolée, style et rendu du libellé X.
+  position, visibilité, bougie survolée, style et rendu des libellés d'axes. En
+  mode standard, sa ligne horizontale pointillée conserve sa couleur et son
+  trait, tandis que son prix est affiché sur Y par le même
+  `ChartAxisLabelRenderer` que les autres lignes du graphique.
   `CandleChartControl` lui transmet les événements et les coordonnées calculées,
   sans dupliquer cet état dans le contrôle.
 - En mode Rewind, le libellé de l'axe X utilise le fond bleu d'accent
@@ -524,6 +527,20 @@ de conserver des différences révisables.
   atomique.
 
 ## Cumulative Volume Delta Databento
+
+- L'onglet CVD contient un vrai `CvdChartControl` et non un placeholder. Il lit
+  en arrière-plan les `.mbo.bin` ou `.mbp-10.bin` du dataset actif via
+  `CvdDatasetLoader`, sans revenir au JSON. La série reste limitée à un instrument
+  physique; le libellé logique `NQ front contract` sélectionne le premier contrat
+  physique disponible sans mélanger automatiquement les échéances.
+- `ChartTimeViewport` porte le centre temporel et les secondes par pixel partagés
+  par le graphique OHLCV et le CVD. Un pan ou zoom horizontal du CVD déplace les
+  deux timelines, et tout déplacement du graphique principal invalide le CVD.
+  Le CVD conserve toutefois une échelle Y autonome, recalculée sur ses seules
+  valeurs visibles et sur la hauteur courante de son panneau ancré ou détaché.
+- `ChartPlotLayout` garantit aux deux graphiques les mêmes largeurs d'axe Y,
+  hauteur d'axe X et marge supérieure, afin que leurs graduations temporelles
+  restent alignées lorsqu'ils partagent la même largeur.
 
 - `CvdEventNormalizer` accepte les timestamps Unix nanoseconde numériques ou
   textuels et ISO 8601 jusqu'à neuf chiffres fractionnaires. Le parseur MBO

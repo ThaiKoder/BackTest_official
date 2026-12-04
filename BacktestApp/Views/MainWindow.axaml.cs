@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using BacktestApp.Controls;
 using DatasetTool;
 using MarketData.Core;
@@ -85,6 +86,7 @@ namespace BacktestApp.Views
             _replayPlayback = new ReplayPlaybackController(
                 () => _chart?.StepReplay(1) == true);
             _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
+            CvdChart.TimeViewportInteraction += (_, _) => _chart?.InvalidateVisual();
             OrderTicket.SubmitRequested += OrderTicket_SubmitRequested;
             OrderTicket.ConfigurationChanged += OrderTicket_ConfigurationChanged;
             OrderTicket.CloseRequested += OrderTicket_CloseRequested;
@@ -92,6 +94,7 @@ namespace BacktestApp.Views
             {
                 _bottomWorkspace.Dispose();
                 _chartIndicatorWorkspace.Dispose();
+                CvdChart.Dispose();
             };
             Closed += (_, _) => _replayPlayback.Dispose();
             InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
@@ -103,6 +106,7 @@ namespace BacktestApp.Views
             RefreshTimeframeChoices();
             ConfigureTimeframeManager();
             ConfigureChartReplay();
+            ConfigureCvdChart();
         }
 
 
@@ -117,6 +121,7 @@ namespace BacktestApp.Views
                     Chart_SimulatedOrderStatisticsChanged;
             }
             _chart = (CandleChartControl)sender!;
+            CvdChart.TimeViewport = _chart.TimeViewport;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
             _chart.LimitDraftPriceChanged += Chart_LimitDraftPriceChanged;
             _chart.LimitDraftExitTicksChanged += Chart_LimitDraftExitTicksChanged;
@@ -398,6 +403,7 @@ namespace BacktestApp.Views
                 RefreshTimeframeChoices();
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
+                ConfigureCvdChart();
                 DatasetStatusText.Text = "Local binary dataset deleted.";
                 DatasetStatusText.Foreground = FindBrush("Color.Positive", Avalonia.Media.Brushes.LightGreen);
             }
@@ -442,6 +448,7 @@ namespace BacktestApp.Views
                 RefreshTimeframeChoices();
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
+                ConfigureCvdChart();
                 UpdateDatasetDeletionState();
             }
             catch (Exception exception)
@@ -512,7 +519,12 @@ namespace BacktestApp.Views
             {
                 var choices = new List<DatasetChoice>
                 {
-                    new("default", _defaultDataDirectory, CandleIntervalSpec.Create(60), false)
+                    new(
+                        "default",
+                        _defaultDataDirectory,
+                        CandleIntervalSpec.Create(60),
+                        false,
+                        SourceSchema: "ohlcv")
                 };
                 choices.AddRange(LocalDatasetCatalog.List(_datasetsRootDirectory).Select(dataset =>
                     new DatasetChoice(
@@ -520,7 +532,8 @@ namespace BacktestApp.Views
                         dataset.DirectoryPath,
                         CandleIntervalSpec.Create(dataset.Manifest.BaseIntervalSeconds),
                         true,
-                        dataset.Manifest.PrimarySymbol)));
+                        dataset.Manifest.PrimarySymbol,
+                        dataset.Manifest.SourceSchema)));
                 DatasetSelector.ItemsSource = choices;
                 DatasetSelector.SelectedItem = choices.FirstOrDefault(choice =>
                     string.Equals(choice.Directory, _activeBaseDirectory, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
@@ -537,7 +550,8 @@ namespace BacktestApp.Views
             string Directory,
             CandleIntervalSpec BaseInterval,
             bool IsDeletable,
-            string? PrimarySymbol = null)
+            string? PrimarySymbol = null,
+            string SourceSchema = "ohlcv")
         {
             public override string ToString()
             {
@@ -634,6 +648,7 @@ namespace BacktestApp.Views
                 RefreshTimeframeQuickButtonsFromSelector();
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
+                ConfigureCvdChart();
             }
             catch (Exception exception)
             {
@@ -689,6 +704,9 @@ namespace BacktestApp.Views
                 side,
                 instrument,
                 _chart?.GetCurrentOrderPriceFixed() ?? 0);
+            Dispatcher.UIThread.Post(
+                OrderTicket.InvalidateVisual,
+                DispatcherPriority.Render);
         }
 
 
@@ -784,6 +802,24 @@ namespace BacktestApp.Views
                 _activeBaseDirectory,
                 _activeBaseInterval.Slug,
                 replayInterval.Seconds);
+        }
+
+
+        private void ConfigureCvdChart()
+        {
+            if (DatasetSelector.SelectedItem is not DatasetChoice dataset ||
+                !CandleIntervalSpec.TryParseSlug(
+                    _activeTimeframeSlug,
+                    out CandleIntervalSpec interval))
+            {
+                return;
+            }
+
+            CvdChart.ConfigureDataset(
+                dataset.Directory,
+                dataset.SourceSchema,
+                interval.Seconds,
+                dataset.PrimarySymbol);
         }
 
 

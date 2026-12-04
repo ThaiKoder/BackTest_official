@@ -172,6 +172,7 @@ public sealed partial class CandleChartControl
             price => PriceToY(price, plot),
             price => FormatYAxisLabel(price));
         DrawCrosshairDateLabel(ctx, plot);
+        DrawCrosshairPriceLabel(ctx, plot);
     }
 
     private void DrawGrid(DrawingContext ctx, Rect plot)
@@ -236,6 +237,18 @@ public sealed partial class CandleChartControl
             ? FormatCrosshairDate(GetTs(hoverIndex))
             : null;
         _crosshair.RenderXAxisLabel(ctx, plot, GetCrosshairX(plot), label);
+    }
+
+    private void DrawCrosshairPriceLabel(DrawingContext context, Rect plot)
+    {
+        if (!_crosshair.IsVisible || _crosshair.Mode != ChartCrosshairMode.Standard)
+            return;
+        double y = Math.Clamp(_crosshair.PointerPosition.Y, plot.Top, plot.Bottom);
+        _crosshair.RenderYAxisLabel(
+            context,
+            plot,
+            y,
+            FormatYAxisLabel(YToPrice(y, plot)));
     }
 
     internal static string FormatCrosshairDate(long timestampNs)
@@ -341,18 +354,7 @@ public sealed partial class CandleChartControl
     }
 
     private static Rect GetPlotRect(Rect bounds)
-    {
-        const double leftAxisW = 66;
-        const double bottomAxisH = 24;
-        const double topPad = 8;
-
-        return new Rect(
-            x: leftAxisW,
-            y: topPad,
-            width: Math.Max(0, bounds.Width - leftAxisW),
-            height: Math.Max(0, bounds.Height - bottomAxisH - topPad)
-        );
-    }
+        => ChartPlotLayout.GetPlotRect(bounds);
 
     private double GetYAxisStepPrice(Rect plot)
     {

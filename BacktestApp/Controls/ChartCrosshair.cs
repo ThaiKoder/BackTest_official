@@ -151,4 +151,41 @@ internal sealed class ChartCrosshair
             },
             centerText: true);
     }
+
+    public void RenderYAxisLabel(
+        DrawingContext context,
+        Rect plot,
+        double centerY,
+        string? label)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!TryGetYAxisLabelBounds(plot, centerY, label, out Rect bounds))
+            return;
+        ChartAxisLabelRenderer.Shared.Draw(
+            context,
+            label!,
+            bounds,
+            ChartAxisLabelVariant.Standard,
+            centerText: true);
+    }
+
+    internal bool TryGetYAxisLabelBounds(
+        Rect plot,
+        double centerY,
+        string? label,
+        out Rect bounds)
+    {
+        bounds = default;
+        if (!IsVisible || Mode != ChartCrosshairMode.Standard || string.IsNullOrEmpty(label))
+            return false;
+        Size size = ChartAxisLabelRenderer.Shared.Measure(
+            label,
+            ChartAxisLabelVariant.Standard);
+        double top = Math.Clamp(
+            centerY - size.Height / 2,
+            plot.Top,
+            Math.Max(plot.Top, plot.Bottom - size.Height));
+        bounds = new Rect(0, top, plot.Left - 2, size.Height);
+        return true;
+    }
 }

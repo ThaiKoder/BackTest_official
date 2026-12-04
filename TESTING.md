@@ -232,6 +232,14 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   exactement 1 000 000 Trades avec seulement 2 048 empreintes conservées. Une
   non-régression multi-jours garantit aussi qu'un cumul antérieur ne traverse
   aucune frontière de reset pendant une période sans transaction.
+- `CvdChartControlTests` vérifie la lecture d'un binaire MBO sans compter les
+  Fill, les valeurs OHLC du CVD, le filtrage du contrat physique, le rendu dans
+  un panneau redimensionnable et le pan X partagé. `ChartTimeViewportTests`
+  couvre la notification atomique du pan et le rejet d'une échelle invalide.
+- Un test de crosshair vérifie que le prix sous la ligne horizontale standard
+  utilise l'étiquette Y commune, tout en conservant la couleur et le pointillé
+  existants. Le test de composition de `MainWindow` impose que les graphiques
+  OHLCV et CVD partagent exactement la même instance de viewport temporel.
 - Les tests de `FvgIndicator`, `LiquidityLevelsIndicator`,
   `SessionHighLowIndicator` et `SilverBulletIfvgTargetIndicator` utilisent les
   attributs headless Avalonia : leurs brushes et ressources sont ainsi créés sur
@@ -318,8 +326,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 326 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ dix-neuf secondes hors compilation.
+- 331 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ dix-sept secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

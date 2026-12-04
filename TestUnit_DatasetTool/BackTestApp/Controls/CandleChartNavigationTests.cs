@@ -821,6 +821,45 @@ public sealed class CandleChartNavigationTests
     }
 
     [AvaloniaFact]
+    public void Standard_Crosshair_Exposes_A_Shared_Axis_Price_Label_Without_Changing_Its_Line_Style()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 60);
+        var chart = new CandleChartControl();
+        chart.Test_SetDataDirectory(data.DirectoryPath);
+        var window = new Window { Width = 800, Height = 500, Content = chart };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            chart.Test_SetViewState(
+                chart.Test_GetViewState().CenterTimeSec,
+                chart.Test_GetViewState().SecondsPerPixel,
+                centerPrice: 29_675.25,
+                pricePerPixel: 1);
+            Rect plot = chart.Test_GetPlotRect();
+            Point pointer = chart.TranslatePoint(plot.Center, window)!.Value;
+
+            window.MouseMove(pointer, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            var label = chart.Test_GetCrosshairPriceAxisLabel();
+            var style = chart.Test_GetPointerGuideStyle();
+            Assert.NotNull(label);
+            Assert.Equal("29 675,25", label.Value.Text);
+            Assert.Equal(plot.Left - 2, label.Value.Bounds.Right, precision: 5);
+            Assert.True(style.DrawHorizontal);
+            Assert.True(style.IsDashed);
+            Assert.Equal(ChartPalette.Text, style.Color);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Dragging_XAxis_Stretches_Time_Around_The_Anchor_Without_Panning()
     {
         using var data = new TemporaryBinaryDataset();

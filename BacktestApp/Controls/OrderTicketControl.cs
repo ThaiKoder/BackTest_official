@@ -160,6 +160,7 @@ public sealed class OrderTicketControl : Control
         EntryPriceFixed = referencePriceFixed;
         _entryPriceEditText = FormatEditablePrice(referencePriceFixed);
         IsVisible = true;
+        UpdateInteractionBounds();
         InvalidateVisual();
     }
 
@@ -204,6 +205,7 @@ public sealed class OrderTicketControl : Control
             return;
 
         Rect panel = new(0, 0, Bounds.Width, Bounds.Height);
+        UpdateInteractionBounds();
         context.DrawRectangle(
             _backgroundBrush,
             null,
@@ -215,20 +217,10 @@ public sealed class OrderTicketControl : Control
                        (double)MarketDataFormat.FixedPointScale;
         string priceText = price.ToString("N2", CultureInfo.InvariantCulture);
 
-        _headerBounds = new Rect(0, 0, width, 48);
         DrawText(context, InstrumentLabel, 14, 14, 12, _primaryBrush, true);
         DrawText(context, "SIMULATED ORDER", 14, 32, 9, _mutedBrush);
-        _closeBounds = new Rect(width - 38, 8, 30, 30);
         DrawClose(context, _closeBounds);
 
-        double quoteTop = 52;
-        double quoteWidth = contentWidth / 2;
-        _sellBounds = new Rect(HorizontalPadding, quoteTop, quoteWidth, 54);
-        _buyBounds = new Rect(
-            HorizontalPadding + quoteWidth,
-            quoteTop,
-            quoteWidth,
-            54);
         DrawQuote(
             context,
             _sellBounds,
@@ -245,10 +237,6 @@ public sealed class OrderTicketControl : Control
             _buyBrush);
 
         double tabsTop = 116;
-        double tabWidth = contentWidth / 3;
-        _marketBounds = new Rect(HorizontalPadding, tabsTop, tabWidth, 38);
-        _limitBounds = new Rect(HorizontalPadding + tabWidth, tabsTop, tabWidth, 38);
-        _stopBounds = new Rect(HorizontalPadding + tabWidth * 2, tabsTop, tabWidth, 38);
         DrawTypeTab(context, _marketBounds, "MARKET", OrderTicketType.Market);
         DrawTypeTab(context, _limitBounds, "LIMIT", OrderTicketType.Limit);
         DrawTypeTab(context, _stopBounds, "STOP", OrderTicketType.Stop);
@@ -268,7 +256,6 @@ public sealed class OrderTicketControl : Control
                 9,
                 _mutedBrush,
                 true);
-            _entryPriceBounds = new Rect(HorizontalPadding, 184, contentWidth, 40);
             DrawSurface(context, _entryPriceBounds);
             DrawText(
                 context,
@@ -359,11 +346,6 @@ public sealed class OrderTicketControl : Control
             _accentBrush,
             true);
 
-        _actionBounds = new Rect(
-            HorizontalPadding,
-            Math.Max(570, Bounds.Height - 58),
-            contentWidth,
-            46);
         IBrush actionBrush = IsActionEnabled
             ? SelectedSide == SimulatedOrderSide.Buy
                 ? _buyBrush
@@ -418,6 +400,7 @@ public sealed class OrderTicketControl : Control
                 _entryPriceEditText = FormatEditablePrice(EntryPriceFixed);
             }
             SelectedType = OrderTicketType.Limit;
+            UpdateInteractionBounds();
             ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         }
         else if (_stopBounds.Contains(point))
@@ -783,6 +766,46 @@ public sealed class OrderTicketControl : Control
             enabled ? _primaryBrush : _mutedBrush);
         DrawTextRight(context, "ticks", valueBounds.Right - 10, valueBounds.Y + 11,
             10, _mutedBrush);
+    }
+
+    private void UpdateInteractionBounds()
+    {
+        double width = Bounds.Width > 0 ? Bounds.Width : Width;
+        double height = Bounds.Height > 0 ? Bounds.Height : Height;
+        if (width <= 0 || height <= 0)
+            return;
+
+        double contentWidth = width - HorizontalPadding * 2;
+        _headerBounds = new Rect(0, 0, width, 48);
+        _closeBounds = new Rect(width - 38, 8, 30, 30);
+        double quoteWidth = contentWidth / 2;
+        _sellBounds = new Rect(HorizontalPadding, 52, quoteWidth, 54);
+        _buyBounds = new Rect(HorizontalPadding + quoteWidth, 52, quoteWidth, 54);
+        double tabWidth = contentWidth / 3;
+        _marketBounds = new Rect(HorizontalPadding, 116, tabWidth, 38);
+        _limitBounds = new Rect(HorizontalPadding + tabWidth, 116, tabWidth, 38);
+        _stopBounds = new Rect(HorizontalPadding + tabWidth * 2, 116, tabWidth, 38);
+        double limitOffset = SelectedType == OrderTicketType.Limit ? 58 : 0;
+        _entryPriceBounds = SelectedType == OrderTicketType.Limit
+            ? new Rect(HorizontalPadding, 184, contentWidth, 40)
+            : default;
+        _takeProfitToggleBounds = new Rect(width - 54, 353 + limitOffset, 40, 22);
+        _takeProfitValueBounds = new Rect(
+            HorizontalPadding,
+            380 + limitOffset,
+            contentWidth,
+            36);
+        _stopLossToggleBounds = new Rect(width - 54, 421 + limitOffset, 40, 22);
+        _stopLossValueBounds = new Rect(
+            HorizontalPadding,
+            448 + limitOffset,
+            contentWidth,
+            36);
+        _actionBounds = new Rect(
+            HorizontalPadding,
+            Math.Max(570, height - 58),
+            contentWidth,
+            46);
     }
 
     private void DrawToggle(DrawingContext context, Rect bounds, bool enabled)

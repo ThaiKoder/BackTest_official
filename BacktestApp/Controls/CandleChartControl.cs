@@ -28,6 +28,9 @@ namespace BacktestApp.Controls;
 public sealed partial class CandleChartControl : Control, IDisposable
 {
     private readonly ChartReplayState _replayState = new();
+    private readonly ChartTimeViewport _timeViewport = new();
+
+    public ChartTimeViewport TimeViewport => _timeViewport;
 
     public static readonly StyledProperty<string> TimeframeDisplayNameProperty =
         AvaloniaProperty.Register<CandleChartControl, string>(
@@ -384,8 +387,17 @@ public sealed partial class CandleChartControl : Control, IDisposable
     // =========================
     // View state
     // =========================
-    private double _centerTimeSec;         // epoch seconds
-    private double _secondsPerPixel = 0.5; // zoom X
+    private double _centerTimeSec
+    {
+        get => _timeViewport.CenterTimeSec;
+        set => _timeViewport.SetCenter(value);
+    }
+
+    private double _secondsPerPixel
+    {
+        get => _timeViewport.SecondsPerPixel;
+        set => _timeViewport.SetScale(value);
+    }
     private double _centerPrice;
     private double _pricePerPixel;
     private double _visibleMinPrice;
