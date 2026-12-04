@@ -80,7 +80,7 @@ public sealed partial class CandleChartControl
         EnsureReplayTargetLoaded(targetCutoff, activeDurationNs);
         SetReplayCutoff(targetCutoff);
         if (direction > 0)
-            EvaluateSimulatedOrdersAfterNext();
+            EvaluateSimulatedOrdersAfterNext(currentCutoff, targetCutoff);
 
         return true;
     }

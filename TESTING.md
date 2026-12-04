@@ -153,6 +153,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `ChartAxisLabelRendererTests` impose un rayon arrondi commun aux variantes
   standard, accentuée, neutre, jaune et verte, leur fond issu de l'axe et un
   contraste minimal de 4,5:1 obtenu avec un texte strictement noir ou blanc.
+- `CandleChartNavigationTests` verrouille aussi les formats d'axe : jour/date/
+  heure UTC sur X et prix Y avec espaces de milliers, virgule et deux décimales.
 - `SimulatedOrderOverlayTests` vérifie la conservation exacte du prix fixed-point,
   les types, identifiants et libellés, le style bleu continu, la fermeture ciblée
   et la fermeture globale. Les tests headless vérifient aussi Market fixe au
@@ -174,7 +176,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   bougie nouvellement révélée : sa mèche déclenche immédiatement un TP Market ou
   un Limit dans le même clic. Le scénario de timeframe inférieur vérifie aussi
   ce comportement sur la première évolution d'une bougie partielle. Ce chemin
-  est partagé par Next et Play.
+  est partagé par Next et Play. Deux non-régressions supplémentaires placent SL
+  et TP dans la même bougie HTF affichée : Market et Limit sont évalués sur les
+  bougies de la timeframe LTF sélectionnée dans la liste de replay, sans tenir
+  compte des extrêmes HTF survenus avant leur création.
   Les scénarios Limit vérifient en plus le placement Buy et Sell des deux côtés
   du prix courant, le refus de l'égalité, le non-déclenchement avant franchissement,
   l'activation par `H` pour une ligne au-dessus et par `L` pour une ligne en
@@ -257,7 +262,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   une même région dont la ligne de commandes reste fixe à 31 px, les quatre
   lignes seulement de la grille principale, l'onglet `Résumé`, ses compteurs
   récapitulatifs initiaux, le bouton de remise à zéro et la présence de l'onglet
-  `Stratégie`, le repli temporaire pendant un ticket
+  `Stratégie`, ainsi que l'appartenance du panneau `INDICATORS` au groupe
+  graphique/axes et son détachement avec la même coque réutilisable. Le test
+  couvre le repli temporaire pendant un ticket
   d'ordre et la restauration du dock à sa fermeture. Les tests de cycle de vie
   vérifient séparément les nombres, pourcentages, la valeur nette SL/TP et le
   redémarrage des compteurs sans suppression de l'historique.
@@ -297,8 +304,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 308 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ neuf secondes hors compilation.
+- 313 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ vingt-deux secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

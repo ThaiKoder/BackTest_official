@@ -22,6 +22,7 @@ namespace BacktestApp.Views
         private readonly string _datasetsRootDirectory;
         private readonly ReplayPlaybackController _replayPlayback;
         private readonly DockableBottomPanelController _bottomWorkspace;
+        private readonly DockableBottomPanelController _chartIndicatorWorkspace;
         private string _activeBaseDirectory;
         private CandleIntervalSpec _activeBaseInterval = CandleIntervalSpec.Create(60);
         private bool _isRefreshingDatasets;
@@ -39,6 +40,8 @@ namespace BacktestApp.Views
         internal bool IsReplayPlaying => _replayPlayback.IsPlaying;
         internal TimeSpan ReplayPlaybackInterval => _replayPlayback.Interval;
         internal bool IsBottomWorkspaceDetached => _bottomWorkspace.IsDetached;
+        internal bool IsChartIndicatorWorkspaceDetached =>
+            _chartIndicatorWorkspace.IsDetached;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"))
@@ -62,13 +65,34 @@ namespace BacktestApp.Views
                 MainLayout.RowDefinitions[2],
                 MainLayout.RowDefinitions[3]);
             _bottomWorkspace.StateChanged += BottomWorkspace_StateChanged;
+            _chartIndicatorWorkspace = new DockableBottomPanelController(
+                this,
+                ChartAndAxesGroup,
+                ChartIndicatorPanel,
+                ChartIndicatorSplitter,
+                ChartAndAxesGroup.RowDefinitions[1],
+                ChartAndAxesGroup.RowDefinitions[2]);
+            _chartIndicatorWorkspace.StateChanged +=
+                ChartIndicatorWorkspace_StateChanged;
+            BottomWorkspacePanel.ToggleDetachRequested += (_, _) =>
+                _bottomWorkspace.Toggle();
+            BottomWorkspacePanel.HeaderPointerPressed += (_, e) =>
+                _bottomWorkspace.BeginFloatingMove(e);
+            ChartIndicatorPanel.ToggleDetachRequested += (_, _) =>
+                _chartIndicatorWorkspace.Toggle();
+            ChartIndicatorPanel.HeaderPointerPressed += (_, e) =>
+                _chartIndicatorWorkspace.BeginFloatingMove(e);
             _replayPlayback = new ReplayPlaybackController(
                 () => _chart?.StepReplay(1) == true);
             _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
             OrderTicket.SubmitRequested += OrderTicket_SubmitRequested;
             OrderTicket.ConfigurationChanged += OrderTicket_ConfigurationChanged;
             OrderTicket.CloseRequested += OrderTicket_CloseRequested;
-            Closing += (_, _) => _bottomWorkspace.Dispose();
+            Closing += (_, _) =>
+            {
+                _bottomWorkspace.Dispose();
+                _chartIndicatorWorkspace.Dispose();
+            };
             Closed += (_, _) => _replayPlayback.Dispose();
             InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
             InlineTimeframeManager.CloseRequested += (_, _) => SettingsPanel.IsVisible = false;
@@ -650,6 +674,7 @@ namespace BacktestApp.Views
             SettingsPanel.IsVisible = false;
             DebugPanel.IsVisible = false;
             _bottomWorkspace.CollapseForOverlay();
+            _chartIndicatorWorkspace.CollapseForOverlay();
             _chart?.CancelLimitDraft();
             string instrument = DatasetSelector.SelectedItem?.ToString() ?? "NQ";
             OrderTicket.Open(
@@ -710,6 +735,7 @@ namespace BacktestApp.Views
         {
             _chart?.CancelLimitDraft();
             _bottomWorkspace.RestoreAfterOverlay();
+            _chartIndicatorWorkspace.RestoreAfterOverlay();
         }
 
 
@@ -794,39 +820,15 @@ namespace BacktestApp.Views
         }
 
 
-        private void ToggleBottomWorkspaceDetach_Click(
-            object? sender,
-            RoutedEventArgs e) =>
-            _bottomWorkspace.Toggle();
-
-
-        private void BottomWorkspaceHeader_PointerPressed(
-            object? sender,
-            PointerPressedEventArgs e)
-        {
-            for (Control? control = e.Source as Control;
-                 control is not null && !ReferenceEquals(control, sender);
-                 control = control.Parent as Control)
-            {
-                if (control is Button)
-                    return;
-            }
-
-            _bottomWorkspace.BeginFloatingMove(e);
-        }
-
-
         private void BottomWorkspace_StateChanged(object? sender, EventArgs e)
-        {
-            bool detached = _bottomWorkspace.IsDetached;
-            DetachBottomWorkspaceIcon.IsVisible = !detached;
-            AttachBottomWorkspaceIcon.IsVisible = detached;
-            string action = detached
-                ? "Attach workspace panel"
-                : "Detach workspace panel";
-            ToolTip.SetTip(ToggleBottomWorkspaceDetachButton, action);
-            AutomationProperties.SetName(ToggleBottomWorkspaceDetachButton, action);
-        }
+            => BottomWorkspacePanel.SetDetached(_bottomWorkspace.IsDetached);
+
+
+        private void ChartIndicatorWorkspace_StateChanged(
+            object? sender,
+            EventArgs e) =>
+            ChartIndicatorPanel.SetDetached(
+                _chartIndicatorWorkspace.IsDetached);
 
 
         private void Chart_SimulatedOrderStatisticsChanged(

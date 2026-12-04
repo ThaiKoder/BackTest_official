@@ -92,7 +92,7 @@ public sealed class CandleChartNavigationTests
             Assert.False(guide.IsDashed);
             Assert.Equal(Avalonia.Media.Color.FromRgb(0x13, 0x4E, 0xC3), guide.Color);
             Assert.Equal(30, chart.Test_HoverLocalIndex);
-            Assert.Equal("2024/01/01", CandleChartControl.FormatCrosshairDate(candles[30].Ts));
+            Assert.Equal("lun. 1 Jan. 2024 00:30", CandleChartControl.FormatCrosshairDate(candles[30].Ts));
         }
         finally
         {
@@ -578,6 +578,66 @@ public sealed class CandleChartNavigationTests
         Assert.False(activated.CanMove);
     }
 
+    [Fact]
+    public void Replay_Next_Evaluates_Market_Protection_On_Selected_Ltf_Not_Forming_Htf()
+    {
+        using var data = CreateOrderReplayDataset();
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        using var chart = CreateChart(data);
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        long minuteSixStart = OrderReplayStart + 5L * 60 *
+            MarketDataFormat.NanosecondsPerSecond;
+        chart.Test_SetReplayCutoff(CandleEnd(minuteSixStart, 60));
+        Assert.True(chart.PlaceMarketOrderAtLastDisplayedPrice(SimulatedOrderSide.Buy));
+        SimulatedOrder order = Assert.Single(chart.Test_SimulatedOrders);
+        Assert.True(chart.Test_SetOrderAxis(order.Id, SimulatedOrderAxisKind.StopLoss, 90));
+        Assert.True(chart.Test_SetOrderAxis(order.Id, SimulatedOrderAxisKind.TakeProfit, 110));
+
+        Assert.True(chart.StepReplay(1));
+
+        Assert.Single(chart.Test_SimulatedOrders);
+        Assert.Equal(0, chart.SimulatedOrderStatistics.InvalidCount);
+
+        Assert.True(chart.StepReplay(1));
+
+        CompletedSimulatedOrder completed = Assert.Single(chart.Test_CompletedOrders);
+        Assert.Equal(SimulatedOrderOutcome.TakeProfit, completed.Outcome);
+        Assert.Equal(0, chart.SimulatedOrderStatistics.InvalidCount);
+    }
+
+    [Fact]
+    public void Replay_Next_Evaluates_Limit_Activation_On_Selected_Ltf_Not_Forming_Htf()
+    {
+        using var data = CreateOrderReplayDataset();
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        using var chart = CreateChart(data);
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        long minuteSixStart = OrderReplayStart + 5L * 60 *
+            MarketDataFormat.NanosecondsPerSecond;
+        chart.Test_SetReplayCutoff(CandleEnd(minuteSixStart, 60));
+        chart.Test_SetContextMenuPrice(100);
+        Assert.True(chart.PlaceLimitOrderAtContextPrice(SimulatedOrderSide.Buy));
+        SimulatedOrder order = Assert.Single(chart.Test_SimulatedOrders);
+        Assert.True(chart.Test_SetOrderAxis(order.Id, SimulatedOrderAxisKind.StopLoss, 90));
+        Assert.True(chart.Test_SetOrderAxis(order.Id, SimulatedOrderAxisKind.TakeProfit, 110));
+
+        Assert.True(chart.StepReplay(1));
+
+        SimulatedOrder activated = Assert.Single(chart.Test_SimulatedOrders);
+        Assert.Equal(SimulatedOrderStatus.Active, activated.Status);
+        Assert.Equal(0, chart.SimulatedOrderStatistics.InvalidCount);
+
+        Assert.True(chart.StepReplay(1));
+
+        CompletedSimulatedOrder completed = Assert.Single(chart.Test_CompletedOrders);
+        Assert.Equal(SimulatedOrderOutcome.TakeProfit, completed.Outcome);
+        Assert.Equal(0, chart.SimulatedOrderStatistics.InvalidCount);
+    }
+
     [AvaloniaFact]
     public void Initial_Viewport_Shows_250_Candles_With_Ten_Percent_Right_And_Fifteen_Percent_Price_Margins()
     {
@@ -694,7 +754,7 @@ public sealed class CandleChartNavigationTests
             Assert.Equal("0.00001004", chart.CandleCloseText);
             Assert.Equal("130", chart.CandleVolumeText);
             Assert.Equal("0 (+0.05%)", chart.CandleChangeText);
-            Assert.Equal("2024/01/01", CandleChartControl.FormatCrosshairDate(candles[30].Ts));
+            Assert.Equal("lun. 1 Jan. 2024 00:30", CandleChartControl.FormatCrosshairDate(candles[30].Ts));
         }
         finally
         {
@@ -775,16 +835,27 @@ public sealed class CandleChartNavigationTests
     }
 
     [Theory]
-    [InlineData(60, "00:00")]
-    [InlineData(3_600, "29/10 00:00")]
-    [InlineData(86_400, "29/10/2026")]
-    public void XAxis_Formats_Unix_Time_As_Readable_Utc_Labels(
-        int stepSeconds,
+    [InlineData(60)]
+    [InlineData(3_600)]
+    [InlineData(86_400)]
+    public void XAxis_Formats_Unix_Time_As_Readable_Utc_Labels(int stepSeconds)
+    {
+        double timestamp = new DateTimeOffset(
+            2026, 12, 1, 15, 30, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        Assert.Equal("mar. 1 Dec. 2026 15:30", CandleChartControl.FormatXAxisLabel(
+            timestamp,
+            stepSeconds));
+    }
+
+    [Theory]
+    [InlineData(28325.12, "28 325,12")]
+    [InlineData(12, "12,00")]
+    [InlineData(-1234.5, "-1 234,50")]
+    public void YAxis_Formats_FixedPoint_Prices_With_Grouping_And_Cents(
+        double price,
         string expected)
     {
-        Assert.Equal(expected, CandleChartControl.FormatXAxisLabel(
-            1_793_232_000.999,
-            stepSeconds));
+        Assert.Equal(expected, CandleChartControl.FormatYAxisLabel(price));
     }
 
     [Fact]
@@ -1273,6 +1344,37 @@ public sealed class CandleChartNavigationTests
         data.WriteCandles(
             "glbx-mdp3-20240101-20240101.ohlcv-1m.bin",
             candles);
+        File.Move(
+            data.WriteIndex((20240101, 20240101)),
+            data.PathFor("_index.bin"));
+        return data;
+    }
+
+    private static readonly long OrderReplayStart = new DateTimeOffset(
+        2024, 1, 1, 10, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+        MarketDataFormat.NanosecondsPerSecond;
+
+    private static TemporaryBinaryDataset CreateOrderReplayDataset()
+    {
+        var data = new TemporaryBinaryDataset();
+        long minute = 60L * MarketDataFormat.NanosecondsPerSecond;
+        var candles = new[]
+        {
+            new TemporaryBinaryDataset.Candle(OrderReplayStart, 100, 101, 99, 100, 1, 1),
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + minute, 100, 101, 99, 100, 1, 1),
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 2 * minute, 100, 101, 99, 100, 1, 1),
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 3 * minute, 100, 101, 99, 100, 1, 1),
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 4 * minute, 100, 101, 99, 100, 1, 1),
+            // These extremes belong to the forming HTF candle before the order exists.
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 5 * minute, 100, 120, 80, 105, 1, 1),
+            // The selected 1m replay candle triggers the limit without touching an exit.
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 6 * minute, 105, 106, 99, 101, 1, 1),
+            // The following selected 1m candle reaches only the take profit.
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 7 * minute, 101, 112, 100, 111, 1, 1),
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 8 * minute, 111, 112, 109, 110, 1, 1),
+            new TemporaryBinaryDataset.Candle(OrderReplayStart + 9 * minute, 110, 111, 109, 110, 1, 1)
+        };
+        data.WriteCandles("glbx-mdp3-20240101-20240101.ohlcv-1m.bin", candles);
         File.Move(
             data.WriteIndex((20240101, 20240101)),
             data.PathFor("_index.bin"));

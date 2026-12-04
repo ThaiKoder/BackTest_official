@@ -185,9 +185,13 @@ de conserver des différences révisables.
   duplique ni l'ordre, ni SL, ni TP.
   Fermer le ticket ou changer de type annule le brouillon. Stop reste visible
   mais sa validation est désactivée.
-- Le graphique et sa barre de replay de 31 px forment une seule région
-  redimensionnable : la barre reste la dernière ligne fixe de cette région et
-  ne peut donc pas absorber le redimensionnement du panneau inférieur. Le
+- Le graphique et ses axes forment `ChartAndAxesGroup`, qui contient aussi un
+  panneau d'indicateurs redimensionnable et détachable. Ce groupe et sa barre de
+  replay de 31 px forment une seule région redimensionnable : la barre reste la
+  dernière ligne fixe de cette région et ne peut donc pas absorber le
+  redimensionnement du panneau inférieur. Les panneaux `INDICATORS` et
+  `WORKSPACE` réutilisent la même coque `DockableWorkspacePanel`, donc leur
+  en-tête, leurs icônes et leurs futurs changements de charte restent communs. Le
   panneau `WORKSPACE` occupe toute la largeur sous cet ensemble. Son séparateur
   supérieur règle sa hauteur. Le bouton d'en-tête
   déplace la même instance dans une fenêtre flottante ; l'en-tête déplace alors
@@ -253,8 +257,10 @@ de conserver des différences révisables.
   déplacement du prix, `H` ou `L` peut être égal à `O` ou à `C` et la mèche
   correspondante est alors absente.
 - Après chaque avance positive réussie de `StepReplay`, commune au bouton Next
-  et à Play, les ordres sont évalués sur la bougie qui vient d'être révélée ou
-  actualisée. `H` et `L` détectent immédiatement, dans ce même pas, les traversées
+  et à Play, les ordres sont évalués sur l'agrégat OHLC du pas choisi dans la
+  liste de replay, jamais sur la bougie HTF affichée en cours de formation. Les
+  extrêmes HTF antérieurs à la création de l'ordre ne peuvent ainsi provoquer
+  un faux résultat `Invalid`. `H` et `L` détectent immédiatement, dans ce même pas, les traversées
   Limit et les contacts avec SL/TP, y compris les deux protections dans une même
   bougie. Cette règle s'applique aussi à une bougie partielle lorsque le pas de
   replay est inférieur au timeframe affiché. `C` fournit le prix courant et la
@@ -299,6 +305,9 @@ de conserver des différences révisables.
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement
   noirs ou blancs selon le meilleur contraste. Elles partagent le même rayon
   arrondi, la même typographie et les mêmes règles de mesure.
+- `ChartAxisValueFormatter` affiche l'axe X en UTC sous la forme
+  `mar. 1 Dec. 2026 15:30`. L'axe Y affiche toujours les centièmes, une virgule
+  décimale et des espaces ordinaires entre milliers, par exemple `28 325,12`.
 - Les boutons de timeframe placés près du sélecteur de dataset pilotent le
   timeframe affiché. Le sélecteur de timeframe du dock inférieur est réservé au
   pas de lecture et reste indépendant du graphique, tout comme le sélecteur de

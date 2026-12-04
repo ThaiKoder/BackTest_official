@@ -215,6 +215,10 @@
           Grid.Row="1"
           RowDefinitions="*,31"
           ClipToBounds="True">
+    <Grid x:Name="ChartAndAxesGroup"
+          Grid.Row="0"
+          RowDefinitions="*,5,150"
+          ClipToBounds="True">
     <Grid Grid.Row="0" ClipToBounds="True">
       <controls:CandleChartControl x:Name="SkiaChart"
                                    AttachedToVisualTree="Chart_Attached"
@@ -450,6 +454,38 @@
       </Border>
     </Grid>
 
+    <GridSplitter x:Name="ChartIndicatorSplitter"
+                  Grid.Row="1"
+                  Height="5"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  ResizeDirection="Rows"
+                  ResizeBehavior="PreviousAndNext"
+                  Background="{DynamicResource Color.Surface.Elevated}"
+                  Cursor="SizeNorthSouth" />
+
+    <controls:DockableWorkspacePanel x:Name="ChartIndicatorPanel"
+                                     Grid.Row="2"
+                                     Title="INDICATORS"
+                                     HorizontalAlignment="Stretch"
+                                     VerticalAlignment="Stretch">
+      <controls:DockableWorkspacePanel.PanelContent>
+        <TabControl x:Name="ChartIndicatorTabs"
+                    Classes="workspace-tabs"
+                    SelectedIndex="0"
+                    Background="{DynamicResource Color.Background}">
+          <TabItem Header="CVD">
+            <Grid Background="{DynamicResource Color.Background}">
+              <TextBlock Margin="16,12"
+                         Text="CVD"
+                         Classes="section-title" />
+            </Grid>
+          </TabItem>
+        </TabControl>
+      </controls:DockableWorkspacePanel.PanelContent>
+    </controls:DockableWorkspacePanel>
+    </Grid>
+
     <Border x:Name="ReplayControlBar"
             Grid.Row="1"
             Background="{DynamicResource Color.Surface}">
@@ -556,59 +592,14 @@
                   Background="{DynamicResource Color.Surface.Elevated}"
                   Cursor="SizeNorthSouth" />
 
-    <Border x:Name="BottomWorkspacePanel"
-            Grid.Row="3"
-            HorizontalAlignment="Stretch"
-            VerticalAlignment="Stretch"
-            Background="{DynamicResource Color.Surface}">
-      <Grid RowDefinitions="32,*">
-        <Border x:Name="BottomWorkspaceHeader"
-                Grid.Row="0"
-                Background="{DynamicResource Color.Surface.Elevated}"
-                PointerPressed="BottomWorkspaceHeader_PointerPressed">
-          <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,6,0">
-            <lucide:Lucide Grid.Column="0"
-                           Icon="GripHorizontal"
-                           Width="15"
-                           Height="15"
-                           VerticalAlignment="Center"
-                           StrokeBrush="{DynamicResource Color.Text.Muted}"
-                           StrokeThickness="1.5" />
-            <TextBlock Grid.Column="1"
-                       Margin="8,0,0,0"
-                       VerticalAlignment="Center"
-                       Text="WORKSPACE"
-                       Classes="section-title" />
-            <Button x:Name="ToggleBottomWorkspaceDetachButton"
-                    Grid.Column="2"
-                    Classes="toolbar"
-                    Width="30"
-                    Height="28"
-                    Padding="0"
-                    Click="ToggleBottomWorkspaceDetach_Click"
-                    ToolTip.Tip="Detach workspace panel"
-                    AutomationProperties.Name="Detach workspace panel">
-              <Grid>
-                <lucide:Lucide x:Name="DetachBottomWorkspaceIcon"
-                               Icon="ExternalLink"
-                               Width="14"
-                               Height="14"
-                               StrokeBrush="{DynamicResource Color.Text.Secondary}"
-                               StrokeThickness="1.5" />
-                <lucide:Lucide x:Name="AttachBottomWorkspaceIcon"
-                               Icon="PanelBottom"
-                               Width="14"
-                               Height="14"
-                               IsVisible="False"
-                               StrokeBrush="{DynamicResource Color.Accent}"
-                               StrokeThickness="1.5" />
-              </Grid>
-            </Button>
-          </Grid>
-        </Border>
+    <controls:DockableWorkspacePanel x:Name="BottomWorkspacePanel"
+                                     Grid.Row="3"
+                                     Title="WORKSPACE"
+                                     HorizontalAlignment="Stretch"
+                                     VerticalAlignment="Stretch">
+      <controls:DockableWorkspacePanel.PanelContent>
         <TabControl x:Name="BottomWorkspaceTabs"
                     Classes="workspace-tabs"
-                    Grid.Row="1"
                     SelectedIndex="0"
                     Background="{DynamicResource Color.Background}">
           <TabItem x:Name="OrderSummaryTab" Header="Résumé">
@@ -687,8 +678,8 @@
             <views:StrategyBuilderControl x:Name="WorkspaceStrategyBuilder" />
           </TabItem>
         </TabControl>
-      </Grid>
-    </Border>
+      </controls:DockableWorkspacePanel.PanelContent>
+    </controls:DockableWorkspacePanel>
 
   </Grid>
 </Window>

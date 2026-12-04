@@ -170,7 +170,7 @@ public sealed partial class CandleChartControl
             ctx,
             plot,
             price => PriceToY(price, plot),
-            price => FormatYAxisLabel(price, _yTickStepPrice));
+            price => FormatYAxisLabel(price));
         DrawCrosshairDateLabel(ctx, plot);
     }
 
@@ -210,7 +210,7 @@ public sealed partial class CandleChartControl
 
         ctx.DrawLine(CurrentPricePen, new Point(plot.Left, y), new Point(plot.Right, y));
 
-        string label = FormatYAxisLabel(price, _yTickStepPrice);
+        string label = FormatYAxisLabel(price);
         ChartAxisLabelRenderer renderer = ChartAxisLabelRenderer.Shared;
         renderer.DrawMeasured(
             ctx,
@@ -241,15 +241,13 @@ public sealed partial class CandleChartControl
     internal static string FormatCrosshairDate(long timestampNs)
     {
         long seconds = timestampNs / MarketDataFormat.NanosecondsPerSecond;
-        return DateTimeOffset
-            .FromUnixTimeSeconds(seconds)
-            .UtcDateTime
-            .ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+        return ChartAxisValueFormatter.FormatTimestamp(
+            DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime);
     }
 
     private int GetXAxisStepSeconds()
     {
-        const double MinTickSpacingPx = 90.0;
+        const double MinTickSpacingPx = 155.0;
 
         for (int i = 0; i < XAxisStepsSec.Length; i++)
         {
@@ -296,12 +294,7 @@ public sealed partial class CandleChartControl
         DateTime utc = DateTimeOffset
             .FromUnixTimeSeconds((long)timeSec)
             .UtcDateTime;
-
-        if (stepSec < 3_600)
-            return utc.ToString("HH:mm", CultureInfo.InvariantCulture);
-        if (stepSec < 24 * 3_600)
-            return utc.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
-        return utc.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return ChartAxisValueFormatter.FormatTimestamp(utc);
     }
 
     private void DrawYAxisSimple(DrawingContext ctx, Rect plot, Pen axisPen, IBrush labelBrush)
@@ -311,7 +304,7 @@ public sealed partial class CandleChartControl
             double y = _yTickPixels[i];
             double price = _yTickPrices[i];
 
-            string label = FormatYAxisLabel(price, _yTickStepPrice);
+            string label = FormatYAxisLabel(price);
 
             var ft = new FormattedText(
                 label,
@@ -336,21 +329,15 @@ public sealed partial class CandleChartControl
             double timeSec = _xTickTimes[i];
 
             string label = FormatXAxisLabel(timeSec, _xTickStepSec);
-            DrawText(ctx, label, x - 20, plot.Bottom + 5, labelBrush);
+            var text = new FormattedText(
+                label,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                new Typeface("Inter"),
+                10,
+                labelBrush);
+            ctx.DrawText(text, new Point(x - text.Width / 2, plot.Bottom + 5));
         }
-    }
-
-    private static void DrawText(DrawingContext ctx, string text, double x, double y, IBrush brush)
-    {
-        var ft = new FormattedText(
-            text,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface("Inter"),
-            10,
-            brush);
-
-        ctx.DrawText(ft, new Point(x, y));
     }
 
     private static Rect GetPlotRect(Rect bounds)
@@ -409,18 +396,8 @@ public sealed partial class CandleChartControl
         }
     }
 
-    private static string FormatYAxisLabel(double price, double step)
-    {
-        if (!double.IsFinite(price))
-            return "-";
-
-        double displayStep = Math.Abs(step);
-        int decimalPlaces = displayStep is > 0 and < 1
-            ? Math.Clamp((int)Math.Ceiling(-Math.Log10(displayStep)), 0, 8)
-            : 0;
-
-        return price.ToString($"F{decimalPlaces}", CultureInfo.InvariantCulture);
-    }
+    internal static string FormatYAxisLabel(double price) =>
+        ChartAxisValueFormatter.FormatPrice(price);
 
     private static double GetNiceStep(double rawStep)
     {

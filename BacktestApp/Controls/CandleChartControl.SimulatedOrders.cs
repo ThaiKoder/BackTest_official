@@ -169,18 +169,26 @@ public sealed partial class CandleChartControl
 
     internal long GetCurrentOrderPriceFixed() => GetLastDisplayedCloseFixed();
 
-    private void EvaluateSimulatedOrdersAfterNext()
+    private void EvaluateSimulatedOrdersAfterNext(
+        long previousCutoffTimestampNs,
+        long currentCutoffTimestampNs)
     {
-        int index = GetLastDisplayedCandleIndex();
-        if (index < 0)
+        if (currentCutoffTimestampNs <= previousCutoffTimestampNs ||
+            previousCutoffTimestampNs == long.MaxValue ||
+            !_replayTimeline.TryAggregate(
+                previousCutoffTimestampNs + 1,
+                currentCutoffTimestampNs,
+                out CandleIndex.CandleItem replayStepCandle))
+        {
             return;
+        }
 
         SimulatedOrderStatistics before = _simulatedOrders.Statistics;
         _simulatedOrders.EvaluateOrders(
-            GetO(index),
-            GetH(index),
-            GetL(index),
-            GetC(index));
+            replayStepCandle.O,
+            replayStepCandle.H,
+            replayStepCandle.L,
+            replayStepCandle.C);
         SimulatedOrderStatistics after = _simulatedOrders.Statistics;
         if (after != before)
             SimulatedOrderStatisticsChanged?.Invoke(after);

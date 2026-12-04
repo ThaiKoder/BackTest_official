@@ -54,6 +54,7 @@ registre.
 | `ChartAxisLabelVariant` | `BacktestApp/Controls/ChartAxisLabelRenderer.cs` | Identifier les variantes standard, accentuée, neutre, jaune et verte des étiquettes du graphique. | Conserve les différences de palette sans dupliquer leur géométrie. |
 | `ChartAxisLabelStyle` | `BacktestApp/Controls/ChartAxisLabelRenderer.cs` | Décrire immuablement couleurs, typographie, espacements et rayon d'une étiquette d'axe. | Rend les variantes observables et testables sans valeurs dispersées. |
 | `ChartAxisLabelRenderer` | `BacktestApp/Controls/ChartAxisLabelRenderer.cs` | Mesurer et dessiner toutes les étiquettes d'axe avec une géométrie arrondie commune et un texte noir/blanc contrasté. | Uniformise le prix courant, le crosshair, Rewind et les ordres tout en dérivant le fond de la couleur de leur axe. |
+| `ChartAxisValueFormatter` | `BacktestApp/Controls/ChartAxisValueFormatter.cs` | Centraliser les formats temporels UTC et les prix affichés sur les axes. | Évite les cultures et formats dispersés : jour/date/heure sur X, espaces de milliers et deux décimales avec virgule sur Y. |
 | `SimulatedOrderKind` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer explicitement les simulations Market et Limit. | Évite des branches fondées sur les libellés et porte leurs différences de comportement. |
 | `SimulatedOrderSide` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Porter la direction Buy ou Sell avec une valeur signée compacte. | Permet de calculer le résultat directionnel sans booléen ambigu. |
 | `SimulatedOrderValueState` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Représenter l'état latent négatif, neutre ou positif sur un octet signé. | Évite de recalculer le signe du résultat lors du rendu futur. |
@@ -75,6 +76,7 @@ registre.
 | `OrderTicketType` | `BacktestApp/Controls/OrderTicketControl.cs` | Identifier les modes Market, Limit et Stop sélectionnables dans le ticket d'ordre. | Remplace des libellés interprétés par un état compact et explicite. |
 | `OrderTicketControl` | `BacktestApp/Controls/OrderTicketControl.cs` | Porter l'état, les zones interactives, le déplacement et le rendu dessiné du ticket d'ordre Buy/Sell. | Une seule instance réutilisable conserve la charte du graphique sans dupliquer une fenêtre ou disperser son état dans `MainWindow`; elle délègue l'exécution au moteur d'ordres existant. |
 | `DockableBottomPanelController` | `BacktestApp/Controls/DockableBottomPanelController.cs` | Déplacer une même instance de panneau entre la grille principale et une fenêtre flottante, puis restaurer sa hauteur et son séparateur. | Encapsule le cycle détacher/déplacer/rattacher sans dupliquer le contenu ni charger cette responsabilité dans `MainWindow`. |
+| `DockableWorkspacePanel` | `BacktestApp/Controls/DockableWorkspacePanel.axaml.cs` | Fournir l'en-tête, les icônes Lucide, la surface et les événements communs des panneaux ancrables. | Le panneau inférieur et le panneau d'indicateurs du graphique partagent la même création et recevront automatiquement les futures évolutions de charte. |
 | `StrategyBuilderControl` | `BacktestApp/Views/StrategyBuilderControl.axaml.cs` | Présenter l'édition d'un nom et d'une liste dynamique de conditions OHLCV. | Le composant graphique orchestre `StrategyBuilder` sans porter les futures règles d'exécution. |
 | `CvdSourceSchema` | `DatasetTool/CvdModels.cs` | Distinguer une source MBO d'une source MBP-10. | Interdit de cumuler deux schémas couvrant les mêmes transactions. |
 | `CvdResetMode` | `DatasetTool/CvdModels.cs` | Décrire les resets aucun, journalier, hebdomadaire, RTH, ETH ou personnalisé. | Rend la frontière de cumul explicite et testable. |
@@ -96,11 +98,12 @@ registre.
 
 ## Objets graphiques structurants existants
 
-La surface du graphique et sa barre de replay appartiennent au même conteneur
-visuel `ChartWorkspaceRegion`. Sa ligne graphique est extensible et sa ligne de
-commandes reste fixée à 31 px; le séparateur du panneau inférieur redimensionne
-le conteneur complet et non la barre isolément. Le contenu détachable inférieur
-est organisé en onglets, avec `Résumé` comme première vue.
+La surface du graphique, ses axes et le panneau d'indicateurs appartiennent à
+`ChartAndAxesGroup`. Ce groupe appartient à `ChartWorkspaceRegion` avec la barre
+de replay placée juste dessous sur une ligne fixe de 31 px. Le séparateur du
+panneau inférieur redimensionne donc le conteneur complet et non la barre
+isolément. Les deux panneaux utilisent `DockableWorkspacePanel`; le contenu
+détachable inférieur est organisé en onglets, avec `Résumé` comme première vue.
 
 | Type | Responsabilité graphique |
 |---|---|
@@ -110,9 +113,11 @@ est organisé en onglets, avec `Résumé` comme première vue.
 | `ReplayTimeline` | Source locale du replay permettant de reconstruire une bougie partielle sans exposer ses données futures. |
 | `ReplayPlaybackController` | Contrôleur de lecture continue qui transforme une vitesse en cadence de pas Next, sans logique de marché dupliquée. |
 | `ChartAxisLabelRenderer` | Objet partagé des étiquettes d'axe, avec rayon commun et variantes de palette explicites. |
+| `ChartAxisValueFormatter` | Objet statique partagé des conventions textuelles des axes X et Y. |
 | `SimulatedOrderOverlay` | Objet graphique avec état chargé des lignes Market/Limit, des axes auxiliaires jaune/vert, de leurs libellés et de leurs interactions. |
 | `OrderTicketControl` | Contrôle Avalonia dessiné et déplaçable qui présente, édite et valide un ticket Buy/Sell unique au-dessus du graphique. |
 | `DockableBottomPanelController` | Contrôleur du panneau inférieur pleine largeur, redimensionnable lorsqu'il est ancré et déplaçable lorsqu'il est détaché. |
+| `DockableWorkspacePanel` | Coque graphique réutilisée par les panneaux `WORKSPACE` et `INDICATORS`. |
 | `StrategyBuilderControl` | Éditeur graphique de stratégie qui produit une `StrategyDefinition` validée sans exécuter directement les conditions. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |

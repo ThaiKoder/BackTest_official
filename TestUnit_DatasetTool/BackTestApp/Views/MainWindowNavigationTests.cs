@@ -433,11 +433,11 @@ public sealed class MainWindowNavigationTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            Border panel = window.FindControl<Border>("BottomWorkspacePanel")!;
+            DockableWorkspacePanel panel = window.FindControl<DockableWorkspacePanel>(
+                "BottomWorkspacePanel")!;
             GridSplitter splitter = window.FindControl<GridSplitter>(
                 "BottomWorkspaceSplitter")!;
-            Button toggle = window.FindControl<Button>(
-                "ToggleBottomWorkspaceDetachButton")!;
+            Button toggle = panel.FindControl<Button>("ToggleDetachButton")!;
             Assert.Equal(HorizontalAlignment.Stretch, panel.HorizontalAlignment);
             Assert.Equal(HorizontalAlignment.Stretch, splitter.HorizontalAlignment);
             Assert.False(window.IsBottomWorkspaceDetached);
@@ -449,6 +449,19 @@ public sealed class MainWindowNavigationTests
                 window.FindControl<CandleChartControl>("SkiaChart")!
                     .GetVisualAncestors());
             Assert.Equal(31, chartWorkspace.RowDefinitions[1].Height.Value);
+            Grid chartAndAxes = window.FindControl<Grid>("ChartAndAxesGroup")!;
+            DockableWorkspacePanel indicatorPanel =
+                window.FindControl<DockableWorkspacePanel>("ChartIndicatorPanel")!;
+            GridSplitter indicatorSplitter = window.FindControl<GridSplitter>(
+                "ChartIndicatorSplitter")!;
+            Assert.Same(chartWorkspace, chartAndAxes.Parent);
+            Assert.Same(chartAndAxes, indicatorPanel.Parent);
+            Assert.Same(chartAndAxes, indicatorSplitter.Parent);
+            Assert.Contains(
+                chartAndAxes,
+                window.FindControl<CandleChartControl>("SkiaChart")!
+                    .GetVisualAncestors());
+            Assert.False(window.IsChartIndicatorWorkspaceDetached);
             Assert.Equal(4, window.FindControl<Grid>("MainLayout")!
                 .RowDefinitions.Count);
             TabControl tabs = window.FindControl<TabControl>(
@@ -474,10 +487,14 @@ public sealed class MainWindowNavigationTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(panel.IsVisible);
             Assert.False(splitter.IsVisible);
+            Assert.False(indicatorPanel.IsVisible);
+            Assert.False(indicatorSplitter.IsVisible);
             ticket.Close();
             Dispatcher.UIThread.RunJobs();
             Assert.True(panel.IsVisible);
             Assert.True(splitter.IsVisible);
+            Assert.True(indicatorPanel.IsVisible);
+            Assert.True(indicatorSplitter.IsVisible);
 
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, toggle));
             Dispatcher.UIThread.RunJobs();
@@ -494,6 +511,22 @@ public sealed class MainWindowNavigationTests
             Assert.Empty(window.OwnedWindows);
             Assert.True(splitter.IsVisible);
             Assert.Same(window.FindControl<Grid>("MainLayout"), panel.Parent);
+
+            Button indicatorToggle = indicatorPanel.FindControl<Button>(
+                "ToggleDetachButton")!;
+            indicatorToggle.RaiseEvent(new RoutedEventArgs(
+                Button.ClickEvent,
+                indicatorToggle));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.IsChartIndicatorWorkspaceDetached);
+            Assert.Same(indicatorPanel, Assert.Single(window.OwnedWindows).Content);
+
+            indicatorToggle.RaiseEvent(new RoutedEventArgs(
+                Button.ClickEvent,
+                indicatorToggle));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(window.IsChartIndicatorWorkspaceDetached);
+            Assert.Same(chartAndAxes, indicatorPanel.Parent);
         }
         finally
         {
