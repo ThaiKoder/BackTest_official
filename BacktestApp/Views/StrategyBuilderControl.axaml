@@ -1,84 +1,77 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:lucide="clr-namespace:LucideAvalonia;assembly=LucideAvalonia"
+             xmlns:controls="clr-namespace:BacktestApp.Controls"
              x:Class="BacktestApp.Views.StrategyBuilderControl">
-  <Grid Margin="14,10" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+  <Grid Margin="14,10" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
     <Grid Grid.Row="0" ColumnDefinitions="Auto,220,*" ColumnSpacing="8">
-      <TextBlock Grid.Column="0"
-                 Text="NOM"
-                 VerticalAlignment="Center"
-                 Classes="section-title" />
-      <TextBox x:Name="StrategyNameInput"
-               Grid.Column="1"
-               Height="30"
+      <TextBlock Text="NOM" VerticalAlignment="Center" Classes="section-title" />
+      <TextBox x:Name="StrategyNameInput" Grid.Column="1" Height="30"
                Watermark="Nom de la stratégie" />
       <TextBlock Grid.Column="2"
-                 Text="Les conditions sont combinées avec ET."
+                 Text="Les groupes AND / OR représentent des parenthèses logiques."
                  VerticalAlignment="Center"
                  Foreground="{DynamicResource Color.Text.Muted}"
                  FontSize="10" />
     </Grid>
 
-    <Grid Grid.Row="1"
-          ColumnDefinitions="150,90,150,Auto,*"
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,220,Auto,140,Auto,200,*"
           ColumnSpacing="6">
-      <ComboBox x:Name="ConditionFieldSelector"
-                Grid.Column="0"
-                Height="30"
+      <TextBlock Grid.Column="0" Text="DANS" VerticalAlignment="Center"
+                 Classes="section-title" />
+      <ComboBox x:Name="ParentGroupSelector" Grid.Column="1" Height="30"
+                AutomationProperties.Name="Parent condition group" />
+      <TextBlock Grid.Column="2" Text="AJOUTER" VerticalAlignment="Center"
+                 Classes="section-title" />
+      <ComboBox x:Name="StrategyNodeTypeSelector" Grid.Column="3" Height="30"
+                SelectionChanged="StrategyNodeTypeSelector_SelectionChanged"
+                AutomationProperties.Name="Strategy node type" />
+      <TextBlock x:Name="GroupNameLabel" Grid.Column="4" Text="NOM DU GROUPE"
+                 VerticalAlignment="Center" Classes="section-title"
+                 IsVisible="False" />
+      <TextBox x:Name="GroupNameInput" Grid.Column="5" Height="30"
+               Watermark="Nom du groupe" IsVisible="False" />
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="150,90,150,150,Auto,*"
+          ColumnSpacing="6">
+      <ComboBox x:Name="ConditionFieldSelector" Grid.Column="0" Height="30"
                 AutomationProperties.Name="Condition field" />
-      <ComboBox x:Name="ConditionOperatorSelector"
-                Grid.Column="1"
-                Height="30"
+      <ComboBox x:Name="ConditionOperatorSelector" Grid.Column="1" Height="30"
                 AutomationProperties.Name="Condition operator" />
-      <NumericUpDown x:Name="ConditionValueInput"
-                     Grid.Column="2"
-                     Height="30"
-                     Minimum="-1000000000"
-                     Maximum="1000000000"
-                     Increment="0.01"
-                     Value="0"
-                     FormatString="0.#########"
-                     AutomationProperties.Name="Condition value" />
-      <Button x:Name="AddStrategyConditionButton"
-              Grid.Column="3"
-              Classes="terminal-action"
-              MinWidth="94"
-              Click="AddCondition_Click">
+      <NumericUpDown x:Name="ConditionValueInput" Grid.Column="2" Height="30"
+                     Minimum="-1000000000" Maximum="1000000000" Increment="0.01"
+                     Value="0" FormatString="0.#########"
+                     AutomationProperties.Name="First condition value" />
+      <NumericUpDown x:Name="ConditionSecondValueInput" Grid.Column="3" Height="30"
+                     Minimum="-1000000000" Maximum="1000000000" Increment="0.01"
+                     Value="0" FormatString="0.#########" IsVisible="False"
+                     AutomationProperties.Name="Second BETWEEN value" />
+      <Button x:Name="AddStrategyConditionButton" Grid.Column="4"
+              Classes="terminal-action" MinWidth="94" Click="AddCondition_Click">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <lucide:Lucide Icon="Plus" Width="13" Height="13"
                          StrokeBrush="{DynamicResource Color.Text.Secondary}"
                          StrokeThickness="1.6" />
-          <TextBlock Text="Condition" />
+          <TextBlock Text="Ajouter" />
         </StackPanel>
       </Button>
     </Grid>
 
-    <ListBox x:Name="StrategyConditionList"
-             Grid.Row="2"
-             MinHeight="40"
-             Background="{DynamicResource Color.Background}"
-             BorderThickness="0"
-             AutomationProperties.Name="Strategy conditions" />
+    <controls:StrategyTreeControl x:Name="StrategyConditionTree"
+                                  Grid.Row="3" MinHeight="50" />
 
-    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-      <Button x:Name="RemoveStrategyConditionButton"
-              Grid.Column="0"
-              Classes="terminal-action"
-              Content="Supprimer la condition"
+    <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <Button x:Name="RemoveStrategyConditionButton" Grid.Column="0"
+              Classes="terminal-action" Content="Supprimer l'élément sélectionné"
               Click="RemoveCondition_Click" />
-      <TextBlock x:Name="StrategyBuilderStatusText"
-                 Grid.Column="1"
-                 VerticalAlignment="Center"
-                 Text="Ajoutez une première condition."
-                 TextTrimming="CharacterEllipsis"
-                 FontSize="10"
+      <TextBlock x:Name="StrategyBuilderStatusText" Grid.Column="1"
+                 VerticalAlignment="Center" Text="Ajoutez une première condition."
+                 TextTrimming="CharacterEllipsis" FontSize="10"
                  Foreground="{DynamicResource Color.Text.Secondary}" />
-      <Button x:Name="CreateStrategyButton"
-              Grid.Column="2"
-              Classes="terminal-action"
-              MinWidth="126"
-              Content="Créer la stratégie"
-              Click="CreateStrategy_Click" />
+      <Button x:Name="CreateStrategyButton" Grid.Column="2"
+              Classes="terminal-action" MinWidth="126"
+              Content="Créer la stratégie" Click="CreateStrategy_Click" />
     </Grid>
   </Grid>
 </UserControl>

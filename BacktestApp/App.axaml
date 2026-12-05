@@ -147,6 +147,11 @@
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
     </Style>
 
+    <Style Selector="Button.strategy-node.selected">
+      <Setter Property="Background" Value="{DynamicResource Color.Accent.Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+    </Style>
+
     <Style Selector="ComboBox.timeframe">
       <Setter Property="Height" Value="28" />
       <Setter Property="MinWidth" Value="62" />

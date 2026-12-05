@@ -3,20 +3,34 @@ using Avalonia.Interactivity;
 using BacktestApp.Controls;
 using MarketData.Core;
 using System;
-using System.Globalization;
 using System.Linq;
 
 namespace BacktestApp.Views;
 
 public partial class StrategyBuilderControl : UserControl
 {
+    private enum StrategyNodeType : byte
+    {
+        Comparison,
+        Between,
+        AndGroup,
+        OrGroup
+    }
+
+    private sealed record GroupChoice(Guid Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
     private static readonly StrategyConditionField[] Fields =
         Enum.GetValues<StrategyConditionField>();
     private static readonly StrategyComparisonOperator[] Operators =
         Enum.GetValues<StrategyComparisonOperator>();
     private static readonly string[] FieldLabels =
         ["O · Open", "H · High", "L · Low", "C · Close", "V · Volume"];
-    private static readonly string[] OperatorLabels = [">", ">=", "<", "<=", "=", "!="];
+    private static readonly string[] OperatorLabels = [">", ">=", "<", "<=", "="];
+    private static readonly string[] NodeTypeLabels =
+        ["Condition", "BETWEEN", "Groupe AND", "Groupe OR"];
 
     private readonly StrategyBuilder _builder = new();
 
@@ -25,58 +39,108 @@ public partial class StrategyBuilderControl : UserControl
         InitializeComponent();
         ConditionFieldSelector.ItemsSource = FieldLabels;
         ConditionOperatorSelector.ItemsSource = OperatorLabels;
+        StrategyNodeTypeSelector.ItemsSource = NodeTypeLabels;
         ConditionFieldSelector.SelectedIndex = 3;
         ConditionOperatorSelector.SelectedIndex = 0;
-        RefreshConditions();
+        StrategyNodeTypeSelector.SelectedIndex = 0;
+        StrategyConditionTree.SelectionChanged += Tree_SelectionChanged;
+        RefreshTree();
+        RefreshEditorVisibility();
     }
 
     internal StrategyDefinition? CreatedStrategy { get; private set; }
     internal event Action<StrategyDefinition>? StrategyCreated;
 
+    private void StrategyNodeTypeSelector_SelectionChanged(
+        object? sender,
+        SelectionChangedEventArgs e) => RefreshEditorVisibility();
+
     private void AddCondition_Click(object? sender, RoutedEventArgs e)
     {
-        if (ConditionFieldSelector.SelectedIndex is < 0 or >= 5 ||
-            ConditionOperatorSelector.SelectedIndex is < 0 or >= 6 ||
-            ConditionValueInput.Value is not decimal value)
+        if (ParentGroupSelector.SelectedItem is not GroupChoice parent ||
+            StrategyNodeTypeSelector.SelectedIndex is < 0 or > 3)
         {
-            StrategyBuilderStatusText.Text = "Condition incomplète.";
+            StrategyBuilderStatusText.Text = "Sélectionnez un groupe parent.";
             return;
         }
 
-        StrategyConditionField field = Fields[ConditionFieldSelector.SelectedIndex];
-        long threshold;
+        StrategyNodeType type = (StrategyNodeType)StrategyNodeTypeSelector.SelectedIndex;
         try
         {
-            threshold = field == StrategyConditionField.Volume
-                ? decimal.ToInt64(decimal.Round(value, 0, MidpointRounding.AwayFromZero))
-                : decimal.ToInt64(value * MarketDataFormat.FixedPointScale);
+            switch (type)
+            {
+                case StrategyNodeType.Comparison:
+                    AddComparison(parent.Id);
+                    break;
+                case StrategyNodeType.Between:
+                    AddBetween(parent.Id);
+                    break;
+                case StrategyNodeType.AndGroup:
+                case StrategyNodeType.OrGroup:
+                    _builder.AddGroup(
+                        parent.Id,
+                        GroupNameInput.Text,
+                        type == StrategyNodeType.AndGroup
+                            ? StrategyLogicalOperator.And
+                            : StrategyLogicalOperator.Or);
+                    GroupNameInput.Text = string.Empty;
+                    break;
+            }
         }
-        catch (OverflowException)
+        catch (Exception exception) when (
+            exception is OverflowException or ArgumentException)
         {
-            StrategyBuilderStatusText.Text = "Valeur hors limites.";
+            StrategyBuilderStatusText.Text = exception.Message;
             return;
         }
 
-        _builder.AddCondition(new StrategyCondition(
+        CreatedStrategy = null;
+        RefreshTree(parent.Id);
+        StrategyBuilderStatusText.Text = "Élément ajouté.";
+    }
+
+    private void AddComparison(Guid parentId)
+    {
+        if (!TryReadField(out StrategyConditionField field) ||
+            ConditionOperatorSelector.SelectedIndex is < 0 or >= 5 ||
+            ConditionValueInput.Value is not decimal value)
+        {
+            throw new ArgumentException("Condition incomplète.");
+        }
+        _builder.AddComparison(
+            parentId,
             field,
             Operators[ConditionOperatorSelector.SelectedIndex],
-            threshold));
-        CreatedStrategy = null;
-        RefreshConditions();
-        StrategyBuilderStatusText.Text = "Condition ajoutée.";
+            ConvertValue(field, value));
+    }
+
+    private void AddBetween(Guid parentId)
+    {
+        if (!TryReadField(out StrategyConditionField field) ||
+            ConditionValueInput.Value is not decimal minimum ||
+            ConditionSecondValueInput.Value is not decimal maximum)
+        {
+            throw new ArgumentException("BETWEEN incomplet.");
+        }
+        _builder.AddBetween(
+            parentId,
+            field,
+            ConvertValue(field, minimum),
+            ConvertValue(field, maximum));
     }
 
     private void RemoveCondition_Click(object? sender, RoutedEventArgs e)
     {
-        if (!_builder.RemoveConditionAt(StrategyConditionList.SelectedIndex))
+        if (StrategyConditionTree.SelectedId is not Guid selected ||
+            !_builder.Remove(selected))
         {
-            StrategyBuilderStatusText.Text = "Sélectionnez une condition à supprimer.";
+            StrategyBuilderStatusText.Text = "Sélectionnez un élément à supprimer.";
             return;
         }
 
         CreatedStrategy = null;
-        RefreshConditions();
-        StrategyBuilderStatusText.Text = "Condition supprimée.";
+        RefreshTree();
+        StrategyBuilderStatusText.Text = "Élément supprimé.";
     }
 
     private void CreateStrategy_Click(object? sender, RoutedEventArgs e)
@@ -92,28 +156,72 @@ public partial class StrategyBuilderControl : UserControl
 
         StrategyDefinition created = strategy!;
         CreatedStrategy = created;
+        int nodeCount = CountNodes(created.Root);
         StrategyBuilderStatusText.Text =
-            $"Stratégie « {created.Name} » créée avec {created.Conditions.Count} condition(s).";
+            $"Stratégie « {created.Name} » créée avec {nodeCount} élément(s).";
         StrategyCreated?.Invoke(created);
     }
 
-    private void RefreshConditions()
+    private void Tree_SelectionChanged(Guid id)
     {
-        StrategyConditionList.ItemsSource = _builder.Conditions
-            .Select(FormatCondition)
-            .ToArray();
-        RemoveStrategyConditionButton.IsEnabled = _builder.Conditions.Count > 0;
-        CreateStrategyButton.IsEnabled = _builder.Conditions.Count > 0;
+        RemoveStrategyConditionButton.IsEnabled = true;
     }
 
-    private static string FormatCondition(StrategyCondition condition)
+    private void RefreshTree(Guid? preferredParent = null)
     {
-        string field = FieldLabels[(int)condition.Field];
-        string comparison = OperatorLabels[(int)condition.Operator];
-        string threshold = condition.Field == StrategyConditionField.Volume
-            ? condition.Threshold.ToString("N0", CultureInfo.InvariantCulture)
-            : (condition.Threshold / (decimal)MarketDataFormat.FixedPointScale)
-                .ToString("0.#########", CultureInfo.InvariantCulture);
-        return $"{field}  {comparison}  {threshold}";
+        Guid selectedParent = preferredParent ??
+            (ParentGroupSelector.SelectedItem as GroupChoice)?.Id ??
+            _builder.Root.Id;
+        GroupChoice[] groups = _builder.EnumerateGroups()
+            .Select(item => new GroupChoice(
+                item.Group.Id,
+                item.Depth == 0
+                    ? "Root · AND"
+                    : $"{new string(' ', item.Depth * 3)}↳ " +
+                      $"{item.Group.Name} · {item.Group.Operator.ToString().ToUpperInvariant()}"))
+            .ToArray();
+        ParentGroupSelector.ItemsSource = groups;
+        ParentGroupSelector.SelectedItem = groups.FirstOrDefault(group =>
+            group.Id == selectedParent) ?? groups[0];
+        StrategyConditionTree.SetRoot(_builder.Root);
+        RemoveStrategyConditionButton.IsEnabled =
+            StrategyConditionTree.SelectedId.HasValue;
+        CreateStrategyButton.IsEnabled = _builder.Root.Children.Count > 0;
     }
+
+    private void RefreshEditorVisibility()
+    {
+        StrategyNodeType type = StrategyNodeTypeSelector.SelectedIndex is >= 0 and <= 3
+            ? (StrategyNodeType)StrategyNodeTypeSelector.SelectedIndex
+            : StrategyNodeType.Comparison;
+        bool isGroup = type is StrategyNodeType.AndGroup or StrategyNodeType.OrGroup;
+        bool isBetween = type == StrategyNodeType.Between;
+        ConditionFieldSelector.IsVisible = !isGroup;
+        ConditionOperatorSelector.IsVisible = type == StrategyNodeType.Comparison;
+        ConditionValueInput.IsVisible = !isGroup;
+        ConditionSecondValueInput.IsVisible = isBetween;
+        GroupNameLabel.IsVisible = isGroup;
+        GroupNameInput.IsVisible = isGroup;
+    }
+
+    private bool TryReadField(out StrategyConditionField field)
+    {
+        int index = ConditionFieldSelector.SelectedIndex;
+        if (index is < 0 or >= 5)
+        {
+            field = default;
+            return false;
+        }
+        field = Fields[index];
+        return true;
+    }
+
+    private static long ConvertValue(StrategyConditionField field, decimal value) =>
+        field == StrategyConditionField.Volume
+            ? decimal.ToInt64(decimal.Round(value, 0, MidpointRounding.AwayFromZero))
+            : decimal.ToInt64(value * MarketDataFormat.FixedPointScale);
+
+    private static int CountNodes(StrategyGroupExpression group) =>
+        group.Children.Sum(child => 1 +
+            (child is StrategyGroupExpression nested ? CountNodes(nested) : 0));
 }

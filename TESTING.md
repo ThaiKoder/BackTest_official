@@ -302,10 +302,12 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Il vérifie aussi la colonne active de huit overlays, sa hauteur maximale, son
   scroll automatique, sa réduction, la réduction du panneau et le détachement
   dans une fenêtre système redimensionnable.
-- `StrategyBuilderTests` vérifie la validation du nom et de la présence d'au
-  moins une condition, l'instantané immuable après modification du brouillon,
-  ainsi que le parcours headless ajout/suppression/création. Le test UI impose
-  aussi la conversion d'un seuil de prix en fixed-point avant sa conservation.
+- `StrategyBuilderTests` construit et évalue un arbre racine AND contenant un
+  groupe OR nommé et un BETWEEN inclusif. Il vérifie l'instantané immuable, le
+  rejet des groupes imbriqués de moins de deux éléments et les quatre frontières
+  de BETWEEN. Le parcours headless ajoute un groupe, deux comparaisons puis un
+  BETWEEN par les sélecteurs imbriqués; il impose quatre nœuds, deux niveaux
+  visuels, la conversion fixed-point et la création de l'arbre attendu.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.
@@ -338,7 +340,7 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 340 réussis, 0 échoué, 0 ignoré.
+- 344 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ douze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

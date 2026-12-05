@@ -329,14 +329,21 @@ de conserver des différences révisables.
   Le bouton `Reset` remet uniquement cette fenêtre statistique à zéro :
   l'historique des ordres est préservé et les résultats suivants alimentent un
   nouveau bilan immédiatement publié à l'interface.
-- L'onglet `Stratégie` permet de nommer une définition, d'empiler et de retirer
-  des conditions `O/H/L/C/Volume`, puis de la valider. Les conditions sont
-  combinées avec `ET` et proposent `>`, `>=`, `<`, `<=`, `=` et `!=`. Les seuils
-  de prix sont convertis une seule fois en entier fixed-point d'échelle `10^9`;
-  ceux de volume restent des entiers bruts. `StrategyBuilder` crée un instantané
-  immuable indépendant de la liste éditable. À ce stade, cette définition reste
-  en mémoire dans le contrôle : son exécution automatique par le replay fera
-  l'objet d'un branchement métier distinct.
+- L'onglet `Stratégie` construit un arbre logique. Une comparaison `>`, `>=`,
+  `<`, `<=` ou `=` et un `BETWEEN` inclusif peuvent rester seuls ou être ajoutés
+  dans un groupe nommé. Un groupe AND ou OR peut contenir des feuilles et
+  d'autres groupes sans limite de profondeur; il équivaut à des parenthèses dans
+  l'expression. Le groupe racine est un AND et les groupes imbriqués doivent
+  contenir au moins deux éléments lors de la validation.
+- Le sélecteur de groupe parent affiche la hiérarchie avec indentation. L'arbre
+  réutilisable `StrategyTreeControl` montre la même structure avec des sections
+  repliables, une indentation par niveau et une sélection persistante pour la
+  suppression. Les seuils de prix sont convertis une seule fois en fixed-point
+  d'échelle `10^9`; le volume reste entier. `StrategyBuilder` reconstruit
+  immuablement uniquement la branche modifiée, de sorte qu'une
+  `StrategyDefinition` créée ne change plus avec l'éditeur. Son évaluation AND,
+  OR, comparaison et BETWEEN est indépendante de l'interface; son branchement
+  automatique au replay reste une évolution distincte.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement
