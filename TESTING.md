@@ -310,7 +310,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   groupes, le refus des cycles et le Reset. Le parcours headless ajoute un groupe,
   deux comparaisons puis un BETWEEN par les sélecteurs imbriqués; il impose quatre
   nœuds, deux niveaux visuels, la conversion fixed-point et la création de l'arbre
-  attendu. Un test d'intégration `MainWindow` vérifie enfin que la stratégie est
+  attendu. Un test de non-régression envoie un vrai geste pointeur
+  `MouseDown → MouseMove → MouseUp` sur une condition sans groupe et vérifie que
+  l'ordre du modèle est effectivement modifié. Un test d'intégration `MainWindow`
+  vérifie enfin que la stratégie est
   évaluée par le vrai moteur sur la dernière bougie affichée et publiée dans le
   panneau Debug.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,

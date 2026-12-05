@@ -179,9 +179,21 @@ public sealed partial class StrategyTreeControl : UserControl
 
     private void AddDragHandlers(Control control)
     {
-        control.PointerPressed += DragHandle_PointerPressed;
-        control.PointerMoved += DragHandle_PointerMoved;
-        control.PointerReleased += DragHandle_PointerReleased;
+        control.AddHandler(
+            PointerPressedEvent,
+            DragHandle_PointerPressed,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        control.AddHandler(
+            PointerMovedEvent,
+            DragHandle_PointerMoved,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        control.AddHandler(
+            PointerReleasedEvent,
+            DragHandle_PointerReleased,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
     }
 
     private void Node_Click(object? sender, RoutedEventArgs e)

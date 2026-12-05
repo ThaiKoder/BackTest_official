@@ -1,7 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BacktestApp.Controls;
 using BacktestApp.Views;
 using MarketData.Core;
@@ -254,4 +258,66 @@ public sealed class StrategyBuilderTests
             window.Close();
         }
     }
+
+    [AvaloniaFact]
+    public void Every_Root_Condition_Can_Be_Dragged_To_A_New_Order()
+    {
+        var control = new StrategyBuilderControl();
+        var window = new Window
+        {
+            Content = control,
+            Width = 900,
+            Height = 520
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            control.FindControl<TextBox>("StrategyNameInput")!.Text = "Ordered";
+            NumericUpDown value = control.FindControl<NumericUpDown>(
+                "ConditionValueInput")!;
+            Button add = control.FindControl<Button>("AddStrategyConditionButton")!;
+            foreach (decimal threshold in new decimal[] { 1, 2, 3 })
+            {
+                value.Value = threshold;
+                add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, add));
+            }
+            Dispatcher.UIThread.RunJobs();
+
+            Button[] nodes = control.FindControl<StrategyTreeControl>(
+                    "StrategyConditionTree")!
+                .GetVisualDescendants()
+                .OfType<Button>()
+                .Where(button => button.Classes.Contains("strategy-node"))
+                .ToArray();
+            Assert.Equal(3, nodes.Length);
+            Point start = ToWindow(window, nodes[0]);
+            Point target = ToWindow(window, nodes[2]);
+
+            window.MouseDown(start, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(target, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Button create = control.FindControl<Button>("CreateStrategyButton")!;
+            create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, create));
+            StrategyDefinition strategy = Assert.IsType<StrategyDefinition>(
+                control.CreatedStrategy);
+            Assert.Equal(
+                [2, 1, 3],
+                strategy.Root.Children
+                    .Cast<StrategyComparisonExpression>()
+                    .Select(expression =>
+                        expression.Threshold / MarketDataFormat.FixedPointScale));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static Point ToWindow(Window window, Control control) =>
+        control.TranslatePoint(
+            new Point(control.Bounds.Width / 2, control.Bounds.Height / 2),
+            window)!.Value;
 }
