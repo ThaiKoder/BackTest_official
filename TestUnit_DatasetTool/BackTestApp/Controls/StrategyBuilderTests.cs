@@ -11,6 +11,79 @@ namespace DatasetToolTest.BackTestApp.Controls;
 public sealed class StrategyBuilderTests
 {
     [Fact]
+    public void Builder_Names_Groups_And_Allows_Editing_Root_And_Nested_Groups()
+    {
+        var builder = new StrategyBuilder();
+        Guid first = builder.AddGroup(
+            builder.Root.Id, null, StrategyLogicalOperator.And);
+        Guid second = builder.AddGroup(
+            builder.Root.Id, "  ", StrategyLogicalOperator.Or);
+
+        Assert.Equal("Imbrication 1",
+            Assert.IsType<StrategyGroupExpression>(builder.Root.Children[0]).Name);
+        Assert.Equal("Imbrication 2",
+            Assert.IsType<StrategyGroupExpression>(builder.Root.Children[1]).Name);
+
+        Assert.True(builder.UpdateGroup(
+            builder.Root.Id, "Conditions principales", StrategyLogicalOperator.Or));
+        Assert.True(builder.UpdateGroup(
+            first, "Signal", StrategyLogicalOperator.Or));
+
+        Assert.Equal("Conditions principales", builder.Root.Name);
+        Assert.Equal(StrategyLogicalOperator.Or, builder.Root.Operator);
+        StrategyGroupExpression edited = Assert.IsType<StrategyGroupExpression>(
+            builder.Root.Children[0]);
+        Assert.Equal("Signal", edited.Name);
+        Assert.Equal(StrategyLogicalOperator.Or, edited.Operator);
+        Assert.Equal(second, builder.Root.Children[1].Id);
+    }
+
+    [Fact]
+    public void Builder_Moves_And_Reorders_Items_Without_Allowing_Group_Cycles()
+    {
+        var builder = new StrategyBuilder();
+        Guid group = builder.AddGroup(
+            builder.Root.Id, null, StrategyLogicalOperator.And);
+        Guid first = builder.AddComparison(builder.Root.Id,
+            StrategyConditionField.Close, StrategyComparisonOperator.Equal, 1);
+        Guid second = builder.AddComparison(builder.Root.Id,
+            StrategyConditionField.Close, StrategyComparisonOperator.Equal, 2);
+
+        Assert.True(builder.Move(second, builder.Root.Id, 0));
+        Assert.Equal([second, group, first],
+            builder.Root.Children.Select(child => child.Id));
+
+        Assert.True(builder.Move(second, builder.Root.Id, 2));
+        Assert.Equal([group, second, first],
+            builder.Root.Children.Select(child => child.Id));
+
+        Assert.True(builder.Move(first, group, 0));
+        StrategyGroupExpression nested = Assert.IsType<StrategyGroupExpression>(
+            builder.Root.Children[0]);
+        Assert.Equal([first], nested.Children.Select(child => child.Id));
+        Assert.False(builder.Move(group, group, 0));
+        Assert.False(builder.Move(group, first, 0));
+    }
+
+    [Fact]
+    public void Builder_Reset_Restores_An_Empty_And_Root_And_Group_Numbering()
+    {
+        var builder = new StrategyBuilder();
+        builder.UpdateGroup(builder.Root.Id, "Custom", StrategyLogicalOperator.Or);
+        builder.AddGroup(builder.Root.Id, null, StrategyLogicalOperator.And);
+
+        builder.Reset();
+
+        Assert.Equal("Root", builder.Root.Name);
+        Assert.Equal(StrategyLogicalOperator.And, builder.Root.Operator);
+        Assert.Empty(builder.Root.Children);
+        Guid group = builder.AddGroup(
+            builder.Root.Id, null, StrategyLogicalOperator.And);
+        Assert.Equal("Imbrication 1",
+            Assert.IsType<StrategyGroupExpression>(builder.FindExpression(group)).Name);
+    }
+
+    [Fact]
     public void Builder_Creates_And_Evaluates_Nested_Logical_Groups()
     {
         var builder = new StrategyBuilder();
@@ -148,6 +221,33 @@ public sealed class StrategyBuilderTests
                 control.CreatedStrategy);
             Assert.Equal(2, created.Root.Children.Count);
             Assert.IsType<StrategyBetweenExpression>(created.Root.Children[1]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Control_Reset_Clears_The_Tree_And_Created_Strategy()
+    {
+        var control = new StrategyBuilderControl();
+        var window = new Window { Content = control };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Button add = control.FindControl<Button>("AddStrategyConditionButton")!;
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, add));
+            Assert.Equal(1, control.FindControl<StrategyTreeControl>(
+                "StrategyConditionTree")!.Test_NodeCount);
+
+            Button reset = control.FindControl<Button>("ResetStrategyButton")!;
+            reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, reset));
+
+            Assert.Equal(0, control.FindControl<StrategyTreeControl>(
+                "StrategyConditionTree")!.Test_NodeCount);
+            Assert.Null(control.CreatedStrategy);
         }
         finally
         {

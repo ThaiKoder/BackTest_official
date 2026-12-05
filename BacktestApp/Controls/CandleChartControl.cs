@@ -227,6 +227,24 @@ public sealed partial class CandleChartControl : Control, IDisposable
     private int GetLastDisplayedCandleIndex()
         => _replayState.FindLastIncludedIndex(_ringCount, RingTsAtLogical);
 
+    internal bool TryGetLastDisplayedStrategyContext(
+        out StrategyEvaluationContext context)
+    {
+        int index = GetLastDisplayedCandleIndex();
+        if (index < 0)
+        {
+            context = default;
+            return false;
+        }
+        context = new StrategyEvaluationContext(
+            GetO(index),
+            GetH(index),
+            GetL(index),
+            GetC(index),
+            GetV(index));
+        return true;
+    }
+
     // =========================
     // Indicators (black-box)
     // =========================

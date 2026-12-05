@@ -61,15 +61,18 @@
     <controls:StrategyTreeControl x:Name="StrategyConditionTree"
                                   Grid.Row="3" MinHeight="50" />
 
-    <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+    <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
       <Button x:Name="RemoveStrategyConditionButton" Grid.Column="0"
               Classes="terminal-action" Content="Supprimer l'élément sélectionné"
               Click="RemoveCondition_Click" />
-      <TextBlock x:Name="StrategyBuilderStatusText" Grid.Column="1"
+      <Button x:Name="ResetStrategyButton" Grid.Column="1"
+              Classes="terminal-action" Content="Reset"
+              Click="ResetStrategy_Click" />
+      <TextBlock x:Name="StrategyBuilderStatusText" Grid.Column="2"
                  VerticalAlignment="Center" Text="Ajoutez une première condition."
                  TextTrimming="CharacterEllipsis" FontSize="10"
                  Foreground="{DynamicResource Color.Text.Secondary}" />
-      <Button x:Name="CreateStrategyButton" Grid.Column="2"
+      <Button x:Name="CreateStrategyButton" Grid.Column="3"
               Classes="terminal-action" MinWidth="126"
               Content="Créer la stratégie" Click="CreateStrategy_Click" />
     </Grid>

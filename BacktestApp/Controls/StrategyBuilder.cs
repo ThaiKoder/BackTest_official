@@ -127,6 +127,11 @@ internal sealed record StrategyGroupExpression : StrategyExpression
     internal StrategyGroupExpression WithChildren(
         IEnumerable<StrategyExpression> children) =>
         new(Id, Name, Operator, children.ToArray());
+
+    internal StrategyGroupExpression WithMetadata(
+        string name,
+        StrategyLogicalOperator @operator) =>
+        new(Id, name, @operator, Children);
 }
 
 internal sealed record StrategyDefinition(
@@ -139,18 +144,16 @@ internal sealed record StrategyDefinition(
 
 /// <summary>
 /// Builds an immutable logical expression tree independently from the Avalonia
-/// view. The root is an AND group; named nested AND/OR groups act as explicit
-/// parentheses.
+/// view. Root and nested groups can use AND or OR and act as explicit
+/// parentheses; edits and moves rebuild only the affected immutable branches.
 /// </summary>
 internal sealed class StrategyBuilder
 {
+    private int _nextGroupNumber;
+
     internal StrategyBuilder()
     {
-        Root = new StrategyGroupExpression(
-            Guid.NewGuid(),
-            "Root",
-            StrategyLogicalOperator.And,
-            []);
+        Root = CreateRoot();
     }
 
     internal StrategyGroupExpression Root { get; private set; }
@@ -184,10 +187,72 @@ internal sealed class StrategyBuilder
         string? name,
         StrategyLogicalOperator @operator)
     {
+        string normalizedName = string.IsNullOrWhiteSpace(name)
+            ? $"Imbrication {++_nextGroupNumber}"
+            : name.Trim();
         var group = new StrategyGroupExpression(
-            Guid.NewGuid(), name ?? string.Empty, @operator, []);
+            Guid.NewGuid(), normalizedName, @operator, []);
         Add(parentGroupId, group);
         return group.Id;
+    }
+
+    internal StrategyExpression? FindExpression(Guid expressionId) =>
+        FindRecursive(Root, expressionId);
+
+    internal bool UpdateGroup(
+        Guid groupId,
+        string? name,
+        StrategyLogicalOperator @operator)
+    {
+        string normalizedName = string.IsNullOrWhiteSpace(name)
+            ? groupId == Root.Id ? "Root" : "Group"
+            : name.Trim();
+        Root = UpdateGroupRecursive(
+            Root, groupId, normalizedName, @operator, out bool updated);
+        return updated;
+    }
+
+    internal bool Move(Guid expressionId, Guid targetGroupId, int targetIndex)
+    {
+        if (expressionId == Root.Id || targetIndex < 0)
+            return false;
+        StrategyExpression? expression = FindExpression(expressionId);
+        if (expression is null || FindExpression(targetGroupId) is not StrategyGroupExpression)
+            return false;
+        if (expression is StrategyGroupExpression sourceGroup &&
+            FindRecursive(sourceGroup, targetGroupId) is not null)
+        {
+            return false;
+        }
+
+        FindParentRecursive(
+            Root, expressionId, out Guid sourceParentId, out int sourceIndex);
+        if (sourceParentId == targetGroupId && sourceIndex >= 0 &&
+            sourceIndex < targetIndex)
+        {
+            targetIndex--;
+        }
+
+        StrategyGroupExpression withoutSource = RemoveRecursive(
+            Root, expressionId, out bool removed);
+        if (!removed)
+            return false;
+        StrategyGroupExpression moved = InsertRecursive(
+            withoutSource,
+            targetGroupId,
+            targetIndex,
+            expression,
+            out bool inserted);
+        if (!inserted)
+            return false;
+        Root = moved;
+        return true;
+    }
+
+    internal void Reset()
+    {
+        _nextGroupNumber = 0;
+        Root = CreateRoot();
     }
 
     internal bool Remove(Guid expressionId)
@@ -237,6 +302,113 @@ internal sealed class StrategyBuilder
         Root = AddRecursive(Root, parentGroupId, expression, out bool added);
         if (!added)
             throw new ArgumentException("Unknown parent strategy group.", nameof(parentGroupId));
+    }
+
+    private static StrategyGroupExpression CreateRoot() =>
+        new(Guid.NewGuid(), "Root", StrategyLogicalOperator.And, []);
+
+    private static StrategyExpression? FindRecursive(
+        StrategyGroupExpression group,
+        Guid expressionId)
+    {
+        if (group.Id == expressionId)
+            return group;
+        foreach (StrategyExpression child in group.Children)
+        {
+            if (child.Id == expressionId)
+                return child;
+            if (child is StrategyGroupExpression nested &&
+                FindRecursive(nested, expressionId) is { } found)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static bool FindParentRecursive(
+        StrategyGroupExpression group,
+        Guid expressionId,
+        out Guid parentGroupId,
+        out int siblingIndex)
+    {
+        for (int index = 0; index < group.Children.Count; index++)
+        {
+            StrategyExpression child = group.Children[index];
+            if (child.Id == expressionId)
+            {
+                parentGroupId = group.Id;
+                siblingIndex = index;
+                return true;
+            }
+            if (child is StrategyGroupExpression nested &&
+                FindParentRecursive(
+                    nested, expressionId, out parentGroupId, out siblingIndex))
+            {
+                return true;
+            }
+        }
+        parentGroupId = Guid.Empty;
+        siblingIndex = -1;
+        return false;
+    }
+
+    private static StrategyGroupExpression UpdateGroupRecursive(
+        StrategyGroupExpression group,
+        Guid groupId,
+        string name,
+        StrategyLogicalOperator @operator,
+        out bool updated)
+    {
+        if (group.Id == groupId)
+        {
+            updated = true;
+            return group.WithMetadata(name, @operator);
+        }
+        var children = group.Children.ToArray();
+        for (int index = 0; index < children.Length; index++)
+        {
+            if (children[index] is not StrategyGroupExpression childGroup)
+                continue;
+            StrategyGroupExpression replacement = UpdateGroupRecursive(
+                childGroup, groupId, name, @operator, out updated);
+            if (!updated)
+                continue;
+            children[index] = replacement;
+            return group.WithChildren(children);
+        }
+        updated = false;
+        return group;
+    }
+
+    private static StrategyGroupExpression InsertRecursive(
+        StrategyGroupExpression group,
+        Guid targetGroupId,
+        int targetIndex,
+        StrategyExpression expression,
+        out bool inserted)
+    {
+        if (group.Id == targetGroupId)
+        {
+            var children = group.Children.ToList();
+            children.Insert(Math.Min(targetIndex, children.Count), expression);
+            inserted = true;
+            return group.WithChildren(children);
+        }
+        var nestedChildren = group.Children.ToArray();
+        for (int index = 0; index < nestedChildren.Length; index++)
+        {
+            if (nestedChildren[index] is not StrategyGroupExpression childGroup)
+                continue;
+            StrategyGroupExpression replacement = InsertRecursive(
+                childGroup, targetGroupId, targetIndex, expression, out inserted);
+            if (!inserted)
+                continue;
+            nestedChildren[index] = replacement;
+            return group.WithChildren(nestedChildren);
+        }
+        inserted = false;
+        return group;
     }
 
     private static StrategyGroupExpression AddRecursive(

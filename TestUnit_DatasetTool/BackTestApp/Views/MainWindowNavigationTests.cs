@@ -1248,6 +1248,47 @@ public sealed class MainWindowNavigationTests
         }
     }
 
+    [AvaloniaFact]
+    public void Strategy_Result_Is_Evaluated_Against_The_Last_Displayed_Candle_In_Debug()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            StrategyBuilderControl builder = window.FindControl<StrategyBuilderControl>(
+                "WorkspaceStrategyBuilder")!;
+            builder.FindControl<TextBox>("StrategyNameInput")!.Text = "Signal debug";
+            builder.FindControl<NumericUpDown>("ConditionValueInput")!.Value = 0;
+            Button add = builder.FindControl<Button>("AddStrategyConditionButton")!;
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, add));
+            Button create = builder.FindControl<Button>("CreateStrategyButton")!;
+            create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, create));
+            Dispatcher.UIThread.RunJobs();
+
+            string message = window.FindControl<TextBlock>(
+                "DebugStrategyResultText")!.Text!;
+            Assert.Contains("Signal debug", message);
+            Assert.Contains("TRUE", message);
+
+            Button reset = builder.FindControl<Button>("ResetStrategyButton")!;
+            reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, reset));
+            Assert.Equal(
+                "Aucune stratégie active.",
+                window.FindControl<TextBlock>("DebugStrategyResultText")!.Text);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
     private static void OpenSettingsPanel(MainWindow window)
     {
         Button settingsButton = window.FindControl<Button>("SettingsButton")!;

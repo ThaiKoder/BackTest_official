@@ -333,17 +333,25 @@ de conserver des différences révisables.
   `<`, `<=` ou `=` et un `BETWEEN` inclusif peuvent rester seuls ou être ajoutés
   dans un groupe nommé. Un groupe AND ou OR peut contenir des feuilles et
   d'autres groupes sans limite de profondeur; il équivaut à des parenthèses dans
-  l'expression. Le groupe racine est un AND et les groupes imbriqués doivent
-  contenir au moins deux éléments lors de la validation.
+  l'expression. Le groupe racine et chaque imbrication exposent directement leur
+  nom et leur opérateur `AND`/`OR`; un groupe sans nom reçoit automatiquement
+  `Imbrication 1`, `Imbrication 2`, etc. Les groupes imbriqués doivent contenir
+  au moins deux éléments lors de la validation.
 - Le sélecteur de groupe parent affiche la hiérarchie avec indentation. L'arbre
   réutilisable `StrategyTreeControl` montre la même structure avec des sections
   repliables, une indentation par niveau et une sélection persistante pour la
-  suppression. Les seuils de prix sont convertis une seule fois en fixed-point
+  suppression. Les conditions et groupes sont réordonnables par glisser-déposer;
+  déposer sur la poignée d'un groupe insère avant celui-ci, tandis que déposer
+  sur son contenu crée une imbrication. Les cycles sont refusés. Le bouton
+  `Reset` vide l'éditeur, restaure une racine `AND` et recommence la numérotation.
+  Les seuils de prix sont convertis une seule fois en fixed-point
   d'échelle `10^9`; le volume reste entier. `StrategyBuilder` reconstruit
   immuablement uniquement la branche modifiée, de sorte qu'une
   `StrategyDefinition` créée ne change plus avec l'éditeur. Son évaluation AND,
-  OR, comparaison et BETWEEN est indépendante de l'interface; son branchement
-  automatique au replay reste une évolution distincte.
+  OR, comparaison et BETWEEN est indépendante de l'interface. La stratégie
+  validée est évaluée sur la dernière bougie réellement affichée après chaque pas
+  Previous, Next ou Play; son résultat `TRUE`/`FALSE` apparaît dans le panneau
+  Debug. Un Reset retire également ce résultat actif.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

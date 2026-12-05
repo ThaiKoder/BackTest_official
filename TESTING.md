@@ -305,9 +305,14 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `StrategyBuilderTests` construit et évalue un arbre racine AND contenant un
   groupe OR nommé et un BETWEEN inclusif. Il vérifie l'instantané immuable, le
   rejet des groupes imbriqués de moins de deux éléments et les quatre frontières
-  de BETWEEN. Le parcours headless ajoute un groupe, deux comparaisons puis un
-  BETWEEN par les sélecteurs imbriqués; il impose quatre nœuds, deux niveaux
-  visuels, la conversion fixed-point et la création de l'arbre attendu.
+  de BETWEEN. Il couvre aussi les noms automatiques `Imbrication X`, l'édition
+  AND/OR de la racine et des groupes, le réordonnancement, le déplacement entre
+  groupes, le refus des cycles et le Reset. Le parcours headless ajoute un groupe,
+  deux comparaisons puis un BETWEEN par les sélecteurs imbriqués; il impose quatre
+  nœuds, deux niveaux visuels, la conversion fixed-point et la création de l'arbre
+  attendu. Un test d'intégration `MainWindow` vérifie enfin que la stratégie est
+  évaluée par le vrai moteur sur la dernière bougie affichée et publiée dans le
+  panneau Debug.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

@@ -81,8 +81,8 @@ registre.
 | `StrategyBetweenExpression` | `BacktestApp/Controls/StrategyBuilder.cs` | Vérifier qu'un champ appartient à un intervalle inclusif validé. | Modélise BETWEEN comme une feuille atomique avec deux bornes ordonnées. |
 | `StrategyGroupExpression` | `BacktestApp/Controls/StrategyBuilder.cs` | Regrouper et nommer récursivement des expressions avec AND ou OR. | Chaque groupe équivaut à une paire de parenthèses et peut contenir d'autres groupes. |
 | `StrategyDefinition` | `BacktestApp/Controls/StrategyBuilder.cs` | Représenter une stratégie nommée et la racine immuable de son expression. | La définition validée reste indépendante des modifications ultérieures de l'éditeur. |
-| `StrategyBuilder` | `BacktestApp/Controls/StrategyBuilder.cs` | Ajouter, retirer et valider des expressions dans n'importe quel groupe. | Reconstruit immuablement les branches modifiées et protège les instantanés créés. |
-| `StrategyTreeControl` | `BacktestApp/Controls/StrategyTreeControl.axaml.cs` | Rendre l'arbre sous forme de groupes repliables, indentés et sélectionnables. | Isole la représentation récursive et la sélection du formulaire d'édition. |
+| `StrategyBuilder` | `BacktestApp/Controls/StrategyBuilder.cs` | Ajouter, éditer, déplacer, retirer, réinitialiser et valider des expressions dans n'importe quel groupe. | Reconstruit immuablement les branches modifiées, refuse les cycles et protège les instantanés créés. |
+| `StrategyTreeControl` | `BacktestApp/Controls/StrategyTreeControl.axaml.cs` | Rendre et réordonner l'arbre sous forme de groupes repliables, indentés, nommables et configurables AND/OR. | Isole la représentation récursive, la sélection et les intentions de glisser-déposer du moteur logique. |
 | `SimulatedOrderAxisKind` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer les axes enfants Stop Loss jaune et Take Profit vert. | Fournit une identité stable pour valider, déplacer ou supprimer chaque limite sans duplication. |
 | `SimulatedOrderAxis` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver immuablement l'ordre parent, le rôle SL/TP et le prix fixed-point d'un axe auxiliaire. | Rend explicite la propriété des limites et permet leur suppression en cascade avec l'ordre bleu. |
 | `SimulatedOrderOverlay` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Gérer, évaluer, rendre, déplacer et fermer les ordres et leurs limites à partir des prix OHLC déjà chargés. | Isole le cycle de vie des ordres sans recalculer les données de marché ni conserver des zones de clic obsolètes. |
@@ -135,7 +135,7 @@ détachable inférieur est organisé en onglets, avec `Résumé` comme première
 | `OrderTicketControl` | Contrôle Avalonia dessiné et déplaçable qui présente, édite et valide un ticket Buy/Sell unique au-dessus du graphique. |
 | `DockableBottomPanelController` | Contrôleur du panneau inférieur pleine largeur, redimensionnable lorsqu'il est ancré et déplaçable lorsqu'il est détaché. |
 | `DockableWorkspacePanel` | Coque graphique réutilisée par les panneaux `WORKSPACE` et `INDICATORS`. |
-| `StrategyBuilderControl` | Éditeur graphique de stratégie qui produit une `StrategyDefinition` validée sans exécuter directement les conditions. |
+| `StrategyBuilderControl` | Éditeur graphique de stratégie qui produit une `StrategyDefinition` validée; `MainWindow` l'évalue sur la dernière bougie affichée et publie le résultat dans Debug. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |

@@ -36,6 +36,7 @@ namespace BacktestApp.Views
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IGraphIndicator> _activeGraphIndicators =
             new(StringComparer.OrdinalIgnoreCase);
+        private StrategyDefinition? _activeStrategy;
 
         private static readonly string[] ReplaySpeeds =
         [
@@ -100,12 +101,14 @@ namespace BacktestApp.Views
             PanelActiveIndicators.RemoveRequested += RemoveIndicator;
             _chartIndicatorWorkspace.SetAvailable(false);
             _replayPlayback = new ReplayPlaybackController(
-                () => _chart?.StepReplay(1) == true);
+                () => AdvanceReplayAndRefreshStrategy(1));
             _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
             CvdChart.TimeViewportInteraction += (_, _) => _chart?.InvalidateVisual();
             OrderTicket.SubmitRequested += OrderTicket_SubmitRequested;
             OrderTicket.ConfigurationChanged += OrderTicket_ConfigurationChanged;
             OrderTicket.CloseRequested += OrderTicket_CloseRequested;
+            WorkspaceStrategyBuilder.StrategyCreated += StrategyBuilder_StrategyCreated;
+            WorkspaceStrategyBuilder.StrategyReset += StrategyBuilder_StrategyReset;
             Closing += (_, _) =>
             {
                 _bottomWorkspace.Dispose();
@@ -147,6 +150,7 @@ namespace BacktestApp.Views
             ApplyGraphIndicators();
             RefreshRewindButtonState();
             ConfigureChartReplay();
+            RefreshStrategyResult();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
         }
 
@@ -174,6 +178,7 @@ namespace BacktestApp.Views
             }
 
             _chart.LoadPrevious();
+            RefreshStrategyResult();
         }
 
 
@@ -186,13 +191,14 @@ namespace BacktestApp.Views
             }
 
             _chart.LoadNext();
+            RefreshStrategyResult();
         }
 
 
         public void ClickReplayPrevious(object? sender, RoutedEventArgs args)
         {
             _replayPlayback.Pause();
-            _chart?.StepReplay(-1);
+            AdvanceReplayAndRefreshStrategy(-1);
         }
 
 
@@ -201,7 +207,48 @@ namespace BacktestApp.Views
             if (_replayPlayback.IsPlaying)
                 return;
 
-            _chart?.StepReplay(1);
+            AdvanceReplayAndRefreshStrategy(1);
+        }
+
+        private bool AdvanceReplayAndRefreshStrategy(int direction)
+        {
+            bool advanced = _chart?.StepReplay(direction) == true;
+            RefreshStrategyResult();
+            return advanced;
+        }
+
+        private void StrategyBuilder_StrategyCreated(StrategyDefinition strategy)
+        {
+            _activeStrategy = strategy;
+            RefreshStrategyResult();
+        }
+
+        private void StrategyBuilder_StrategyReset()
+        {
+            _activeStrategy = null;
+            RefreshStrategyResult();
+        }
+
+        private void RefreshStrategyResult()
+        {
+            if (_activeStrategy is null)
+            {
+                DebugStrategyResultText.Text = "Aucune stratégie active.";
+                return;
+            }
+            if (_chart is null ||
+                !_chart.TryGetLastDisplayedStrategyContext(out StrategyEvaluationContext context))
+            {
+                DebugStrategyResultText.Text =
+                    $"{_activeStrategy.Name} : données indisponibles";
+                return;
+            }
+
+            bool result = _activeStrategy.Evaluate(context);
+            DebugStrategyResultText.Text =
+                $"{_activeStrategy.Name} : {(result ? "TRUE" : "FALSE")}";
+            DebugMessage.Write(
+                $"Strategy '{_activeStrategy.Name}' result: {(result ? "TRUE" : "FALSE")}");
         }
 
 

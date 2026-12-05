@@ -333,7 +333,7 @@
                                    VerticalAlignment="Top"
                                    ZIndex="20" />
       <Border x:Name="DebugPanel"
-              Width="176"
+              Width="260"
               Margin="0,10,10,0"
               Padding="12"
               HorizontalAlignment="Right"
@@ -363,6 +363,13 @@
                              StrokeThickness="1.5" />
             </Button>
           </StackPanel>
+          <TextBlock Text="RÉSULTAT STRATÉGIE" Classes="section-title"
+                     Margin="0,4,0,0" />
+          <TextBlock x:Name="DebugStrategyResultText"
+                     Text="Aucune stratégie active."
+                     TextWrapping="Wrap"
+                     FontSize="10"
+                     Foreground="{DynamicResource Color.Text.Secondary}" />
         </StackPanel>
       </Border>
 

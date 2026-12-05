@@ -44,12 +44,15 @@ public partial class StrategyBuilderControl : UserControl
         ConditionOperatorSelector.SelectedIndex = 0;
         StrategyNodeTypeSelector.SelectedIndex = 0;
         StrategyConditionTree.SelectionChanged += Tree_SelectionChanged;
+        StrategyConditionTree.GroupChanged += Tree_GroupChanged;
+        StrategyConditionTree.MoveRequested += Tree_MoveRequested;
         RefreshTree();
         RefreshEditorVisibility();
     }
 
     internal StrategyDefinition? CreatedStrategy { get; private set; }
     internal event Action<StrategyDefinition>? StrategyCreated;
+    internal event Action? StrategyReset;
 
     private void StrategyNodeTypeSelector_SelectionChanged(
         object? sender,
@@ -143,6 +146,16 @@ public partial class StrategyBuilderControl : UserControl
         StrategyBuilderStatusText.Text = "Élément supprimé.";
     }
 
+    private void ResetStrategy_Click(object? sender, RoutedEventArgs e)
+    {
+        _builder.Reset();
+        CreatedStrategy = null;
+        StrategyNameInput.Text = string.Empty;
+        RefreshTree();
+        StrategyBuilderStatusText.Text = "Stratégie réinitialisée.";
+        StrategyReset?.Invoke();
+    }
+
     private void CreateStrategy_Click(object? sender, RoutedEventArgs e)
     {
         if (!_builder.TryCreate(
@@ -167,7 +180,41 @@ public partial class StrategyBuilderControl : UserControl
         RemoveStrategyConditionButton.IsEnabled = true;
     }
 
+    private void Tree_GroupChanged(
+        Guid id,
+        string name,
+        StrategyLogicalOperator @operator)
+    {
+        if (!_builder.UpdateGroup(id, name, @operator))
+            return;
+        CreatedStrategy = null;
+        RefreshGroupChoices(id);
+        StrategyBuilderStatusText.Text = "Groupe mis à jour.";
+    }
+
+    private void Tree_MoveRequested(Guid sourceId, Guid targetGroupId, int targetIndex)
+    {
+        if (!_builder.Move(sourceId, targetGroupId, targetIndex))
+        {
+            StrategyBuilderStatusText.Text =
+                "Déplacement impossible : une imbrication ne peut pas se contenir elle-même.";
+            return;
+        }
+        CreatedStrategy = null;
+        RefreshTree(targetGroupId);
+        StrategyBuilderStatusText.Text = "Ordre des conditions mis à jour.";
+    }
+
     private void RefreshTree(Guid? preferredParent = null)
+    {
+        RefreshGroupChoices(preferredParent);
+        StrategyConditionTree.SetRoot(_builder.Root);
+        RemoveStrategyConditionButton.IsEnabled =
+            StrategyConditionTree.SelectedId.HasValue;
+        CreateStrategyButton.IsEnabled = _builder.Root.Children.Count > 0;
+    }
+
+    private void RefreshGroupChoices(Guid? preferredParent = null)
     {
         Guid selectedParent = preferredParent ??
             (ParentGroupSelector.SelectedItem as GroupChoice)?.Id ??
@@ -176,17 +223,14 @@ public partial class StrategyBuilderControl : UserControl
             .Select(item => new GroupChoice(
                 item.Group.Id,
                 item.Depth == 0
-                    ? "Root · AND"
+                    ? $"{item.Group.Name} · " +
+                      item.Group.Operator.ToString().ToUpperInvariant()
                     : $"{new string(' ', item.Depth * 3)}↳ " +
                       $"{item.Group.Name} · {item.Group.Operator.ToString().ToUpperInvariant()}"))
             .ToArray();
         ParentGroupSelector.ItemsSource = groups;
         ParentGroupSelector.SelectedItem = groups.FirstOrDefault(group =>
             group.Id == selectedParent) ?? groups[0];
-        StrategyConditionTree.SetRoot(_builder.Root);
-        RemoveStrategyConditionButton.IsEnabled =
-            StrategyConditionTree.SelectedId.HasValue;
-        CreateStrategyButton.IsEnabled = _builder.Root.Children.Count > 0;
     }
 
     private void RefreshEditorVisibility()
