@@ -35,6 +35,8 @@ internal static class Mbp10BinaryFormat
     public const ushort RecordSize = 369;
     public const int HeaderSize = 16;
     public const int LevelCount = 10;
+    public const int LevelRecordSize = 32;
+    public const int LevelsPayloadSize = LevelCount * LevelRecordSize;
     public const long NullPrice = long.MinValue;
 
     public static string GetSymbolsPath(string binaryPath)
@@ -192,8 +194,10 @@ public sealed class Mbp10BinaryReader : IDisposable
         if ((ulong)index >= (ulong)Count)
             throw new ArgumentOutOfRangeException(nameof(index));
 
-        _stream.Position = Mbp10BinaryFormat.HeaderSize +
-                           index * Mbp10BinaryFormat.RecordSize;
+        long recordPosition = Mbp10BinaryFormat.HeaderSize +
+                              index * Mbp10BinaryFormat.RecordSize;
+        if (_stream.Position != recordPosition)
+            _stream.Position = recordPosition;
         long tsRecv = _reader.ReadInt64();
         long tsEvent = _reader.ReadInt64();
         byte rtype = _reader.ReadByte();
@@ -241,6 +245,45 @@ public sealed class Mbp10BinaryReader : IDisposable
             sequence,
             _symbols[symbolIndex],
             levels);
+    }
+
+    internal CvdMarketEvent ReadCvdEvent(long index)
+    {
+        if ((ulong)index >= (ulong)Count)
+            throw new ArgumentOutOfRangeException(nameof(index));
+
+        long recordPosition = Mbp10BinaryFormat.HeaderSize +
+                              index * Mbp10BinaryFormat.RecordSize;
+        if (_stream.Position != recordPosition)
+            _stream.Position = recordPosition;
+        _reader.ReadInt64();
+        long tsEvent = _reader.ReadInt64();
+        _reader.ReadByte();
+        ushort publisherId = _reader.ReadUInt16();
+        uint instrumentId = _reader.ReadUInt32();
+        char action = (char)_reader.ReadByte();
+        char side = (char)_reader.ReadByte();
+        _reader.ReadByte();
+        _reader.ReadInt64();
+        uint size = _reader.ReadUInt32();
+        byte flags = _reader.ReadByte();
+        _reader.ReadInt32();
+        uint sequence = _reader.ReadUInt32();
+        ushort symbolIndex = _reader.ReadUInt16();
+        if (symbolIndex >= _symbols.Length)
+            throw new InvalidDataException("The MBP-10 record references an unknown symbol.");
+        Span<byte> ignoredLevels = stackalloc byte[Mbp10BinaryFormat.LevelsPayloadSize];
+        _stream.ReadExactly(ignoredLevels);
+
+        return new CvdMarketEvent(
+            tsEvent,
+            new CvdInstrumentKey(publisherId, instrumentId, _symbols[symbolIndex]),
+            action,
+            side,
+            size,
+            sequence,
+            (DatabentoFlags)flags,
+            CvdSourceSchema.Mbp10);
     }
 
     public void Dispose()

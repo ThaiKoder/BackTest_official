@@ -237,6 +237,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   un panneau redimensionnable et le pan X partagé. Les non-régressions de
   timeframe imposent aussi l'agrégation locale 1 seconde vers 5 minutes, la
   conservation de la série de base et l'absence de nouvelle lecture de source.
+  La lecture binaire est testée pour MBO et MBP-10, avec une progression qui doit
+  atteindre 100 %. Un test de charge à séquences discontinues vérifie que le
+  nombre total d'anomalies reste exact sans conserver plus de 4 096 objets.
   `ChartTimeViewportTests` couvre la notification atomique du pan et le rejet
   d'une échelle invalide.
 - Un test de crosshair vérifie que le prix sous la ligne horizontale standard
@@ -329,8 +332,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 334 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ vingt-quatre secondes hors compilation.
+- 336 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ treize secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

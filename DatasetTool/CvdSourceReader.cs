@@ -9,31 +9,41 @@ public static class CvdSourceReader
     public static void ProcessMboBinary(
         string path,
         CumulativeVolumeDeltaProcessor processor,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<long, long>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(processor);
         using var reader = new MboBinaryReader(path);
         for (long index = 0; index < reader.Count; index++)
         {
             if ((index & 0x3FFF) == 0)
+            {
                 cancellationToken.ThrowIfCancellationRequested();
+                progress?.Invoke(index, reader.Count);
+            }
             processor.Process(CvdEventNormalizer.From(reader.Read(index)));
         }
+        progress?.Invoke(reader.Count, reader.Count);
     }
 
     public static void ProcessMbp10Binary(
         string path,
         CumulativeVolumeDeltaProcessor processor,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<long, long>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(processor);
         using var reader = new Mbp10BinaryReader(path);
         for (long index = 0; index < reader.Count; index++)
         {
             if ((index & 0x3FFF) == 0)
+            {
                 cancellationToken.ThrowIfCancellationRequested();
-            processor.Process(CvdEventNormalizer.From(reader.Read(index)));
+                progress?.Invoke(index, reader.Count);
+            }
+            processor.Process(reader.ReadCvdEvent(index));
         }
+        progress?.Invoke(reader.Count, reader.Count);
     }
 
     public static void ProcessJsonLines(

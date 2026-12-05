@@ -15,7 +15,8 @@ internal static class CvdDatasetLoader
         string sourceSchema,
         int timeframeSeconds,
         string? primarySymbol,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<int>? progress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceSchema);
@@ -24,18 +25,30 @@ internal static class CvdDatasetLoader
 
         CvdSourceSchema schema;
         string pattern;
-        Action<string, CumulativeVolumeDeltaProcessor, CancellationToken> read;
+        Action<string, CumulativeVolumeDeltaProcessor, CancellationToken,
+            Action<long, long>?> read;
+        Func<string, long> getCount;
         if (sourceSchema.Equals("mbo", StringComparison.OrdinalIgnoreCase))
         {
             schema = CvdSourceSchema.Mbo;
             pattern = "*.mbo.bin";
             read = CvdSourceReader.ProcessMboBinary;
+            getCount = path =>
+            {
+                using var reader = new MboBinaryReader(path);
+                return reader.Count;
+            };
         }
         else if (sourceSchema.Equals("mbp-10", StringComparison.OrdinalIgnoreCase))
         {
             schema = CvdSourceSchema.Mbp10;
             pattern = "*.mbp-10.bin";
             read = CvdSourceReader.ProcessMbp10Binary;
+            getCount = path =>
+            {
+                using var reader = new Mbp10BinaryReader(path);
+                return reader.Count;
+            };
         }
         else
         {
@@ -50,17 +63,42 @@ internal static class CvdDatasetLoader
         if (paths.Length == 0)
             return Array.Empty<CvdCandle>();
 
+        long[] recordCounts = paths.Select(getCount).ToArray();
+        long totalRecordCount = recordCounts.Sum();
+        long completedRecordCount = 0;
+        int lastPercent = -1;
+
         var processor = new CumulativeVolumeDeltaProcessor(new CvdOptions(
             checked((long)timeframeSeconds * MarketDataFormat.NanosecondsPerSecond),
             schema,
             CvdResetMode.None,
             TimeZoneInfo.Utc,
             CvdDisplayMode.Candles));
-        foreach (string path in paths)
+        for (int pathIndex = 0; pathIndex < paths.Length; pathIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            read(path, processor, cancellationToken);
+            long completedBeforeFile = completedRecordCount;
+            read(
+                paths[pathIndex],
+                processor,
+                cancellationToken,
+                (processed, _) =>
+                {
+                    int percent = totalRecordCount == 0
+                        ? 100
+                        : (int)Math.Clamp(
+                            (completedBeforeFile + processed) * 100 / totalRecordCount,
+                            0,
+                            100);
+                    if (percent == lastPercent)
+                        return;
+                    lastPercent = percent;
+                    progress?.Invoke(percent);
+                });
+            completedRecordCount += recordCounts[pathIndex];
         }
+        if (lastPercent != 100)
+            progress?.Invoke(100);
 
         IReadOnlyList<CvdCandle> all = processor.Complete();
         bool useFirstPhysicalInstrument = string.IsNullOrWhiteSpace(primarySymbol) ||

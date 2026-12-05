@@ -98,10 +98,10 @@ registre.
 | `CvdDataQualityIssueKind` | `DatasetTool/CvdModels.cs` | Classer gaps, flags qualité et événements tardifs. | Fournit des diagnostics compacts. |
 | `CvdDataQualityIssue` | `DatasetTool/CvdModels.cs` | Signaler instrument, timestamp, séquence et cause d'une anomalie. | Identifie les périodes potentiellement incomplètes. |
 | `CvdEventNormalizer` | `DatasetTool/CvdEventNormalizer.cs` | Normaliser MBO, MBP-10 et JSON en `CvdMarketEvent`. | Préserve les nanosecondes et unifie historique et temps réel. |
-| `CumulativeVolumeDeltaProcessor` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Orchestrer cumul, resets, agrégation, gaps, déduplication et qualité. | Maintient un état borné sans charger les transactions. |
+| `CumulativeVolumeDeltaProcessor` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Orchestrer cumul, resets, agrégation, gaps, déduplication et qualité. | Maintient un état borné sans charger les transactions et plafonne à 4 096 les descriptions d'anomalies conservées, tout en comptant leur total. |
 | `CvdTradeFilter` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Accepter exclusivement `action=T`. | Écarte explicitement Add, Cancel, Modify, Reset et Fill. |
 | `CvdDeltaCalculator` | `DatasetTool/CumulativeVolumeDeltaProcessor.cs` | Transformer B/A/N en delta positif, négatif ou nul. | N'infère jamais l'agresseur depuis le prix. |
-| `CvdSourceReader` | `DatasetTool/CvdSourceReader.cs` | Lire séquentiellement JSON, MBO binaire ou MBP-10 binaire. | Offre un chemin incrémental commun au backtest et au live. |
+| `CvdSourceReader` | `DatasetTool/CvdSourceReader.cs` | Lire séquentiellement JSON, MBO binaire ou MBP-10 binaire et publier sa progression. | Offre un chemin incrémental commun au backtest et au live; le chemin CVD MBP-10 ignore sans allocation les dix niveaux de profondeur. |
 
 ## Objets graphiques structurants existants
 

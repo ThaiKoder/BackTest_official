@@ -46,6 +46,7 @@ public sealed class CvdChartControlTests
     public void DatasetLoader_Reads_Mbo_Binary_And_Produces_Cvd_Candles()
     {
         using var data = new TemporaryBinaryDataset();
+        var progress = new List<int>();
         string path = data.PathFor("trades.mbo.bin");
         long start = new DateTimeOffset(2024, 1, 1, 10, 0, 0, TimeSpan.Zero)
             .ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond;
@@ -64,12 +65,46 @@ public sealed class CvdChartControlTests
             data.DirectoryPath,
             "mbo",
             timeframeSeconds: 60,
-            primarySymbol: "NQ front contract");
+            primarySymbol: "NQ front contract",
+            progress: progress.Add);
 
         CvdCandle candle = Assert.Single(candles);
         Assert.Equal(0, candle.Open);
         Assert.Equal(6, candle.High);
         Assert.Equal(4, candle.Close);
+        Assert.Equal((ulong)2, candle.TradeCount);
+        Assert.Equal(100, progress[^1]);
+    }
+
+    [Fact]
+    public void DatasetLoader_Reads_Mbp10_Trades_And_Produces_Cvd()
+    {
+        using var data = new TemporaryBinaryDataset();
+        string path = data.PathFor("trades.mbp-10.bin");
+        long start = new DateTimeOffset(2024, 1, 1, 10, 0, 0, TimeSpan.Zero)
+            .ToUnixTimeSeconds() * MarketDataFormat.NanosecondsPerSecond;
+        Mbp10Level[] levels = Enumerable.Repeat(
+            new Mbp10Level(20_000, 20_001, 1, 1, 1, 1),
+            10).ToArray();
+        using (var writer = new Mbp10BinaryWriter(path))
+        {
+            writer.Write(new Mbp10Event(
+                start, start, 10, 1, 42, 'T', 'B', 0, 20_000, 7,
+                0, 0, 1, "NQZ6", levels));
+            writer.Write(new Mbp10Event(
+                start + 1, start + 1, 10, 1, 42, 'T', 'A', 0, 20_001, 2,
+                0, 0, 2, "NQZ6", levels));
+            writer.Complete();
+        }
+
+        IReadOnlyList<CvdCandle> candles = CvdDatasetLoader.Load(
+            data.DirectoryPath,
+            "mbp-10",
+            timeframeSeconds: 1,
+            primarySymbol: "NQZ6");
+
+        CvdCandle candle = Assert.Single(candles);
+        Assert.Equal(5, candle.Close);
         Assert.Equal((ulong)2, candle.TradeCount);
     }
 

@@ -166,7 +166,17 @@ public sealed class CvdChartControl : Control, IDisposable
                     sourceSchema,
                     timeframeSeconds: 1,
                     primarySymbol,
-                    cancellationToken),
+                    cancellationToken,
+                    progress: percent => Dispatcher.UIThread.Post(() =>
+                    {
+                        if (generation != _sourceLoadGeneration ||
+                            cancellationToken.IsCancellationRequested)
+                        {
+                            return;
+                        }
+                        _statusText = $"Loading CVD... {percent}%";
+                        InvalidateVisual();
+                    })),
                 cancellationToken)
             .ContinueWith(task =>
             {

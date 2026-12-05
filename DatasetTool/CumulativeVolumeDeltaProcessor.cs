@@ -8,6 +8,8 @@ namespace DatasetTool;
 /// </summary>
 public sealed class CumulativeVolumeDeltaProcessor
 {
+    public const int MaxRetainedDataQualityIssues = 4_096;
+
     private readonly CvdOptions _options;
     private readonly Action<CvdCandle>? _candleSink;
     private readonly List<CvdCandle>? _bufferedCandles;
@@ -27,6 +29,7 @@ public sealed class CumulativeVolumeDeltaProcessor
     }
 
     public IReadOnlyList<CvdDataQualityIssue> DataQualityIssues => _issues;
+    public long DataQualityIssueCount { get; private set; }
     public long DuplicateCount { get; private set; }
     public int ActiveInstrumentCount => _states.Count;
     public int RecentFingerprintCount => _recentFingerprints.Count;
@@ -167,10 +170,7 @@ public sealed class CumulativeVolumeDeltaProcessor
         if (state.HasSequence && value.Sequence > state.LastSequence &&
             value.Sequence - state.LastSequence > 1)
         {
-            AddIssue(
-                CvdDataQualityIssueKind.SequenceGap,
-                value,
-                $"Sequence jumped from {state.LastSequence} to {value.Sequence}.");
+            AddSequenceGapIssue(value, state.LastSequence);
             MarkIncomplete(state);
         }
         state.LastSequence = value.Sequence;
@@ -372,13 +372,31 @@ public sealed class CumulativeVolumeDeltaProcessor
     private void AddIssue(
         CvdDataQualityIssueKind kind,
         CvdMarketEvent value,
-        string message) =>
+        string message)
+    {
+        DataQualityIssueCount = checked(DataQualityIssueCount + 1);
+        if (_issues.Count >= MaxRetainedDataQualityIssues)
+            return;
         _issues.Add(new CvdDataQualityIssue(
             kind,
             value.Instrument,
             value.TsEventNs,
             value.Sequence,
             message));
+    }
+
+    private void AddSequenceGapIssue(CvdMarketEvent value, uint previousSequence)
+    {
+        DataQualityIssueCount = checked(DataQualityIssueCount + 1);
+        if (_issues.Count >= MaxRetainedDataQualityIssues)
+            return;
+        _issues.Add(new CvdDataQualityIssue(
+            CvdDataQualityIssueKind.SequenceGap,
+            value.Instrument,
+            value.TsEventNs,
+            value.Sequence,
+            $"Sequence jumped from {previousSequence} to {value.Sequence}."));
+    }
 
     private sealed class InstrumentState(CvdInstrumentKey instrument)
     {

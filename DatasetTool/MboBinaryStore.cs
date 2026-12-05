@@ -162,7 +162,9 @@ public sealed class MboBinaryReader : IDisposable
         if ((ulong)index >= (ulong)Count)
             throw new ArgumentOutOfRangeException(nameof(index));
 
-        _stream.Position = MboBinaryFormat.HeaderSize + index * MboBinaryFormat.RecordSize;
+        long recordPosition = MboBinaryFormat.HeaderSize + index * MboBinaryFormat.RecordSize;
+        if (_stream.Position != recordPosition)
+            _stream.Position = recordPosition;
         long tsRecv = _reader.ReadInt64();
         long tsEvent = _reader.ReadInt64();
         byte rtype = _reader.ReadByte();

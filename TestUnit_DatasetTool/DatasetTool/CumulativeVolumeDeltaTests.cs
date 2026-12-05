@@ -399,6 +399,26 @@ public sealed class CumulativeVolumeDeltaTests
     }
 
     [Fact]
+    public void Data_Quality_Diagnostics_Stay_Bounded_On_A_Large_Gapped_Stream()
+    {
+        const int eventCount = 20_000;
+        var processor = CreateProcessor(3_600);
+
+        for (int index = 0; index < eventCount; index++)
+        {
+            processor.Process(Event(index + 1L, 'A', 'B', 1) with
+            {
+                Sequence = checked((uint)(index * 2 + 1))
+            });
+        }
+
+        Assert.Equal(eventCount - 1, processor.DataQualityIssueCount);
+        Assert.Equal(
+            CumulativeVolumeDeltaProcessor.MaxRetainedDataQualityIssues,
+            processor.DataQualityIssues.Count);
+    }
+
+    [Fact]
     public void Empty_Days_After_A_Daily_Reset_Stay_At_Zero()
     {
         var processor = new CumulativeVolumeDeltaProcessor(new CvdOptions(

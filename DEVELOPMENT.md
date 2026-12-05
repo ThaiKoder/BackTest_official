@@ -538,6 +538,11 @@ de conserver des différences révisables.
   MBP-10 : `CvdCandleAggregator` projette cette base en mémoire, en arrière-plan,
   et annule une projection devenue obsolète. Le cumul n'est donc jamais recalculé
   depuis les Trades lors d'un passage de 1 seconde à 5 minutes.
+- Le chargement initial affiche son pourcentage réel. La lecture CVD des binaires
+  MBP-10 ne matérialise pas les dix niveaux du carnet inutiles au Delta. Les
+  diagnostics de qualité comptent toutes les anomalies mais ne conservent que
+  les 4 096 premières descriptions, afin qu'un flux de plusieurs millions
+  d'événements ne puisse pas saturer la mémoire.
 - `ChartTimeViewport` porte le centre temporel et les secondes par pixel partagés
   par le graphique OHLCV et le CVD. Un pan ou zoom horizontal du CVD déplace les
   deux timelines, et tout déplacement du graphique principal invalide le CVD.
