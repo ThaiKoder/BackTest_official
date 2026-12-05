@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using BacktestApp.Controls;
+using BacktestApp.Indicators;
 using DatasetTool;
 using MarketData.Core;
 using System;
@@ -31,6 +32,10 @@ namespace BacktestApp.Views
         private bool _deleteDatasetConfirmationPending;
         private string _activeTimeframeSlug = "1m";
         private string _replayTimeframeSlug = "1m";
+        private readonly HashSet<string> _activeIndicatorKeys =
+            new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, IGraphIndicator> _activeGraphIndicators =
+            new(StringComparer.OrdinalIgnoreCase);
 
         private static readonly string[] ReplaySpeeds =
         [
@@ -43,6 +48,10 @@ namespace BacktestApp.Views
         internal bool IsBottomWorkspaceDetached => _bottomWorkspace.IsDetached;
         internal bool IsChartIndicatorWorkspaceDetached =>
             _chartIndicatorWorkspace.IsDetached;
+        internal bool IsChartIndicatorWorkspaceCollapsed =>
+            _chartIndicatorWorkspace.IsCollapsed;
+        internal IReadOnlyCollection<string> Test_ActiveIndicatorKeys =>
+            _activeIndicatorKeys;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"))
@@ -77,12 +86,19 @@ namespace BacktestApp.Views
                 ChartIndicatorWorkspace_StateChanged;
             BottomWorkspacePanel.ToggleDetachRequested += (_, _) =>
                 _bottomWorkspace.Toggle();
+            BottomWorkspacePanel.ToggleCollapseRequested += (_, _) =>
+                _bottomWorkspace.ToggleCollapsed();
             BottomWorkspacePanel.HeaderPointerPressed += (_, e) =>
                 _bottomWorkspace.BeginFloatingMove(e);
             ChartIndicatorPanel.ToggleDetachRequested += (_, _) =>
                 _chartIndicatorWorkspace.Toggle();
+            ChartIndicatorPanel.ToggleCollapseRequested += (_, _) =>
+                _chartIndicatorWorkspace.ToggleCollapsed();
             ChartIndicatorPanel.HeaderPointerPressed += (_, e) =>
                 _chartIndicatorWorkspace.BeginFloatingMove(e);
+            ChartActiveIndicators.RemoveRequested += RemoveIndicator;
+            PanelActiveIndicators.RemoveRequested += RemoveIndicator;
+            _chartIndicatorWorkspace.SetAvailable(false);
             _replayPlayback = new ReplayPlaybackController(
                 () => _chart?.StepReplay(1) == true);
             _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
@@ -106,7 +122,7 @@ namespace BacktestApp.Views
             RefreshTimeframeChoices();
             ConfigureTimeframeManager();
             ConfigureChartReplay();
-            ConfigureCvdChart();
+            RefreshActiveIndicatorViews();
         }
 
 
@@ -128,6 +144,7 @@ namespace BacktestApp.Views
             _chart.SimulatedOrderStatisticsChanged +=
                 Chart_SimulatedOrderStatisticsChanged;
             RefreshOrderStatistics(_chart.SimulatedOrderStatistics);
+            ApplyGraphIndicators();
             RefreshRewindButtonState();
             ConfigureChartReplay();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
@@ -805,8 +822,131 @@ namespace BacktestApp.Views
         }
 
 
+        private void IndicatorMenuButton_Click(object? sender, RoutedEventArgs e)
+        {
+            var items = new StackPanel { Spacing = 2 };
+            var flyout = new Flyout();
+            foreach (ChartIndicatorDefinition definition in
+                     ChartIndicatorCatalog.Definitions)
+            {
+                var button = new Button
+                {
+                    Content = definition.Name,
+                    HorizontalContentAlignment =
+                        Avalonia.Layout.HorizontalAlignment.Left,
+                    MinWidth = 230,
+                    IsEnabled = !_activeIndicatorKeys.Contains(definition.Key)
+                };
+                button.Classes.Add("terminal-action");
+                button.Click += (_, _) =>
+                {
+                    ActivateIndicator(definition.Key);
+                    flyout.Hide();
+                };
+                items.Children.Add(button);
+            }
+
+            var scroller = new ScrollViewer
+            {
+                MaxHeight = 340,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives
+                    .ScrollBarVisibility.Auto,
+                Content = items
+            };
+            var surface = new Border
+            {
+                Padding = new Thickness(6),
+                CornerRadius = (CornerRadius)(Application.Current?.FindResource(
+                    "Radius.Control") ?? new CornerRadius(4)),
+                Background = Application.Current?.FindResource(
+                    "Color.Surface.Elevated") as Avalonia.Media.IBrush ??
+                    new Avalonia.Media.SolidColorBrush(ChartPalette.Surface),
+                Child = scroller
+            };
+            flyout.Content = surface;
+            flyout.ShowAt(IndicatorMenuButton);
+        }
+
+
+        private void ActivateIndicator(string key)
+        {
+            ChartIndicatorDefinition? definition = ChartIndicatorCatalog.Find(key);
+            if (definition is null || !_activeIndicatorKeys.Add(definition.Key))
+                return;
+
+            if (definition.Placement == ChartIndicatorPlacement.Chart)
+            {
+                _activeGraphIndicators.Add(
+                    definition.Key,
+                    definition.CreateGraphIndicator!());
+                ApplyGraphIndicators();
+            }
+            else
+            {
+                _chartIndicatorWorkspace.SetAvailable(true);
+                ConfigureCvdChart();
+            }
+            RefreshActiveIndicatorViews();
+        }
+
+
+        private void RemoveIndicator(string key)
+        {
+            ChartIndicatorDefinition? definition = ChartIndicatorCatalog.Find(key);
+            if (definition is null || !_activeIndicatorKeys.Remove(definition.Key))
+                return;
+
+            if (definition.Placement == ChartIndicatorPlacement.Chart)
+            {
+                _activeGraphIndicators.Remove(definition.Key);
+                ApplyGraphIndicators();
+            }
+            else
+            {
+                CvdChart.Deactivate();
+                bool hasPanelIndicator = ChartIndicatorCatalog.Definitions.Any(item =>
+                    item.Placement == ChartIndicatorPlacement.Panel &&
+                    _activeIndicatorKeys.Contains(item.Key));
+                _chartIndicatorWorkspace.SetAvailable(hasPanelIndicator);
+            }
+            RefreshActiveIndicatorViews();
+        }
+
+
+        private void ApplyGraphIndicators()
+        {
+            if (_chart is null)
+                return;
+            _chart.SetGraphIndicators(ChartIndicatorCatalog.Definitions
+                .Where(definition => definition.Placement == ChartIndicatorPlacement.Chart)
+                .Select(definition => _activeGraphIndicators.GetValueOrDefault(definition.Key))
+                .OfType<IGraphIndicator>());
+        }
+
+
+        private void RefreshActiveIndicatorViews()
+        {
+            ChartActiveIndicators.SetItems(ChartIndicatorCatalog.Definitions
+                .Where(definition =>
+                    definition.Placement == ChartIndicatorPlacement.Chart &&
+                    _activeIndicatorKeys.Contains(definition.Key))
+                .Select(definition => (definition.Key, definition.Name)));
+            PanelActiveIndicators.SetItems(ChartIndicatorCatalog.Definitions
+                .Where(definition =>
+                    definition.Placement == ChartIndicatorPlacement.Panel &&
+                    _activeIndicatorKeys.Contains(definition.Key))
+                .Select(definition => (definition.Key, definition.Name)));
+        }
+
+
+        internal void Test_ActivateIndicator(string key) => ActivateIndicator(key);
+        internal void Test_RemoveIndicator(string key) => RemoveIndicator(key);
+
+
         private void ConfigureCvdChart()
         {
+            if (!_activeIndicatorKeys.Contains("cvd"))
+                return;
             if (DatasetSelector.SelectedItem is not DatasetChoice dataset ||
                 !CandleIntervalSpec.TryParseSlug(
                     _activeTimeframeSlug,
@@ -867,14 +1007,21 @@ namespace BacktestApp.Views
 
 
         private void BottomWorkspace_StateChanged(object? sender, EventArgs e)
-            => BottomWorkspacePanel.SetDetached(_bottomWorkspace.IsDetached);
+        {
+            BottomWorkspacePanel.SetDetached(_bottomWorkspace.IsDetached);
+            BottomWorkspacePanel.SetCollapsed(_bottomWorkspace.IsCollapsed);
+        }
 
 
         private void ChartIndicatorWorkspace_StateChanged(
             object? sender,
-            EventArgs e) =>
+            EventArgs e)
+        {
             ChartIndicatorPanel.SetDetached(
                 _chartIndicatorWorkspace.IsDetached);
+            ChartIndicatorPanel.SetCollapsed(
+                _chartIndicatorWorkspace.IsCollapsed);
+        }
 
 
         private void Chart_SimulatedOrderStatisticsChanged(

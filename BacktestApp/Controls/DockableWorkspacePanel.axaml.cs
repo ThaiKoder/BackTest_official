@@ -18,6 +18,7 @@ public sealed partial class DockableWorkspacePanel : UserControl
     {
         InitializeComponent();
         SetDetached(false);
+        SetCollapsed(false);
     }
 
     public string Title
@@ -42,6 +43,7 @@ public sealed partial class DockableWorkspacePanel : UserControl
     }
 
     internal event EventHandler? ToggleDetachRequested;
+    internal event EventHandler? ToggleCollapseRequested;
     internal event EventHandler<PointerPressedEventArgs>? HeaderPointerPressed;
 
     internal void SetDetached(bool detached)
@@ -53,8 +55,21 @@ public sealed partial class DockableWorkspacePanel : UserControl
         AutomationProperties.SetName(ToggleDetachButton, action);
     }
 
+    internal void SetCollapsed(bool collapsed)
+    {
+        PanelContentPresenter.IsVisible = !collapsed;
+        CollapseIcon.IsVisible = !collapsed;
+        ExpandIcon.IsVisible = collapsed;
+        string action = collapsed ? $"Expand {_title}" : $"Collapse {_title}";
+        ToolTip.SetTip(ToggleCollapseButton, action);
+        AutomationProperties.SetName(ToggleCollapseButton, action);
+    }
+
     private void ToggleDetachButton_Click(object? sender, RoutedEventArgs e) =>
         ToggleDetachRequested?.Invoke(this, EventArgs.Empty);
+
+    private void ToggleCollapseButton_Click(object? sender, RoutedEventArgs e) =>
+        ToggleCollapseRequested?.Invoke(this, EventArgs.Empty);
 
     private void PanelHeader_PointerPressed(
         object? sender,

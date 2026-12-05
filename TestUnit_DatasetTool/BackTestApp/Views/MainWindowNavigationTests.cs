@@ -500,8 +500,8 @@ public sealed class MainWindowNavigationTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(panel.IsVisible);
             Assert.True(splitter.IsVisible);
-            Assert.True(indicatorPanel.IsVisible);
-            Assert.True(indicatorSplitter.IsVisible);
+            Assert.False(indicatorPanel.IsVisible);
+            Assert.False(indicatorSplitter.IsVisible);
 
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, toggle));
             Dispatcher.UIThread.RunJobs();
@@ -519,6 +519,8 @@ public sealed class MainWindowNavigationTests
             Assert.True(splitter.IsVisible);
             Assert.Same(window.FindControl<Grid>("MainLayout"), panel.Parent);
 
+            window.Test_ActivateIndicator("cvd");
+            Dispatcher.UIThread.RunJobs();
             Button indicatorToggle = indicatorPanel.FindControl<Button>(
                 "ToggleDetachButton")!;
             indicatorToggle.RaiseEvent(new RoutedEventArgs(

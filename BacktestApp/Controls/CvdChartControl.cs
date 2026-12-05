@@ -204,6 +204,17 @@ public sealed class CvdChartControl : Control, IDisposable
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
+    internal void Deactivate()
+    {
+        CancelSourceLoad();
+        CancelProjection();
+        _sourceKey = null;
+        _baseCandles = [];
+        _candles = [];
+        _statusText = "CVD inactive";
+        InvalidateVisual();
+    }
+
     private void QueueProjection()
     {
         CancelProjection();

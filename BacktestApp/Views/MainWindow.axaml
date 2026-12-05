@@ -260,6 +260,18 @@
                   Click="OpenBuyOrderTicket_Click"
                   ToolTip.Tip="Open a simulated buy order ticket"
                   AutomationProperties.Name="Open buy order ticket" />
+          <Button x:Name="IndicatorMenuButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="28"
+                  Click="IndicatorMenuButton_Click"
+                  ToolTip.Tip="Add an indicator"
+                  AutomationProperties.Name="Open indicator list">
+            <lucide:Lucide Icon="ChartNoAxesCombined"
+                           Width="15" Height="15"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
           <StackPanel x:Name="TimeframeQuickButtons"
                       Orientation="Horizontal" />
         </StackPanel>
@@ -309,6 +321,9 @@
                      FontFamily="Consolas" TextTrimming="CharacterEllipsis"
                      Foreground="{Binding CandleReadoutBrush, ElementName=SkiaChart}" />
         </StackPanel>
+        <controls:ActiveIndicatorListControl x:Name="ChartActiveIndicators"
+                                             Width="220"
+                                             HorizontalAlignment="Left" />
       </StackPanel>
       <controls:OrderTicketControl x:Name="OrderTicket"
                                    Width="390"
@@ -317,21 +332,6 @@
                                    HorizontalAlignment="Left"
                                    VerticalAlignment="Top"
                                    ZIndex="20" />
-      <Border Margin="0,12,12,0" Padding="8,5" HorizontalAlignment="Right"
-              VerticalAlignment="Top" Background="{DynamicResource Color.Background}"
-              CornerRadius="{StaticResource Radius.Control}" IsHitTestVisible="False">
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <StackPanel Orientation="Horizontal" Spacing="5">
-            <Ellipse Width="5" Height="5" Fill="{DynamicResource Color.Accent}" />
-            <TextBlock Text="Sessions" FontSize="10" Foreground="{DynamicResource Color.Text.Secondary}" />
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="5">
-            <Ellipse Width="5" Height="5" Fill="{DynamicResource Color.Warning}" />
-            <TextBlock Text="IFVG" FontSize="10" Foreground="{DynamicResource Color.Text.Secondary}" />
-          </StackPanel>
-        </StackPanel>
-      </Border>
-
       <Border x:Name="DebugPanel"
               Width="176"
               Margin="0,10,10,0"
@@ -470,18 +470,26 @@
                                      HorizontalAlignment="Stretch"
                                      VerticalAlignment="Stretch">
       <controls:DockableWorkspacePanel.PanelContent>
-        <TabControl x:Name="ChartIndicatorTabs"
-                    Classes="workspace-tabs"
-                    SelectedIndex="0"
-                    Background="{DynamicResource Color.Background}">
-          <TabItem Header="CVD">
-            <Grid Background="{DynamicResource Color.Background}">
-              <controls:CvdChartControl x:Name="CvdChart"
-                                        HorizontalAlignment="Stretch"
-                                        VerticalAlignment="Stretch" />
-            </Grid>
-          </TabItem>
-        </TabControl>
+        <Grid RowDefinitions="Auto,*" Background="{DynamicResource Color.Background}">
+          <controls:ActiveIndicatorListControl x:Name="PanelActiveIndicators"
+                                               Grid.Row="0"
+                                               Margin="8,4"
+                                               HorizontalAlignment="Left"
+                                               Width="260" />
+          <TabControl x:Name="ChartIndicatorTabs"
+                      Grid.Row="1"
+                      Classes="workspace-tabs"
+                      SelectedIndex="0"
+                      Background="{DynamicResource Color.Background}">
+            <TabItem x:Name="CvdIndicatorTab" Header="CVD">
+              <Grid Background="{DynamicResource Color.Background}">
+                <controls:CvdChartControl x:Name="CvdChart"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch" />
+              </Grid>
+            </TabItem>
+          </TabControl>
+        </Grid>
       </controls:DockableWorkspacePanel.PanelContent>
     </controls:DockableWorkspacePanel>
     </Grid>

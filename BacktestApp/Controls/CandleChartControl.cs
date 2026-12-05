@@ -232,46 +232,18 @@ public sealed partial class CandleChartControl : Control, IDisposable
     // =========================
     private readonly List<IGraphIndicator> _indicators = new();
 
-    private void InitializeIndicators()
+    internal IReadOnlyList<string> Test_ActiveIndicatorNames =>
+        _indicators.Select(indicator => indicator.Name).ToArray();
+
+    private void InitializeIndicators() => _indicators.Clear();
+
+    internal void SetGraphIndicators(IEnumerable<IGraphIndicator> indicators)
     {
+        ArgumentNullException.ThrowIfNull(indicators);
         _indicators.Clear();
-
-        _indicators.Add(new SessionHighLowIndicator(
-            "Asian",
-            new TimeSpan(1, 0, 0),
-            new TimeSpan(5, 0, 0),
-            new SolidColorBrush(ChartPalette.WithAlpha(24, ChartPalette.Accent)),
-            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(155, ChartPalette.Accent)), 1.2)));
-
-        _indicators.Add(new SessionHighLowIndicator(
-            "London",
-            new TimeSpan(7, 0, 0),
-            new TimeSpan(10, 0, 0),
-            new SolidColorBrush(ChartPalette.WithAlpha(23, ChartPalette.Positive)),
-            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(150, ChartPalette.Positive)), 1.2)));
-
-        _indicators.Add(new SessionHighLowIndicator(
-            "NY AM",
-            new TimeSpan(13, 30, 0),
-            new TimeSpan(16, 0, 0),
-            new SolidColorBrush(ChartPalette.WithAlpha(22, ChartPalette.Accent)),
-            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(145, ChartPalette.Accent)), 1.2)));
-
-        _indicators.Add(new SessionHighLowIndicator(
-            "Between London - NY AM",
-            new TimeSpan(10, 0, 0),
-            new TimeSpan(13, 30, 0),
-            new SolidColorBrush(ChartPalette.WithAlpha(18, ChartPalette.Negative)),
-            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(125, ChartPalette.Negative)), 1.2)));
-
-        _indicators.Add(new SessionHighLowIndicator(
-            "Traverse la nuit",
-            new TimeSpan(22, 0, 0),
-            new TimeSpan(3, 0, 0),
-            new SolidColorBrush(ChartPalette.WithAlpha(18, ChartPalette.Text)),
-            new Pen(new SolidColorBrush(ChartPalette.WithAlpha(120, ChartPalette.Text)), 1.2)));
-
-        _indicators.Add(new SilverBulletIfvgTargetIndicator());
+        _indicators.AddRange(indicators);
+        RebuildIndicatorsFromRing();
+        InvalidateVisual();
     }
 
     private void ResetIndicators()

@@ -296,6 +296,12 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   d'ordre et la restauration du dock à sa fermeture. Les tests de cycle de vie
   vérifient séparément les nombres, pourcentages, la valeur nette SL/TP et le
   redémarrage des compteurs sans suppression de l'historique.
+- `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
+  Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et
+  du CVD, ainsi que l'arrêt complet du panneau lorsque sa liste devient vide.
+  Il vérifie aussi la colonne active de huit overlays, sa hauteur maximale, son
+  scroll automatique, sa réduction, la réduction du panneau et le détachement
+  dans une fenêtre système redimensionnable.
 - `StrategyBuilderTests` vérifie la validation du nom et de la présence d'au
   moins une condition, l'instantané immuable après modification du brouillon,
   ainsi que le parcours headless ajout/suppression/création. Le test UI impose
@@ -332,8 +338,8 @@ tests superficiels.
 
 ## État de référence du 4 décembre 2026
 
-- 336 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ treize secondes hors compilation.
+- 340 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ douze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

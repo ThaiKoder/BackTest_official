@@ -7,7 +7,7 @@
             Grid.Row="0"
             Background="{DynamicResource Color.Surface.Elevated}"
             PointerPressed="PanelHeader_PointerPressed">
-      <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,0,6,0">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="10,0,6,0">
         <lucide:Lucide Grid.Column="0"
                        Icon="GripHorizontal"
                        Width="15"
@@ -20,8 +20,29 @@
                    Margin="8,0,0,0"
                    VerticalAlignment="Center"
                    Classes="section-title" />
-        <Button x:Name="ToggleDetachButton"
+        <Button x:Name="ToggleCollapseButton"
                 Grid.Column="2"
+                Classes="toolbar"
+                Width="30"
+                Height="28"
+                Padding="0"
+                Click="ToggleCollapseButton_Click">
+          <Grid>
+            <lucide:Lucide x:Name="CollapseIcon"
+                           Icon="ChevronDown"
+                           Width="14" Height="14"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+            <lucide:Lucide x:Name="ExpandIcon"
+                           Icon="ChevronUp"
+                           Width="14" Height="14"
+                           IsVisible="False"
+                           StrokeBrush="{DynamicResource Color.Accent}"
+                           StrokeThickness="1.5" />
+          </Grid>
+        </Button>
+        <Button x:Name="ToggleDetachButton"
+                Grid.Column="3"
                 Classes="toolbar"
                 Width="30"
                 Height="28"

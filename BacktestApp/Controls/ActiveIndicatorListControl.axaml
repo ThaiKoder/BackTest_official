@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lucide="clr-namespace:LucideAvalonia;assembly=LucideAvalonia"
+             x:Class="BacktestApp.Controls.ActiveIndicatorListControl"
+             IsVisible="False">
+  <Border Padding="6,4"
+          Background="{DynamicResource Color.Background}"
+          CornerRadius="{StaticResource Radius.Control}">
+    <Grid RowDefinitions="Auto,Auto">
+      <Button x:Name="ToggleListButton"
+              Grid.Row="0"
+              Classes="toolbar"
+              Padding="2"
+              HorizontalContentAlignment="Left"
+              Click="ToggleListButton_Click">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <lucide:Lucide x:Name="ExpandedIcon"
+                         Icon="ChevronDown"
+                         Width="12" Height="12"
+                         StrokeBrush="{DynamicResource Color.Text.Muted}"
+                         StrokeThickness="1.5" />
+          <lucide:Lucide x:Name="CollapsedIcon"
+                         Icon="ChevronRight"
+                         Width="12" Height="12"
+                         IsVisible="False"
+                         StrokeBrush="{DynamicResource Color.Text.Muted}"
+                         StrokeThickness="1.5" />
+          <TextBlock Text="ACTIVE INDICATORS"
+                     Classes="section-title"
+                     FontSize="9"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <ScrollViewer x:Name="ItemsScroller"
+                    Grid.Row="1"
+                    MaxHeight="120"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="ItemsPanel" Spacing="1" />
+      </ScrollViewer>
+    </Grid>
+  </Border>
+</UserControl>

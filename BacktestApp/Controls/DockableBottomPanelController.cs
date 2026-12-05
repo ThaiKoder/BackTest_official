@@ -21,6 +21,8 @@ internal sealed class DockableBottomPanelController : IDisposable
     private Window? _floatingWindow;
     private bool _disposed;
     private bool _temporarilyCollapsed;
+    private bool _isCollapsed;
+    private bool _isAvailable = true;
 
     internal DockableBottomPanelController(
         Window owner,
@@ -40,6 +42,7 @@ internal sealed class DockableBottomPanelController : IDisposable
     }
 
     internal bool IsDetached => _floatingWindow is not null;
+    internal bool IsCollapsed => _isCollapsed;
     internal Window? FloatingWindow => _floatingWindow;
 
     internal event EventHandler? StateChanged;
@@ -52,12 +55,32 @@ internal sealed class DockableBottomPanelController : IDisposable
             Detach();
     }
 
+    internal void ToggleCollapsed()
+    {
+        if (!_isAvailable)
+            return;
+        _isCollapsed = !_isCollapsed;
+        if (!IsDetached)
+            RestoreDockedPanel();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void SetAvailable(bool available)
+    {
+        _isAvailable = available;
+        if (!available && IsDetached)
+            Attach();
+        if (!IsDetached)
+            RestoreDockedPanel();
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     internal void CollapseForOverlay()
     {
         if (IsDetached || _temporarilyCollapsed)
             return;
 
-        if (_panelRow.Height.Value > 0)
+        if (!_isCollapsed && _panelRow.Height.Value > 0)
             _dockedPanelHeight = _panelRow.Height;
         _temporarilyCollapsed = true;
         _panel.IsVisible = false;
@@ -82,7 +105,7 @@ internal sealed class DockableBottomPanelController : IDisposable
         if (IsDetached)
             return;
 
-        if (_panelRow.Height.Value > 0)
+        if (!_isCollapsed && _panelRow.Height.Value > 0)
             _dockedPanelHeight = _panelRow.Height;
 
         _host.Children.Remove(_panel);
@@ -101,7 +124,7 @@ internal sealed class DockableBottomPanelController : IDisposable
             MinWidth = 480,
             MinHeight = 120,
             CanResize = true,
-            SystemDecorations = SystemDecorations.None,
+            SystemDecorations = SystemDecorations.Full,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = _panel
         };
@@ -167,7 +190,7 @@ internal sealed class DockableBottomPanelController : IDisposable
     {
         if (!_host.Children.Contains(_panel))
             _host.Children.Add(_panel);
-        if (_temporarilyCollapsed)
+        if (_temporarilyCollapsed || !_isAvailable)
         {
             _panel.IsVisible = false;
             _panelRow.Height = new GridLength(0);
@@ -177,6 +200,13 @@ internal sealed class DockableBottomPanelController : IDisposable
         }
 
         _panel.IsVisible = true;
+        if (_isCollapsed)
+        {
+            _panelRow.Height = new GridLength(32);
+            _splitterRow.Height = new GridLength(0);
+            _splitter.IsVisible = false;
+            return;
+        }
         _panelRow.Height = _dockedPanelHeight.Value > 0
             ? _dockedPanelHeight
             : new GridLength(220);

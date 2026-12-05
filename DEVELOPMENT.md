@@ -200,6 +200,19 @@ de conserver des différences révisables.
   futur contenu. Lorsqu'il est ancré, le panneau se replie temporairement pendant
   l'ouverture du ticket d'ordre afin de ne pas rogner ses actions, puis restaure
   exactement sa hauteur à la fermeture du ticket.
+- Le bouton Lucide `ChartNoAxesCombined`, placé après Buy/Sell, ouvre le catalogue
+  central `ChartIndicatorCatalog`. Aucun indicateur n'est actif au démarrage :
+  les overlays ne sont instanciés qu'au clic et le CVD ne charge aucune donnée
+  tant qu'il n'est pas sélectionné. Les indicateurs actifs du graphique sont
+  listés sous OHLCV; ceux à panneau sont listés dans leur panneau. Les deux listes
+  réutilisent `ActiveIndicatorListControl`, se réduisent, plafonnent leur hauteur
+  à 120 px et activent un défilement vertical au-delà.
+- Le bouton `X` d'une ligne retire l'instance, reconstruit uniquement les
+  indicateurs graphiques encore actifs et libère le chargement CVD lorsqu'il est
+  supprimé. Sans indicateur à panneau, la ligne et le séparateur `INDICATORS`
+  disparaissent complètement. La coque détachable possède aussi un bouton de
+  réduction; détachée, elle utilise une fenêtre système normalement
+  redimensionnable.
 - Une bascule de timeframe recharge les bougies autour du timestamp central
   courant et conserve le centre temporel et la vue Y. Le zoom X est conservé
   tant que la nouvelle vue reste dans la limite exceptionnelle. Depuis la
