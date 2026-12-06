@@ -21,6 +21,12 @@ paramètres ; seuls le sens et les événements symétriques changent.
 | `structure.reversal.bullish/bearish.v1` | Structure contraire (`LL`/`HH`), puis franchissement de la frontière opposée. |
 | `structure.major/minor.standard.v1` | Événement issu du filtre configurable de force de pivot majeur/mineur. |
 
+Dans Price Action Studio, ajouter par exemple `structure.hh.standard.v1`, choisir
+un affichage `Label` avec le texte `HH`, puis conserver `Confirmed`. Le runtime
+mutualise un détecteur de pivots local lorsqu'aucun nœud pivot explicite n'est
+connecté. Le label est placé au prix et au timestamp du second sommet, seulement
+après réception des barres droites qui le confirment.
+
 ## Mouvements et régimes
 
 | Preset | Critère et paramètres par défaut |

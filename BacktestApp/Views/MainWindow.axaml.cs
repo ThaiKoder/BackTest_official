@@ -39,6 +39,7 @@ namespace BacktestApp.Views
         private readonly PriceActionConfigurationStore _priceActionConfigurations = new();
         private readonly Dictionary<Guid, PriceActionGraphIndicatorAdapter>
             _priceActionGraphIndicators = [];
+        private readonly PriceActionWorkspaceRuntime _priceActionRuntime = new();
         private PriceActionManagerWindow? _priceActionManager;
         private StrategyDefinition? _activeStrategy;
 
@@ -60,6 +61,7 @@ namespace BacktestApp.Views
         internal PriceActionConfigurationStore Test_PriceActionConfigurations =>
             _priceActionConfigurations;
         internal PriceActionManagerWindow? Test_PriceActionManager => _priceActionManager;
+        internal PriceActionWorkspaceRuntime Test_PriceActionRuntime => _priceActionRuntime;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"))
@@ -471,6 +473,7 @@ namespace BacktestApp.Views
                 _activeBaseInterval = CandleIntervalSpec.Create(60);
                 _activeTimeframeSlug = "1m";
                 _replayTimeframeSlug = "1m";
+                ApplyGraphIndicators();
                 LocalDatasetCatalog.Delete(_datasetsRootDirectory, choice.Directory);
                 RefreshDatasetChoices();
                 RefreshTimeframeChoices();
@@ -518,6 +521,7 @@ namespace BacktestApp.Views
                 _activeBaseInterval = choice.BaseInterval;
                 _activeTimeframeSlug = choice.BaseInterval.Slug;
                 _replayTimeframeSlug = choice.BaseInterval.Slug;
+                ApplyGraphIndicators();
                 RefreshTimeframeChoices();
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
@@ -718,6 +722,7 @@ namespace BacktestApp.Views
                 }
 
                 _activeTimeframeSlug = choice.Slug;
+                ApplyGraphIndicators();
                 RefreshTimeframeQuickButtonsFromSelector();
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
@@ -937,7 +942,9 @@ namespace BacktestApp.Views
                 return;
             }
 
-            _priceActionManager = new PriceActionManagerWindow(_priceActionConfigurations);
+            _priceActionManager = new PriceActionManagerWindow(
+                _priceActionConfigurations,
+                () => _priceActionRuntime.Preview);
             _priceActionManager.Closed += (_, _) => _priceActionManager = null;
             _priceActionManager.Show(this);
         }
@@ -996,7 +1003,27 @@ namespace BacktestApp.Views
                 .Where(definition => definition.Placement == ChartIndicatorPlacement.Chart)
                 .Select(definition => _activeGraphIndicators.GetValueOrDefault(definition.Key))
                 .OfType<IGraphIndicator>();
-            _chart.SetGraphIndicators(standard.Concat(_priceActionGraphIndicators.Values));
+            IEnumerable<IGraphIndicator> priceAction = _priceActionConfigurations.Items.Count == 0
+                ? []
+                : new IGraphIndicator[] { _priceActionRuntime }
+                    .Concat(_priceActionGraphIndicators.Values);
+            if (_priceActionConfigurations.Items.Count > 0)
+            {
+                TimeSpan timeframe = CandleIntervalSpec.TryParseSlug(
+                        _activeTimeframeSlug,
+                        out CandleIntervalSpec interval)
+                    ? TimeSpan.FromSeconds(interval.Seconds)
+                    : TimeSpan.FromMinutes(1);
+                _priceActionRuntime.Configure(
+                    _priceActionConfigurations.Items,
+                    _priceActionConfigurations.Connections,
+                    PriceActionWorkspaceCatalog.CreateDefault(),
+                    _priceActionGraphIndicators,
+                    timeframe,
+                    NqFuturesContract.TickSizeFixed /
+                    (decimal)MarketDataFormat.FixedPointScale);
+            }
+            _chart.SetGraphIndicators(standard.Concat(priceAction));
         }
 
 

@@ -129,11 +129,16 @@ indépendants d'Avalonia :
 | `CompositePresetEvaluator`, `CompositePresetRegistry` | `CompositePresets.cs` | Résoudre les paramètres utilisateur, réutiliser comparaisons/séquences et enregistrer plusieurs définitions par concept. |
 | `DefaultCompositePresets` | `DefaultCompositePresets.cs` | Construire le catalogue de structure, régimes, chandeliers, figures et réactions avec fabriques symétriques partagées. |
 | `CompositeOutputKeys`, `CompositePresetIndicator` | `CompositePresetIndicator.cs` | Évaluer un preset choisi sur un contexte typé et publier correspondance, biais, version et nombre de critères. |
+| `NumericBuilderOperation`, `ComparisonBuilderOperation`, `LogicalBuilderOperation` | `BuilderOperatorIndicators.cs` | Déclarer les seules opérations que le constructeur peut exécuter, sans interpréter de code utilisateur. |
+| `NumericBuilderOperatorIndicator`, `ComparisonBuilderOperatorIndicator`, `LogicalBuilderOperatorIndicator` | `BuilderOperatorIndicators.cs` | Exposer calculs, comparaisons et groupes logiques comme nœuds fortement typés du graphe. |
 | `PriceActionCatalogItemKind`, `PriceActionParameterMetadata`, `PriceActionCatalogEntry` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Unifier les métadonnées éditables des indicateurs atomiques et presets composites dans la fenêtre. |
 | `PriceActionWorkspaceCatalog` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Construire le catalogue UI depuis les registres métier, sans recopier manuellement leurs entrées. |
-| `PriceActionWorkspaceConfiguration`, `PriceActionConfigurationStore` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver paramètres, calcul et affichage indépendants, puis notifier ajout, modification, visibilité et suppression. |
+| `PriceActionWorkspaceConfiguration`, `PriceActionWorkspaceConnection`, `PriceActionConfigurationStore` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver nœuds, connexions, paramètres, calcul et affichage indépendants, puis notifier chaque modification. |
+| `PriceActionWorkspaceNodeDocument`, `PriceActionWorkspaceOutputDocument`, `PriceActionWorkspaceDocument` | `BacktestApp/Controls/PriceActionWorkspaceDocument.cs` | Porter le schéma JSON versionné : identité, nœuds, connexions, références, conditions, sorties et affichage. |
+| `PriceActionWorkspaceDocumentSerializer`, `PriceActionWorkspaceValidator` | `BacktestApp/Controls/PriceActionWorkspaceDocument.cs` | Importer uniquement des composants enregistrés, restaurer leurs types déclarés et rejeter ports invalides, doublons et cycles. |
 | `PriceActionRenderPoint`, `PriceActionRenderItem`, `PriceActionGraphIndicatorAdapter` | `BacktestApp/Indicators/PriceActionGraphIndicatorAdapter.cs` | Adapter les sorties publiées aux treize rendus `IGraphIndicator`, avec filtrage provisoire/confirmé/invalidé et aucun calcul métier dans le rendu. |
-| `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher et filtrer tous les composants/presets, éditer paramètres simples ou JSON structurés et piloter leurs configurations d'affichage. |
+| `PriceActionWorkspacePreview`, `PriceActionWorkspaceRuntime` | `BacktestApp/Indicators/PriceActionWorkspaceRuntime.cs` | Exécuter incrémentalement le graphe sûr avant le rendu, construire le contexte composite et publier notamment les relations HH/HL/LH/LL confirmées. |
+| `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher les composants/presets, éditer paramètres et affichage, relier les ports, dupliquer/valider/prévisualiser le graphe et gérer son JSON versionné. |
 
 ### Types existants enregistrés
 

@@ -2,12 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="BacktestApp.Views.PriceActionManagerWindow"
         Title="Price Action Studio"
-        Width="1120"
+        Width="1260"
         Height="720"
         MinWidth="900"
         MinHeight="560"
         CanResize="True">
-  <Grid Margin="14" ColumnDefinitions="280,12,*,12,270" RowDefinitions="Auto,*">
+  <Grid Margin="14" ColumnDefinitions="280,12,*,12,350" RowDefinitions="Auto,*">
     <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
       <TextBlock Text="PRICE ACTION STUDIO"
                  Classes="section-title"
@@ -93,17 +93,70 @@
     </Border>
 
     <Border Grid.Row="1" Grid.Column="4" Classes="panel" Padding="10">
-      <Grid RowDefinitions="Auto,*,Auto">
-        <TextBlock Text="ACTIVE CONFIGURATIONS" Classes="section-title" />
-        <ListBox x:Name="ActiveConfigurationList"
-                 Grid.Row="1"
-                 Margin="0,8"
-                 SelectionChanged="ActiveConfigurationList_SelectionChanged" />
-        <Button x:Name="RemoveConfigurationButton"
-                Grid.Row="2"
-                Content="Remove selected"
-                Click="RemoveConfigurationButton_Click" />
-      </Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="7">
+          <TextBlock Text="GRAPH NODES" Classes="section-title" />
+          <ListBox x:Name="ActiveConfigurationList"
+                   Height="145"
+                   SelectionChanged="ActiveConfigurationList_SelectionChanged" />
+          <WrapPanel Orientation="Horizontal">
+            <Button x:Name="DuplicateConfigurationButton"
+                    Content="Duplicate"
+                    Margin="0,0,6,0"
+                    Click="DuplicateConfigurationButton_Click" />
+            <Button x:Name="RemoveConfigurationButton"
+                    Content="Remove"
+                    Click="RemoveConfigurationButton_Click" />
+          </WrapPanel>
+
+          <TextBlock Text="TYPED CONNECTIONS" Classes="section-title" Margin="0,5,0,0" />
+          <ComboBox x:Name="SourceNodeCombo"
+                    AutomationProperties.Name="Source node"
+                    SelectionChanged="ConnectionNodeCombo_SelectionChanged" />
+          <ComboBox x:Name="SourceOutputCombo" AutomationProperties.Name="Source output" />
+          <ComboBox x:Name="TargetNodeCombo"
+                    AutomationProperties.Name="Target node"
+                    SelectionChanged="ConnectionNodeCombo_SelectionChanged" />
+          <ComboBox x:Name="TargetInputCombo" AutomationProperties.Name="Target input" />
+          <Button x:Name="AddConnectionButton"
+                  Content="Connect ports"
+                  Click="AddConnectionButton_Click" />
+          <ListBox x:Name="ConnectionList" Height="100" />
+          <Button x:Name="RemoveConnectionButton"
+                  Content="Remove connection"
+                  Click="RemoveConnectionButton_Click" />
+
+          <TextBlock Text="VALIDATION &amp; PREVIEW" Classes="section-title" Margin="0,5,0,0" />
+          <Button x:Name="ValidateWorkspaceButton"
+                  Content="Validate and preview"
+                  Click="ValidateWorkspaceButton_Click" />
+          <TextBlock x:Name="PreviewText"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource Color.Text.Secondary}" />
+
+          <TextBlock Text="VERSIONED JSON" Classes="section-title" Margin="0,5,0,0" />
+          <TextBox x:Name="WorkspaceNameBox" Watermark="Custom indicator name" />
+          <TextBox x:Name="WorkspaceDescriptionBox" Watermark="Description" />
+          <TextBox x:Name="WorkspaceJsonBox"
+                   AcceptsReturn="True"
+                   TextWrapping="NoWrap"
+                   MinHeight="130"
+                   FontFamily="Cascadia Mono, Consolas" />
+          <WrapPanel Orientation="Horizontal">
+            <Button x:Name="ExportJsonButton"
+                    Content="Export"
+                    Margin="0,0,6,0"
+                    Click="ExportJsonButton_Click" />
+            <Button x:Name="ImportJsonButton"
+                    Content="Import"
+                    Margin="0,0,6,0"
+                    Click="ImportJsonButton_Click" />
+            <Button x:Name="SaveWorkspaceButton"
+                    Content="Save"
+                    Click="SaveWorkspaceButton_Click" />
+          </WrapPanel>
+        </StackPanel>
+      </ScrollViewer>
     </Border>
   </Grid>
 </Window>

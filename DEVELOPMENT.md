@@ -119,6 +119,29 @@ points, marqueurs, labels, histogrammes, séries, couleurs, arrière-plans,
 segments et figures composées. Les états provisoire, confirmé et invalidé sont
 filtrés séparément.
 
+Le constructeur Price Action représente chaque configuration active comme un
+nœud. Les listes de ports proviennent des `IndicatorDescriptor` et une liaison
+n'est acceptée que si les types source et cible sont identiques. Une entrée ne
+possède qu'une source et `PriceActionWorkspaceValidator` rejette toute dépendance
+circulaire. Les groupes imbriqués utilisent les nœuds logiques AND/OR/XOR, les
+comparaisons et les séquences existantes : aucun texte utilisateur n'est exécuté.
+
+`PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste
+`IGraphIndicator`. Il transforme les bougies fixed-point en bougies métier,
+exécute `IndicatorGraph`, collecte métriques et événements, puis publie les
+sorties. Les presets de structure mutualisent un détecteur de pivots local si
+aucun nœud pivot explicite n'est présent. Deux sommets ou creux confirmés sont
+comparés avec le tick réel et produisent `pivot.hh`, `pivot.hl`, `pivot.lh` ou
+`pivot.ll` au timestamp de formation du pivot ; la confirmation reste acquise
+uniquement sur la barre courante, sans look-ahead.
+
+Le JSON du studio utilise le schéma `1`. L'import résout chaque `catalogId`
+contre les registres connus et désérialise chaque paramètre avec le type annoncé
+par le catalogue. Le document conserve identifiant, nom, description, nœuds,
+connexions, références, quatre familles de conditions, sorties et affichage. Une
+version inconnue, un composant non enregistré ou une référence orpheline est
+refusé ; ni `eval`, ni réflexion vers un type fourni par le JSON ne sont utilisés.
+
 ## État actuel
 
 Le dépôt possède désormais un `.editorconfig` commun. Le périmètre de navigation

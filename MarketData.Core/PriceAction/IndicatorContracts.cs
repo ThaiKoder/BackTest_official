@@ -166,6 +166,9 @@ public static class PriceActionIndicatorCatalog
     {
         var registry = new IndicatorRegistry();
         registry.Register(() => new CandleMetricsIndicator());
+        registry.Register(() => new NumericBuilderOperatorIndicator());
+        registry.Register(() => new ComparisonBuilderOperatorIndicator());
+        registry.Register(() => new LogicalBuilderOperatorIndicator());
         registry.Register(() => new RollingExtremaIndicator());
         registry.Register(() => new LocalPivotIndicator());
         registry.Register(() => new ReversalPivotIndicator());

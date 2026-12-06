@@ -325,7 +325,7 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 Le socle Price Action se valide de façon ciblée avec :
 
 ```powershell
-dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~DatasetToolTest.PriceAction"
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction"
 ```
 
 Ces tests couvrent les opérateurs, les conversions utilisant le tick de
@@ -379,6 +379,11 @@ modification et la suppression de configurations, l'édition JSON structurée,
 la synchronisation avec les adaptateurs du graphique, les filtres d'état et
 l'indépendance entre visibilité et calcul. Les tests de navigation et de gestion
 des indicateurs existants sont relancés avec ces scénarios.
+La phase constructeur vérifie le catalogue des opérateurs sûrs, leur composition
+typée, la division par zéro explicite, le rejet des types incompatibles et des
+cycles, le round-trip JSON de schéma 1, le refus d'un composant non enregistré,
+les commandes de nœuds/connexions/duplication/preview du studio et la publication
+réelle d'un label HH après deux sommets confirmés sur une série synthétique.
 
 Depuis la racine :
 
@@ -406,8 +411,8 @@ tests superficiels.
 
 ## État de référence du 6 décembre 2026
 
-- 498 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ vingt-trois secondes hors compilation.
+- 505 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ treize secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.
@@ -422,8 +427,6 @@ tests superficiels.
 - `DatasetTool/Program.cs` mélange orchestration et expérimentation. Extraire les
   nouvelles règles dans des services testables plutôt que de tester la méthode
   d'entrée console.
-- `MarketData.Core` ne contient actuellement qu'un placeholder et n'a aucun
-  comportement à tester.
 
 Les anciens tests dépendant du dataset local, les tests composites redondants,
 le test de constructeur sans comportement et les backtests exploratoires qui

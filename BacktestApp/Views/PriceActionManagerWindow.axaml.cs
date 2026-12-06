@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using BacktestApp.Controls;
+using BacktestApp.Indicators;
 using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
@@ -18,15 +19,19 @@ internal sealed partial class PriceActionManagerWindow : Window
     private readonly Dictionary<string, ParameterEditor> _parameterEditors =
         new(StringComparer.Ordinal);
     private PriceActionCatalogEntry? _selectedEntry;
+    private readonly Func<PriceActionWorkspacePreview>? _previewProvider;
     private static readonly JsonSerializerOptions StructuredJsonOptions = new()
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() }
     };
 
-    internal PriceActionManagerWindow(PriceActionConfigurationStore store)
+    internal PriceActionManagerWindow(
+        PriceActionConfigurationStore store,
+        Func<PriceActionWorkspacePreview>? previewProvider = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _previewProvider = previewProvider;
         _catalog = PriceActionWorkspaceCatalog.CreateDefault();
         InitializeComponent();
         DisplayKindCombo.ItemsSource = Enum.GetValues<IndicatorDisplayKind>();
@@ -40,6 +45,9 @@ internal sealed partial class PriceActionManagerWindow : Window
         Closed += (_, _) => _store.Changed -= Store_Changed;
         RefreshCatalog();
         RefreshActiveConfigurations();
+        WorkspaceNameBox.Text = _store.DocumentName;
+        WorkspaceDescriptionBox.Text = _store.DocumentDescription;
+        WorkspaceJsonBox.Text = _store.SavedDocumentJson ?? string.Empty;
         if (CatalogList.ItemCount > 0)
         {
             CatalogList.SelectedIndex = 0;
@@ -48,6 +56,8 @@ internal sealed partial class PriceActionManagerWindow : Window
 
     internal IReadOnlyList<PriceActionCatalogEntry> Test_Catalog => _catalog;
     internal PriceActionConfigurationStore Test_Store => _store;
+    internal string Test_ExportJson() => ExportWorkspaceJson();
+    internal void Test_ImportJson(string json) => ImportWorkspaceJson(json);
 
     private void CatalogSearchBox_TextChanged(object? sender, TextChangedEventArgs e) =>
         RefreshCatalog();
@@ -141,6 +151,111 @@ internal sealed partial class PriceActionManagerWindow : Window
         }
     }
 
+    private void DuplicateConfigurationButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ActiveConfigurationList.SelectedItem is PriceActionWorkspaceConfiguration selected)
+        {
+            ActiveConfigurationList.SelectedItem = _store.Duplicate(selected.Id);
+            SetStatus("Node duplicated.");
+        }
+    }
+
+    private void ConnectionNodeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
+        RefreshPortChoices();
+
+    private void AddConnectionButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (SourceNodeCombo.SelectedItem is not NodeChoice source ||
+            TargetNodeCombo.SelectedItem is not NodeChoice target ||
+            SourceOutputCombo.SelectedItem is not PortChoice output ||
+            TargetInputCombo.SelectedItem is not PortChoice input)
+        {
+            SetStatus("Select a source output and a target input.");
+            return;
+        }
+        try
+        {
+            _store.AddConnection(
+                new PriceActionWorkspaceConnection(source.Id, output.Key, target.Id, input.Key),
+                _catalog);
+            SetStatus("Typed connection added.");
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void RemoveConnectionButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ConnectionList.SelectedItem is ConnectionChoice selected &&
+            _store.RemoveConnection(selected.Connection))
+        {
+            SetStatus("Connection removed.");
+        }
+    }
+
+    private void ValidateWorkspaceButton_Click(object? sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<string> errors = PriceActionWorkspaceValidator.Validate(
+            _store.Items,
+            _store.Connections,
+            _catalog);
+        PriceActionWorkspacePreview? preview = _previewProvider?.Invoke();
+        PreviewText.Text = errors.Count == 0
+            ? preview is null
+                ? $"Valid graph · {_store.Items.Count} node(s) · {_store.Connections.Count} connection(s)."
+                : $"Valid graph · {preview.ProcessedCandles} candle(s) · " +
+                  $"{preview.PublishedItems} rendered item(s) · {preview.CurrentMatches} current match(es)." +
+                  (preview.Error is null ? string.Empty : $" Runtime: {preview.Error}")
+            : string.Join(Environment.NewLine, errors);
+        SetStatus(errors.Count == 0 ? "Workspace valid." : $"{errors.Count} validation error(s)." );
+    }
+
+    private void ExportJsonButton_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            WorkspaceJsonBox.Text = ExportWorkspaceJson();
+            SetStatus("Versioned JSON exported.");
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void ImportJsonButton_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ImportWorkspaceJson(WorkspaceJsonBox.Text ?? string.Empty);
+            SetStatus("Versioned JSON imported.");
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or InvalidOperationException or
+            JsonException or NotSupportedException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void SaveWorkspaceButton_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string json = ExportWorkspaceJson();
+            _store.SaveDocument(json);
+            WorkspaceJsonBox.Text = json;
+            SetStatus("Workspace saved for this application session.");
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
     private void Store_Changed(object? sender, EventArgs e) => RefreshActiveConfigurations();
 
     private void RefreshCatalog()
@@ -163,6 +278,73 @@ internal sealed partial class PriceActionManagerWindow : Window
         ActiveConfigurationList.SelectedItem = selectedId.HasValue
             ? _store.Items.FirstOrDefault(item => item.Id == selectedId)
             : null;
+        RefreshGraphChoices();
+    }
+
+    private void RefreshGraphChoices()
+    {
+        Guid? sourceId = (SourceNodeCombo.SelectedItem as NodeChoice)?.Id;
+        Guid? targetId = (TargetNodeCombo.SelectedItem as NodeChoice)?.Id;
+        NodeChoice[] nodes = _store.Items.Select(item =>
+            new NodeChoice(item.Id, item.Name)).ToArray();
+        SourceNodeCombo.ItemsSource = nodes;
+        TargetNodeCombo.ItemsSource = nodes;
+        SourceNodeCombo.SelectedItem = nodes.FirstOrDefault(item => item.Id == sourceId);
+        TargetNodeCombo.SelectedItem = nodes.FirstOrDefault(item => item.Id == targetId);
+        ConnectionList.ItemsSource = _store.Connections.Select(connection =>
+        {
+            string sourceName = _store.Items.First(item =>
+                item.Id == connection.SourceConfigurationId).Name;
+            string targetName = _store.Items.First(item =>
+                item.Id == connection.TargetConfigurationId).Name;
+            return new ConnectionChoice(
+                connection,
+                $"{sourceName}.{connection.SourceOutputKey} → " +
+                $"{targetName}.{connection.TargetInputKey}");
+        }).ToArray();
+        RefreshPortChoices();
+    }
+
+    private void RefreshPortChoices()
+    {
+        SourceOutputCombo.ItemsSource = Ports(
+            SourceNodeCombo.SelectedItem as NodeChoice,
+            inputs: false);
+        TargetInputCombo.ItemsSource = Ports(
+            TargetNodeCombo.SelectedItem as NodeChoice,
+            inputs: true);
+    }
+
+    private PortChoice[] Ports(NodeChoice? choice, bool inputs)
+    {
+        if (choice is null)
+        {
+            return [];
+        }
+        PriceActionWorkspaceConfiguration configuration = _store.Items.First(item =>
+            item.Id == choice.Id);
+        PriceActionCatalogEntry entry = _catalog.First(item =>
+            item.Id == configuration.CatalogId);
+        return (inputs ? entry.Inputs : entry.Outputs)
+            .Select(port => new PortChoice(port.Key, port.ValueType))
+            .ToArray();
+    }
+
+    private string ExportWorkspaceJson() => PriceActionWorkspaceDocumentSerializer.Export(
+        _store,
+        _catalog,
+        WorkspaceNameBox.Text,
+        WorkspaceDescriptionBox.Text);
+
+    private void ImportWorkspaceJson(string json)
+    {
+        PriceActionWorkspaceDocument document = PriceActionWorkspaceDocumentSerializer.Import(
+            json,
+            _store,
+            _catalog);
+        WorkspaceNameBox.Text = document.Name;
+        WorkspaceDescriptionBox.Text = document.Description;
+        WorkspaceJsonBox.Text = json;
     }
 
     private void LoadEntry(
@@ -378,4 +560,21 @@ internal sealed partial class PriceActionManagerWindow : Window
         PriceActionParameterMetadata Metadata,
         Control Control,
         object? OriginalValue);
+
+    private sealed record NodeChoice(Guid Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private sealed record PortChoice(string Key, IndicatorValueType Type)
+    {
+        public override string ToString() => $"{Key} · {Type}";
+    }
+
+    private sealed record ConnectionChoice(
+        PriceActionWorkspaceConnection Connection,
+        string Label)
+    {
+        public override string ToString() => Label;
+    }
 }

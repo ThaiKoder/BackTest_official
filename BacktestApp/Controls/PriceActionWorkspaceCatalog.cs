@@ -25,6 +25,8 @@ internal sealed record PriceActionCatalogEntry(
     string Description,
     PriceActionCatalogItemKind Kind,
     IReadOnlyList<PriceActionParameterMetadata> Parameters,
+    IReadOnlyList<IndicatorPortDefinition> Inputs,
+    IReadOnlyList<IndicatorPortDefinition> Outputs,
     IndicatorDisplayConfiguration DefaultDisplay)
 {
     public override string ToString() => Name;
@@ -49,6 +51,8 @@ internal static class PriceActionWorkspaceCatalog
                     parameter.Key,
                     parameter.ValueType,
                     parameter.DefaultValue)).ToArray(),
+                descriptor.Inputs,
+                descriptor.Outputs,
                 descriptor.Display ?? DefaultDisplay(descriptor)));
         }
 
@@ -69,12 +73,22 @@ internal static class PriceActionWorkspaceCatalog
                     parameter.DefaultValue,
                     parameter.Minimum,
                     parameter.Maximum)).ToArray(),
+                [],
+                [
+                    new IndicatorPortDefinition(CompositeOutputKeys.Match, IndicatorValueType.Boolean),
+                    new IndicatorPortDefinition(CompositeOutputKeys.Bias, IndicatorValueType.Number),
+                    new IndicatorPortDefinition(CompositeOutputKeys.Version, IndicatorValueType.Number),
+                    new IndicatorPortDefinition(CompositeOutputKeys.CriterionCount, IndicatorValueType.Number)
+                ],
                 new IndicatorDisplayConfiguration(
-                    IndicatorDisplayKind.Composite,
+                    preset.Category == CompositePresetCategory.MarketStructure
+                        ? IndicatorDisplayKind.Label
+                        : IndicatorDisplayKind.Composite,
                     "composite.match",
                     BiasColor(preset.Bias),
                     Size: 8,
                     Text: preset.Concept,
+                    Position: StructureLabelPosition(preset),
                     ShowInvalidated: false))));
         return entries;
     }
@@ -111,6 +125,19 @@ internal static class PriceActionWorkspaceCatalog
         CompositeBias.Bearish => "#F23645",
         _ => "#134EC3"
     };
+
+    private static IndicatorLabelPosition StructureLabelPosition(CompositePreset preset)
+    {
+        if (preset.Category != CompositePresetCategory.MarketStructure)
+        {
+            return IndicatorLabelPosition.Auto;
+        }
+        return preset.Id.Contains(".hl.", StringComparison.Ordinal) ||
+               preset.Id.Contains(".ll.", StringComparison.Ordinal) ||
+               preset.Id.Contains("equal_low", StringComparison.Ordinal)
+            ? IndicatorLabelPosition.Below
+            : IndicatorLabelPosition.Above;
+    }
 }
 
 internal sealed record PriceActionWorkspaceConfiguration(
@@ -125,13 +152,30 @@ internal sealed record PriceActionWorkspaceConfiguration(
     public override string ToString() => Name;
 }
 
+internal sealed record PriceActionWorkspaceConnection(
+    Guid SourceConfigurationId,
+    string SourceOutputKey,
+    Guid TargetConfigurationId,
+    string TargetInputKey)
+{
+    public override string ToString() =>
+        $"{SourceConfigurationId.ToString()[..8]}.{SourceOutputKey} → " +
+        $"{TargetConfigurationId.ToString()[..8]}.{TargetInputKey}";
+}
+
 internal sealed class PriceActionConfigurationStore
 {
     private readonly List<PriceActionWorkspaceConfiguration> _items = [];
+    private readonly List<PriceActionWorkspaceConnection> _connections = [];
 
     internal event EventHandler? Changed;
 
     internal IReadOnlyList<PriceActionWorkspaceConfiguration> Items => _items;
+    internal IReadOnlyList<PriceActionWorkspaceConnection> Connections => _connections;
+    internal string? SavedDocumentJson { get; private set; }
+    internal Guid DocumentId { get; private set; } = Guid.NewGuid();
+    internal string DocumentName { get; private set; } = "Custom Price Action indicator";
+    internal string DocumentDescription { get; private set; } = string.Empty;
 
     internal PriceActionWorkspaceConfiguration Add(
         PriceActionCatalogEntry entry,
@@ -174,6 +218,9 @@ internal sealed class PriceActionConfigurationStore
         int removed = _items.RemoveAll(item => item.Id == id);
         if (removed > 0)
         {
+            _connections.RemoveAll(connection =>
+                connection.SourceConfigurationId == id ||
+                connection.TargetConfigurationId == id);
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
@@ -184,6 +231,119 @@ internal sealed class PriceActionConfigurationStore
     {
         PriceActionWorkspaceConfiguration item = _items.First(value => value.Id == id);
         Update(item with { Display = item.Display with { IsVisible = isVisible } });
+    }
+
+    internal PriceActionWorkspaceConfiguration Duplicate(Guid id)
+    {
+        PriceActionWorkspaceConfiguration source = _items.First(item => item.Id == id);
+        PriceActionWorkspaceConfiguration duplicate = source with
+        {
+            Id = Guid.NewGuid(),
+            Name = $"{source.Name} copy",
+            Parameters = new Dictionary<string, object?>(source.Parameters, StringComparer.Ordinal)
+        };
+        _items.Add(duplicate);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return duplicate;
+    }
+
+    internal void AddConnection(
+        PriceActionWorkspaceConnection connection,
+        IReadOnlyList<PriceActionCatalogEntry> catalog)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (connection.SourceConfigurationId == connection.TargetConfigurationId)
+        {
+            throw new InvalidOperationException("A node cannot be connected to itself.");
+        }
+
+        PriceActionWorkspaceConfiguration source = _items.FirstOrDefault(item =>
+            item.Id == connection.SourceConfigurationId)
+            ?? throw new KeyNotFoundException("Unknown source node.");
+        PriceActionWorkspaceConfiguration target = _items.FirstOrDefault(item =>
+            item.Id == connection.TargetConfigurationId)
+            ?? throw new KeyNotFoundException("Unknown target node.");
+        PriceActionCatalogEntry sourceEntry = catalog.First(item => item.Id == source.CatalogId);
+        PriceActionCatalogEntry targetEntry = catalog.First(item => item.Id == target.CatalogId);
+        IndicatorPortDefinition sourcePort = sourceEntry.Outputs.FirstOrDefault(port =>
+            port.Key == connection.SourceOutputKey)
+            ?? throw new KeyNotFoundException("Unknown source output.");
+        IndicatorPortDefinition targetPort = targetEntry.Inputs.FirstOrDefault(port =>
+            port.Key == connection.TargetInputKey)
+            ?? throw new KeyNotFoundException("Unknown target input.");
+        if (sourcePort.ValueType != targetPort.ValueType)
+        {
+            throw new InvalidOperationException(
+                $"Cannot connect {sourcePort.ValueType} to {targetPort.ValueType}.");
+        }
+        if (_connections.Any(item =>
+            item.TargetConfigurationId == connection.TargetConfigurationId &&
+            item.TargetInputKey == connection.TargetInputKey))
+        {
+            throw new InvalidOperationException("This input is already connected.");
+        }
+        if (_connections.Contains(connection))
+        {
+            throw new InvalidOperationException("This connection already exists.");
+        }
+
+        _connections.Add(connection);
+        try
+        {
+            PriceActionWorkspaceValidator.ValidateOrThrow(
+                _items,
+                _connections,
+                catalog,
+                requireCompleteInputs: false);
+        }
+        catch
+        {
+            _connections.Remove(connection);
+            throw;
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal bool RemoveConnection(PriceActionWorkspaceConnection connection)
+    {
+        bool removed = _connections.Remove(connection);
+        if (removed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+        return removed;
+    }
+
+    internal void Replace(
+        IEnumerable<PriceActionWorkspaceConfiguration> items,
+        IEnumerable<PriceActionWorkspaceConnection> connections)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(connections);
+        _items.Clear();
+        _items.AddRange(items);
+        _connections.Clear();
+        _connections.AddRange(connections);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void SaveDocument(string json)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(json);
+        SavedDocumentJson = json;
+    }
+
+    internal void SetDocumentMetadata(Guid id, string name, string description)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("A workspace identifier cannot be empty.", nameof(id));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        DocumentId = id;
+        DocumentName = name.Trim();
+        DocumentDescription = description?.Trim() ?? string.Empty;
     }
 
     private static void ValidateParameters(

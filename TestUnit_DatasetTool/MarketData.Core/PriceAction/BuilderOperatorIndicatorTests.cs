@@ -1,0 +1,84 @@
+using MarketData.Core.PriceAction;
+
+namespace TestUnit_DatasetTool.MarketData.Core.PriceAction;
+
+public sealed class BuilderOperatorIndicatorTests
+{
+    [Fact]
+    public void DefaultCatalog_ExposesSafeNumericComparisonAndLogicalOperators()
+    {
+        IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();
+
+        Assert.Contains("operator.numeric", registry.Identifiers);
+        Assert.Contains("operator.comparison", registry.Identifiers);
+        Assert.Contains("operator.logical", registry.Identifiers);
+    }
+
+    [Fact]
+    public void Operators_CanBeConnectedIntoNestedTypedConditionGraph()
+    {
+        IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();
+        Guid comparisonA = Guid.NewGuid();
+        Guid comparisonB = Guid.NewGuid();
+        Guid logical = Guid.NewGuid();
+        var builder = new IndicatorGraphBuilder();
+        builder.Add(comparisonA, registry.Create("operator.comparison"), new Dictionary<string, object?>
+        {
+            ["operation"] = ComparisonBuilderOperation.GreaterThan,
+            ["tolerance"] = 0m
+        });
+        builder.Add(comparisonB, registry.Create("operator.comparison"), new Dictionary<string, object?>
+        {
+            ["operation"] = ComparisonBuilderOperation.LessOrEqual,
+            ["tolerance"] = 0m
+        });
+        builder.Add(logical, registry.Create("operator.logical"), new Dictionary<string, object?>
+        {
+            ["operation"] = LogicalBuilderOperation.And,
+            ["negate"] = false
+        });
+        builder.Connect(comparisonA, "result", logical, "left");
+        builder.Connect(comparisonB, "result", logical, "right");
+        IndicatorGraph graph = builder.Build(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
+        var external = new Dictionary<IndicatorInputReference, IndicatorValue>
+        {
+            [new(comparisonA, "left")] = Number(10),
+            [new(comparisonA, "right")] = Number(5),
+            [new(comparisonB, "left")] = Number(3),
+            [new(comparisonB, "right")] = Number(3)
+        };
+
+        IndicatorGraphResult result = graph.Update(1, 0, externalInputs: external);
+
+        Assert.True(result.NodeResults[logical].Outputs["result"]
+            .Require<bool>(IndicatorValueType.Boolean));
+    }
+
+    [Fact]
+    public void NumericDivisionByZero_IsExplicitlyInvalid()
+    {
+        var indicator = new NumericBuilderOperatorIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test",
+            0.25m,
+            TimeSpan.FromMinutes(1),
+            new Dictionary<string, object?> { ["operation"] = NumericBuilderOperation.Divide }));
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1,
+            0,
+            null,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["left"] = Number(10),
+                ["right"] = Number(0)
+            }));
+
+        Assert.False(result.Outputs["result"].IsValid);
+        Assert.Equal("Division by zero.", result.Outputs["result"].Error);
+    }
+
+    private static IndicatorValue Number(decimal value) =>
+        new(IndicatorValueType.Number, value);
+}
