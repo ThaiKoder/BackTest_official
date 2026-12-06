@@ -384,6 +384,8 @@ typée, la division par zéro explicite, le rejet des types incompatibles et des
 cycles, le round-trip JSON de schéma 1, le refus d'un composant non enregistré,
 les commandes de nœuds/connexions/duplication/preview du studio et la publication
 réelle d'un label HH après deux sommets confirmés sur une série synthétique.
+Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
+(`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
 
 Depuis la racine :
 
@@ -411,7 +413,7 @@ tests superficiels.
 
 ## État de référence du 6 décembre 2026
 
-- 505 réussis, 0 échoué, 0 ignoré.
+- 506 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ treize secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

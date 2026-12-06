@@ -119,6 +119,11 @@ points, marqueurs, labels, histogrammes, séries, couleurs, arrière-plans,
 segments et figures composées. Les états provisoire, confirmé et invalidé sont
 filtrés séparément.
 
+La lecture d'un `NumericUpDown` doit retourner exactement le type CLR annoncé
+par `IndicatorParameterDefinition`. Convertir séparément `Int16`, `Int32`,
+`Int64`, `Single`, `Double` et `Decimal` évite que la promotion numérique d'une
+expression conditionnelle transforme silencieusement les entiers en `Decimal`.
+
 Le constructeur Price Action représente chaque configuration active comme un
 nœud. Les listes de ports proviennent des `IndicatorDescriptor` et une liaison
 n'est acceptée que si les types source et cible sont identiques. Une entrée ne

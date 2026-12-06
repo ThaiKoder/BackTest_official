@@ -481,12 +481,31 @@ internal sealed partial class PriceActionManagerWindow : Window
             }
 
             decimal value = numeric.Value.Value;
-            return target == typeof(decimal) ? value :
-                target == typeof(double) ? (double)value :
-                target == typeof(float) ? (float)value :
-                target == typeof(int) ? (int)value :
-                target == typeof(long) ? (long)value :
-                target == typeof(short) ? (short)value : value;
+            if (target == typeof(decimal))
+            {
+                return value;
+            }
+            if (target == typeof(double))
+            {
+                return (double)value;
+            }
+            if (target == typeof(float))
+            {
+                return (float)value;
+            }
+            if (target == typeof(int))
+            {
+                return decimal.ToInt32(value);
+            }
+            if (target == typeof(long))
+            {
+                return decimal.ToInt64(value);
+            }
+            if (target == typeof(short))
+            {
+                return decimal.ToInt16(value);
+            }
+            return value;
         }
 
         if (editor.Control is TextBox textBox &&

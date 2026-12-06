@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Indicators;
@@ -139,6 +140,47 @@ public sealed class PriceActionBuilderPhaseTests
         }
     }
 
+    [AvaloniaFact]
+    public void NumericParameterEditors_PreserveTheDeclaredClrTypes()
+    {
+        var store = new PriceActionConfigurationStore();
+        var manager = new PriceActionManagerWindow(store);
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            ListBox catalog = manager.FindControl<ListBox>("CatalogList")!;
+            StackPanel parameters = manager.FindControl<StackPanel>("ParameterEditorPanel")!;
+
+            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
+                .Single(item => item.Id == "session.metrics");
+            Dispatcher.UIThread.RunJobs();
+            SetNumericParameter(parameters, "previousSessions", 3);
+            manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            PriceActionWorkspaceConfiguration session = Assert.Single(store.Items);
+            Assert.Equal(3, Assert.IsType<int>(session.Parameters["previousSessions"]));
+
+            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
+                .Single(item => item.Id == "pivot.reversal");
+            Dispatcher.UIThread.RunJobs();
+            SetNumericParameter(parameters, "reversalAmount", 5.5m);
+            manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            PriceActionWorkspaceConfiguration pivot = store.Items.Single(item =>
+                item.CatalogId == "pivot.reversal");
+            Assert.Equal(5.5m, Assert.IsType<decimal>(pivot.Parameters["reversalAmount"]));
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
     private static PriceActionWorkspaceConfiguration Add(
         PriceActionConfigurationStore store,
         IReadOnlyList<PriceActionCatalogEntry> catalog,
@@ -169,5 +211,15 @@ public sealed class PriceActionBuilderPhaseTests
             1,
             0,
             scale);
+    }
+
+    private static void SetNumericParameter(
+        StackPanel panel,
+        string key,
+        decimal value)
+    {
+        Grid row = panel.Children.OfType<Grid>().Single(candidate =>
+            candidate.Children.OfType<TextBlock>().Any(label => label.Text == key));
+        row.Children.OfType<NumericUpDown>().Single().Value = value;
     }
 }
