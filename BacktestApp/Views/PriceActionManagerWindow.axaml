@@ -1,0 +1,109 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BacktestApp.Views.PriceActionManagerWindow"
+        Title="Price Action Studio"
+        Width="1120"
+        Height="720"
+        MinWidth="900"
+        MinHeight="560"
+        CanResize="True">
+  <Grid Margin="14" ColumnDefinitions="280,12,*,12,270" RowDefinitions="Auto,*">
+    <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+      <TextBlock Text="PRICE ACTION STUDIO"
+                 Classes="section-title"
+                 VerticalAlignment="Center" />
+      <TextBlock Text="Components, presets, parameters and display"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Color.Text.Muted}" />
+      <TextBlock x:Name="StatusText"
+                 Margin="12,0,0,0"
+                 VerticalAlignment="Center"
+                 Foreground="{DynamicResource Color.Accent}" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Grid.Column="0" Classes="panel" Padding="10">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <TextBox x:Name="CatalogSearchBox"
+                 Watermark="Search components and presets"
+                 TextChanged="CatalogSearchBox_TextChanged" />
+        <ComboBox x:Name="CategoryFilter"
+                  Grid.Row="1"
+                  Margin="0,8,0,8"
+                  SelectionChanged="CategoryFilter_SelectionChanged" />
+        <ListBox x:Name="CatalogList"
+                 Grid.Row="2"
+                 SelectionChanged="CatalogList_SelectionChanged" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Grid.Column="2" Classes="panel" Padding="12">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="10">
+          <TextBlock x:Name="SelectedNameText" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock x:Name="SelectedCategoryText"
+                     Classes="section-title" />
+          <TextBlock x:Name="SelectedDescriptionText"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource Color.Text.Secondary}" />
+
+          <TextBlock Text="PARAMETERS" Classes="section-title" Margin="0,6,0,0" />
+          <StackPanel x:Name="ParameterEditorPanel" Spacing="6" />
+
+          <TextBlock Text="DISPLAY" Classes="section-title" Margin="0,6,0,0" />
+          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Text="Type" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayKindCombo" Grid.Column="1" />
+            <TextBlock Grid.Row="1" Text="Color" VerticalAlignment="Center" />
+            <TextBox x:Name="DisplayColorBox" Grid.Row="1" Grid.Column="1" />
+            <TextBlock Grid.Row="2" Text="Opacity" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplayOpacityInput" Grid.Row="2" Grid.Column="1"
+                           Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" />
+            <TextBlock Grid.Row="3" Text="Thickness" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplayThicknessInput" Grid.Row="3" Grid.Column="1"
+                           Minimum="0.1" Maximum="20" Increment="0.1" />
+            <TextBlock Grid.Row="4" Text="Size" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplaySizeInput" Grid.Row="4" Grid.Column="1"
+                           Minimum="1" Maximum="100" Increment="1" />
+            <TextBlock Grid.Row="5" Text="Line style" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayStyleCombo" Grid.Row="5" Grid.Column="1" />
+            <TextBlock Grid.Row="6" Text="Position" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayPositionCombo" Grid.Row="6" Grid.Column="1" />
+          </Grid>
+          <TextBox x:Name="DisplayTextBox" Watermark="Optional label" />
+          <WrapPanel Orientation="Horizontal">
+            <CheckBox x:Name="DisplayVisibleCheck" Content="Visible" Margin="0,0,12,4" />
+            <CheckBox x:Name="CalculationEnabledCheck" Content="Calculation enabled" Margin="0,0,12,4" />
+            <CheckBox x:Name="ExtendLeftCheck" Content="Extend left" Margin="0,0,12,4" />
+            <CheckBox x:Name="ExtendRightCheck" Content="Extend right" Margin="0,0,12,4" />
+            <CheckBox x:Name="ShowHistoryCheck" Content="History" Margin="0,0,12,4" />
+            <CheckBox x:Name="ShowProvisionalCheck" Content="Provisional" Margin="0,0,12,4" />
+            <CheckBox x:Name="ShowConfirmedCheck" Content="Confirmed" Margin="0,0,12,4" />
+            <CheckBox x:Name="ShowInvalidatedCheck" Content="Invalidated" Margin="0,0,12,4" />
+          </WrapPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="AddConfigurationButton"
+                    Content="Add configuration"
+                    Click="AddConfigurationButton_Click" />
+            <Button x:Name="UpdateConfigurationButton"
+                    Content="Update selected"
+                    Click="UpdateConfigurationButton_Click" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Border Grid.Row="1" Grid.Column="4" Classes="panel" Padding="10">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <TextBlock Text="ACTIVE CONFIGURATIONS" Classes="section-title" />
+        <ListBox x:Name="ActiveConfigurationList"
+                 Grid.Row="1"
+                 Margin="0,8"
+                 SelectionChanged="ActiveConfigurationList_SelectionChanged" />
+        <Button x:Name="RemoveConfigurationButton"
+                Grid.Row="2"
+                Content="Remove selected"
+                Click="RemoveConfigurationButton_Click" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

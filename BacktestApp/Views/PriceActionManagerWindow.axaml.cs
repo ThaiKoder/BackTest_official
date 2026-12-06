@@ -1,0 +1,381 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using BacktestApp.Controls;
+using MarketData.Core.PriceAction;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BacktestApp.Views;
+
+internal sealed partial class PriceActionManagerWindow : Window
+{
+    private readonly PriceActionConfigurationStore _store;
+    private readonly IReadOnlyList<PriceActionCatalogEntry> _catalog;
+    private readonly Dictionary<string, ParameterEditor> _parameterEditors =
+        new(StringComparer.Ordinal);
+    private PriceActionCatalogEntry? _selectedEntry;
+    private static readonly JsonSerializerOptions StructuredJsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    internal PriceActionManagerWindow(PriceActionConfigurationStore store)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        InitializeComponent();
+        DisplayKindCombo.ItemsSource = Enum.GetValues<IndicatorDisplayKind>();
+        DisplayStyleCombo.ItemsSource = Enum.GetValues<IndicatorLineStyle>();
+        DisplayPositionCombo.ItemsSource = Enum.GetValues<IndicatorLabelPosition>();
+        CategoryFilter.ItemsSource = new[] { "All" }
+            .Concat(_catalog.Select(item => item.Category).Distinct().OrderBy(value => value))
+            .ToArray();
+        CategoryFilter.SelectedIndex = 0;
+        _store.Changed += Store_Changed;
+        Closed += (_, _) => _store.Changed -= Store_Changed;
+        RefreshCatalog();
+        RefreshActiveConfigurations();
+        if (CatalogList.ItemCount > 0)
+        {
+            CatalogList.SelectedIndex = 0;
+        }
+    }
+
+    internal IReadOnlyList<PriceActionCatalogEntry> Test_Catalog => _catalog;
+    internal PriceActionConfigurationStore Test_Store => _store;
+
+    private void CatalogSearchBox_TextChanged(object? sender, TextChangedEventArgs e) =>
+        RefreshCatalog();
+
+    private void CategoryFilter_SelectionChanged(
+        object? sender,
+        SelectionChangedEventArgs e) => RefreshCatalog();
+
+    private void CatalogList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (CatalogList.SelectedItem is PriceActionCatalogEntry entry)
+        {
+            LoadEntry(entry, null);
+        }
+    }
+
+    private void ActiveConfigurationList_SelectionChanged(
+        object? sender,
+        SelectionChangedEventArgs e)
+    {
+        if (ActiveConfigurationList.SelectedItem is not PriceActionWorkspaceConfiguration configuration)
+        {
+            return;
+        }
+
+        PriceActionCatalogEntry entry = _catalog.First(item => item.Id == configuration.CatalogId);
+        CatalogList.SelectedItem = CatalogList.ItemsSource?
+            .Cast<PriceActionCatalogEntry>()
+            .FirstOrDefault(item => item.Id == entry.Id);
+        LoadEntry(entry, configuration);
+    }
+
+    private void AddConfigurationButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedEntry is null)
+        {
+            return;
+        }
+
+        try
+        {
+            PriceActionWorkspaceConfiguration added = _store.Add(
+                _selectedEntry,
+                ReadParameters(),
+                ReadDisplay(),
+                CalculationEnabledCheck.IsChecked != false);
+            ActiveConfigurationList.SelectedItem = added;
+            SetStatus("Configuration added.");
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or FormatException or JsonException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void UpdateConfigurationButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedEntry is null ||
+            ActiveConfigurationList.SelectedItem is not PriceActionWorkspaceConfiguration selected)
+        {
+            return;
+        }
+
+        try
+        {
+            _store.Update(selected with
+            {
+                CatalogId = _selectedEntry.Id,
+                Name = _selectedEntry.Name,
+                Kind = _selectedEntry.Kind,
+                Parameters = ReadParameters(),
+                Display = ReadDisplay(),
+                CalculationEnabled = CalculationEnabledCheck.IsChecked != false
+            });
+            SetStatus("Configuration updated.");
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or FormatException or JsonException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void RemoveConfigurationButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ActiveConfigurationList.SelectedItem is PriceActionWorkspaceConfiguration selected &&
+            _store.Remove(selected.Id))
+        {
+            SetStatus("Configuration removed.");
+        }
+    }
+
+    private void Store_Changed(object? sender, EventArgs e) => RefreshActiveConfigurations();
+
+    private void RefreshCatalog()
+    {
+        string search = CatalogSearchBox.Text?.Trim() ?? string.Empty;
+        string category = CategoryFilter.SelectedItem?.ToString() ?? "All";
+        CatalogList.ItemsSource = _catalog.Where(item =>
+                (category == "All" || item.Category == category) &&
+                (search.Length == 0 ||
+                 item.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                 item.Id.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+    }
+
+    private void RefreshActiveConfigurations()
+    {
+        Guid? selectedId = (ActiveConfigurationList.SelectedItem as
+            PriceActionWorkspaceConfiguration)?.Id;
+        ActiveConfigurationList.ItemsSource = _store.Items.ToArray();
+        ActiveConfigurationList.SelectedItem = selectedId.HasValue
+            ? _store.Items.FirstOrDefault(item => item.Id == selectedId)
+            : null;
+    }
+
+    private void LoadEntry(
+        PriceActionCatalogEntry entry,
+        PriceActionWorkspaceConfiguration? configuration)
+    {
+        _selectedEntry = entry;
+        SelectedNameText.Text = entry.Name;
+        SelectedCategoryText.Text = $"{entry.Category} · {entry.Kind}";
+        SelectedDescriptionText.Text = entry.Description;
+        BuildParameterEditors(entry, configuration?.Parameters);
+        LoadDisplay(configuration?.Display ?? entry.DefaultDisplay);
+        CalculationEnabledCheck.IsChecked = configuration?.CalculationEnabled ?? true;
+    }
+
+    private void BuildParameterEditors(
+        PriceActionCatalogEntry entry,
+        IReadOnlyDictionary<string, object?>? values)
+    {
+        ParameterEditorPanel.Children.Clear();
+        _parameterEditors.Clear();
+        if (entry.Parameters.Count == 0)
+        {
+            ParameterEditorPanel.Children.Add(new TextBlock
+            {
+                Text = "No parameters.",
+                Opacity = 0.65
+            });
+            return;
+        }
+
+        foreach (PriceActionParameterMetadata metadata in entry.Parameters)
+        {
+            object? value = values is not null && values.TryGetValue(metadata.Key, out object? supplied)
+                ? supplied
+                : metadata.DefaultValue;
+            Control editor = CreateEditor(metadata, value);
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("180,*") };
+            row.Children.Add(new TextBlock
+            {
+                Text = metadata.Key,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            });
+            Grid.SetColumn(editor, 1);
+            row.Children.Add(editor);
+            ParameterEditorPanel.Children.Add(row);
+            _parameterEditors.Add(metadata.Key, new ParameterEditor(metadata, editor, value));
+        }
+    }
+
+    private static Control CreateEditor(PriceActionParameterMetadata metadata, object? value)
+    {
+        Type type = Nullable.GetUnderlyingType(metadata.ValueType) ?? metadata.ValueType;
+        if (type.IsEnum)
+        {
+            return new ComboBox
+            {
+                ItemsSource = Enum.GetValues(type),
+                SelectedItem = value ?? Enum.GetValues(type).GetValue(0)
+            };
+        }
+
+        if (type == typeof(bool))
+        {
+            return new CheckBox { IsChecked = value as bool? ?? false };
+        }
+
+        if (type == typeof(decimal) || type == typeof(double) || type == typeof(float) ||
+            type == typeof(int) || type == typeof(long) || type == typeof(short))
+        {
+            return new NumericUpDown
+            {
+                Value = value is null ? null : Convert.ToDecimal(value, CultureInfo.InvariantCulture),
+                Minimum = metadata.Minimum ?? decimal.MinValue,
+                Maximum = metadata.Maximum ?? decimal.MaxValue,
+                Increment = type == typeof(int) || type == typeof(long) || type == typeof(short)
+                    ? 1
+                    : 0.1m
+            };
+        }
+
+        if (type == typeof(string) || type == typeof(TimeSpan))
+        {
+            return new TextBox { Text = value?.ToString() ?? string.Empty };
+        }
+
+        var structured = new TextBox
+        {
+            Text = value is null
+                ? "null"
+                : JsonSerializer.Serialize(value, metadata.ValueType, StructuredJsonOptions),
+            AcceptsReturn = true,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MinHeight = 68
+        };
+        ToolTip.SetTip(
+            structured,
+            "Structured JSON value. It is type-checked before the configuration is applied.");
+        return structured;
+    }
+
+    private IReadOnlyDictionary<string, object?> ReadParameters()
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach ((string key, ParameterEditor editor) in _parameterEditors)
+        {
+            values[key] = ReadEditor(editor);
+        }
+
+        return values;
+    }
+
+    private static object? ReadEditor(ParameterEditor editor)
+    {
+        Type target = Nullable.GetUnderlyingType(editor.Metadata.ValueType) ??
+            editor.Metadata.ValueType;
+        if (editor.Control is ComboBox comboBox)
+        {
+            return comboBox.SelectedItem;
+        }
+
+        if (editor.Control is CheckBox checkBox)
+        {
+            return checkBox.IsChecked == true;
+        }
+
+        if (editor.Control is NumericUpDown numeric)
+        {
+            if (!numeric.Value.HasValue)
+            {
+                return Nullable.GetUnderlyingType(editor.Metadata.ValueType) is not null
+                    ? null
+                    : editor.OriginalValue;
+            }
+
+            decimal value = numeric.Value.Value;
+            return target == typeof(decimal) ? value :
+                target == typeof(double) ? (double)value :
+                target == typeof(float) ? (float)value :
+                target == typeof(int) ? (int)value :
+                target == typeof(long) ? (long)value :
+                target == typeof(short) ? (short)value : value;
+        }
+
+        if (editor.Control is TextBox textBox &&
+            (target == typeof(string) || target == typeof(TimeSpan)))
+        {
+            return target == typeof(TimeSpan)
+                ? TimeSpan.Parse(textBox.Text ?? string.Empty, CultureInfo.InvariantCulture)
+                : textBox.Text ?? string.Empty;
+        }
+
+        if (editor.Control is TextBox structured)
+        {
+            return JsonSerializer.Deserialize(
+                structured.Text ?? "null",
+                editor.Metadata.ValueType,
+                StructuredJsonOptions);
+        }
+
+        return editor.OriginalValue;
+    }
+
+    private void LoadDisplay(IndicatorDisplayConfiguration display)
+    {
+        DisplayKindCombo.SelectedItem = display.Kind;
+        DisplayColorBox.Text = display.Color;
+        DisplayOpacityInput.Value = (decimal)display.Opacity;
+        DisplayThicknessInput.Value = (decimal)display.Thickness;
+        DisplaySizeInput.Value = (decimal)display.Size;
+        DisplayStyleCombo.SelectedItem = display.Style;
+        DisplayPositionCombo.SelectedItem = display.Position;
+        DisplayTextBox.Text = display.Text ?? string.Empty;
+        DisplayVisibleCheck.IsChecked = display.IsVisible;
+        ExtendLeftCheck.IsChecked = display.ExtendLeft;
+        ExtendRightCheck.IsChecked = display.ExtendRight;
+        ShowHistoryCheck.IsChecked = display.ShowHistory;
+        ShowProvisionalCheck.IsChecked = display.ShowProvisional;
+        ShowConfirmedCheck.IsChecked = display.ShowConfirmed;
+        ShowInvalidatedCheck.IsChecked = display.ShowInvalidated;
+    }
+
+    private IndicatorDisplayConfiguration ReadDisplay()
+    {
+        IndicatorDisplayConfiguration basis = _selectedEntry?.DefaultDisplay ??
+            throw new InvalidOperationException("No Price Action entry is selected.");
+        return new IndicatorDisplayConfiguration(
+            DisplayKindCombo.SelectedItem is IndicatorDisplayKind kind ? kind : basis.Kind,
+            basis.OutputKey,
+            DisplayColorBox.Text ?? basis.Color,
+            (double)(DisplayOpacityInput.Value ?? 1),
+            (double)(DisplayThicknessInput.Value ?? 1),
+            DisplayVisibleCheck.IsChecked != false,
+            DisplayStyleCombo.SelectedItem is IndicatorLineStyle style
+                ? style
+                : IndicatorLineStyle.Solid,
+            (double)(DisplaySizeInput.Value ?? 6),
+            string.IsNullOrWhiteSpace(DisplayTextBox.Text) ? null : DisplayTextBox.Text,
+            DisplayPositionCombo.SelectedItem is IndicatorLabelPosition position
+                ? position
+                : IndicatorLabelPosition.Auto,
+            ExtendRightCheck.IsChecked == true,
+            ExtendLeftCheck.IsChecked == true,
+            ShowHistoryCheck.IsChecked != false,
+            ShowProvisionalCheck.IsChecked != false,
+            ShowConfirmedCheck.IsChecked != false,
+            ShowInvalidatedCheck.IsChecked == true).Validate();
+    }
+
+    private void SetStatus(string text) => StatusText.Text = text;
+
+    private sealed record ParameterEditor(
+        PriceActionParameterMetadata Metadata,
+        Control Control,
+        object? OriginalValue);
+}

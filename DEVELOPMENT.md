@@ -1,5 +1,124 @@
 # Conventions de développement
 
+## Moteur Price Action
+
+Le socle de calcul indépendant de l'interface réside dans
+`MarketData.Core/PriceAction`. Un indicateur y expose un `IndicatorDescriptor`,
+des ports typés, des paramètres validés et les deux chemins historique et
+incrémental de `IPriceActionIndicator`. `IndicatorGraph` est l'unique endroit qui
+relie les ports, ordonne les dépendances et mutualise les signatures strictement
+identiques. Les nouveaux calculs ne doivent pas dépendre d'Avalonia ; un
+adaptateur de rendu sera ajouté lors de la phase d'intégration graphique.
+
+Les distances de prix passent par `MeasurementConverter` avec le tick size de
+l'instrument. Une opération mathématique indéfinie, notamment une division par
+zéro ou un z-score sans dispersion, retourne une valeur nullable au lieu de
+fabriquer zéro. Les événements conservent séparément formation, détection et
+confirmation afin de ne jamais antidater un signal exploitable.
+
+Les pivots utilisent `PriceDirection.Up` pour un sommet et
+`PriceDirection.Down` pour un creux. `LocalPivotDetector` n'émet un résultat
+confirmé qu'à la réception effective des barres droites requises ; son timestamp
+de formation reste celui de l'extremum et son timestamp de confirmation celui de
+la barre courante. Sur un plateau, `Reject` n'émet rien, `First` choisit la
+première occurrence et `Last` la dernière. `ReversalPivotDetector` partage les
+règles de seuil entre ZigZag et Directional Change et conserve séparément le
+dernier extremum provisoire. La force d'un pivot est soit sa prominence brute,
+soit sa prominence par barre : aucune pondération cachée n'est appliquée.
+
+`PriceMovement.FromCloses` construit le chemin uniquement avec les clôtures
+successives. `MovementAnalysis` exige que ce chemin commence et finisse sur les
+points exacts du segment ; il ne déduit jamais l'ordre High/Low intrabougie. Les
+vitesses et accélérations déclarent leur unité temporelle commune. Un
+retracement peut exiger une direction opposée à son mouvement de référence et
+retourne alors une valeur indéfinie plutôt qu'un ratio trompeur.
+
+`VolatilityCalculator` conserve au maximum le lookback configuré. Par défaut,
+la bougie évaluée n'entre pas dans sa propre référence historique. Les ranges
+peuvent être exprimés en points, ticks réels de l'instrument ou pourcentage de
+la clôture correspondante. Le lissage optionnel porte uniquement sur la série
+de référence utilisée par `relative_range`; moyenne, médiane et statistiques
+brutes restent observables séparément. Un z-score sans dispersion ou une
+variation relative après une range nulle reste explicitement indéfini.
+
+Les agrégations temporelles de `MarketData.Core` utilisent des timestamps UTC
+nanoseconde et projettent uniquement leurs frontières dans le fuseau configuré.
+`PeriodAggregator` ne publie une période dans `PreviousPeriods` qu'après
+l'observation d'une bougie appartenant à la période suivante. `SessionAggregator`
+accepte les sessions traversant minuit et conserve la date locale de début comme
+date de trading. `IMarketCalendar` décide des fermetures et horaires écourtés ;
+aucun jour férié n'est supposé sans calendrier injecté. Aux changements d'heure,
+une heure locale inexistante avance jusqu'au premier instant valide et une heure
+ambiguë choisit les bornes qui couvrent toute la session répétée.
+
+`TolerancePriceClustering` trie les prix puis accepte un nouveau point seulement
+s'il respecte à la fois la tolérance au centre courant et la largeur maximale du
+groupe. Cette double contrainte empêche le chaînage de proche en proche de créer
+une zone arbitrairement large. Les identifiants de niveaux et zones sont dérivés
+de leur source, timestamp et prix afin qu'un replay identique reste
+reproductible. Les compteurs de contacts, franchissements et rejets sont dérivés
+de la séquence d'événements génériques lorsqu'elle est fournie ; sans historique,
+les sorties concernées restent explicitement invalides.
+
+`PriceLine` conserve une origine et une échelle X : sa pente s'applique à
+`(x - OriginX) / XScale`. Les lignes temporelles utilisent les secondes depuis
+une origine proche, jamais le timestamp nanoseconde absolu dans une régression.
+Les coefficients de `PriceCurve` quadratique s'appliquent à un X normalisé entre
+`DomainStart` et `DomainEnd`. Une figure arrondie doit combiner signe de courbure,
+position du sommet, durée du domaine et erreur d'ajustement. La similarité de
+forme normalise prix et temps puis rééchantillonne linéairement ; les abscisses
+dupliquées sont rejetées et DTW reste une extension future explicite.
+
+Les interactions utilisent `IPriceInteractionTarget` pour évaluer au timestamp
+courant une plage provenant d'un niveau, d'une zone, d'une droite ou d'une
+courbe. Un contact et un franchissement sont des transitions : rester dans la
+tolérance ou au-delà ne réémet pas l'événement. Les contacts consécutifs ne sont
+comptés que sur configuration explicite. Profondeur, distance, direction,
+clôtures, durées et confirmation sont des paramètres ; aucun seuil métier n'est
+codé en dur. Les événements conservent formation, détection et confirmation, et
+la confirmation explicite les laisse provisoires.
+
+Un gap d'ouverture compare exclusivement l'ouverture courante à la clôture
+précédente ; un gap d'amplitude compare le plus bas courant au plus haut
+précédent, ou l'inverse. Les deux objets restent distincts lorsqu'ils coexistent.
+Le suivi conserve leurs bornes initiales et mesure la pénétration maximale
+observée par `Low` pour un gap haussier ou `High` pour un gap baissier. Le ratio
+est monotone et borné entre 0 et 100 %. Il décrit cette pénétration constatée,
+pas une preuve que chaque prix intermédiaire a été négocié. La zone publiée peut
+être reliée directement au moteur générique d'interactions.
+
+Une définition de séquence nomme chaque étape et conserve séparément toutes ses
+références : une étape ultérieure accède donc à l'événement exact capturé, sans
+recherche ambiguë dans un historique global. Facultativité, répétitions,
+consécutivité, distance minimale et délai maximal sont portés par l'étape. Les
+conditions de confirmation, invalidation et expiration appartiennent à la
+définition, avec un ordre terminal contenant chaque issue exactement une fois.
+Une transition prend toujours le timestamp de détection qui l'a rendue
+observable ; elle n'est jamais antidatée au timestamp théorique ou de formation.
+Les événements déjà traités sont dédupliqués par identifiant et `Reset` efface à
+la fois instances, historique de déduplication et horloge interne.
+
+Les concepts composites sont des données versionnées (`CompositePreset`) : ils
+référencent les sorties atomiques et événements existants, sans recalculer
+bougies, pivots, mouvements, géométrie ou interactions. Les seuils sont des
+paramètres nommés, bornés et surchargeables. Les suites événementielles passent
+par `PriceSequenceEngine`, donc leur ordre et leurs répétitions restent
+significatifs. Une famille de symétrie construit les variantes haussière et
+baissière avec la même structure ; le sens ne justifie pas une implémentation
+dupliquée. Les critères et valeurs par défaut du catalogue sont documentés dans
+`PRICE_ACTION_PRESETS.md`.
+
+La phase d'affichage reste strictement séparée du calcul. Le bouton Price Action
+ouvre `PriceActionManagerWindow`, dont le catalogue est dérivé des registres
+métier. Masquer `IndicatorDisplayConfiguration.IsVisible` ne modifie jamais
+`CalculationEnabled`. Les paramètres primitifs utilisent des éditeurs typés ;
+les objets et collections restent manipulables sous forme de JSON validé, sans
+exécution de code. `PriceActionGraphIndicatorAdapter.OnCandle` ne calcule rien :
+il rend uniquement des éléments publiés et supporte lignes, courbes, zones,
+points, marqueurs, labels, histogrammes, séries, couleurs, arrière-plans,
+segments et figures composées. Les états provisoire, confirmé et invalidé sont
+filtrés séparément.
+
 ## État actuel
 
 Le dépôt possède désormais un `.editorconfig` commun. Le périmètre de navigation

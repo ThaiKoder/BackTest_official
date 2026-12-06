@@ -322,6 +322,64 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 
 ## Commandes
 
+Le socle Price Action se valide de façon ciblée avec :
+
+```powershell
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~DatasetToolTest.PriceAction"
+```
+
+Ces tests couvrent les opérateurs, les conversions utilisant le tick de
+l'instrument, les combinaisons temporelles entre bougies, la validation des
+paramètres, le registre, le typage du graphe, les cycles, la mutualisation,
+l'équivalence des chemins historique et incrémental, les 16 métriques OHLC et
+les relations d'intervalles. La phase pivots ajoute extrema avec offset,
+confirmation retardée, politiques de plateaux, seuils de retournement, identité
+stable, invariance par préfixe, relations HH/HL/LH/LL et compositions de sommets
+ou creux similaires. La phase mouvements vérifie déplacement, durée,
+vitesse/accélération cohérentes, chemin de clôtures, efficacité, sens du
+retracement, extension, chevauchement, similarité et sorties optionnelles. La
+phase volatilité couvre exclusion/inclusion de la valeur courante, true range
+avec gap, unités, lissages, dispersion nulle, reproductibilité après reset et
+composition compression/expansion.
+La phase temporelle vérifie périodes fixes et précédentes, rétention historique,
+sessions overnight, jours fériés, clôtures anticipées, indicateurs composables et
+journées locales de 23/25 heures lors des transitions DST américaines.
+Le socle niveaux/zones vérifie les sources de génération, les identifiants
+stables, les quatre méthodes de centre, l'ancienneté, la largeur anti-chaînage,
+les métriques spatiales, les comptes issus des interactions et l'indisponibilité
+explicite de ces comptes lorsqu'aucun historique n'est fourni.
+La phase géométrique couvre grandes valeurs de timestamps, régressions exactes,
+contacts/violations, parallélisme, convergence, intersections, ordre des canaux,
+quadratiques, sommet/courbure, symétries et invariance de forme après changement
+d'échelle et rééchantillonnage.
+La phase interactions couvre le contrat commun aux niveaux, zones, droites et
+courbes, l'unicité des transitions, contacts configurables, mèches et clôtures,
+profondeur minimale différée, rejets bornés dans le temps, persistance, retour,
+réintégration, confirmation provisoire, durées, excursions et composition avec
+les métriques de niveaux.
+La phase gaps vérifie la distinction ouverture/amplitude, les deux directions,
+les bornes propres à chaque définition, les identifiants stables, le seuil
+minimal, la persistance simultanée, le remplissage monotone et borné, la durée de
+comblement, l'absence de remplissage inféré hors zone et l'équivalence entre
+calcul historique et mises à jour incrémentales.
+La phase séquences couvre étapes ordonnées et nommées, références accessibles,
+instances chevauchantes, événements facultatifs, répétitions, consécutivité,
+distance minimale, délai et expiration, priorité simultanée, déduplication,
+identifiants reproductibles, reset, horodatages non antidatés et intégration au
+catalogue et au graphe.
+La phase composites vérifie l'exhaustivité des cinq familles et de plus de cent
+presets, leur version/documentation, la symétrie partagée, les seuils modifiables
+et bornés, l'absence de valeur implicite pour une métrique manquante, l'ordre des
+événements, les définitions multiples par concept, le registre extensible et
+l'indicateur générique.
+La phase affichage vérifie la position du bouton Price Action à côté du bouton
+Indicateurs, l'ouverture singleton d'une fenêtre redimensionnable, la présence
+des catalogues atomique et composite, les treize types de rendu, l'ajout, la
+modification et la suppression de configurations, l'édition JSON structurée,
+la synchronisation avec les adaptateurs du graphique, les filtres d'état et
+l'indépendance entre visibilité et calcul. Les tests de navigation et de gestion
+des indicateurs existants sont relancés avec ces scénarios.
+
 Depuis la racine :
 
 ```powershell
@@ -346,10 +404,10 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 4 décembre 2026
+## État de référence du 6 décembre 2026
 
-- 344 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ douze secondes hors compilation.
+- 498 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ vingt-trois secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

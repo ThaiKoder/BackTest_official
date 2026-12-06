@@ -36,6 +36,10 @@ namespace BacktestApp.Views
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IGraphIndicator> _activeGraphIndicators =
             new(StringComparer.OrdinalIgnoreCase);
+        private readonly PriceActionConfigurationStore _priceActionConfigurations = new();
+        private readonly Dictionary<Guid, PriceActionGraphIndicatorAdapter>
+            _priceActionGraphIndicators = [];
+        private PriceActionManagerWindow? _priceActionManager;
         private StrategyDefinition? _activeStrategy;
 
         private static readonly string[] ReplaySpeeds =
@@ -53,6 +57,9 @@ namespace BacktestApp.Views
             _chartIndicatorWorkspace.IsCollapsed;
         internal IReadOnlyCollection<string> Test_ActiveIndicatorKeys =>
             _activeIndicatorKeys;
+        internal PriceActionConfigurationStore Test_PriceActionConfigurations =>
+            _priceActionConfigurations;
+        internal PriceActionManagerWindow? Test_PriceActionManager => _priceActionManager;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"))
@@ -109,8 +116,10 @@ namespace BacktestApp.Views
             OrderTicket.CloseRequested += OrderTicket_CloseRequested;
             WorkspaceStrategyBuilder.StrategyCreated += StrategyBuilder_StrategyCreated;
             WorkspaceStrategyBuilder.StrategyReset += StrategyBuilder_StrategyReset;
+            _priceActionConfigurations.Changed += PriceActionConfigurations_Changed;
             Closing += (_, _) =>
             {
+                _priceActionConfigurations.Changed -= PriceActionConfigurations_Changed;
                 _bottomWorkspace.Dispose();
                 _chartIndicatorWorkspace.Dispose();
                 CvdChart.Dispose();
@@ -915,6 +924,25 @@ namespace BacktestApp.Views
         }
 
 
+        private void PriceActionButton_Click(object? sender, RoutedEventArgs e) =>
+            OpenPriceActionManager();
+
+
+        private void OpenPriceActionManager()
+        {
+            if (_priceActionManager is not null)
+            {
+                _priceActionManager.Show();
+                _priceActionManager.Activate();
+                return;
+            }
+
+            _priceActionManager = new PriceActionManagerWindow(_priceActionConfigurations);
+            _priceActionManager.Closed += (_, _) => _priceActionManager = null;
+            _priceActionManager.Show(this);
+        }
+
+
         private void ActivateIndicator(string key)
         {
             ChartIndicatorDefinition? definition = ChartIndicatorCatalog.Find(key);
@@ -964,10 +992,43 @@ namespace BacktestApp.Views
         {
             if (_chart is null)
                 return;
-            _chart.SetGraphIndicators(ChartIndicatorCatalog.Definitions
+            IEnumerable<IGraphIndicator> standard = ChartIndicatorCatalog.Definitions
                 .Where(definition => definition.Placement == ChartIndicatorPlacement.Chart)
                 .Select(definition => _activeGraphIndicators.GetValueOrDefault(definition.Key))
-                .OfType<IGraphIndicator>());
+                .OfType<IGraphIndicator>();
+            _chart.SetGraphIndicators(standard.Concat(_priceActionGraphIndicators.Values));
+        }
+
+
+        private void PriceActionConfigurations_Changed(object? sender, EventArgs e)
+        {
+            Guid[] activeIds = _priceActionConfigurations.Items.Select(item => item.Id).ToArray();
+            foreach (Guid obsolete in _priceActionGraphIndicators.Keys
+                         .Where(id => !activeIds.Contains(id)).ToArray())
+            {
+                _priceActionGraphIndicators.Remove(obsolete);
+            }
+
+            foreach (PriceActionWorkspaceConfiguration configuration in
+                     _priceActionConfigurations.Items)
+            {
+                if (_priceActionGraphIndicators.TryGetValue(
+                        configuration.Id,
+                        out PriceActionGraphIndicatorAdapter? adapter))
+                {
+                    adapter.ConfigureDisplay(configuration.Display);
+                }
+                else
+                {
+                    _priceActionGraphIndicators.Add(
+                        configuration.Id,
+                        new PriceActionGraphIndicatorAdapter(
+                            configuration.Name,
+                            configuration.Display));
+                }
+            }
+
+            ApplyGraphIndicators();
         }
 
 
@@ -988,6 +1049,7 @@ namespace BacktestApp.Views
 
         internal void Test_ActivateIndicator(string key) => ActivateIndicator(key);
         internal void Test_RemoveIndicator(string key) => RemoveIndicator(key);
+        internal void Test_OpenPriceActionManager() => OpenPriceActionManager();
 
 
         private void ConfigureCvdChart()

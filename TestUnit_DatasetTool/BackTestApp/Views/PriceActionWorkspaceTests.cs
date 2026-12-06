@@ -1,0 +1,261 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BacktestApp.Controls;
+using BacktestApp.Indicators;
+using BacktestApp.Views;
+using DatasetToolTest.TestInfrastructure;
+using LucideAvalonia;
+using MarketData.Core.PriceAction;
+
+namespace TestUnit_DatasetTool.BackTestApp.Views;
+
+public sealed class PriceActionWorkspaceTests
+{
+    [AvaloniaFact]
+    public void Header_Button_Is_Placed_Immediately_After_Indicator_Button()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Button indicators = window.FindControl<Button>("IndicatorMenuButton")!;
+            Button priceAction = window.FindControl<Button>("PriceActionButton")!;
+            StackPanel parent = Assert.IsType<StackPanel>(indicators.Parent);
+
+            Assert.Equal(parent.Children.IndexOf(indicators) + 1,
+                parent.Children.IndexOf(priceAction));
+            Assert.Equal("Workflow", priceAction.GetVisualDescendants()
+                .OfType<Lucide>().Single().Icon.ToString());
+            Assert.Equal("Open Price Action Studio",
+                Avalonia.Automation.AutomationProperties.GetName(priceAction));
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Price_Action_Button_Opens_A_Single_Resizable_Manager_With_All_Catalogs()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Button button = window.FindControl<Button>("PriceActionButton")!;
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            PriceActionManagerWindow manager = Assert.IsType<PriceActionManagerWindow>(
+                Assert.Single(window.OwnedWindows));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Single(window.OwnedWindows);
+            Assert.True(manager.CanResize);
+            Assert.Contains(manager.Test_Catalog, item => item.Id == "gap.detect_and_track");
+            Assert.Contains(manager.Test_Catalog, item => item.Id == "sequence.match");
+            Assert.Contains(manager.Test_Catalog, item => item.Id == "composite.preset");
+            Assert.Contains(manager.Test_Catalog, item => item.Id == "pattern.double.bearish.v1");
+            Assert.True(manager.Test_Catalog.Count > 100);
+            Assert.Equal(Enum.GetValues<IndicatorDisplayKind>().Length,
+                manager.FindControl<ComboBox>("DisplayKindCombo")!.ItemCount);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Manager_Can_Add_Edit_And_Remove_A_Preset_Configuration()
+    {
+        var store = new PriceActionConfigurationStore();
+        var manager = new PriceActionManagerWindow(store);
+
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            ListBox catalog = manager.FindControl<ListBox>("CatalogList")!;
+            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
+                .Single(item => item.Id == "candle.doji.standard.v1");
+            Dispatcher.UIThread.RunJobs();
+            manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            PriceActionWorkspaceConfiguration configuration = Assert.Single(store.Items);
+            Assert.Equal("candle.doji.standard.v1", configuration.CatalogId);
+            Assert.True(configuration.CalculationEnabled);
+            manager.FindControl<CheckBox>("DisplayVisibleCheck")!.IsChecked = false;
+            manager.FindControl<Button>("UpdateConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            configuration = Assert.Single(store.Items);
+            Assert.False(configuration.Display.IsVisible);
+            Assert.True(configuration.CalculationEnabled);
+            manager.FindControl<Button>("RemoveConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(store.Items);
+
+            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
+                .Single(item => item.Id == "sequence.match");
+            Dispatcher.UIThread.RunJobs();
+            manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            PriceActionWorkspaceConfiguration structured = Assert.Single(store.Items);
+            Assert.IsAssignableFrom<IReadOnlyList<SequenceDefinition>>(
+                structured.Parameters["definitions"]);
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
+    [Fact]
+    public void Hiding_Display_Does_Not_Disable_Calculation()
+    {
+        PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
+            .Single(item => item.Id == "candle.doji.standard.v1");
+        var store = new PriceActionConfigurationStore();
+        IReadOnlyDictionary<string, object?> parameters = entry.Parameters.ToDictionary(
+            item => item.Key,
+            item => item.DefaultValue,
+            StringComparer.Ordinal);
+        PriceActionWorkspaceConfiguration configuration = store.Add(
+            entry,
+            parameters,
+            entry.DefaultDisplay,
+            calculationEnabled: true);
+
+        store.SetDisplayVisibility(configuration.Id, false);
+
+        PriceActionWorkspaceConfiguration hidden = Assert.Single(store.Items);
+        Assert.False(hidden.Display.IsVisible);
+        Assert.True(hidden.CalculationEnabled);
+    }
+
+    [AvaloniaFact]
+    public void Active_Configuration_Is_Synchronized_With_Existing_Chart_Adapters()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 12);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
+                .Single(item => item.Id == "candle.doji.standard.v1");
+            IReadOnlyDictionary<string, object?> parameters = entry.Parameters.ToDictionary(
+                item => item.Key,
+                item => item.DefaultValue,
+                StringComparer.Ordinal);
+
+            PriceActionWorkspaceConfiguration configuration =
+                window.Test_PriceActionConfigurations.Add(
+                    entry, parameters, entry.DefaultDisplay);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains("Doji", window.AttachedChart!.Test_ActiveIndicatorNames);
+            window.Test_PriceActionConfigurations.SetDisplayVisibility(
+                configuration.Id, false);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            window.Test_PriceActionConfigurations.Remove(configuration.Id);
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [Fact]
+    public void Render_Adapter_Filters_States_And_History_Without_Calculating()
+    {
+        var display = new IndicatorDisplayConfiguration(
+            IndicatorDisplayKind.Marker,
+            "pivot.value",
+            "#134EC3",
+            ShowHistory: false,
+            ShowProvisional: false,
+            ShowConfirmed: true,
+            ShowInvalidated: false);
+        var adapter = new PriceActionGraphIndicatorAdapter("Pivots", display);
+        adapter.Publish(
+        [
+            new PriceActionRenderItem(
+                IndicatorDisplayKind.Marker,
+                [new PriceActionRenderPoint(1, 100)],
+                ConfirmationState.Provisional),
+            new PriceActionRenderItem(
+                IndicatorDisplayKind.Marker,
+                [new PriceActionRenderPoint(2, 101)],
+                ConfirmationState.Confirmed),
+            new PriceActionRenderItem(
+                IndicatorDisplayKind.Marker,
+                [new PriceActionRenderPoint(3, 102)],
+                ConfirmationState.Confirmed)
+        ]);
+
+        adapter.OnCandle(4, 100, 110, 90, 105, 1, 0, 1);
+
+        Assert.Equal(1, adapter.Test_VisibleItemCount);
+        adapter.ConfigureDisplay(display with { IsVisible = false });
+        Assert.Equal(1, adapter.Test_VisibleItemCount);
+    }
+
+    [Fact]
+    public void Display_Contract_Exposes_All_Requested_Kinds_And_Validates_Style()
+    {
+        Assert.Equal(13, Enum.GetValues<IndicatorDisplayKind>().Length);
+        var configuration = new IndicatorDisplayConfiguration(
+            IndicatorDisplayKind.Composite,
+            "pattern.value",
+            "#FFFFFF",
+            0.5,
+            2,
+            true,
+            IndicatorLineStyle.Dashed,
+            9,
+            "Pattern",
+            IndicatorLabelPosition.Above,
+            ExtendRight: true,
+            ShowHistory: false,
+            ShowProvisional: true,
+            ShowConfirmed: true,
+            ShowInvalidated: true);
+
+        Assert.Same(configuration, configuration.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            (configuration with { Opacity = 2 }).Validate());
+    }
+}

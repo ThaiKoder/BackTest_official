@@ -272,6 +272,18 @@
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
                            StrokeThickness="1.5" />
           </Button>
+          <Button x:Name="PriceActionButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="28"
+                  Click="PriceActionButton_Click"
+                  ToolTip.Tip="Open Price Action Studio"
+                  AutomationProperties.Name="Open Price Action Studio">
+            <lucide:Lucide Icon="Workflow"
+                           Width="15" Height="15"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
           <StackPanel x:Name="TimeframeQuickButtons"
                       Orientation="Horizontal" />
         </StackPanel>

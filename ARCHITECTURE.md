@@ -41,6 +41,102 @@ registre.
 
 ## Registre des types ajoutés depuis l'adoption de cette règle
 
+### Socle Price Action
+
+Tous les types suivants appartiennent à `MarketData.Core/PriceAction` et restent
+indépendants d'Avalonia :
+
+| Type | Fichier | Responsabilité et justification |
+|---|---|---|
+| `IndicatorValueType`, `IndicatorValue` | `DomainValues.cs` | Identifier le contrat d'un port et transporter une valeur valide ou une erreur explicite. |
+| `PriceDirection`, `ConfirmationState` | `DomainValues.cs` | Partager une direction symétrique et distinguer provisoire, confirmé et invalidé. |
+| `PriceActionCandle` | `DomainValues.cs` | Représenter une bougie décimale, horodatée et éventuellement encore ouverte sans dépendre du stockage binaire. |
+| `PricePoint`, `TimeSeries` | `DomainValues.cs` | Porter un point prix/temps et une série typée réutilisables par les indicateurs. |
+| `PricePivot`, `PriceSegment` | `DomainValues.cs` | Porter respectivement un extremum avec confirmation et un mouvement entre deux points. |
+| `PriceLevel`, `PriceZone` | `DomainValues.cs` | Décrire une cible horizontale ponctuelle ou bornée avec identité et date de création. |
+| `PriceLine`, `PriceCurve` | `DomainValues.cs` | Décrire les primitives géométriques évaluables sans objet graphique. |
+| `PriceActionEvent`, `EventSequence`, `PricePattern` | `DomainValues.cs` | Conserver formation, détection, confirmation, invalidation et références des détections atomiques puis composées. |
+| `IndicatorCategory`, `IndicatorPortDefinition`, `IndicatorDescriptor` | `IndicatorContracts.cs` | Décrire de manière immuable l'identité, les ports, paramètres, dépendances et besoins historiques d'un indicateur. |
+| `IndicatorInitializationContext`, `IndicatorUpdateContext`, `IndicatorResult` | `IndicatorContracts.cs` | Séparer le contexte stable, l'entrée d'un pas et ses sorties horodatées. |
+| `IPriceActionIndicator` | `IndicatorContracts.cs` | Imposer initialisation, historique, mise à jour incrémentale et reset sans rendu. |
+| `IndicatorDisplayKind`, `IndicatorLineStyle`, `IndicatorLabelPosition`, `IndicatorDisplayConfiguration` | `IndicatorContracts.cs` | Décrire type, style, position, visibilité, extensions, historique et filtres d'état d'un rendu facultatif sans introduire Avalonia dans le calcul. |
+| `IndicatorRegistry`, `PriceActionIndicatorCatalog` | `IndicatorContracts.cs` | Garantir des identifiants uniques, créer des instances indépendantes et exposer le catalogue intégré. |
+| `IndicatorParameterKind`, `MeasurementUnit`, `ConfirmationMode` | `IndicatorParameters.cs` | Centraliser les vocabulaires de paramètres, unités et confirmation. |
+| `IndicatorParameterDefinition`, `IndicatorParameterSet` | `IndicatorParameters.cs` | Déclarer valeurs par défaut/types et produire une configuration fermée, validée et sérialisable. |
+| `MeasurementConverter` | `MeasurementConverter.cs` | Convertir prix et durées depuis une source unique utilisant le tick réel et les références explicites. |
+| `MathematicalOperators` | `MathematicalOperators.cs` | Centraliser les formules mathématiques pures et leurs cas indéfinis. |
+| `ComparisonOperators` | `ComparisonOperators.cs` | Centraliser les comparaisons simples, approximatives et de tendance. |
+| `LogicalOperators`, `TemporalOperators` | `TemporalOperators.cs` | Combiner conditions et événements, y compris lorsqu'ils appartiennent à des bougies différentes. |
+| `IndicatorInputReference`, `IndicatorConnection`, `IndicatorGraphResult` | `IndicatorGraph.cs` | Identifier les entrées externes, connexions et résultats complets d'un pas du graphe. |
+| `IndicatorGraphBuilder` | `IndicatorGraph.cs` | Valider les ports et construire un ordre sans dépendance circulaire. |
+| `IndicatorGraph` | `IndicatorGraph.cs` | Exécuter historique/incrémental et mutualiser les calculs strictement identiques. |
+| `IndicatorGraphNode` | `IndicatorGraph.cs` | Regrouper en interne l'instance et ses paramètres validés pour l'exécution. |
+| `CandleMetricKeys`, `CandleMetricsIndicator` | `CandleMetricsIndicator.cs` | Nommer et calculer en un seul passage les 16 caractéristiques atomiques OHLC, dont le true range incrémental. |
+| `IntervalNormalization`, `PriceInterval`, `IntervalRelations` | `IntervalRelations.cs` | Représenter corps/amplitude et centraliser inclusion, englobement, chevauchement, intersection, distance, similarité, franchissement et différence d'amplitude. |
+| `CandlePriceSource`, `ExtremaOutputKeys`, `RollingExtremaIndicator` | `RollingExtremaIndicator.cs` | Sélectionner une source OHLC et publier extrema/indexes sur une fenêtre bornée configurable. |
+| `PricePlateauPolicy`, `LocalPivotOptions`, `PivotDetectionResult`, `LocalPivotDetector` | `PivotDetectors.cs` | Configurer les égalités et confirmer un extremum local uniquement après disponibilité des barres droites. |
+| `ReversalDetectionMethod`, `ReversalPivotOptions`, `ReversalPivotDetector` | `PivotDetectors.cs` | Mutualiser ZigZag et Directional Change, leurs seuils et le cycle provisoire/confirmé. |
+| `PivotIdentity` | `PivotDetectors.cs` | Produire en interne des identifiants de pivots déterministes à partir de leur timestamp, direction et méthode. |
+| `PivotOutputKeys`, `LocalPivotIndicator`, `ReversalPivotIndicator` | `PivotIndicators.cs` | Adapter les détecteurs au graphe et exposer séparément leurs sorties confirmée et provisoire. |
+| `PivotRelation`, `PivotStrengthMethod`, `PivotCharacteristics`, `PivotAnalysis` | `PivotAnalysis.cs` | Décrire prix/type/âge/prominence/force/distance/durée/similarité et sélectionner ou comparer les pivots sans score arbitraire. |
+| `PriceMovement`, `MovementSimilarityOptions`, `MovementMetrics`, `MovementAnalysis` | `MovementAnalysis.cs` | Porter un segment avec son chemin de clôtures et centraliser les 14 mesures de mouvement sans trajet intrabougie inventé. |
+| `MovementOutputKeys`, `MovementMetricsIndicator` | `MovementMetricsIndicator.cs` | Exposer les mesures de mouvement comme sorties typées composables, avec valeurs optionnelles invalides explicitement. |
+| `VolatilityReferenceSource`, `VolatilityReferenceMethod`, `VolatilitySmoothingMethod` | `VolatilityIndicator.cs` | Déclarer la série, l'agrégat de référence et le lissage optionnel sans seuil caché. |
+| `VolatilityOptions`, `VolatilityMetrics`, `VolatilityOutputKeys` | `VolatilityIndicator.cs` | Porter la configuration immuable, les onze résultats et leurs identifiants stables. |
+| `VolatilityCalculator` | `VolatilityIndicator.cs` | Calculer incrémentalement ranges, true ranges, returns et statistiques sur une mémoire bornée. |
+| `VolatilityIndicator` | `VolatilityIndicator.cs` | Publier les métriques de volatilité dans le graphe avec invalidité explicite des résultats indisponibles. |
+| `TemporalPeriodKind`, `TemporalPeriodDefinition`, `PeriodAggregationResult`, `PeriodAggregator` | `TemporalAggregation.cs` | Définir et agréger les périodes fixes, journalières, hebdomadaires ou mensuelles avec précédentes terminées. |
+| `MarketSessionKind`, `SessionTemplate`, `MarketSessionSchedule`, `SessionAggregationResult`, `SessionAggregator` | `TemporalAggregation.cs` | Décrire Custom/RTH/ETH et agréger une session active ou terminée, y compris overnight. |
+| `MarketCalendarOverride`, `IMarketCalendar`, `WeekdayMarketCalendar` | `TemporalAggregation.cs` | Injecter jours actifs, jours fériés et horaires écourtés sans calendrier implicite. |
+| `MarketTimeZones` | `TemporalAggregation.cs` | Résoudre identifiants IANA/Windows et centraliser la compatibilité des fuseaux. |
+| `OhlcPeriod` | `TemporalAggregation.cs` | Porter un agrégat OHLCV avec bornes, nombre de barres et état complet/incomplet explicite. |
+| `MutablePeriod`, `TemporalTimestamp` | `TemporalAggregation.cs` | Encapsuler en interne l'accumulation OHLCV et les conversions UTC nanoseconde. |
+| `PeriodOutputKeys`, `PeriodIndicator` | `TemporalIndicators.cs` | Publier OHLC, range, milieu, temps écoulé, nombre de barres et période précédente dans le graphe. |
+| `SessionOutputKeys`, `SessionIndicator` | `TemporalIndicators.cs` | Publier OHLC/range et état actif d'une session selon un calendrier identifiable et injectable. |
+| `PeriodPriceSelector`, `PriceLevelFactory`, `PriceZoneFactory` | `LevelZoneAnalysis.cs` | Créer niveaux et zones déterministes depuis les sources de prix déjà disponibles. |
+| `PriceClusterCenterMethod`, `WeightedPricePoint`, `PriceClusterOptions`, `PriceCluster` | `LevelZoneAnalysis.cs` | Décrire un regroupement de prix pondéré, borné par ancienneté, tolérance et largeur. |
+| `IPriceClusteringMethod`, `TolerancePriceClustering` | `LevelZoneAnalysis.cs` | Fournir une stratégie déterministe initiale tout en laissant un point d'extension pour DBSCAN. |
+| `LevelInteractionSummary`, `LevelMetrics`, `ZoneMetrics`, `LevelZoneAnalysis` | `LevelZoneAnalysis.cs` | Calculer âge, distances, position et métriques dérivées de l'historique d'interactions génériques. |
+| `PriceObjectIdentity` | `LevelZoneAnalysis.cs` | Produire en interne des identifiants déterministes de niveaux et zones. |
+| `LevelZoneOutputKeys`, `LevelGeneratorIndicator`, `ZoneGeneratorIndicator` | `LevelZoneIndicators.cs` | Créer des niveaux/zones depuis des ports typés du graphe. |
+| `LevelMetricsIndicator`, `ZoneMetricsIndicator` | `LevelZoneIndicators.cs` | Publier les métriques spatiales et, lorsqu'elle est fournie, la synthèse typée des interactions. |
+| `GeometryPoint`, `LineFit`, `QuadraticFit`, `LineRelationMetrics` | `GeometryAnalysis.cs` | Porter points numériques, résultats d'ajustement et relations mesurées sans objet graphique. |
+| `LineGeometry`, `LineRelations` | `GeometryAnalysis.cs` | Construire/projeter/ajuster les droites et mesurer contacts, violations, parallélisme, convergence, intersection et canaux. |
+| `CurveGeometry` | `GeometryAnalysis.cs` | Ajuster une quadratique normalisée et exposer erreur, courbure, convexité/concavité et sommet. |
+| `ShapeSimilarity` | `ShapeSimilarity.cs` | Normaliser, rééchantillonner et comparer déterministement des séquences sans Machine Learning. |
+| `GeometryOutputKeys`, `LineGeneratorIndicator`, `LineMetricsIndicator` | `GeometryIndicators.cs` | Créer une droite temporelle et publier projection, distance et pente dans le graphe. |
+| `LinearRegressionIndicator`, `QuadraticCurveIndicator` | `GeometryIndicators.cs` | Ajuster droites et courbes depuis une série typée et publier leur erreur. |
+| `InteractionEventKinds`, `InteractionTargetRange`, `IPriceInteractionTarget` | `InteractionAnalysis.cs` | Unifier les événements et l'évaluation temporelle de toute cible par une plage de prix. |
+| `HorizontalInteractionTarget`, `ZoneInteractionTarget`, `LineInteractionTarget`, `CurveInteractionTarget` | `InteractionAnalysis.cs` | Adapter niveaux, zones, droites et courbes au même contrat sans dupliquer la détection. |
+| `InteractionPriceSource`, `InteractionOptions`, `InteractionUpdateResult` | `InteractionAnalysis.cs` | Porter explicitement source, tolérances, direction, profondeurs, durées, confirmation et mesures courantes. |
+| `PriceInteractionDetector` | `InteractionAnalysis.cs` | Détecter incrémentalement contacts, approches, éloignements, franchissements, retours, rejets et persistance sans alerte répétée hors transition. |
+| `InteractionSummaries` | `InteractionAnalysis.cs` | Transformer l'historique d'événements en comptes et réaction réutilisables par les métriques de niveaux/zones. |
+| `InteractionOutputKeys`, `LevelInteractionTargetIndicator`, `ZoneInteractionTargetIndicator`, `LineInteractionTargetIndicator`, `CurveInteractionTargetIndicator` | `InteractionIndicators.cs` | Adapter les quatre cibles dans le graphe avec un port commun fortement typé. |
+| `PriceInteractionIndicator` | `InteractionIndicators.cs` | Publier la séquence d'événements, profondeur, excursion, durées intérieure/extérieure et état courant. |
+| `PriceGapKind`, `PriceGap`, `GapMetrics`, `GapDetectionResult` | `GapAnalysis.cs` | Distinguer gaps d'ouverture/amplitude et porter zone initiale, direction, remplissage maximal, reste et dates. |
+| `PriceGapDetector` | `GapAnalysis.cs` | Détecter séparément les discontinuités ouverture–clôture et entre amplitudes avec seuil explicite. |
+| `PriceGapTracker` | `GapAnalysis.cs` | Suivre monotonement la pénétration OHLC observée, borner le remplissage et conserver l'instant du premier comblement. |
+| `GapEngineResult`, `PriceGapEngine` | `GapAnalysis.cs` | Maintenir simultanément les gaps identifiables et persistants, puis sélectionner déterministement le plus récent encore actif. |
+| `GapOutputKeys`, `GapIndicator` | `GapIndicator.cs` | Publier nouveaux gaps typés, zone composable et métriques persistantes dans le graphe. |
+| `SequenceState`, `SequenceTerminalTransition` | `SequenceAnalysis.cs` | Déclarer les six états génériques et la priorité explicite des issues simultanées. |
+| `SequenceStepDefinition`, `SequenceDefinition` | `SequenceAnalysis.cs` | Décrire étapes nommées, événements admis, répétitions, facultativité, consécutivité, distances, délais et conditions terminales. |
+| `SequenceInstance`, `SequenceEngineResult` | `SequenceAnalysis.cs` | Exposer l'état et les horodatages propres à chaque instance ainsi que ses références d'événements par étape. |
+| `PriceSequenceEngine` | `SequenceAnalysis.cs` | Faire progresser plusieurs définitions et instances concurrentes sans mélanger leurs captures ni antidater les transitions. |
+| `SequenceIdentity` | `SequenceAnalysis.cs` | Produire en interne un identifiant d'instance déterministe depuis la définition et son premier événement. |
+| `SequenceOutputKeys`, `SequenceMatcherIndicator` | `SequenceIndicator.cs` | Consommer une séquence cumulative, dédupliquer les événements et publier instances et comptes d'états dans le graphe. |
+| `CompositePresetCategory`, `CompositeBias`, `CompositeComparison` | `CompositePresets.cs` | Déclarer catégorie, symétrie directionnelle et opérateurs communs aux presets sans logique spécialisée par figure. |
+| `CompositeParameterDefinition`, `CompositeCriterion`, `CompositeObservation`, `CompositePreset` | `CompositePresets.cs` | Porter seuils bornés, critères atomiques, contexte partagé et définition versionnée/documentée. |
+| `CompositePresetEvaluator`, `CompositePresetRegistry` | `CompositePresets.cs` | Résoudre les paramètres utilisateur, réutiliser comparaisons/séquences et enregistrer plusieurs définitions par concept. |
+| `DefaultCompositePresets` | `DefaultCompositePresets.cs` | Construire le catalogue de structure, régimes, chandeliers, figures et réactions avec fabriques symétriques partagées. |
+| `CompositeOutputKeys`, `CompositePresetIndicator` | `CompositePresetIndicator.cs` | Évaluer un preset choisi sur un contexte typé et publier correspondance, biais, version et nombre de critères. |
+| `PriceActionCatalogItemKind`, `PriceActionParameterMetadata`, `PriceActionCatalogEntry` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Unifier les métadonnées éditables des indicateurs atomiques et presets composites dans la fenêtre. |
+| `PriceActionWorkspaceCatalog` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Construire le catalogue UI depuis les registres métier, sans recopier manuellement leurs entrées. |
+| `PriceActionWorkspaceConfiguration`, `PriceActionConfigurationStore` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver paramètres, calcul et affichage indépendants, puis notifier ajout, modification, visibilité et suppression. |
+| `PriceActionRenderPoint`, `PriceActionRenderItem`, `PriceActionGraphIndicatorAdapter` | `BacktestApp/Indicators/PriceActionGraphIndicatorAdapter.cs` | Adapter les sorties publiées aux treize rendus `IGraphIndicator`, avec filtrage provisoire/confirmé/invalidé et aucun calcul métier dans le rendu. |
+| `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher et filtrer tous les composants/presets, éditer paramètres simples ou JSON structurés et piloter leurs configurations d'affichage. |
+
+### Types existants enregistrés
+
 | Type | Projet et fichier | Responsabilité | Justification |
 |---|---|---|---|
 | `MarketDataFormat` | `MarketData.Core/MarketDataFormat.cs` | Centraliser les unités, l'échelle fixed-point et les tailles des formats binaires partagés. | Supprime les littéraux dupliqués entre conversion, stockage et affichage. |

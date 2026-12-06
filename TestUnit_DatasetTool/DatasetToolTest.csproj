@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="..\BacktestApp\BacktestApp.csproj" />
     <ProjectReference Include="..\DatasetTool\DatasetTool.csproj" />
+    <ProjectReference Include="..\MarketData.Core\MarketData.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
