@@ -918,8 +918,36 @@ namespace BacktestApp.Views
 
         private void IndicatorMenuButton_Click(object? sender, RoutedEventArgs e)
         {
-            var items = new StackPanel { Spacing = 2 };
+            var items = new StackPanel
+            {
+                Spacing = 2,
+                MinWidth = 250
+            };
             var flyout = new Flyout();
+            flyout.FlyoutPresenterClasses.Add("indicator-picker");
+            var header = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 7,
+                Margin = new Thickness(8, 4, 8, 6)
+            };
+            header.Children.Add(new Lucide
+            {
+                Icon = LucideIconNames.ChartNoAxesCombined,
+                Width = 14,
+                Height = 14,
+                StrokeThickness = 1.5,
+                StrokeBrush = Application.Current?.FindResource(
+                    "Color.Accent") as Avalonia.Media.IBrush
+            });
+            var title = new TextBlock
+            {
+                Text = "INDICATORS",
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            };
+            title.Classes.Add("indicator-picker-title");
+            header.Children.Add(title);
+            items.Children.Add(header);
             foreach (ChartIndicatorDefinition definition in
                      ChartIndicatorCatalog.Definitions)
             {
@@ -948,13 +976,16 @@ namespace BacktestApp.Views
                 LoadSavedPriceActionWorkspaces();
             if (savedWorkspaces.Count > 0)
             {
-                items.Children.Add(new TextBlock
+                var separator = new Border();
+                separator.Classes.Add("indicator-picker-separator");
+                items.Children.Add(separator);
+                var section = new TextBlock
                 {
                     Text = "PRICE ACTION STUDIO",
-                    Margin = new Thickness(8, 8, 8, 3),
-                    FontSize = 10,
-                    Opacity = 0.65
-                });
+                    Margin = new Thickness(10, 0, 8, 4)
+                };
+                section.Classes.Add("indicator-picker-section");
+                items.Children.Add(section);
             }
             foreach (SavedPriceActionWorkspace workspace in savedWorkspaces)
             {
@@ -986,6 +1017,7 @@ namespace BacktestApp.Views
                     Padding = new Thickness(0)
                 };
                 delete.Classes.Add("terminal-icon");
+                delete.Classes.Add("indicator-delete");
                 AutomationProperties.SetName(
                     delete,
                     $"Delete Price Action indicator {workspace.Name}");
@@ -1007,20 +1039,18 @@ namespace BacktestApp.Views
             var scroller = new ScrollViewer
             {
                 MaxHeight = 340,
+                MinWidth = 266,
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives
                     .ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives
+                    .ScrollBarVisibility.Disabled,
                 Content = items
             };
             var surface = new Border
             {
-                Padding = new Thickness(6),
-                CornerRadius = (CornerRadius)(Application.Current?.FindResource(
-                    "Radius.Control") ?? new CornerRadius(4)),
-                Background = Application.Current?.FindResource(
-                    "Color.Surface.Elevated") as Avalonia.Media.IBrush ??
-                    new Avalonia.Media.SolidColorBrush(ChartPalette.Surface),
                 Child = scroller
             };
+            surface.Classes.Add("indicator-picker-surface");
             flyout.Content = surface;
             flyout.ShowAt(IndicatorMenuButton);
         }

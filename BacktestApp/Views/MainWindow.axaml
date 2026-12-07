@@ -76,6 +76,40 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Color.Accent}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="FlyoutPresenter.indicator-picker">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    </Style>
+    <Style Selector="Border.indicator-picker-surface">
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Color.Background}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    </Style>
+    <Style Selector="TextBlock.indicator-picker-title">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.7" />
+    </Style>
+    <Style Selector="TextBlock.indicator-picker-section">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Muted}" />
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+    </Style>
+    <Style Selector="Border.indicator-picker-separator">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="4,7,4,6" />
+      <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+    </Style>
+    <Style Selector="Button.indicator-delete:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Negative.Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />
+    </Style>
     <Style Selector="Button.timeframe-quick">
       <Setter Property="MinWidth" Value="34" />
       <Setter Property="Height" Value="32" />

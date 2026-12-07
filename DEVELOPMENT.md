@@ -185,6 +185,9 @@ adaptateurs ne remplacent pas ceux des autres. La sélection multiple est persis
 et restaurée
 au démarrage. La croix de la liste active désactive seulement l'indicateur ; la
 poubelle du menu supprime explicitement la sauvegarde Price Action.
+Le `FlyoutPresenter` et sa surface interne utilisent également les ressources du
+terminal : fond élevé, bordure sombre, rayon commun, en-tête avec icône, titres
+de section, séparateurs, scroll borné et état destructif de la poubelle.
 
 Le chemin critique incrémental indexe les connexions entrantes par nœud et les
 configurations par identifiant. Le catalogue UI est construit une seule fois.

@@ -401,6 +401,8 @@ leurs deux entrées actives, en désactive une et contrôle que cette sélection
 multiple est conservée dans la bibliothèque.
 La compilation XAML garantit que ces choix utilisent le style terminal des
 `ToggleButton` sans exposer de contrôle `CheckBox`.
+Elle valide aussi les styles du présentateur, de la surface, des sections et de
+l'action de suppression du panneau flottant.
 La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
 `session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
 stable sans rectangles superposés et la validation de la limite historique.
