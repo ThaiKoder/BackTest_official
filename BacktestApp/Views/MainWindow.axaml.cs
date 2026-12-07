@@ -1064,7 +1064,6 @@ namespace BacktestApp.Views
         {
             if (_priceActionManager is not null)
             {
-                _priceActionManager.Show();
                 _priceActionManager.Activate();
                 return;
             }

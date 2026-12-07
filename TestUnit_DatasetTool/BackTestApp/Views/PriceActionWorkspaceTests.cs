@@ -9,11 +9,60 @@ using BacktestApp.Views;
 using DatasetToolTest.TestInfrastructure;
 using LucideAvalonia;
 using MarketData.Core.PriceAction;
+using System.Globalization;
 
 namespace TestUnit_DatasetTool.BackTestApp.Views;
 
 public sealed class PriceActionWorkspaceTests
 {
+    [AvaloniaFact]
+    public void Studio_OpensWithFractionalConnectedNodes_InFrenchCulture()
+    {
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo previousUiCulture = CultureInfo.CurrentUICulture;
+        PriceActionManagerWindow? manager = null;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+            IReadOnlyList<PriceActionCatalogEntry> catalog =
+                PriceActionWorkspaceCatalog.CreateDefault();
+            PriceActionCatalogEntry candle = catalog.Single(item =>
+                item.Id == "source.candle.current");
+            PriceActionCatalogEntry comparison = catalog.Single(item =>
+                item.Id == "operator.comparison");
+            var store = new PriceActionConfigurationStore();
+            PriceActionWorkspaceConfiguration source = store.Add(
+                candle,
+                candle.Parameters.ToDictionary(item => item.Key, item => item.DefaultValue),
+                candle.DefaultDisplay,
+                name: "Current");
+            PriceActionWorkspaceConfiguration target = store.Add(
+                comparison,
+                comparison.Parameters.ToDictionary(item => item.Key, item => item.DefaultValue),
+                comparison.DefaultDisplay,
+                name: "Comparison");
+            store.UpdateVisual(source.Id, source.Visual! with { X = 123.45, Y = 67.89 });
+            store.UpdateVisual(target.Id, target.Visual! with { X = 543.21, Y = 234.56 });
+            store.AddConnection(new PriceActionWorkspaceConnection(
+                source.Id, CandleBuilderOutputKeys.Low, target.Id, "left"), catalog);
+
+            manager = new PriceActionManagerWindow(store);
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(manager.IsVisible);
+            Assert.Equal(2, manager.FindControl<PriceActionNodeCanvas>(
+                "VisualNodeCanvas")!.Test_NodeCount);
+        }
+        finally
+        {
+            manager?.Close();
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
+
     [AvaloniaFact]
     public void Visual_Graph_ShowsHumanPorts_AndSupportsMoveUndo()
     {

@@ -148,9 +148,11 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         double y2 = targetVisual.Y + 92 + targetIndex * 25;
         double bend = Math.Max(70, Math.Abs(x2 - x1) * 0.45);
         IndicatorValueType type = sourceEntry.Outputs[sourceIndex].ValueType;
+        string geometry = FormattableString.Invariant(
+            $"M {x1},{y1} C {x1 + bend},{y1} {x2 - bend},{y2} {x2},{y2}");
         var path = new Path
         {
-            Data = Geometry.Parse($"M {x1},{y1} C {x1 + bend},{y1} {x2 - bend},{y2} {x2},{y2}"),
+            Data = Geometry.Parse(geometry),
             Stroke = Brush.Parse(ColorFor(type)),
             StrokeThickness = 2,
             Opacity = 0.82,
