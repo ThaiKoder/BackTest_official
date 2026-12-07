@@ -213,7 +213,8 @@ internal sealed class PriceActionConfigurationStore
         PriceActionCatalogEntry entry,
         IReadOnlyDictionary<string, object?> parameters,
         IndicatorDisplayConfiguration display,
-        bool calculationEnabled = true)
+        bool calculationEnabled = true,
+        string? name = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ValidateParameters(entry, parameters);
@@ -222,7 +223,7 @@ internal sealed class PriceActionConfigurationStore
         var configuration = new PriceActionWorkspaceConfiguration(
             Guid.NewGuid(),
             entry.Id,
-            entry.Name,
+            NormalizeNodeName(name, entry.Name),
             entry.Kind,
             new Dictionary<string, object?>(parameters, StringComparer.Ordinal),
             display,
@@ -232,9 +233,18 @@ internal sealed class PriceActionConfigurationStore
         return configuration;
     }
 
+    private static string NormalizeNodeName(string? name, string fallback)
+    {
+        string normalized = string.IsNullOrWhiteSpace(name) ? fallback : name.Trim();
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalized);
+        return normalized;
+    }
+
     internal void Update(PriceActionWorkspaceConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(configuration.Name);
+        configuration = configuration with { Name = configuration.Name.Trim() };
         configuration.Display.Validate();
         PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
             .First(item => item.Id == configuration.CatalogId);

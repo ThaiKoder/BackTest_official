@@ -119,6 +119,14 @@ points, marqueurs, labels, histogrammes, séries, couleurs, arrière-plans,
 segments et figures composées. Les états provisoire, confirmé et invalidé sont
 filtrés séparément.
 
+Chaque configuration possède un nom de nœud éditable, distinct de son type de
+composant. Ce nom est conservé dans le JSON et sert dans `GRAPH NODES`, les
+connexions typées et la liste des indicateurs actifs. Le paramètre `Session name`
+reste un paramètre métier de `session.metrics` porté par les résultats calculés.
+Le champ d'affichage `Chart label` surcharge seulement le texte dessiné pour les
+labels et marqueurs ; vide, il laisse le texte calculé ou le nom du nœud servir
+de repli.
+
 La sortie rendue est choisie explicitement parmi les ports du nœud. Les
 catégories session et gap présélectionnent respectivement `session.zone` et
 `gap.zone`. Une zone porte une identité et une fin facultative : le runtime

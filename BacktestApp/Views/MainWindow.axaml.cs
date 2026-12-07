@@ -1137,6 +1137,7 @@ namespace BacktestApp.Views
                         configuration.Id,
                         out PriceActionGraphIndicatorAdapter? adapter))
                 {
+                    adapter.ConfigureName(configuration.Name);
                     adapter.ConfigureDisplay(configuration.Display);
                 }
                 else

@@ -98,21 +98,29 @@ public sealed class PriceActionWorkspaceTests
             catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
                 .Single(item => item.Id == "candle.doji.standard.v1");
             Dispatcher.UIThread.RunJobs();
+            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Opening Doji";
             manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
             PriceActionWorkspaceConfiguration configuration = Assert.Single(store.Items);
             Assert.Equal("candle.doji.standard.v1", configuration.CatalogId);
+            Assert.Equal("Opening Doji", configuration.Name);
             Assert.True(configuration.CalculationEnabled);
+            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Renamed Doji";
             manager.FindControl<CheckBox>("DisplayVisibleCheck")!.IsChecked = false;
             manager.FindControl<Button>("UpdateConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
             configuration = Assert.Single(store.Items);
+            Assert.Equal("Renamed Doji", configuration.Name);
             Assert.False(configuration.Display.IsVisible);
             Assert.True(configuration.CalculationEnabled);
+            Assert.Equal(
+                "Renamed Doji",
+                manager.FindControl<ComboBox>("SourceNodeCombo")!
+                    .ItemsSource!.Cast<object>().Single().ToString());
             manager.FindControl<Button>("RemoveConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
@@ -183,13 +191,20 @@ public sealed class PriceActionWorkspaceTests
             Dispatcher.UIThread.RunJobs();
 
             Assert.Contains("Doji", window.AttachedChart!.Test_ActiveIndicatorNames);
+            window.Test_PriceActionConfigurations.Update(configuration with
+            {
+                Name = "Opening Doji"
+            });
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.Contains("Opening Doji", window.AttachedChart.Test_ActiveIndicatorNames);
             window.Test_PriceActionConfigurations.SetDisplayVisibility(
                 configuration.Id, false);
             Dispatcher.UIThread.RunJobs();
-            Assert.Contains("Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.Contains("Opening Doji", window.AttachedChart.Test_ActiveIndicatorNames);
             window.Test_PriceActionConfigurations.Remove(configuration.Id);
             Dispatcher.UIThread.RunJobs();
-            Assert.DoesNotContain("Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.DoesNotContain("Opening Doji", window.AttachedChart.Test_ActiveIndicatorNames);
         }
         finally
         {

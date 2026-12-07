@@ -386,6 +386,9 @@ les commandes de nœuds/connexions/duplication/preview du studio et la publicati
 réelle d'un label HH après deux sommets confirmés sur une série synthétique.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
+Il vérifie également les libellés explicites `Session name` et `Chart label`.
+Le renommage d'un nœud est contrôlé dans la liste du graphe, les sélecteurs de
+connexions et l'adaptateur déjà attaché au graphique.
 La persistance du studio vérifie l'ajout, la mise à jour, la restauration au
 démarrage, le reset non destructif et la suppression depuis la bibliothèque des
 indicateurs. Le catalogue historique vérifie aussi l'absence des cinq anciennes

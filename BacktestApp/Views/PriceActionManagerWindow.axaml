@@ -46,11 +46,20 @@
                      TextWrapping="Wrap"
                      Foreground="{DynamicResource Color.Text.Secondary}" />
 
+          <Grid ColumnDefinitions="150,*">
+            <TextBlock Text="Graph node name" VerticalAlignment="Center" />
+            <TextBox x:Name="NodeNameBox"
+                     Grid.Column="1"
+                     Watermark="Name shown in graph nodes"
+                     ToolTip.Tip="Display name used in graph nodes, typed connections and the active chart indicator."
+                     AutomationProperties.Name="Graph node name" />
+          </Grid>
+
           <TextBlock Text="PARAMETERS" Classes="section-title" Margin="0,6,0,0" />
           <StackPanel x:Name="ParameterEditorPanel" Spacing="6" />
 
           <TextBlock Text="DISPLAY" Classes="section-title" Margin="0,6,0,0" />
-          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <TextBlock Text="Output" VerticalAlignment="Center" />
             <ComboBox x:Name="DisplayOutputCombo" Grid.Column="1"
                       AutomationProperties.Name="Display output" />
@@ -79,8 +88,14 @@
             <ComboBox x:Name="DisplayStyleCombo" Grid.Row="8" Grid.Column="1" />
             <TextBlock Grid.Row="9" Text="Position" VerticalAlignment="Center" />
             <ComboBox x:Name="DisplayPositionCombo" Grid.Row="9" Grid.Column="1" />
+            <TextBlock Grid.Row="10" Text="Chart label" VerticalAlignment="Center" />
+            <TextBox x:Name="DisplayTextBox"
+                     Grid.Row="10"
+                     Grid.Column="1"
+                     Watermark="Optional text drawn on the chart"
+                     ToolTip.Tip="Overrides the text drawn for labels and markers. Leave empty to use the calculated text or graph node name."
+                     AutomationProperties.Name="Optional chart label" />
           </Grid>
-          <TextBox x:Name="DisplayTextBox" Watermark="Optional label" />
           <WrapPanel Orientation="Horizontal">
             <CheckBox x:Name="DisplayVisibleCheck" Content="Visible" Margin="0,0,12,4" />
             <CheckBox x:Name="CalculationEnabledCheck" Content="Calculation enabled" Margin="0,0,12,4" />

@@ -109,7 +109,8 @@ internal sealed partial class PriceActionManagerWindow : Window
                 _selectedEntry,
                 ReadParameters(),
                 ReadDisplay(),
-                CalculationEnabledCheck.IsChecked != false);
+                CalculationEnabledCheck.IsChecked != false,
+                ReadNodeName());
             ActiveConfigurationList.SelectedItem = added;
             SetStatus("Configuration added.");
         }
@@ -133,7 +134,7 @@ internal sealed partial class PriceActionManagerWindow : Window
             _store.Update(selected with
             {
                 CatalogId = _selectedEntry.Id,
-                Name = _selectedEntry.Name,
+                Name = ReadNodeName(),
                 Kind = _selectedEntry.Kind,
                 Parameters = ReadParameters(),
                 Display = ReadDisplay(),
@@ -396,6 +397,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         SelectedNameText.Text = entry.Name;
         SelectedCategoryText.Text = $"{entry.Category} · {entry.Kind}";
         SelectedDescriptionText.Text = entry.Description;
+        NodeNameBox.Text = configuration?.Name ?? entry.Name;
         BuildParameterEditors(entry, configuration?.Parameters);
         LoadDisplay(configuration?.Display ?? entry.DefaultDisplay);
         CalculationEnabledCheck.IsChecked = configuration?.CalculationEnabled ?? true;
@@ -423,18 +425,50 @@ internal sealed partial class PriceActionManagerWindow : Window
                 ? supplied
                 : metadata.DefaultValue;
             Control editor = CreateEditor(metadata, value);
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("180,*") };
-            row.Children.Add(new TextBlock
+            string labelText = ParameterLabel(entry, metadata);
+            string? helpText = ParameterHelp(entry, metadata);
+            var label = new TextBlock
             {
-                Text = metadata.Key,
+                Text = labelText,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
-            });
+            };
+            if (helpText is not null)
+            {
+                ToolTip.SetTip(label, helpText);
+                ToolTip.SetTip(editor, helpText);
+            }
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("180,*") };
+            row.Children.Add(label);
             Grid.SetColumn(editor, 1);
             row.Children.Add(editor);
             ParameterEditorPanel.Children.Add(row);
             _parameterEditors.Add(metadata.Key, new ParameterEditor(metadata, editor, value));
         }
     }
+
+    private string ReadNodeName()
+    {
+        string name = NodeNameBox.Text?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            throw new ArgumentException("Graph node name is required.");
+        }
+        return name;
+    }
+
+    private static string ParameterLabel(
+        PriceActionCatalogEntry entry,
+        PriceActionParameterMetadata metadata) =>
+        entry.Id == "session.metrics" && metadata.Key == "name"
+            ? "Session name"
+            : metadata.Key;
+
+    private static string? ParameterHelp(
+        PriceActionCatalogEntry entry,
+        PriceActionParameterMetadata metadata) =>
+        entry.Id == "session.metrics" && metadata.Key == "name"
+            ? "Business name carried by the calculated session and its zone output."
+            : null;
 
     private static Control CreateEditor(PriceActionParameterMetadata metadata, object? value)
     {

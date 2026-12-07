@@ -134,6 +134,8 @@ public sealed class PriceActionBuilderPhaseTests
             Assert.NotNull(manager.FindControl<Button>("ImportJsonButton"));
             Assert.NotNull(manager.FindControl<Button>("ExportJsonButton"));
             Assert.NotNull(manager.FindControl<Button>("SaveWorkspaceButton"));
+            Assert.NotNull(manager.FindControl<TextBox>("NodeNameBox"));
+            Assert.NotNull(manager.FindControl<TextBox>("DisplayTextBox"));
             Assert.NotNull(manager.FindControl<ComboBox>("DisplayOutputCombo"));
             Assert.NotNull(manager.FindControl<NumericUpDown>("DisplayLengthBarsInput"));
             Assert.NotNull(manager.FindControl<NumericUpDown>("DisplayHistoryLimitInput"));
@@ -342,6 +344,14 @@ public sealed class PriceActionBuilderPhaseTests
             catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
                 .Single(item => item.Id == "session.metrics");
             Dispatcher.UIThread.RunJobs();
+            Assert.Contains(
+                parameters.Children.OfType<Grid>()
+                    .SelectMany(row => row.Children.OfType<TextBlock>()),
+                label => label.Text == "Session name");
+            Assert.Equal(
+                "Optional chart label",
+                Avalonia.Automation.AutomationProperties.GetName(
+                    manager.FindControl<TextBox>("DisplayTextBox")!));
             SetNumericParameter(parameters, "previousSessions", 3);
             manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));

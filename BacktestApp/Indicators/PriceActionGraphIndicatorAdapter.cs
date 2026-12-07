@@ -34,7 +34,7 @@ internal sealed class PriceActionGraphIndicatorAdapter : IGraphIndicator
         Display = display.Validate();
     }
 
-    public string Name { get; }
+    public string Name { get; private set; }
     internal IndicatorDisplayConfiguration Display { get; private set; }
     internal int Test_VisibleItemCount => VisibleItems().Count();
     internal IReadOnlyList<PriceActionRenderItem> Test_VisibleItems =>
@@ -48,6 +48,9 @@ internal sealed class PriceActionGraphIndicatorAdapter : IGraphIndicator
 
     internal void ConfigureDisplay(IndicatorDisplayConfiguration display) =>
         Display = display.Validate();
+
+    internal void ConfigureName(string name) =>
+        Name = string.IsNullOrWhiteSpace(name) ? "Price Action" : name.Trim();
 
     public void Reset() => _items = [];
 
