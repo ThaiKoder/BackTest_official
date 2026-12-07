@@ -17,6 +17,7 @@ public enum ComparisonBuilderOperation : byte
     LessThan,
     LessOrEqual,
     Equal,
+    NotEqual,
     ApproximatelyEqual
 }
 
@@ -132,6 +133,7 @@ public sealed class ComparisonBuilderOperatorIndicator : IPriceActionIndicator
             ComparisonBuilderOperation.LessThan => ComparisonOperators.LessThan(left, right),
             ComparisonBuilderOperation.LessOrEqual => ComparisonOperators.LessOrEqual(left, right),
             ComparisonBuilderOperation.Equal => ComparisonOperators.Equal(left, right),
+            ComparisonBuilderOperation.NotEqual => !ComparisonOperators.Equal(left, right),
             ComparisonBuilderOperation.ApproximatelyEqual =>
                 ComparisonOperators.ApproximatelyEqual(left, right, _tolerance),
             _ => throw new InvalidOperationException($"Unsupported operation '{_operation}'.")

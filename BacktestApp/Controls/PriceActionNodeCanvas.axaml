@@ -20,7 +20,9 @@
       <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Auto"
                     VerticalScrollBarVisibility="Auto">
         <Canvas x:Name="GraphCanvas" Width="2600" Height="1800"
-                Background="#0B0F16" />
+                Background="#0B0F16" Focusable="True"
+                KeyDown="GraphCanvas_KeyDown"
+                PointerWheelChanged="GraphCanvas_PointerWheelChanged" />
       </ScrollViewer>
     </Border>
   </Grid>

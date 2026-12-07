@@ -5,6 +5,31 @@ namespace TestUnit_DatasetTool.MarketData.Core.PriceAction;
 public sealed class BuilderOperatorIndicatorTests
 {
     [Fact]
+    public void ComparisonOperator_SupportsNotEqual()
+    {
+        var indicator = new ComparisonBuilderOperatorIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test",
+            0.25m,
+            TimeSpan.FromMinutes(1),
+            new Dictionary<string, object?>
+            {
+                ["operation"] = ComparisonBuilderOperation.NotEqual,
+                ["tolerance"] = 0m
+            }));
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1, 0, null,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["left"] = new(IndicatorValueType.Number, 10m),
+                ["right"] = new(IndicatorValueType.Number, 11m)
+            }));
+
+        Assert.True(result.Outputs["result"].Require<bool>(IndicatorValueType.Boolean));
+    }
+
+    [Fact]
     public void DefaultCatalog_ExposesSafeNumericComparisonAndLogicalOperators()
     {
         IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();

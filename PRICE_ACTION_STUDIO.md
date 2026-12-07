@@ -17,7 +17,7 @@ Les connexions sont typées : `Number` ne se connecte qu'à `Number`, `Point` à
 ## Éditeur visuel
 
 L'onglet **Visual graph** représente chaque configuration par une carte. Un
-double-clic sur un composant du catalogue l'ajoute directement au canvas. Pour
+glisser-déposer ou un double-clic sur un composant du catalogue l'ajoute au canvas. Pour
 connecter deux cartes, cliquer d'abord sur un port de sortie à droite, puis sur
 un port d'entrée à gauche. Les noms techniques sont traduits : `left` devient
 **Value A**, `right` devient **Value B** et `condition` devient **Draw if**.
@@ -26,6 +26,10 @@ Le bandeau permet de zoomer, dupliquer ou supprimer une sélection et annuler ou
 rétablir les actions du canvas. `Ctrl` + clic sélectionne plusieurs cartes. La
 carte Candle expose directement Open, High, Low, Close et leurs points ; les
 cartes Rectangle et Line montrent leur géométrie et leurs extrémités connectables.
+Les entrées encore obligatoires sont signalées en rouge. Une comparaison affiche
+sa phrase complète, par exemple `Low of Current > High of Candle -2`. Le nom d'une
+carte est directement éditable dans son en-tête ; `Ctrl` + molette règle le zoom
+et les raccourcis `Ctrl+Z`, `Ctrl+Y` et `Suppr` pilotent le canvas.
 
 ## Rectangle basé sur les bougies précédentes
 

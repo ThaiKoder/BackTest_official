@@ -389,6 +389,9 @@ UTC ou condition mathématique, rectangle entre deux coins, formule RSI composé
 et fenêtres min/max nécessaires au Stoch RSI.
 Un graphe FVG trois bougies relie explicitement OHLC, comparaison et rectangle
 conditionnel, puis vérifie qu'aucune zone n'est publiée quand le critère est faux.
+Les tests du Studio vérifient aussi la restauration de la géométrie visuelle,
+la migration du schéma 1, le déplacement avec annulation et les libellés de ports
+humains. L'opérateur de comparaison couvre notamment le choix `NotEqual`.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
 Il vérifie également les libellés explicites `Session name` et `Chart label`.

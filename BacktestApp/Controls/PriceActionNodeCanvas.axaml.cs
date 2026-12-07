@@ -36,6 +36,8 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     private Point _dragPointer;
     private PriceActionNodeVisual? _dragVisual;
     private double _zoom = 1;
+    private bool _catalogDragActive;
+    private const string CatalogDragFormat = "BacktestApp.PriceAction.CatalogId";
 
     internal event Action<Guid?>? SelectedNodeChanged;
     internal event Action<string>? StatusChanged;
@@ -57,7 +59,31 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     public PriceActionNodeCanvas()
     {
         InitializeComponent();
+        DragDrop.SetAllowDrop(GraphCanvas, true);
+        DragDrop.AddDragOverHandler(GraphCanvas, GraphCanvas_DragOver);
+        DragDrop.AddDropHandler(GraphCanvas, GraphCanvas_Drop);
         UpdateZoom();
+    }
+
+    internal async void BeginCatalogDrag(PointerEventArgs e, string catalogId)
+    {
+        if (_catalogDragActive || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+        _catalogDragActive = true;
+        try
+        {
+#pragma warning disable CS0618
+            var data = new DataObject();
+            data.Set(CatalogDragFormat, catalogId);
+            await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
+#pragma warning restore CS0618
+        }
+        finally
+        {
+            _catalogDragActive = false;
+        }
     }
 
     internal void Initialize(
@@ -171,6 +197,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             {
                 content.Children.Add(CreatePortBody(configuration, entry));
             }
+            content.Children.Add(CreateOutputFooter(configuration));
         }
         card.Child = content;
         card.PointerPressed += Card_PointerPressed;
@@ -186,13 +213,19 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var labels = new StackPanel { Margin = new Thickness(10, 7) };
-        labels.Children.Add(new TextBlock
+        var nameEditor = new TextBox
         {
             Text = configuration.Name,
             FontWeight = FontWeight.SemiBold,
             Foreground = Brush.Parse("#F3F6FA"),
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            Tag = configuration.Id
+        };
+        nameEditor.PointerPressed += (_, args) => args.Handled = true;
+        nameEditor.LostFocus += NameEditor_LostFocus;
+        labels.Children.Add(nameEditor);
         labels.Children.Add(new TextBlock
         {
             Text = FriendlyNodeType(configuration, entry),
@@ -217,6 +250,46 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         return header;
     }
 
+    private Control CreateOutputFooter(PriceActionWorkspaceConfiguration configuration)
+    {
+        string destination = configuration.Display.IsVisible
+            ? configuration.Display.Kind == IndicatorDisplayKind.NumericSeries
+                ? "OUTPUT · chart series"
+                : "OUTPUT · main chart"
+            : "CALCULATION ONLY · hidden";
+        return new Border
+        {
+            Background = Brush.Parse("#101721"),
+            Padding = new Thickness(9, 5),
+            Child = new TextBlock
+            {
+                Text = destination,
+                FontSize = 9,
+                Foreground = Brush.Parse(configuration.Display.IsVisible
+                    ? "#37C99B"
+                    : "#7F8B9D")
+            }
+        };
+    }
+
+    private void NameEditor_LostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_store is null || sender is not TextBox { Tag: Guid id } editor)
+        {
+            return;
+        }
+        PriceActionWorkspaceConfiguration node = _store.Items.First(item => item.Id == id);
+        string name = editor.Text?.Trim() ?? string.Empty;
+        if (name.Length == 0 || name == node.Name)
+        {
+            editor.Text = node.Name;
+            return;
+        }
+        PushUndo();
+        _store.Update(node with { Name = name });
+        StatusChanged?.Invoke($"Node renamed to {name}.");
+    }
+
     private Control CreatePortBody(
         PriceActionWorkspaceConfiguration configuration,
         PriceActionCatalogEntry entry)
@@ -228,6 +301,23 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         };
         var inputs = new StackPanel { Spacing = 3 };
         var outputs = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Right };
+        string? formula = DescribeFormula(configuration, entry);
+        if (formula is not null)
+        {
+            var formulaText = new TextBlock
+            {
+                Text = formula,
+                FontSize = 10,
+                Foreground = Brush.Parse("#D8E0EA"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(3, 0, 3, 6)
+            };
+            Grid.SetColumnSpan(formulaText, 2);
+            grid.RowDefinitions = new RowDefinitions("Auto,Auto");
+            grid.Children.Add(formulaText);
+            Grid.SetRow(inputs, 1);
+            Grid.SetRow(outputs, 1);
+        }
         foreach (IndicatorPortDefinition input in entry.Inputs)
         {
             inputs.Children.Add(CreatePortButton(configuration.Id, input, isOutput: false));
@@ -334,6 +424,13 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             Background = Brushes.Transparent,
             Tag = new PortReference(nodeId, port.Key, port.ValueType, isOutput)
         };
+        if (!isOutput && _store is not null && !_store.Connections.Any(connection =>
+                connection.TargetConfigurationId == nodeId &&
+                connection.TargetInputKey == port.Key))
+        {
+            button.Background = Brush.Parse("#351C24");
+            button.BorderBrush = Brush.Parse("#7A3345");
+        }
         ToolTip.SetTip(button, $"{label} · {port.ValueType}");
         button.Click += Port_Click;
         return button;
@@ -381,6 +478,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         {
             return;
         }
+        GraphCanvas.Focus();
         bool extend = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         if (!extend)
         {
@@ -548,6 +646,84 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         ZoomText.Text = $"{_zoom:P0} · click output, then input · Ctrl+click selects several";
     }
 
+    private void GraphCanvas_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            SetZoom(_zoom + Math.Sign(e.Delta.Y) * 0.1);
+            e.Handled = true;
+        }
+    }
+
+    private void GraphCanvas_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete)
+        {
+            Delete_Click(null, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            Undo_Click(null, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Y && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            Redo_Click(null, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void GraphCanvas_DragOver(object? sender, DragEventArgs e)
+    {
+#pragma warning disable CS0618
+        e.DragEffects = e.Data.Contains(CatalogDragFormat)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+#pragma warning restore CS0618
+        e.Handled = true;
+    }
+
+    private void GraphCanvas_Drop(object? sender, DragEventArgs e)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+#pragma warning disable CS0618
+        string? catalogId = e.Data.Get(CatalogDragFormat) as string;
+#pragma warning restore CS0618
+        PriceActionCatalogEntry? entry = _catalog.FirstOrDefault(item => item.Id == catalogId);
+        if (entry is null)
+        {
+            return;
+        }
+        try
+        {
+            PushUndo();
+            PriceActionWorkspaceConfiguration added = _store.Add(
+                entry,
+                entry.Parameters.ToDictionary(item => item.Key, item => item.DefaultValue),
+                entry.DefaultDisplay,
+                name: entry.Name);
+            Point position = e.GetPosition(GraphCanvas);
+            _store.UpdateVisual(added.Id, added.Visual! with
+            {
+                X = Math.Max(0, position.X / _zoom - 100),
+                Y = Math.Max(0, position.Y / _zoom - 30)
+            });
+            _selection.Clear();
+            _selection.Add(added.Id);
+            SelectedNodeChanged?.Invoke(added.Id);
+            StatusChanged?.Invoke($"{entry.Name} added to the visual graph.");
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            StatusChanged?.Invoke(exception.Message);
+        }
+        e.Handled = true;
+    }
+
     private PriceActionCatalogEntry Entry(PriceActionWorkspaceConfiguration configuration) =>
         _catalog.First(item => item.Id == configuration.CatalogId);
 
@@ -573,6 +749,42 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             return $"Candle -{barsAgo} · OHLC points";
         }
         return entry.Category;
+    }
+
+    private string? DescribeFormula(
+        PriceActionWorkspaceConfiguration configuration,
+        PriceActionCatalogEntry entry)
+    {
+        if (_store is null || entry.Id != "operator.comparison")
+        {
+            return null;
+        }
+        string ValueFor(string input)
+        {
+            PriceActionWorkspaceConnection? connection = _store.Connections.FirstOrDefault(item =>
+                item.TargetConfigurationId == configuration.Id && item.TargetInputKey == input);
+            if (connection is null)
+            {
+                return input == "left" ? "Value A" : "Value B";
+            }
+            PriceActionWorkspaceConfiguration source = _store.Items.First(item =>
+                item.Id == connection.SourceConfigurationId);
+            return $"{HumanPort(connection.SourceOutputKey)} of {source.Name}";
+        }
+        string operation = configuration.Parameters.TryGetValue("operation", out object? value)
+            ? value?.ToString() switch
+            {
+                "GreaterThan" => ">",
+                "GreaterOrEqual" => "≥",
+                "LessThan" => "<",
+                "LessOrEqual" => "≤",
+                "Equal" => "=",
+                "NotEqual" => "≠",
+                "ApproximatelyEqual" => "≈",
+                _ => "?"
+            }
+            : "?";
+        return $"{ValueFor("left")} {operation} {ValueFor("right")}";
     }
 
     private static string HumanPort(string key) => key switch

@@ -373,6 +373,8 @@ internal sealed partial class PriceActionManagerWindow : Window
                 ToolTip.SetTip(button, entry.Description);
                 button.Click += (_, _) => SelectCatalogEntry(entry);
                 button.DoubleTapped += (_, _) => AddCatalogEntryToCanvas(entry);
+                button.PointerMoved += (_, args) =>
+                    VisualNodeCanvas.BeginCatalogDrag(args, entry.Id);
                 ToolTip.SetTip(button, $"{entry.Description}\nDouble-click to add it to the visual graph.");
                 CatalogGroupPanel.Children.Add(button);
             }
