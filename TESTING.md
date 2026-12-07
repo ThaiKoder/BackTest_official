@@ -446,8 +446,8 @@ tests superficiels.
 
 ## État de référence du 7 décembre 2026
 
-- 523 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ quatorze secondes hors compilation.
+- 526 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ quinze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

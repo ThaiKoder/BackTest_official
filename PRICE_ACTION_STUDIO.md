@@ -31,6 +31,10 @@ sa phrase complète, par exemple `Low of Current > High of Candle -2`. Le nom d'
 carte est directement éditable dans son en-tête ; `Ctrl` + molette règle le zoom
 et les raccourcis `Ctrl+Z`, `Ctrl+Y` et `Suppr` pilotent le canvas.
 
+La sortie indiquée dans le pied de chaque carte utilise le même adaptateur que
+la liste des indicateurs : toute modification du canvas reconstruit donc le
+runtime existant et met à jour le graphique sans moteur de calcul parallèle.
+
 ## Rectangle basé sur les bougies précédentes
 
 1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.
