@@ -139,6 +139,7 @@ indépendants d'Avalonia :
 | `SavedPriceActionWorkspace`, `PriceActionWorkspacePersistence` | `BacktestApp/Controls/PriceActionWorkspacePersistence.cs` | Conserver une bibliothèque locale versionnée de documents Price Action, écrire atomiquement et désigner la configuration restaurée au démarrage. |
 | `PriceActionRenderPoint`, `PriceActionRenderItem`, `PriceActionGraphIndicatorAdapter` | `BacktestApp/Indicators/PriceActionGraphIndicatorAdapter.cs` | Adapter les sorties publiées aux treize rendus `IGraphIndicator`, avec filtrage provisoire/confirmé/invalidé et aucun calcul métier dans le rendu. |
 | `PriceActionWorkspacePreview`, `PriceActionWorkspaceRuntime` | `BacktestApp/Indicators/PriceActionWorkspaceRuntime.cs` | Exécuter incrémentalement le graphe sûr avant le rendu, convertir toutes les sorties affichables, publier les composites et borner événements/objets conservés. |
+| `PriceActionWorkspaceGraph` | `BacktestApp/Indicators/PriceActionWorkspaceGraph.cs` | Isoler le store, le runtime et les adaptateurs d'une combinaison Price Action sauvegardée afin que plusieurs graphes puissent être calculés et rendus simultanément. |
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher les composants/presets, éditer paramètres et affichage, relier les ports, dupliquer/valider/prévisualiser le graphe et gérer son JSON versionné. |
 
 ### Types existants enregistrés

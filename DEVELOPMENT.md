@@ -176,6 +176,13 @@ active. `Save` met à jour l'entrée courante tandis que `Save as new` attribue 
 nouvel identifiant au même graphe : plusieurs combinaisons nommées peuvent donc
 coexister dans la bibliothèque sans que l'enregistrement suivant écrase le
 précédent.
+Le menu `Indicateurs` utilise des cases à cocher : les indicateurs standards et
+plusieurs combinaisons Price Action peuvent être activés ou désactivés sans
+fermer le menu. Chaque combinaison Price Action active possède son propre
+`PriceActionWorkspaceGraph`, donc ses nœuds, son runtime et ses adaptateurs ne
+remplacent pas ceux des autres. La sélection multiple est persistée et restaurée
+au démarrage. La croix de la liste active désactive seulement l'indicateur ; la
+poubelle du menu supprime explicitement la sauvegarde Price Action.
 
 Le chemin critique incrémental indexe les connexions entrantes par nœud et les
 configurations par identifiant. Le catalogue UI est construit une seule fois.

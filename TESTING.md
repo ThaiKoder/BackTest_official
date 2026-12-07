@@ -396,6 +396,9 @@ entrées de sessions.
 Elle vérifie également le renommage immédiat dans la liste active et l'action
 `Save as new`, qui conserve deux combinaisons possédant des identifiants distincts
 tout en sélectionnant la plus récente pour le prochain démarrage.
+Un scénario charge aussi deux combinaisons Price Action simultanément, vérifie
+leurs deux entrées actives, en désactive une et contrôle que cette sélection
+multiple est conservée dans la bibliothèque.
 La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
 `session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
 stable sans rectangles superposés et la validation de la limite historique.
@@ -431,7 +434,7 @@ tests superficiels.
 
 ## État de référence du 7 décembre 2026
 
-- 515 réussis, 0 échoué, 0 ignoré.
+- 516 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ douze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

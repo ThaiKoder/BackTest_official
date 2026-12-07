@@ -7,6 +7,8 @@ using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Indicators;
 using DatasetTool;
+using LucideAvalonia;
+using LucideAvalonia.Enum;
 using MarketData.Core;
 using System;
 using System.Collections.Generic;
@@ -41,6 +43,9 @@ namespace BacktestApp.Views
             _priceActionGraphIndicators = [];
         private readonly PriceActionWorkspaceRuntime _priceActionRuntime = new();
         private readonly PriceActionWorkspacePersistence _priceActionPersistence;
+        private readonly HashSet<Guid> _selectedPriceActionWorkspaceIds = [];
+        private readonly Dictionary<Guid, PriceActionWorkspaceGraph>
+            _activeSavedPriceActionGraphs = [];
         private Guid? _activePriceActionWorkspaceId;
         private PriceActionManagerWindow? _priceActionManager;
         private StrategyDefinition? _activeStrategy;
@@ -66,6 +71,8 @@ namespace BacktestApp.Views
         internal PriceActionWorkspaceRuntime Test_PriceActionRuntime => _priceActionRuntime;
         internal IReadOnlyList<SavedPriceActionWorkspace> Test_SavedPriceActionWorkspaces =>
             _priceActionPersistence.LoadAll();
+        internal IReadOnlyCollection<Guid> Test_SelectedPriceActionWorkspaceIds =>
+            _selectedPriceActionWorkspaceIds;
 
         public MainWindow()
             : this(Path.Combine("data", "bin"), null, null)
@@ -915,21 +922,25 @@ namespace BacktestApp.Views
             foreach (ChartIndicatorDefinition definition in
                      ChartIndicatorCatalog.Definitions)
             {
-                var button = new Button
+                var toggle = new CheckBox
                 {
                     Content = definition.Name,
-                    HorizontalContentAlignment =
-                        Avalonia.Layout.HorizontalAlignment.Left,
                     MinWidth = 230,
-                    IsEnabled = !_activeIndicatorKeys.Contains(definition.Key)
+                    IsChecked = _activeIndicatorKeys.Contains(definition.Key),
+                    Padding = new Thickness(8, 5)
                 };
-                button.Classes.Add("terminal-action");
-                button.Click += (_, _) =>
+                toggle.Click += (_, _) =>
                 {
-                    ActivateIndicator(definition.Key);
-                    flyout.Hide();
+                    if (toggle.IsChecked == true)
+                    {
+                        ActivateIndicator(definition.Key);
+                    }
+                    else
+                    {
+                        RemoveIndicator(definition.Key);
+                    }
                 };
-                items.Children.Add(button);
+                items.Children.Add(toggle);
             }
 
             IReadOnlyList<SavedPriceActionWorkspace> savedWorkspaces =
@@ -946,26 +957,32 @@ namespace BacktestApp.Views
             }
             foreach (SavedPriceActionWorkspace workspace in savedWorkspaces)
             {
-                var activate = new Button
+                var toggle = new CheckBox
                 {
                     Content = workspace.Name,
-                    HorizontalContentAlignment =
-                        Avalonia.Layout.HorizontalAlignment.Left,
                     MinWidth = 180,
-                    IsEnabled = _activePriceActionWorkspaceId != workspace.Id ||
-                                _priceActionConfigurations.Items.Count == 0
+                    IsChecked = _selectedPriceActionWorkspaceIds.Contains(workspace.Id),
+                    Padding = new Thickness(8, 5)
                 };
-                activate.Classes.Add("terminal-action");
-                activate.Click += (_, _) =>
+                toggle.Click += (_, _) =>
                 {
-                    ActivateSavedPriceActionWorkspace(workspace);
-                    flyout.Hide();
+                    SetSavedPriceActionWorkspaceSelected(
+                        workspace,
+                        toggle.IsChecked == true);
                 };
                 var delete = new Button
                 {
-                    Content = "Delete",
+                    Content = new Lucide
+                    {
+                        Icon = LucideIconNames.Trash2,
+                        Width = 14,
+                        Height = 14,
+                        StrokeThickness = 1.5
+                    },
                     Tag = workspace.Id,
-                    MinWidth = 54
+                    Width = 30,
+                    Height = 28,
+                    Padding = new Thickness(0)
                 };
                 delete.Classes.Add("terminal-action");
                 AutomationProperties.SetName(
@@ -980,7 +997,7 @@ namespace BacktestApp.Views
                 {
                     ColumnDefinitions = new ColumnDefinitions("*,Auto")
                 };
-                row.Children.Add(activate);
+                row.Children.Add(toggle);
                 Grid.SetColumn(delete, 1);
                 row.Children.Add(delete);
                 items.Children.Add(row);
@@ -1028,11 +1045,17 @@ namespace BacktestApp.Views
             _priceActionManager.WorkspaceSaved += workspace =>
             {
                 _activePriceActionWorkspaceId = workspace.Id;
+                _selectedPriceActionWorkspaceIds.Add(workspace.Id);
+                SynchronizeActiveSavedPriceActionGraphs();
+                ApplyGraphIndicators();
                 RefreshActiveIndicatorViews();
             };
             _priceActionManager.WorkspaceReset += () =>
             {
                 _activePriceActionWorkspaceId = null;
+                _selectedPriceActionWorkspaceIds.Clear();
+                _activeSavedPriceActionGraphs.Clear();
+                ApplyGraphIndicators();
                 RefreshActiveIndicatorViews();
             };
             _priceActionManager.Closed += (_, _) => _priceActionManager = null;
@@ -1064,12 +1087,22 @@ namespace BacktestApp.Views
 
         private void RemoveIndicator(string key)
         {
-            if (string.Equals(key, "price-action-studio", StringComparison.Ordinal))
+            if (string.Equals(key, "price-action-draft", StringComparison.Ordinal))
             {
-                _priceActionPersistence.ClearStartup();
                 _activePriceActionWorkspaceId = null;
                 _priceActionConfigurations.Reset();
+                ApplyGraphIndicators();
                 RefreshActiveIndicatorViews();
+                return;
+            }
+            if (TryParsePriceActionIndicatorKey(key, out Guid workspaceId))
+            {
+                SavedPriceActionWorkspace? workspace = _priceActionPersistence.LoadAll()
+                    .FirstOrDefault(item => item.Id == workspaceId);
+                if (workspace is not null)
+                {
+                    SetSavedPriceActionWorkspaceSelected(workspace, false);
+                }
                 return;
             }
             ChartIndicatorDefinition? definition = ChartIndicatorCatalog.Find(key);
@@ -1101,17 +1134,18 @@ namespace BacktestApp.Views
                 .Where(definition => definition.Placement == ChartIndicatorPlacement.Chart)
                 .Select(definition => _activeGraphIndicators.GetValueOrDefault(definition.Key))
                 .OfType<IGraphIndicator>();
-            IEnumerable<IGraphIndicator> priceAction = _priceActionConfigurations.Items.Count == 0
+            TimeSpan timeframe = CandleIntervalSpec.TryParseSlug(
+                    _activeTimeframeSlug,
+                    out CandleIntervalSpec interval)
+                ? TimeSpan.FromSeconds(interval.Seconds)
+                : TimeSpan.FromMinutes(1);
+            bool renderEditor = ShouldRenderEditorPriceActionWorkspace();
+            IEnumerable<IGraphIndicator> editor = !renderEditor
                 ? []
                 : new IGraphIndicator[] { _priceActionRuntime }
                     .Concat(_priceActionGraphIndicators.Values);
-            if (_priceActionConfigurations.Items.Count > 0)
+            if (renderEditor)
             {
-                TimeSpan timeframe = CandleIntervalSpec.TryParseSlug(
-                        _activeTimeframeSlug,
-                        out CandleIntervalSpec interval)
-                    ? TimeSpan.FromSeconds(interval.Seconds)
-                    : TimeSpan.FromMinutes(1);
                 _priceActionRuntime.Configure(
                     _priceActionConfigurations.Items,
                     _priceActionConfigurations.Connections,
@@ -1121,7 +1155,14 @@ namespace BacktestApp.Views
                     NqFuturesContract.TickSizeFixed /
                     (decimal)MarketDataFormat.FixedPointScale);
             }
-            _chart.SetGraphIndicators(standard.Concat(priceAction));
+            foreach (PriceActionWorkspaceGraph graph in
+                     _activeSavedPriceActionGraphs.Values)
+            {
+                graph.Configure(timeframe);
+            }
+            IEnumerable<IGraphIndicator> saved = _activeSavedPriceActionGraphs.Values
+                .SelectMany(graph => graph.Indicators);
+            _chart.SetGraphIndicators(standard.Concat(editor).Concat(saved));
         }
 
 
@@ -1170,12 +1211,18 @@ namespace BacktestApp.Views
                     definition.Placement == ChartIndicatorPlacement.Chart &&
                     _activeIndicatorKeys.Contains(definition.Key))
                 .Select(definition => (definition.Key, definition.Name));
-            if (_priceActionConfigurations.Items.Count > 0)
+            if (_priceActionConfigurations.Items.Count > 0 &&
+                ShouldRenderEditorPriceActionWorkspace())
             {
                 chartItems = chartItems.Append((
-                    "price-action-studio",
+                    _activePriceActionWorkspaceId is Guid currentId
+                        ? PriceActionIndicatorKey(currentId)
+                        : "price-action-draft",
                     _priceActionConfigurations.DocumentName));
             }
+            chartItems = chartItems.Concat(_activeSavedPriceActionGraphs.Values
+                .OrderBy(graph => graph.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(graph => (PriceActionIndicatorKey(graph.Id), graph.Name)));
             ChartActiveIndicators.SetItems(chartItems);
             PanelActiveIndicators.SetItems(ChartIndicatorCatalog.Definitions
                 .Where(definition =>
@@ -1194,6 +1241,12 @@ namespace BacktestApp.Views
                 .First(item => item.Id == id);
             ActivateSavedPriceActionWorkspace(workspace);
         }
+        internal void Test_SetSavedPriceActionWorkspaceSelected(Guid id, bool isSelected)
+        {
+            SavedPriceActionWorkspace workspace = _priceActionPersistence.LoadAll()
+                .First(item => item.Id == id);
+            SetSavedPriceActionWorkspaceSelected(workspace, isSelected);
+        }
         internal void Test_DeleteSavedPriceActionWorkspace(Guid id) =>
             DeleteSavedPriceActionWorkspace(id);
 
@@ -1202,11 +1255,20 @@ namespace BacktestApp.Views
         {
             try
             {
-                SavedPriceActionWorkspace? workspace = _priceActionPersistence.LoadStartup();
-                if (workspace is not null)
+                IReadOnlyList<SavedPriceActionWorkspace> active =
+                    _priceActionPersistence.LoadActive();
+                SavedPriceActionWorkspace? workspace = _priceActionPersistence.LoadStartup() ??
+                    active.FirstOrDefault();
+                foreach (SavedPriceActionWorkspace selected in active)
+                {
+                    _selectedPriceActionWorkspaceIds.Add(selected.Id);
+                }
+                if (workspace is not null &&
+                    _selectedPriceActionWorkspaceIds.Contains(workspace.Id))
                 {
                     ImportPriceActionWorkspace(workspace);
                 }
+                SynchronizeActiveSavedPriceActionGraphs();
             }
             catch (Exception exception) when (
                 exception is IOException or UnauthorizedAccessException or
@@ -1238,8 +1300,30 @@ namespace BacktestApp.Views
 
         private void ActivateSavedPriceActionWorkspace(SavedPriceActionWorkspace workspace)
         {
-            ImportPriceActionWorkspace(workspace);
-            _priceActionPersistence.SelectStartup(workspace.Id);
+            SetSavedPriceActionWorkspaceSelected(workspace, true);
+        }
+
+
+        private void SetSavedPriceActionWorkspaceSelected(
+            SavedPriceActionWorkspace workspace,
+            bool isSelected)
+        {
+            _priceActionPersistence.SetActive(workspace.Id, isSelected);
+            if (isSelected)
+            {
+                _selectedPriceActionWorkspaceIds.Add(workspace.Id);
+                if (_activePriceActionWorkspaceId != workspace.Id)
+                {
+                    _activeSavedPriceActionGraphs[workspace.Id] =
+                        PriceActionWorkspaceGraph.Create(workspace);
+                }
+            }
+            else
+            {
+                _selectedPriceActionWorkspaceIds.Remove(workspace.Id);
+                _activeSavedPriceActionGraphs.Remove(workspace.Id);
+            }
+            ApplyGraphIndicators();
             RefreshActiveIndicatorViews();
         }
 
@@ -1261,12 +1345,53 @@ namespace BacktestApp.Views
             {
                 return;
             }
+            _selectedPriceActionWorkspaceIds.Remove(id);
+            _activeSavedPriceActionGraphs.Remove(id);
             if (_activePriceActionWorkspaceId == id)
             {
                 _activePriceActionWorkspaceId = null;
                 _priceActionConfigurations.Reset();
             }
+            ApplyGraphIndicators();
             RefreshActiveIndicatorViews();
+        }
+
+
+        private bool ShouldRenderEditorPriceActionWorkspace() =>
+            _priceActionConfigurations.Items.Count > 0 &&
+            (_activePriceActionWorkspaceId is null ||
+             _selectedPriceActionWorkspaceIds.Contains(
+                 _activePriceActionWorkspaceId.Value));
+
+
+        private void SynchronizeActiveSavedPriceActionGraphs()
+        {
+            IReadOnlyDictionary<Guid, SavedPriceActionWorkspace> saved =
+                _priceActionPersistence.LoadAll().ToDictionary(item => item.Id);
+            _activeSavedPriceActionGraphs.Clear();
+            foreach (Guid id in _selectedPriceActionWorkspaceIds)
+            {
+                if (id != _activePriceActionWorkspaceId &&
+                    saved.TryGetValue(id, out SavedPriceActionWorkspace? workspace))
+                {
+                    _activeSavedPriceActionGraphs.Add(
+                        id,
+                        PriceActionWorkspaceGraph.Create(workspace));
+                }
+            }
+        }
+
+
+        private static string PriceActionIndicatorKey(Guid id) =>
+            $"price-action:{id:N}";
+
+
+        private static bool TryParsePriceActionIndicatorKey(string key, out Guid id)
+        {
+            const string prefix = "price-action:";
+            id = Guid.Empty;
+            return key.StartsWith(prefix, StringComparison.Ordinal) &&
+                   Guid.TryParseExact(key[prefix.Length..], "N", out id);
         }
 
 

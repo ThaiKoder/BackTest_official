@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Views;
 using DatasetToolTest.TestInfrastructure;
+using System.Text.Json.Nodes;
 
 namespace TestUnit_DatasetTool.BackTestApp.Views;
 
@@ -34,6 +35,11 @@ public sealed class PriceActionWorkspacePersistenceTests
 
         Assert.Equal(saved, Assert.Single(reloaded.LoadAll()));
         Assert.Equal(saved.Id, reloaded.LoadStartup()!.Id);
+        string libraryPath = Path.Combine(directory, "price-action-workspaces.json");
+        JsonObject legacyLibrary = JsonNode.Parse(File.ReadAllText(libraryPath))!.AsObject();
+        legacyLibrary.Remove("activeWorkspaceIds");
+        File.WriteAllText(libraryPath, legacyLibrary.ToJsonString());
+        Assert.Equal(saved.Id, Assert.Single(reloaded.LoadActive()).Id);
 
         string updatedJson = PriceActionWorkspaceDocumentSerializer.Export(
             store,
@@ -163,6 +169,71 @@ public sealed class PriceActionWorkspacePersistenceTests
         {
             manager.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void Multiple_Saved_Workspaces_Can_Be_Selected_And_Restored_Together()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
+        string directory = Path.Combine(data.DirectoryPath, "price-action-library");
+        var persistence = new PriceActionWorkspacePersistence(directory);
+        SavedPriceActionWorkspace first = SaveWorkspace(
+            persistence,
+            CreateStore(),
+            "First combination");
+        SavedPriceActionWorkspace second = SaveWorkspace(
+            persistence,
+            CreateStore(),
+            "Second combination");
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, null, directory);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(2, window.Test_SelectedPriceActionWorkspaceIds.Count);
+            Assert.Equal(
+                ["First combination", "Second combination"],
+                window.FindControl<ActiveIndicatorListControl>(
+                    "ChartActiveIndicators")!.Test_ItemNames.Order().ToArray());
+
+            window.Test_SetSavedPriceActionWorkspaceSelected(first.Id, false);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.DoesNotContain(first.Id, window.Test_SelectedPriceActionWorkspaceIds);
+            Assert.Contains(second.Id, window.Test_SelectedPriceActionWorkspaceIds);
+            Assert.Equal(
+                ["Second combination"],
+                window.FindControl<ActiveIndicatorListControl>(
+                    "ChartActiveIndicators")!.Test_ItemNames);
+            Assert.Equal(second.Id, Assert.Single(persistence.LoadActive()).Id);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    private static SavedPriceActionWorkspace SaveWorkspace(
+        PriceActionWorkspacePersistence persistence,
+        PriceActionConfigurationStore store,
+        string name)
+    {
+        string json = PriceActionWorkspaceDocumentSerializer.Export(
+            store,
+            PriceActionWorkspaceCatalog.CreateDefault(),
+            name,
+            string.Empty);
+        return persistence.Save(
+            store.DocumentId,
+            store.DocumentName,
+            store.DocumentDescription,
+            json);
     }
 
     private static PriceActionConfigurationStore CreateStore()

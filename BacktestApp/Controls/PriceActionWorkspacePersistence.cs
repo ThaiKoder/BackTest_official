@@ -47,6 +47,16 @@ internal sealed class PriceActionWorkspacePersistence
             : null;
     }
 
+    internal IReadOnlyList<SavedPriceActionWorkspace> LoadActive()
+    {
+        LibraryDocument library = ReadLibrary();
+        HashSet<Guid> activeIds = ActiveIds(library);
+        return library.Workspaces
+            .Where(workspace => activeIds.Contains(workspace.Id))
+            .OrderBy(workspace => workspace.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     internal SavedPriceActionWorkspace Save(
         Guid id,
         string name,
@@ -79,6 +89,10 @@ internal sealed class PriceActionWorkspacePersistence
             library.Workspaces.Add(saved);
         }
         library.StartupWorkspaceId = id;
+        if (!library.ActiveWorkspaceIds.Contains(id))
+        {
+            library.ActiveWorkspaceIds.Add(id);
+        }
         WriteLibrary(library);
         return saved;
     }
@@ -91,9 +105,11 @@ internal sealed class PriceActionWorkspacePersistence
         {
             return false;
         }
+        library.ActiveWorkspaceIds.RemoveAll(activeId => activeId == id);
         if (library.StartupWorkspaceId == id)
         {
-            library.StartupWorkspaceId = null;
+            Guid fallback = library.ActiveWorkspaceIds.LastOrDefault();
+            library.StartupWorkspaceId = fallback == Guid.Empty ? null : fallback;
         }
         WriteLibrary(library);
         return true;
@@ -111,17 +127,43 @@ internal sealed class PriceActionWorkspacePersistence
             return;
         }
         library.StartupWorkspaceId = id;
+        if (!library.ActiveWorkspaceIds.Contains(id))
+        {
+            library.ActiveWorkspaceIds.Add(id);
+        }
+        WriteLibrary(library);
+    }
+
+    internal void SetActive(Guid id, bool isActive)
+    {
+        LibraryDocument library = ReadLibrary();
+        if (library.Workspaces.All(workspace => workspace.Id != id))
+        {
+            throw new KeyNotFoundException("Unknown saved Price Action workspace.");
+        }
+        library.ActiveWorkspaceIds.RemoveAll(activeId => activeId == id);
+        if (isActive)
+        {
+            library.ActiveWorkspaceIds.Add(id);
+            library.StartupWorkspaceId = id;
+        }
+        else if (library.StartupWorkspaceId == id)
+        {
+            Guid fallback = library.ActiveWorkspaceIds.LastOrDefault();
+            library.StartupWorkspaceId = fallback == Guid.Empty ? null : fallback;
+        }
         WriteLibrary(library);
     }
 
     internal void ClearStartup()
     {
         LibraryDocument library = ReadLibrary();
-        if (library.StartupWorkspaceId is null)
+        if (library.StartupWorkspaceId is null && library.ActiveWorkspaceIds.Count == 0)
         {
             return;
         }
         library.StartupWorkspaceId = null;
+        library.ActiveWorkspaceIds.Clear();
         WriteLibrary(library);
     }
 
@@ -129,7 +171,7 @@ internal sealed class PriceActionWorkspacePersistence
     {
         if (!File.Exists(_libraryPath))
         {
-            return new LibraryDocument(CurrentSchemaVersion, null, []);
+            return new LibraryDocument(CurrentSchemaVersion, null, [], []);
         }
 
         string json = File.ReadAllText(_libraryPath);
@@ -152,7 +194,18 @@ internal sealed class PriceActionWorkspacePersistence
                 $"Unsupported Price Action library schema {library.SchemaVersion}.");
         }
         library.Workspaces ??= [];
+        library.ActiveWorkspaceIds ??= [];
         return library;
+    }
+
+    private static HashSet<Guid> ActiveIds(LibraryDocument library)
+    {
+        var ids = library.ActiveWorkspaceIds.ToHashSet();
+        if (ids.Count == 0 && library.StartupWorkspaceId is Guid startupId)
+        {
+            ids.Add(startupId);
+        }
+        return ids;
     }
 
     private void WriteLibrary(LibraryDocument library)
@@ -168,15 +221,18 @@ internal sealed class PriceActionWorkspacePersistence
         public LibraryDocument(
             int schemaVersion,
             Guid? startupWorkspaceId,
-            List<SavedPriceActionWorkspace> workspaces)
+            List<SavedPriceActionWorkspace> workspaces,
+            List<Guid>? activeWorkspaceIds = null)
         {
             SchemaVersion = schemaVersion;
             StartupWorkspaceId = startupWorkspaceId;
             Workspaces = workspaces;
+            ActiveWorkspaceIds = activeWorkspaceIds ?? [];
         }
 
         public int SchemaVersion { get; set; }
         public Guid? StartupWorkspaceId { get; set; }
         public List<SavedPriceActionWorkspace> Workspaces { get; set; }
+        public List<Guid> ActiveWorkspaceIds { get; set; }
     }
 }
