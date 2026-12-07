@@ -399,6 +399,8 @@ tout en sélectionnant la plus récente pour le prochain démarrage.
 Un scénario charge aussi deux combinaisons Price Action simultanément, vérifie
 leurs deux entrées actives, en désactive une et contrôle que cette sélection
 multiple est conservée dans la bibliothèque.
+La compilation XAML garantit que ces choix utilisent le style terminal des
+`ToggleButton` sans exposer de contrôle `CheckBox`.
 La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
 `session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
 stable sans rectangles superposés et la validation de la limite historique.

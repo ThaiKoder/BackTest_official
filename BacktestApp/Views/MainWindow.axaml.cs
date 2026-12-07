@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -922,13 +923,13 @@ namespace BacktestApp.Views
             foreach (ChartIndicatorDefinition definition in
                      ChartIndicatorCatalog.Definitions)
             {
-                var toggle = new CheckBox
+                var toggle = new ToggleButton
                 {
                     Content = definition.Name,
                     MinWidth = 230,
-                    IsChecked = _activeIndicatorKeys.Contains(definition.Key),
-                    Padding = new Thickness(8, 5)
+                    IsChecked = _activeIndicatorKeys.Contains(definition.Key)
                 };
+                toggle.Classes.Add("indicator-choice");
                 toggle.Click += (_, _) =>
                 {
                     if (toggle.IsChecked == true)
@@ -957,13 +958,13 @@ namespace BacktestApp.Views
             }
             foreach (SavedPriceActionWorkspace workspace in savedWorkspaces)
             {
-                var toggle = new CheckBox
+                var toggle = new ToggleButton
                 {
                     Content = workspace.Name,
                     MinWidth = 180,
-                    IsChecked = _selectedPriceActionWorkspaceIds.Contains(workspace.Id),
-                    Padding = new Thickness(8, 5)
+                    IsChecked = _selectedPriceActionWorkspaceIds.Contains(workspace.Id)
                 };
+                toggle.Classes.Add("indicator-choice");
                 toggle.Click += (_, _) =>
                 {
                     SetSavedPriceActionWorkspaceSelected(
@@ -984,7 +985,7 @@ namespace BacktestApp.Views
                     Height = 28,
                     Padding = new Thickness(0)
                 };
-                delete.Classes.Add("terminal-action");
+                delete.Classes.Add("terminal-icon");
                 AutomationProperties.SetName(
                     delete,
                     $"Delete Price Action indicator {workspace.Name}");
