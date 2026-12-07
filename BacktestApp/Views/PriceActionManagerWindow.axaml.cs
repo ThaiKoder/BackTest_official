@@ -252,8 +252,26 @@ internal sealed partial class PriceActionManagerWindow : Window
 
     private void SaveWorkspaceButton_Click(object? sender, RoutedEventArgs e)
     {
+        SaveWorkspace(asNew: false);
+    }
+
+    private void SaveWorkspaceAsNewButton_Click(object? sender, RoutedEventArgs e)
+    {
+        SaveWorkspace(asNew: true);
+    }
+
+    private void SaveWorkspace(bool asNew)
+    {
         try
         {
+            if (asNew)
+            {
+                _ = ExportWorkspaceJson();
+                _store.SetDocumentMetadata(
+                    Guid.NewGuid(),
+                    WorkspaceNameBox.Text ?? string.Empty,
+                    WorkspaceDescriptionBox.Text ?? string.Empty);
+            }
             string json = ExportWorkspaceJson();
             _store.SaveDocument(json);
             SavedPriceActionWorkspace? saved = _persistence?.Save(
@@ -267,8 +285,12 @@ internal sealed partial class PriceActionManagerWindow : Window
                 WorkspaceSaved?.Invoke(saved);
             }
             SetStatus(_persistence is null
-                ? "Workspace saved for this application session."
-                : "Workspace saved and selected for startup.");
+                ? asNew
+                    ? "New indicator saved for this application session."
+                    : "Workspace saved for this application session."
+                : asNew
+                    ? "New indicator saved and selected for startup."
+                    : "Workspace saved and selected for startup.");
         }
         catch (Exception exception) when (
             exception is ArgumentException or InvalidOperationException or
@@ -276,6 +298,19 @@ internal sealed partial class PriceActionManagerWindow : Window
         {
             SetStatus(exception.Message);
         }
+    }
+
+    private void WorkspaceMetadataBox_TextChanged(object? sender, TextChangedEventArgs e)
+    {
+        string name = WorkspaceNameBox.Text?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            return;
+        }
+        _store.SetDocumentMetadata(
+            _store.DocumentId,
+            name,
+            WorkspaceDescriptionBox.Text ?? string.Empty);
     }
 
     private void ResetWorkspaceButton_Click(object? sender, RoutedEventArgs e)

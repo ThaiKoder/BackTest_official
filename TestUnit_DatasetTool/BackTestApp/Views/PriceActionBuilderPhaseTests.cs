@@ -134,6 +134,7 @@ public sealed class PriceActionBuilderPhaseTests
             Assert.NotNull(manager.FindControl<Button>("ImportJsonButton"));
             Assert.NotNull(manager.FindControl<Button>("ExportJsonButton"));
             Assert.NotNull(manager.FindControl<Button>("SaveWorkspaceButton"));
+            Assert.NotNull(manager.FindControl<Button>("SaveWorkspaceAsNewButton"));
             Assert.NotNull(manager.FindControl<TextBox>("NodeNameBox"));
             Assert.NotNull(manager.FindControl<TextBox>("DisplayTextBox"));
             Assert.NotNull(manager.FindControl<ComboBox>("DisplayOutputCombo"));

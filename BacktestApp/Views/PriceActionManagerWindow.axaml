@@ -160,9 +160,23 @@
                      TextWrapping="Wrap"
                      Foreground="{DynamicResource Color.Text.Secondary}" />
 
+          <TextBlock Text="CUSTOM INDICATOR" Classes="section-title" Margin="0,5,0,0" />
+          <Grid ColumnDefinitions="100,*">
+            <TextBlock Text="Indicator name" VerticalAlignment="Center" />
+            <TextBox x:Name="WorkspaceNameBox"
+                     Grid.Column="1"
+                     Watermark="Name shown in the indicator list"
+                     TextChanged="WorkspaceMetadataBox_TextChanged"
+                     AutomationProperties.Name="Custom indicator name" />
+          </Grid>
+          <Grid ColumnDefinitions="100,*">
+            <TextBlock Text="Description" VerticalAlignment="Center" />
+            <TextBox x:Name="WorkspaceDescriptionBox"
+                     Grid.Column="1"
+                     Watermark="Optional description"
+                     TextChanged="WorkspaceMetadataBox_TextChanged" />
+          </Grid>
           <TextBlock Text="VERSIONED JSON" Classes="section-title" Margin="0,5,0,0" />
-          <TextBox x:Name="WorkspaceNameBox" Watermark="Custom indicator name" />
-          <TextBox x:Name="WorkspaceDescriptionBox" Watermark="Description" />
           <TextBox x:Name="WorkspaceJsonBox"
                    AcceptsReturn="True"
                    TextWrapping="NoWrap"
@@ -181,6 +195,10 @@
                     Content="Save"
                     Margin="0,0,6,0"
                     Click="SaveWorkspaceButton_Click" />
+            <Button x:Name="SaveWorkspaceAsNewButton"
+                    Content="Save as new"
+                    Margin="0,0,6,0"
+                    Click="SaveWorkspaceAsNewButton_Click" />
             <Button x:Name="ResetWorkspaceButton"
                     Content="Reset"
                     Click="ResetWorkspaceButton_Click" />

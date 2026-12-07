@@ -139,10 +139,14 @@ namespace BacktestApp.Views
             WorkspaceStrategyBuilder.StrategyCreated += StrategyBuilder_StrategyCreated;
             WorkspaceStrategyBuilder.StrategyReset += StrategyBuilder_StrategyReset;
             _priceActionConfigurations.Changed += PriceActionConfigurations_Changed;
+            _priceActionConfigurations.DocumentMetadataChanged +=
+                PriceActionDocumentMetadata_Changed;
             LoadStartupPriceActionWorkspace();
             Closing += (_, _) =>
             {
                 _priceActionConfigurations.Changed -= PriceActionConfigurations_Changed;
+                _priceActionConfigurations.DocumentMetadataChanged -=
+                    PriceActionDocumentMetadata_Changed;
                 _bottomWorkspace.Dispose();
                 _chartIndicatorWorkspace.Dispose();
                 CvdChart.Dispose();
@@ -1153,6 +1157,10 @@ namespace BacktestApp.Views
             ApplyGraphIndicators();
             RefreshActiveIndicatorViews();
         }
+
+
+        private void PriceActionDocumentMetadata_Changed(object? sender, EventArgs e) =>
+            RefreshActiveIndicatorViews();
 
 
         private void RefreshActiveIndicatorViews()

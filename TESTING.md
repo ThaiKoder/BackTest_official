@@ -393,6 +393,9 @@ La persistance du studio vérifie l'ajout, la mise à jour, la restauration au
 démarrage, le reset non destructif et la suppression depuis la bibliothèque des
 indicateurs. Le catalogue historique vérifie aussi l'absence des cinq anciennes
 entrées de sessions.
+Elle vérifie également le renommage immédiat dans la liste active et l'action
+`Save as new`, qui conserve deux combinaisons possédant des identifiants distincts
+tout en sélectionnant la plus récente pour le prochain démarrage.
 La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
 `session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
 stable sans rectangles superposés et la validation de la limite historique.

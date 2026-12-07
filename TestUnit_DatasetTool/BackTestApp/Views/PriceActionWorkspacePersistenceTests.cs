@@ -88,6 +88,16 @@ public sealed class PriceActionWorkspacePersistenceTests
             Assert.Equal(saved.Id, Assert.Single(
                 window.Test_SavedPriceActionWorkspaces).Id);
 
+            window.Test_OpenPriceActionManager();
+            Dispatcher.UIThread.RunJobs();
+            window.Test_PriceActionManager!.FindControl<TextBox>(
+                "WorkspaceNameBox")!.Text = "Renamed startup indicator";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(
+                "Renamed startup indicator",
+                window.FindControl<ActiveIndicatorListControl>(
+                    "ChartActiveIndicators")!.Test_ItemNames);
+
             window.Test_DeleteSavedPriceActionWorkspace(saved.Id);
             Dispatcher.UIThread.RunJobs();
 
@@ -126,6 +136,20 @@ public sealed class PriceActionWorkspacePersistenceTests
             Assert.NotNull(persistence.LoadStartup());
             Assert.NotNull(store.SavedDocumentJson);
 
+            Guid firstId = Assert.Single(persistence.LoadAll()).Id;
+            manager.FindControl<TextBox>("WorkspaceNameBox")!.Text = "Second combination";
+            manager.FindControl<Button>("SaveWorkspaceAsNewButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            SavedPriceActionWorkspace[] saved = persistence.LoadAll().ToArray();
+            Assert.Equal(2, saved.Length);
+            Assert.Contains(saved, item => item.Id == firstId && item.Name == "Saved HH");
+            SavedPriceActionWorkspace second = Assert.Single(saved, item =>
+                item.Name == "Second combination");
+            Assert.NotEqual(firstId, second.Id);
+            Assert.Equal(second.Id, persistence.LoadStartup()!.Id);
+
             manager.FindControl<Button>("ResetWorkspaceButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
@@ -133,7 +157,7 @@ public sealed class PriceActionWorkspacePersistenceTests
             Assert.Empty(store.Items);
             Assert.Null(store.SavedDocumentJson);
             Assert.Null(persistence.LoadStartup());
-            Assert.Single(persistence.LoadAll());
+            Assert.Equal(2, persistence.LoadAll().Count);
         }
         finally
         {

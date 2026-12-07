@@ -171,6 +171,11 @@ studio et retire la sélection de démarrage sans effacer la bibliothèque ; la
 suppression explicite dans le menu efface, elle, le document choisi. Les cinq
 anciennes entrées de sessions statiques ne sont plus exposées dans le catalogue
 historique, les composants Price Action assurant désormais leur configuration.
+Le champ `Indicator name` modifie immédiatement le nom affiché dans la liste
+active. `Save` met à jour l'entrée courante tandis que `Save as new` attribue un
+nouvel identifiant au même graphe : plusieurs combinaisons nommées peuvent donc
+coexister dans la bibliothèque sans que l'enregistrement suivant écrase le
+précédent.
 
 Le chemin critique incrémental indexe les connexions entrantes par nœud et les
 configurations par identifiant. Le catalogue UI est construit une seule fois.

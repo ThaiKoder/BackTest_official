@@ -201,6 +201,7 @@ internal sealed class PriceActionConfigurationStore
     private readonly List<PriceActionWorkspaceConnection> _connections = [];
 
     internal event EventHandler? Changed;
+    internal event EventHandler? DocumentMetadataChanged;
 
     internal IReadOnlyList<PriceActionWorkspaceConfiguration> Items => _items;
     internal IReadOnlyList<PriceActionWorkspaceConnection> Connections => _connections;
@@ -398,9 +399,18 @@ internal sealed class PriceActionConfigurationStore
             throw new ArgumentException("A workspace identifier cannot be empty.", nameof(id));
         }
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        string normalizedName = name.Trim();
+        string normalizedDescription = description?.Trim() ?? string.Empty;
+        bool changed = DocumentId != id ||
+                       DocumentName != normalizedName ||
+                       DocumentDescription != normalizedDescription;
         DocumentId = id;
-        DocumentName = name.Trim();
-        DocumentDescription = description?.Trim() ?? string.Empty;
+        DocumentName = normalizedName;
+        DocumentDescription = normalizedDescription;
+        if (changed)
+        {
+            DocumentMetadataChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private static void ValidateParameters(

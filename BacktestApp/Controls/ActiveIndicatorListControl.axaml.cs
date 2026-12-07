@@ -21,6 +21,8 @@ public sealed partial class ActiveIndicatorListControl : UserControl
     internal event Action<string>? RemoveRequested;
 
     internal int Test_ItemCount => _items.Count;
+    internal IReadOnlyList<string> Test_ItemNames =>
+        _items.Select(item => item.Name).ToArray();
     internal bool Test_IsMinimized => !ItemsScroller.IsVisible;
 
     internal void SetItems(IEnumerable<(string Key, string Name)> items)
