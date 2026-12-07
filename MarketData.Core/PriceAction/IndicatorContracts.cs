@@ -198,6 +198,7 @@ public static class PriceActionIndicatorCatalog
         registry.Register(() => new PointFromNumberIndicator());
         registry.Register(() => new SegmentFromPointsIndicator());
         registry.Register(() => new RectangleFromPointsIndicator());
+        registry.Register(() => new ConditionalRectangleFromPointsIndicator());
         registry.Register(() => new LevelInteractionTargetIndicator());
         registry.Register(() => new ZoneInteractionTargetIndicator());
         registry.Register(() => new LineInteractionTargetIndicator());

@@ -34,6 +34,48 @@ par exemple `2026-12-07T14:30:00Z`.
 3. Relier le booléen final à `condition` de **Select candle by condition**.
 4. Utiliser ses sorties OHLC ou ses points dans les calculs et dessins suivants.
 
+## FVG trois bougies dessiné seulement quand le critère est vrai
+
+Un FVG haussier existe lorsque le plus bas de la bougie courante est strictement
+supérieur au plus haut de la bougie située deux barres auparavant. La bougie du
+milieu est donc comprise implicitement entre les deux bougies comparées.
+
+### FVG haussier
+
+1. Ajouter **Current candle OHLC** et le nommer `Current`.
+2. Ajouter **Select candle from history**, le nommer `Candle -2`, choisir le mode
+   `BarsAgo` et saisir `2` dans `barsAgo`.
+3. Ajouter **Comparison operator**, le nommer `Bullish FVG condition` et choisir
+   l'opération `GreaterThan`.
+4. Ajouter **Rectangle when condition is true**, le nommer `Bullish FVG zone` et
+   régler `extendBars` sur la longueur voulue, par exemple `50`.
+5. Dans **Typed Connections**, créer exactement ces connexions :
+
+   - `Current / candle.low` → `Bullish FVG condition / left` ;
+   - `Candle -2 / candle.high` → `Bullish FVG condition / right` ;
+   - `Bullish FVG condition / result` → `Bullish FVG zone / condition` ;
+   - `Candle -2 / candle.high_point` → `Bullish FVG zone / first` ;
+   - `Current / candle.low_point` → `Bullish FVG zone / second`.
+
+6. Sur `Bullish FVG zone`, sélectionner la sortie `rectangle`, le rendu `Zone`,
+   puis choisir la couleur, l'opacité et la limite d'historique.
+7. Désactiver seulement `Visible` sur les trois nœuds de calcul si leurs sorties
+   ne doivent pas apparaître. Laisser `Calculation` activé sur tous les nœuds.
+
+### FVG baissier
+
+Dupliquer la comparaison et le rectangle, choisir `LessThan`, puis connecter :
+
+- `Current / candle.high` → comparaison `/ left` ;
+- `Candle -2 / candle.low` → comparaison `/ right` ;
+- comparaison `/ result` → rectangle `/ condition` ;
+- `Current / candle.high_point` → rectangle `/ first` ;
+- `Candle -2 / candle.low_point` → rectangle `/ second`.
+
+Utiliser deux rectangles conditionnels distincts permet de donner une couleur
+différente aux FVG haussiers et baissiers. Enregistrer ensuite la composition avec
+**Save as new** pour la retrouver dans la liste des indicateurs.
+
 ## RSI construit avec les primitives
 
 1. `Current candle OHLC.candle.close` → **Previous numeric value** (`barsAgo = 1`).

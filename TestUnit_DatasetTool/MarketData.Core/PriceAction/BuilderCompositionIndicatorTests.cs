@@ -19,7 +19,8 @@ public sealed class BuilderCompositionIndicatorTests
             "window.number.rolling",
             "drawing.point_from_number",
             "drawing.segment_from_points",
-            "drawing.rectangle_from_points"
+            "drawing.rectangle_from_points",
+            "drawing.rectangle_when"
         ];
 
         Assert.All(expected, id => Assert.Contains(id, registry.Identifiers));
@@ -122,6 +123,60 @@ public sealed class BuilderCompositionIndicatorTests
 
         Assert.Equal(20m, Number(datedResult!, CandleBuilderOutputKeys.Close));
         Assert.Equal(20m, Number(matchingResult!, CandleBuilderOutputKeys.Close));
+    }
+
+    [Fact]
+    public void ThreeCandleFvgCriteria_DrawsOnlyWhenTheConnectedConditionIsTrue()
+    {
+        IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();
+        var builder = new IndicatorGraphBuilder();
+        Guid current = Add(builder, registry, "source.candle.current");
+        Guid twoBarsAgo = Add(builder, registry, "source.candle.select", new()
+        {
+            ["mode"] = CandleSelectionMode.BarsAgo,
+            ["barsAgo"] = 2,
+            ["lookback"] = 10,
+            ["timestampUtc"] = string.Empty,
+            ["historyLimit"] = 100
+        });
+        Guid condition = Add(builder, registry, "operator.comparison", new()
+        {
+            ["operation"] = ComparisonBuilderOperation.GreaterThan,
+            ["tolerance"] = 0m
+        });
+        Guid rectangle = Add(builder, registry, "drawing.rectangle_when", new()
+        {
+            ["extendBars"] = 20
+        });
+        builder.Connect(current, CandleBuilderOutputKeys.Low, condition, "left");
+        builder.Connect(twoBarsAgo, CandleBuilderOutputKeys.High, condition, "right");
+        builder.Connect(condition, "result", rectangle, "condition");
+        builder.Connect(twoBarsAgo, CandleBuilderOutputKeys.HighPoint, rectangle, "first");
+        builder.Connect(current, CandleBuilderOutputKeys.LowPoint, rectangle, "second");
+        IndicatorGraph graph = builder.Build(Initialization());
+        PriceActionCandle[] candles =
+        [
+            Candle(1, 99m, 101m, 98m, 100m),
+            Candle(2, 101m, 103m, 99m, 102m),
+            Candle(3, 104m, 106m, 103m, 105m),
+            Candle(4, 101m, 102m, 100m, 101m)
+        ];
+
+        IndicatorGraphResult first = graph.Update(
+            candles[0].TimestampNanoseconds, 0, candles[0]);
+        _ = graph.Update(candles[1].TimestampNanoseconds, 1, candles[1]);
+        IndicatorGraphResult third = graph.Update(
+            candles[2].TimestampNanoseconds, 2, candles[2]);
+        IndicatorGraphResult fourth = graph.Update(
+            candles[3].TimestampNanoseconds, 3, candles[3]);
+
+        Assert.False(first.NodeResults[rectangle].Outputs["rectangle"].IsValid);
+        PriceZone zone = third.NodeResults[rectangle].Outputs["rectangle"]
+            .Require<PriceZone>(IndicatorValueType.Zone);
+        Assert.Equal(101m, zone.Lower);
+        Assert.Equal(103m, zone.Upper);
+        Assert.Equal(candles[0].TimestampNanoseconds, zone.CreatedAtNanoseconds);
+        Assert.False(fourth.NodeResults[rectangle].Outputs["rectangle"].IsValid);
     }
 
     [Fact]

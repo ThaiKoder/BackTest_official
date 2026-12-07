@@ -87,3 +87,65 @@ public sealed class RectangleFromPointsIndicator : IPriceActionIndicator
     }
     public void Reset() { }
 }
+
+public sealed class ConditionalRectangleFromPointsIndicator : IPriceActionIndicator
+{
+    private long _extensionNanoseconds;
+    public IndicatorDescriptor Descriptor { get; } = new(
+        "drawing.rectangle_when", "Rectangle when condition is true",
+        "Creates and retains a rectangle only when a connected boolean condition is true.",
+        IndicatorCategory.Geometry, new Version(1, 0),
+        [
+            new("condition", IndicatorValueType.Boolean),
+            new("first", IndicatorValueType.Point),
+            new("second", IndicatorValueType.Point)
+        ],
+        [new("rectangle", IndicatorValueType.Zone)],
+        [new("extendBars", IndicatorParameterKind.MaximumDuration, typeof(int), 20)], 1);
+
+    public void Initialize(IndicatorInitializationContext context)
+    {
+        int extendBars = new IndicatorParameterSet(Descriptor.Parameters, context.Parameters)
+            .Get<int>("extendBars");
+        ArgumentOutOfRangeException.ThrowIfNegative(extendBars);
+        _extensionNanoseconds = checked(extendBars * context.Timeframe.Ticks * 100L);
+    }
+
+    public IReadOnlyList<IndicatorResult> CalculateHistory(
+        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+
+    public IndicatorResult Update(IndicatorUpdateContext update)
+    {
+        bool condition = update.Inputs["condition"]
+            .Require<bool>(IndicatorValueType.Boolean);
+        if (!condition)
+        {
+            return new IndicatorResult(update.TimestampNanoseconds,
+                new Dictionary<string, IndicatorValue>
+                {
+                    ["rectangle"] = IndicatorValue.Invalid(
+                        IndicatorValueType.Zone,
+                        "The drawing condition is false.")
+                });
+        }
+        PricePoint first = update.Inputs["first"].Require<PricePoint>(IndicatorValueType.Point);
+        PricePoint second = update.Inputs["second"].Require<PricePoint>(IndicatorValueType.Point);
+        long start = Math.Min(first.TimestampNanoseconds, second.TimestampNanoseconds);
+        long end = checked(Math.Max(first.TimestampNanoseconds, second.TimestampNanoseconds) +
+                           _extensionNanoseconds);
+        var zone = new PriceZone(
+            PriceObjectIdentity.Create(
+                "zone", start, "builder.conditional-rectangle", first.Price, second.Price),
+            Math.Min(first.Price, second.Price),
+            Math.Max(first.Price, second.Price),
+            start,
+            end);
+        return new IndicatorResult(update.TimestampNanoseconds,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["rectangle"] = new(IndicatorValueType.Zone, zone)
+            });
+    }
+
+    public void Reset() { }
+}

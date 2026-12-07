@@ -159,6 +159,10 @@ Les constantes, lags, opérateurs unaires et fenêtres numériques glissantes
 permettent de composer des formules sans code exécuté. Une fenêtre publie à la
 fois son agrégat et sa `TimeSeries`, réutilisable par les régressions. Un nombre
 peut devenir un point, puis alimenter niveau, ligne, segment, zone ou rectangle.
+`ConditionalRectangleFromPointsIndicator` ne publie sa zone que si son entrée
+booléenne est vraie ; les rectangles déjà publiés restent dans l'historique selon
+la limite d'affichage. Cette porte conditionnelle permet notamment d'assembler un
+FVG trois bougies sans dessiner sur les bougies qui ne respectent pas les critères.
 Les recettes de composition sont détaillées dans `PRICE_ACTION_STUDIO.md`.
 
 `PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste

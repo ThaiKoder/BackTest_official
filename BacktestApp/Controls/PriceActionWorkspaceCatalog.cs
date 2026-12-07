@@ -153,7 +153,8 @@ internal static class PriceActionWorkspaceCatalog
         {
             "drawing.point_from_number" => IndicatorDisplayKind.Point,
             "drawing.segment_from_points" => IndicatorDisplayKind.Segment,
-            "drawing.rectangle_from_points" => IndicatorDisplayKind.Zone,
+            "drawing.rectangle_from_points" or "drawing.rectangle_when" =>
+                IndicatorDisplayKind.Zone,
             _ => descriptor.Category switch
             {
                 IndicatorCategory.Level => IndicatorDisplayKind.HorizontalLine,

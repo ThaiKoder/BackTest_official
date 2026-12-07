@@ -387,6 +387,8 @@ réelle d'un label HH après deux sommets confirmés sur une série synthétique
 Les primitives avancées vérifient OHLC et points historiques, sélection par date
 UTC ou condition mathématique, rectangle entre deux coins, formule RSI composée
 et fenêtres min/max nécessaires au Stoch RSI.
+Un graphe FVG trois bougies relie explicitement OHLC, comparaison et rectangle
+conditionnel, puis vérifie qu'aucune zone n'est publiée quand le critère est faux.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
 Il vérifie également les libellés explicites `Session name` et `Chart label`.
@@ -441,8 +443,8 @@ tests superficiels.
 
 ## État de référence du 7 décembre 2026
 
-- 522 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ douze secondes hors compilation.
+- 523 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ quatorze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.
