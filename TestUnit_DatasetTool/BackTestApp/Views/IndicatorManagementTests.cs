@@ -26,6 +26,18 @@ public sealed class IndicatorManagementTests
             ChartIndicatorCatalog.Definitions.Where(definition =>
                 definition.Placement == ChartIndicatorPlacement.Chart),
             definition => Assert.NotNull(definition.CreateGraphIndicator));
+
+        string[] legacySessionKeys =
+        [
+            "session-asian",
+            "session-london",
+            "session-ny-am",
+            "session-london-ny",
+            "session-overnight"
+        ];
+        Assert.DoesNotContain(
+            ChartIndicatorCatalog.Definitions,
+            definition => legacySessionKeys.Contains(definition.Key));
     }
 
     [AvaloniaFact]
@@ -51,7 +63,7 @@ public sealed class IndicatorManagementTests
                 ActiveIndicatorListControl>("ChartActiveIndicators")!;
             ScrollViewer scroller = list.FindControl<ScrollViewer>("ItemsScroller")!;
 
-            Assert.Equal(8, list.Test_ItemCount);
+            Assert.Equal(3, list.Test_ItemCount);
             Assert.Equal(120, scroller.MaxHeight);
             Assert.Equal(
                 Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,

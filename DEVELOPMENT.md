@@ -155,6 +155,15 @@ connexions, références, quatre familles de conditions, sorties et affichage. U
 version inconnue, un composant non enregistré ou une référence orpheline est
 refusé ; ni `eval`, ni réflexion vers un type fourni par le JSON ne sont utilisés.
 
+Le bouton `Save` du studio enregistre durablement le document dans la
+bibliothèque locale `%LocalAppData%/BacktestApp/PriceActionStudio` et le choisit
+comme configuration de démarrage. Les documents sauvegardés apparaissent dans le
+menu `Indicateurs`, où ils peuvent être activés ou supprimés. `Reset` vide le
+studio et retire la sélection de démarrage sans effacer la bibliothèque ; la
+suppression explicite dans le menu efface, elle, le document choisi. Les cinq
+anciennes entrées de sessions statiques ne sont plus exposées dans le catalogue
+historique, les composants Price Action assurant désormais leur configuration.
+
 Le chemin critique incrémental indexe les connexions entrantes par nœud et les
 configurations par identifiant. Le catalogue UI est construit une seule fois.
 `LocalPivotDetector` conserve exactement sa fenêtre gauche/droite, l'historique

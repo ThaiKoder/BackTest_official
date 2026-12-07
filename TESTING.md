@@ -386,6 +386,10 @@ les commandes de nœuds/connexions/duplication/preview du studio et la publicati
 réelle d'un label HH après deux sommets confirmés sur une série synthétique.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
+La persistance du studio vérifie l'ajout, la mise à jour, la restauration au
+démarrage, le reset non destructif et la suppression depuis la bibliothèque des
+indicateurs. Le catalogue historique vérifie aussi l'absence des cinq anciennes
+entrées de sessions.
 La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
 `session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
 stable sans rectangles superposés et la validation de la limite historique.
@@ -421,7 +425,7 @@ tests superficiels.
 
 ## État de référence du 7 décembre 2026
 
-- 512 réussis, 0 échoué, 0 ignoré.
+- 515 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ douze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

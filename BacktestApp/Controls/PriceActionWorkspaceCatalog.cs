@@ -370,6 +370,17 @@ internal sealed class PriceActionConfigurationStore
         SavedDocumentJson = json;
     }
 
+    internal void Reset()
+    {
+        _items.Clear();
+        _connections.Clear();
+        SavedDocumentJson = null;
+        DocumentId = Guid.NewGuid();
+        DocumentName = "Custom Price Action indicator";
+        DocumentDescription = string.Empty;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     internal void SetDocumentMetadata(Guid id, string name, string description)
     {
         if (id == Guid.Empty)

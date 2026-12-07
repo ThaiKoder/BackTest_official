@@ -164,7 +164,11 @@
                     Click="ImportJsonButton_Click" />
             <Button x:Name="SaveWorkspaceButton"
                     Content="Save"
+                    Margin="0,0,6,0"
                     Click="SaveWorkspaceButton_Click" />
+            <Button x:Name="ResetWorkspaceButton"
+                    Content="Reset"
+                    Click="ResetWorkspaceButton_Click" />
           </WrapPanel>
         </StackPanel>
       </ScrollViewer>

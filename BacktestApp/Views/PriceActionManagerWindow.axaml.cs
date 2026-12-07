@@ -6,6 +6,7 @@ using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -20,6 +21,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         new(StringComparer.Ordinal);
     private PriceActionCatalogEntry? _selectedEntry;
     private readonly Func<PriceActionWorkspacePreview>? _previewProvider;
+    private readonly PriceActionWorkspacePersistence? _persistence;
     private static readonly JsonSerializerOptions StructuredJsonOptions = new()
     {
         WriteIndented = true,
@@ -28,10 +30,12 @@ internal sealed partial class PriceActionManagerWindow : Window
 
     internal PriceActionManagerWindow(
         PriceActionConfigurationStore store,
-        Func<PriceActionWorkspacePreview>? previewProvider = null)
+        Func<PriceActionWorkspacePreview>? previewProvider = null,
+        PriceActionWorkspacePersistence? persistence = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _previewProvider = previewProvider;
+        _persistence = persistence;
         _catalog = PriceActionWorkspaceCatalog.CreateDefault();
         InitializeComponent();
         DisplayKindCombo.ItemsSource = Enum.GetValues<IndicatorDisplayKind>();
@@ -58,6 +62,8 @@ internal sealed partial class PriceActionManagerWindow : Window
     internal PriceActionConfigurationStore Test_Store => _store;
     internal string Test_ExportJson() => ExportWorkspaceJson();
     internal void Test_ImportJson(string json) => ImportWorkspaceJson(json);
+    internal event Action<SavedPriceActionWorkspace>? WorkspaceSaved;
+    internal event Action? WorkspaceReset;
 
     private void CatalogSearchBox_TextChanged(object? sender, TextChangedEventArgs e) =>
         RefreshCatalog();
@@ -220,7 +226,9 @@ internal sealed partial class PriceActionManagerWindow : Window
             WorkspaceJsonBox.Text = ExportWorkspaceJson();
             SetStatus("Versioned JSON exported.");
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        catch (Exception exception) when (
+            exception is ArgumentException or InvalidOperationException or
+            IOException or UnauthorizedAccessException or InvalidDataException)
         {
             SetStatus(exception.Message);
         }
@@ -247,10 +255,43 @@ internal sealed partial class PriceActionManagerWindow : Window
         {
             string json = ExportWorkspaceJson();
             _store.SaveDocument(json);
+            SavedPriceActionWorkspace? saved = _persistence?.Save(
+                _store.DocumentId,
+                _store.DocumentName,
+                _store.DocumentDescription,
+                json);
             WorkspaceJsonBox.Text = json;
-            SetStatus("Workspace saved for this application session.");
+            if (saved is not null)
+            {
+                WorkspaceSaved?.Invoke(saved);
+            }
+            SetStatus(_persistence is null
+                ? "Workspace saved for this application session."
+                : "Workspace saved and selected for startup.");
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        catch (Exception exception) when (
+            exception is ArgumentException or InvalidOperationException or
+            IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
+    private void ResetWorkspaceButton_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _persistence?.ClearStartup();
+            _store.Reset();
+            WorkspaceNameBox.Text = _store.DocumentName;
+            WorkspaceDescriptionBox.Text = _store.DocumentDescription;
+            WorkspaceJsonBox.Text = string.Empty;
+            PreviewText.Text = string.Empty;
+            WorkspaceReset?.Invoke();
+            SetStatus("Workspace reset. Saved indicators remain available.");
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             SetStatus(exception.Message);
         }
