@@ -14,7 +14,8 @@ internal sealed record PriceActionWorkspaceNodeDocument(
     PriceActionCatalogItemKind Kind,
     IReadOnlyDictionary<string, JsonElement> Parameters,
     IndicatorDisplayConfiguration Display,
-    bool CalculationEnabled);
+    bool CalculationEnabled,
+    PriceActionNodeVisual? Visual = null);
 
 internal sealed record PriceActionWorkspaceOutputDocument(
     Guid NodeId,
@@ -37,7 +38,7 @@ internal sealed record PriceActionWorkspaceDocument(
 
 internal static class PriceActionWorkspaceDocumentSerializer
 {
-    internal const int CurrentSchemaVersion = 1;
+    internal const int CurrentSchemaVersion = 2;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -79,7 +80,9 @@ internal static class PriceActionWorkspaceDocumentSerializer
                 configuration.Kind,
                 parameters,
                 configuration.Display,
-                configuration.CalculationEnabled);
+                configuration.CalculationEnabled,
+                configuration.Visual ?? PriceActionNodeVisual.Default(Array.IndexOf(
+                    store.Items.ToArray(), configuration)));
         }).ToArray();
         PriceActionWorkspaceOutputDocument[] outputs = store.Items
             .Where(item => item.Display.IsVisible)
@@ -120,7 +123,7 @@ internal static class PriceActionWorkspaceDocumentSerializer
         PriceActionWorkspaceDocument document = JsonSerializer.Deserialize<PriceActionWorkspaceDocument>(
             json,
             Options) ?? throw new JsonException("The workspace document is empty.");
-        if (document.SchemaVersion != CurrentSchemaVersion)
+        if (document.SchemaVersion is not 1 and not CurrentSchemaVersion)
         {
             throw new NotSupportedException(
                 $"Unsupported Price Action schema version {document.SchemaVersion}.");
@@ -136,8 +139,9 @@ internal static class PriceActionWorkspaceDocumentSerializer
         }
 
         var configurations = new List<PriceActionWorkspaceConfiguration>(document.Nodes.Count);
-        foreach (PriceActionWorkspaceNodeDocument node in document.Nodes)
+        for (int nodeIndex = 0; nodeIndex < document.Nodes.Count; nodeIndex++)
         {
+            PriceActionWorkspaceNodeDocument node = document.Nodes[nodeIndex];
             PriceActionCatalogEntry entry = catalog.FirstOrDefault(item => item.Id == node.CatalogId)
                 ?? throw new JsonException($"Unknown safe catalog component '{node.CatalogId}'.");
             var parameters = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -164,7 +168,8 @@ internal static class PriceActionWorkspaceDocumentSerializer
                 entry.Kind,
                 parameters,
                 node.Display.Validate(),
-                node.CalculationEnabled));
+                node.CalculationEnabled,
+                node.Visual ?? PriceActionNodeVisual.Default(nodeIndex)));
         }
 
         PriceActionWorkspaceValidator.ValidateOrThrow(

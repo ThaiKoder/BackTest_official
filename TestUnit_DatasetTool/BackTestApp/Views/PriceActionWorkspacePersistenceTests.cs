@@ -12,6 +12,34 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 public sealed class PriceActionWorkspacePersistenceTests
 {
     [Fact]
+    public void Document_RoundTrip_PreservesVisualLayout_AndMigratesSchemaOne()
+    {
+        PriceActionConfigurationStore store = CreateStore();
+        PriceActionWorkspaceConfiguration node = Assert.Single(store.Items);
+        store.UpdateVisual(node.Id, new PriceActionNodeVisual(321, 654, 280, true, 7));
+        IReadOnlyList<PriceActionCatalogEntry> catalog =
+            PriceActionWorkspaceCatalog.CreateDefault();
+
+        string json = PriceActionWorkspaceDocumentSerializer.Export(store, catalog);
+        var restored = new PriceActionConfigurationStore();
+        PriceActionWorkspaceDocument document = PriceActionWorkspaceDocumentSerializer.Import(
+            json, restored, catalog);
+
+        Assert.Equal(2, document.SchemaVersion);
+        Assert.Equal(new PriceActionNodeVisual(321, 654, 280, true, 7),
+            Assert.Single(restored.Items).Visual);
+
+        JsonObject legacy = JsonNode.Parse(json)!.AsObject();
+        legacy["schemaVersion"] = 1;
+        legacy["nodes"]!.AsArray()[0]!.AsObject().Remove("visual");
+        string schemaOne = legacy.ToJsonString();
+        var migrated = new PriceActionConfigurationStore();
+        PriceActionWorkspaceDocumentSerializer.Import(schemaOne, migrated, catalog);
+
+        Assert.NotNull(Assert.Single(migrated.Items).Visual);
+    }
+
+    [Fact]
     public void Library_Persists_Updates_Selects_And_Deletes_Workspaces()
     {
         using var data = new TemporaryBinaryDataset();

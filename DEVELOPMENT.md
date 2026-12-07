@@ -165,6 +165,10 @@ la limite d'affichage. Cette porte conditionnelle permet notamment d'assembler u
 FVG trois bougies sans dessiner sur les bougies qui ne respectent pas les critères.
 Les recettes de composition sont détaillées dans `PRICE_ACTION_STUDIO.md`.
 
+Le document Price Action de schéma 2 conserve également la géométrie des nœuds
+du canvas. L'import accepte encore le schéma 1 et lui attribue automatiquement
+une disposition initiale, sans modifier les identifiants ni les connexions métier.
+
 `PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste
 `IGraphIndicator`. Il transforme les bougies fixed-point en bougies métier,
 exécute `IndicatorGraph`, collecte métriques et événements, puis publie les

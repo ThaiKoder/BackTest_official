@@ -234,9 +234,23 @@ internal sealed record PriceActionWorkspaceConfiguration(
     PriceActionCatalogItemKind Kind,
     IReadOnlyDictionary<string, object?> Parameters,
     IndicatorDisplayConfiguration Display,
-    bool CalculationEnabled = true)
+    bool CalculationEnabled = true,
+    PriceActionNodeVisual? Visual = null)
 {
     public override string ToString() => Name;
+}
+
+internal sealed record PriceActionNodeVisual(
+    double X,
+    double Y,
+    double Width = 230,
+    bool IsCollapsed = false,
+    int ZIndex = 0)
+{
+    internal static PriceActionNodeVisual Default(int index) => new(
+        40 + (index % 3) * 270,
+        40 + (index / 3) * 240,
+        ZIndex: index);
 }
 
 internal sealed record PriceActionWorkspaceConnection(
@@ -283,7 +297,8 @@ internal sealed class PriceActionConfigurationStore
             entry.Kind,
             new Dictionary<string, object?>(parameters, StringComparer.Ordinal),
             display,
-            calculationEnabled);
+            calculationEnabled,
+            PriceActionNodeVisual.Default(_items.Count));
         _items.Add(configuration);
         Changed?.Invoke(this, EventArgs.Empty);
         return configuration;
@@ -335,6 +350,18 @@ internal sealed class PriceActionConfigurationStore
         Update(item with { Display = item.Display with { IsVisible = isVisible } });
     }
 
+    internal void UpdateVisual(Guid id, PriceActionNodeVisual visual)
+    {
+        ArgumentNullException.ThrowIfNull(visual);
+        if (!double.IsFinite(visual.X) || !double.IsFinite(visual.Y) ||
+            !double.IsFinite(visual.Width) || visual.Width < 180)
+        {
+            throw new ArgumentOutOfRangeException(nameof(visual));
+        }
+        PriceActionWorkspaceConfiguration item = _items.First(value => value.Id == id);
+        Update(item with { Visual = visual });
+    }
+
     internal PriceActionWorkspaceConfiguration Duplicate(Guid id)
     {
         PriceActionWorkspaceConfiguration source = _items.First(item => item.Id == id);
@@ -342,7 +369,13 @@ internal sealed class PriceActionConfigurationStore
         {
             Id = Guid.NewGuid(),
             Name = $"{source.Name} copy",
-            Parameters = new Dictionary<string, object?>(source.Parameters, StringComparer.Ordinal)
+            Parameters = new Dictionary<string, object?>(source.Parameters, StringComparer.Ordinal),
+            Visual = (source.Visual ?? PriceActionNodeVisual.Default(_items.Count)) with
+            {
+                X = (source.Visual?.X ?? 40) + 32,
+                Y = (source.Visual?.Y ?? 40) + 32,
+                ZIndex = _items.Count
+            }
         };
         _items.Add(duplicate);
         Changed?.Invoke(this, EventArgs.Empty);
