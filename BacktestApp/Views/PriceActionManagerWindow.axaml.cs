@@ -42,7 +42,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         DisplayStyleCombo.ItemsSource = Enum.GetValues<IndicatorLineStyle>();
         DisplayPositionCombo.ItemsSource = Enum.GetValues<IndicatorLabelPosition>();
         CategoryFilter.ItemsSource = new[] { "All" }
-            .Concat(_catalog.Select(item => item.Category).Distinct().OrderBy(value => value))
+            .Concat(Enum.GetValues<PriceActionCatalogFamily>().Select(FamilyLabel))
             .ToArray();
         CategoryFilter.SelectedIndex = 0;
         _store.Changed += Store_Changed;
@@ -52,9 +52,9 @@ internal sealed partial class PriceActionManagerWindow : Window
         WorkspaceNameBox.Text = _store.DocumentName;
         WorkspaceDescriptionBox.Text = _store.DocumentDescription;
         WorkspaceJsonBox.Text = _store.SavedDocumentJson ?? string.Empty;
-        if (CatalogList.ItemCount > 0)
+        if (_catalog.Count > 0)
         {
-            CatalogList.SelectedIndex = 0;
+            SelectCatalogEntry(_catalog[0]);
         }
     }
 
@@ -62,6 +62,13 @@ internal sealed partial class PriceActionManagerWindow : Window
     internal PriceActionConfigurationStore Test_Store => _store;
     internal string Test_ExportJson() => ExportWorkspaceJson();
     internal void Test_ImportJson(string json) => ImportWorkspaceJson(json);
+    internal void Test_SelectCatalogEntry(string id) =>
+        SelectCatalogEntry(_catalog.Single(item => item.Id == id));
+    internal IReadOnlyList<PriceActionCatalogFamily> Test_VisibleCatalogFamilies =>
+        CatalogGroupPanel.Children.OfType<TextBlock>()
+            .Select(header => Enum.GetValues<PriceActionCatalogFamily>()
+                .Single(family => FamilyLabel(family) == header.Text))
+            .ToArray();
     internal event Action<SavedPriceActionWorkspace>? WorkspaceSaved;
     internal event Action? WorkspaceReset;
 
@@ -71,14 +78,6 @@ internal sealed partial class PriceActionManagerWindow : Window
     private void CategoryFilter_SelectionChanged(
         object? sender,
         SelectionChangedEventArgs e) => RefreshCatalog();
-
-    private void CatalogList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (CatalogList.SelectedItem is PriceActionCatalogEntry entry)
-        {
-            LoadEntry(entry, null);
-        }
-    }
 
     private void ActiveConfigurationList_SelectionChanged(
         object? sender,
@@ -90,10 +89,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         }
 
         PriceActionCatalogEntry entry = _catalog.First(item => item.Id == configuration.CatalogId);
-        CatalogList.SelectedItem = CatalogList.ItemsSource?
-            .Cast<PriceActionCatalogEntry>()
-            .FirstOrDefault(item => item.Id == entry.Id);
-        LoadEntry(entry, configuration);
+        SelectCatalogEntry(entry, configuration);
     }
 
     private void AddConfigurationButton_Click(object? sender, RoutedEventArgs e)
@@ -338,14 +334,52 @@ internal sealed partial class PriceActionManagerWindow : Window
     private void RefreshCatalog()
     {
         string search = CatalogSearchBox.Text?.Trim() ?? string.Empty;
-        string category = CategoryFilter.SelectedItem?.ToString() ?? "All";
-        CatalogList.ItemsSource = _catalog.Where(item =>
-                (category == "All" || item.Category == category) &&
+        string familyFilter = CategoryFilter.SelectedItem?.ToString() ?? "All";
+        PriceActionCatalogEntry[] visible = _catalog.Where(item =>
+                (familyFilter == "All" || FamilyLabel(item.Family) == familyFilter) &&
                 (search.Length == 0 ||
                  item.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                 item.Id.Contains(search, StringComparison.OrdinalIgnoreCase)))
+                 item.Id.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                 item.Description.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(item => item.Family)
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        CatalogGroupPanel.Children.Clear();
+        foreach (IGrouping<PriceActionCatalogFamily, PriceActionCatalogEntry> group in
+                 visible.GroupBy(item => item.Family))
+        {
+            var header = new TextBlock { Text = FamilyLabel(group.Key) };
+            header.Classes.Add("catalog-family");
+            CatalogGroupPanel.Children.Add(header);
+            foreach (PriceActionCatalogEntry entry in group)
+            {
+                var button = new Button { Content = entry.Name, Tag = entry };
+                button.Classes.Add("catalog-entry");
+                ToolTip.SetTip(button, entry.Description);
+                button.Click += (_, _) => SelectCatalogEntry(entry);
+                CatalogGroupPanel.Children.Add(button);
+            }
+        }
     }
+
+    private void SelectCatalogEntry(
+        PriceActionCatalogEntry entry,
+        PriceActionWorkspaceConfiguration? configuration = null)
+    {
+        LoadEntry(entry, configuration);
+    }
+
+    private static string FamilyLabel(PriceActionCatalogFamily family) => family switch
+    {
+        PriceActionCatalogFamily.MarketData => "MARKET DATA & CANDLES",
+        PriceActionCatalogFamily.CandleSelection => "CANDLE SELECTION & HISTORY",
+        PriceActionCatalogFamily.Mathematics => "MATH & TRANSFORMS",
+        PriceActionCatalogFamily.Drawing => "DRAWING & GEOMETRY",
+        PriceActionCatalogFamily.Patterns => "PATTERNS",
+        PriceActionCatalogFamily.Structure => "MARKET STRUCTURE",
+        PriceActionCatalogFamily.Interactions => "INTERACTIONS & SEQUENCES",
+        _ => family.ToString().ToUpperInvariant()
+    };
 
     private void RefreshActiveConfigurations()
     {

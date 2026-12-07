@@ -147,6 +147,20 @@ possède qu'une source et `PriceActionWorkspaceValidator` rejette toute dépenda
 circulaire. Les groupes imbriqués utilisent les nœuds logiques AND/OR/XOR, les
 comparaisons et les séquences existantes : aucun texte utilisateur n'est exécuté.
 
+Le catalogue du Studio est présenté par familles fonctionnelles plutôt que dans
+une liste plate : données/bougies, sélection/historique, mathématiques,
+dessin/géométrie, patterns, structure et interactions. `CurrentCandleIndicator`
+expose OHLCV sous forme numérique ainsi que quatre `PricePoint` dessinables.
+`HistoricalCandleSelectorIndicator` sélectionne par nombre de barres, date UTC ou
+extrême sur une fenêtre ; `MatchingCandleSelectorIndicator` mémorise les bougies
+pour lesquelles une condition booléenne connectée est vraie.
+
+Les constantes, lags, opérateurs unaires et fenêtres numériques glissantes
+permettent de composer des formules sans code exécuté. Une fenêtre publie à la
+fois son agrégat et sa `TimeSeries`, réutilisable par les régressions. Un nombre
+peut devenir un point, puis alimenter niveau, ligne, segment, zone ou rectangle.
+Les recettes de composition sont détaillées dans `PRICE_ACTION_STUDIO.md`.
+
 `PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste
 `IGraphIndicator`. Il transforme les bougies fixed-point en bougies métier,
 exécute `IndicatorGraph`, collecte métriques et événements, puis publie les

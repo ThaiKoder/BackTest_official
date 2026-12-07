@@ -11,6 +11,17 @@ internal enum PriceActionCatalogItemKind
     CompositePreset
 }
 
+internal enum PriceActionCatalogFamily
+{
+    MarketData,
+    CandleSelection,
+    Mathematics,
+    Drawing,
+    Patterns,
+    Structure,
+    Interactions
+}
+
 internal sealed record PriceActionParameterMetadata(
     string Key,
     Type ValueType,
@@ -22,6 +33,7 @@ internal sealed record PriceActionCatalogEntry(
     string Id,
     string Name,
     string Category,
+    PriceActionCatalogFamily Family,
     string Description,
     PriceActionCatalogItemKind Kind,
     IReadOnlyList<PriceActionParameterMetadata> Parameters,
@@ -51,6 +63,7 @@ internal static class PriceActionWorkspaceCatalog
                 descriptor.Id,
                 descriptor.Name,
                 descriptor.Category.ToString(),
+                FamilyFor(descriptor),
                 descriptor.Description,
                 PriceActionCatalogItemKind.Indicator,
                 descriptor.Parameters.Select(parameter => new PriceActionParameterMetadata(
@@ -71,6 +84,7 @@ internal static class PriceActionWorkspaceCatalog
                 preset.Id,
                 preset.Concept,
                 preset.Category.ToString(),
+                FamilyFor(preset.Category),
                 $"{preset.Description} {preset.CriteriaDocumentation}",
                 PriceActionCatalogItemKind.CompositePreset,
                 preset.Parameters.Select(parameter => new PriceActionParameterMetadata(
@@ -99,19 +113,59 @@ internal static class PriceActionWorkspaceCatalog
         return entries;
     }
 
+    private static PriceActionCatalogFamily FamilyFor(IndicatorDescriptor descriptor)
+    {
+        if (descriptor.Id is "source.candle.select" or "source.candle.matching")
+        {
+            return PriceActionCatalogFamily.CandleSelection;
+        }
+        return descriptor.Category switch
+        {
+            IndicatorCategory.Source or IndicatorCategory.Candle or
+                IndicatorCategory.Period or IndicatorCategory.Temporal =>
+                PriceActionCatalogFamily.MarketData,
+            IndicatorCategory.Mathematical or IndicatorCategory.Comparison or
+                IndicatorCategory.Logical or IndicatorCategory.Movement or
+                IndicatorCategory.Volatility => PriceActionCatalogFamily.Mathematics,
+            IndicatorCategory.Level or IndicatorCategory.Geometry =>
+                PriceActionCatalogFamily.Drawing,
+            IndicatorCategory.Extrema or IndicatorCategory.Gap =>
+                PriceActionCatalogFamily.Structure,
+            IndicatorCategory.Interaction or IndicatorCategory.Sequence =>
+                PriceActionCatalogFamily.Interactions,
+            _ => PriceActionCatalogFamily.Patterns
+        };
+    }
+
+    private static PriceActionCatalogFamily FamilyFor(CompositePresetCategory category) =>
+        category switch
+        {
+            CompositePresetCategory.Candlestick or CompositePresetCategory.ChartPattern =>
+                PriceActionCatalogFamily.Patterns,
+            CompositePresetCategory.MarketStructure => PriceActionCatalogFamily.Structure,
+            CompositePresetCategory.LevelReaction => PriceActionCatalogFamily.Interactions,
+            _ => PriceActionCatalogFamily.Mathematics
+        };
+
     private static IndicatorDisplayConfiguration DefaultDisplay(IndicatorDescriptor descriptor)
     {
-        IndicatorDisplayKind kind = descriptor.Category switch
+        IndicatorDisplayKind kind = descriptor.Id switch
         {
-            IndicatorCategory.Level => IndicatorDisplayKind.HorizontalLine,
-            IndicatorCategory.Geometry => IndicatorDisplayKind.Line,
-            IndicatorCategory.Extrema => IndicatorDisplayKind.Point,
-            IndicatorCategory.Gap => IndicatorDisplayKind.Zone,
-            IndicatorCategory.Interaction => IndicatorDisplayKind.Marker,
-            IndicatorCategory.Sequence => IndicatorDisplayKind.Composite,
-            IndicatorCategory.Composite => IndicatorDisplayKind.Composite,
-            IndicatorCategory.Candle => IndicatorDisplayKind.CandleColor,
-            _ => IndicatorDisplayKind.NumericSeries
+            "drawing.point_from_number" => IndicatorDisplayKind.Point,
+            "drawing.segment_from_points" => IndicatorDisplayKind.Segment,
+            "drawing.rectangle_from_points" => IndicatorDisplayKind.Zone,
+            _ => descriptor.Category switch
+            {
+                IndicatorCategory.Level => IndicatorDisplayKind.HorizontalLine,
+                IndicatorCategory.Geometry => IndicatorDisplayKind.Line,
+                IndicatorCategory.Extrema => IndicatorDisplayKind.Point,
+                IndicatorCategory.Gap => IndicatorDisplayKind.Zone,
+                IndicatorCategory.Interaction => IndicatorDisplayKind.Marker,
+                IndicatorCategory.Sequence => IndicatorDisplayKind.Composite,
+                IndicatorCategory.Composite => IndicatorDisplayKind.Composite,
+                IndicatorCategory.Candle => IndicatorDisplayKind.CandleColor,
+                _ => IndicatorDisplayKind.NumericSeries
+            }
         };
         if (descriptor.Id == "session.metrics")
         {

@@ -384,6 +384,9 @@ typée, la division par zéro explicite, le rejet des types incompatibles et des
 cycles, le round-trip JSON de schéma 1, le refus d'un composant non enregistré,
 les commandes de nœuds/connexions/duplication/preview du studio et la publication
 réelle d'un label HH après deux sommets confirmés sur une série synthétique.
+Les primitives avancées vérifient OHLC et points historiques, sélection par date
+UTC ou condition mathématique, rectangle entre deux coins, formule RSI composée
+et fenêtres min/max nécessaires au Stoch RSI.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
 Il vérifie également les libellés explicites `Session name` et `Chart label`.
@@ -438,7 +441,7 @@ tests superficiels.
 
 ## État de référence du 7 décembre 2026
 
-- 516 réussis, 0 échoué, 0 ignoré.
+- 522 réussis, 0 échoué, 0 ignoré.
 - Durée observée : environ douze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et

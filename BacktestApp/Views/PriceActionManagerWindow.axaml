@@ -7,6 +7,28 @@
         MinWidth="900"
         MinHeight="560"
         CanResize="True">
+  <Window.Styles>
+    <Style Selector="TextBlock.catalog-family">
+      <Setter Property="Margin" Value="4,10,4,4" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+    </Style>
+    <Style Selector="Button.catalog-entry">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.catalog-entry:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Color.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+  </Window.Styles>
   <Grid Margin="14" ColumnDefinitions="280,12,*,12,350" RowDefinitions="Auto,*">
     <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
       <TextBlock Text="PRICE ACTION STUDIO"
@@ -30,9 +52,9 @@
                   Grid.Row="1"
                   Margin="0,8,0,8"
                   SelectionChanged="CategoryFilter_SelectionChanged" />
-        <ListBox x:Name="CatalogList"
-                 Grid.Row="2"
-                 SelectionChanged="CatalogList_SelectionChanged" />
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="CatalogGroupPanel" Spacing="1" />
+        </ScrollViewer>
       </Grid>
     </Border>
 

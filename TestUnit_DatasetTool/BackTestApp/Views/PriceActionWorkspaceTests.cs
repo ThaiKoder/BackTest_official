@@ -74,6 +74,20 @@ public sealed class PriceActionWorkspaceTests
             Assert.Contains(manager.Test_Catalog, item => item.Id == "composite.preset");
             Assert.Contains(manager.Test_Catalog, item => item.Id == "pattern.double.bearish.v1");
             Assert.True(manager.Test_Catalog.Count > 100);
+            Assert.Contains(
+                PriceActionCatalogFamily.CandleSelection,
+                manager.Test_VisibleCatalogFamilies);
+            Assert.Contains(
+                PriceActionCatalogFamily.Drawing,
+                manager.Test_VisibleCatalogFamilies);
+            Assert.Contains(
+                PriceActionCatalogFamily.Patterns,
+                manager.Test_VisibleCatalogFamilies);
+            PriceActionCatalogEntry rectangle = manager.Test_Catalog.Single(item =>
+                item.Id == "drawing.rectangle_from_points");
+            Assert.Equal(PriceActionCatalogFamily.Drawing, rectangle.Family);
+            Assert.Equal(IndicatorDisplayKind.Zone, rectangle.DefaultDisplay.Kind);
+            Assert.Equal("rectangle", rectangle.DefaultDisplay.OutputKey);
             Assert.Equal(Enum.GetValues<IndicatorDisplayKind>().Length,
                 manager.FindControl<ComboBox>("DisplayKindCombo")!.ItemCount);
         }
@@ -94,9 +108,7 @@ public sealed class PriceActionWorkspaceTests
         {
             manager.Show();
             Dispatcher.UIThread.RunJobs();
-            ListBox catalog = manager.FindControl<ListBox>("CatalogList")!;
-            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
-                .Single(item => item.Id == "candle.doji.standard.v1");
+            manager.Test_SelectCatalogEntry("candle.doji.standard.v1");
             Dispatcher.UIThread.RunJobs();
             manager.FindControl<TextBox>("NodeNameBox")!.Text = "Opening Doji";
             manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
@@ -126,8 +138,7 @@ public sealed class PriceActionWorkspaceTests
             Dispatcher.UIThread.RunJobs();
             Assert.Empty(store.Items);
 
-            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
-                .Single(item => item.Id == "sequence.match");
+            manager.Test_SelectCatalogEntry("sequence.match");
             Dispatcher.UIThread.RunJobs();
             manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));

@@ -169,8 +169,15 @@ public static class PriceActionIndicatorCatalog
     public static IndicatorRegistry CreateDefault()
     {
         var registry = new IndicatorRegistry();
+        registry.Register(() => new CurrentCandleIndicator());
+        registry.Register(() => new HistoricalCandleSelectorIndicator());
+        registry.Register(() => new MatchingCandleSelectorIndicator());
+        registry.Register(() => new NumericConstantIndicator());
         registry.Register(() => new CandleMetricsIndicator());
         registry.Register(() => new NumericBuilderOperatorIndicator());
+        registry.Register(() => new UnaryNumericBuilderIndicator());
+        registry.Register(() => new NumericLagIndicator());
+        registry.Register(() => new RollingNumericWindowIndicator());
         registry.Register(() => new ComparisonBuilderOperatorIndicator());
         registry.Register(() => new LogicalBuilderOperatorIndicator());
         registry.Register(() => new RollingExtremaIndicator());
@@ -188,6 +195,9 @@ public static class PriceActionIndicatorCatalog
         registry.Register(() => new LineMetricsIndicator());
         registry.Register(() => new LinearRegressionIndicator());
         registry.Register(() => new QuadraticCurveIndicator());
+        registry.Register(() => new PointFromNumberIndicator());
+        registry.Register(() => new SegmentFromPointsIndicator());
+        registry.Register(() => new RectangleFromPointsIndicator());
         registry.Register(() => new LevelInteractionTargetIndicator());
         registry.Register(() => new ZoneInteractionTargetIndicator());
         registry.Register(() => new LineInteractionTargetIndicator());

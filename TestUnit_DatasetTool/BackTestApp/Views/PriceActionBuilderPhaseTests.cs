@@ -309,9 +309,7 @@ public sealed class PriceActionBuilderPhaseTests
         {
             manager.Show();
             Dispatcher.UIThread.RunJobs();
-            ListBox catalog = manager.FindControl<ListBox>("CatalogList")!;
-            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
-                .Single(item => item.Id == "gap.detect_and_track");
+            manager.Test_SelectCatalogEntry("gap.detect_and_track");
             Dispatcher.UIThread.RunJobs();
             ComboBox output = manager.FindControl<ComboBox>("DisplayOutputCombo")!;
 
@@ -339,11 +337,9 @@ public sealed class PriceActionBuilderPhaseTests
         {
             manager.Show();
             Dispatcher.UIThread.RunJobs();
-            ListBox catalog = manager.FindControl<ListBox>("CatalogList")!;
             StackPanel parameters = manager.FindControl<StackPanel>("ParameterEditorPanel")!;
 
-            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
-                .Single(item => item.Id == "session.metrics");
+            manager.Test_SelectCatalogEntry("session.metrics");
             Dispatcher.UIThread.RunJobs();
             Assert.Contains(
                 parameters.Children.OfType<Grid>()
@@ -361,8 +357,7 @@ public sealed class PriceActionBuilderPhaseTests
             PriceActionWorkspaceConfiguration session = Assert.Single(store.Items);
             Assert.Equal(3, Assert.IsType<int>(session.Parameters["previousSessions"]));
 
-            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
-                .Single(item => item.Id == "pivot.reversal");
+            manager.Test_SelectCatalogEntry("pivot.reversal");
             Dispatcher.UIThread.RunJobs();
             SetNumericParameter(parameters, "reversalAmount", 5.5m);
             manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
