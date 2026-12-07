@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:BacktestApp.Controls"
         x:Class="BacktestApp.Views.PriceActionManagerWindow"
         Title="Price Action Studio"
-        Width="1260"
+        Width="1480"
         Height="720"
         MinWidth="900"
         MinHeight="560"
@@ -58,7 +59,12 @@
       </Grid>
     </Border>
 
-    <Border Grid.Row="1" Grid.Column="2" Classes="panel" Padding="12">
+    <TabControl Grid.Row="1" Grid.Column="2" x:Name="StudioCenterTabs">
+      <TabItem Header="VISUAL GRAPH">
+        <controls:PriceActionNodeCanvas x:Name="VisualNodeCanvas" Margin="8" />
+      </TabItem>
+      <TabItem Header="PROPERTIES">
+    <Border Classes="panel" Padding="12" Margin="8">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="10">
           <TextBlock x:Name="SelectedNameText" FontSize="16" FontWeight="SemiBold" />
@@ -139,6 +145,8 @@
         </StackPanel>
       </ScrollViewer>
     </Border>
+      </TabItem>
+    </TabControl>
 
     <Border Grid.Row="1" Grid.Column="4" Classes="panel" Padding="10">
       <ScrollViewer VerticalScrollBarVisibility="Auto">

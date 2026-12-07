@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BacktestApp.Controls.PriceActionNodeCanvas">
+  <Grid RowDefinitions="Auto,*">
+    <Border Classes="panel" Padding="8" Margin="0,0,0,8">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+        <Button Content="Undo" Click="Undo_Click" Margin="0,0,6,0" />
+        <Button Grid.Column="1" Content="Redo" Click="Redo_Click" Margin="0,0,6,0" />
+        <Button Grid.Column="2" Content="Duplicate" Click="Duplicate_Click" Margin="0,0,6,0" />
+        <Button Grid.Column="3" Content="Delete" Click="Delete_Click" Margin="0,0,12,0" />
+        <Button Grid.Column="4" Content="−" Click="ZoomOut_Click" Margin="0,0,4,0" />
+        <Button Grid.Column="5" Content="+" Click="ZoomIn_Click" />
+        <TextBlock x:Name="ZoomText" Grid.Column="6" Margin="10,0"
+                   VerticalAlignment="Center" Foreground="{DynamicResource Color.Text.Muted}" />
+        <Button Grid.Column="7" Content="Center graph" Click="Center_Click" />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="#0B0F16" BorderBrush="#263244" BorderThickness="1"
+            CornerRadius="4" ClipToBounds="True">
+      <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Auto">
+        <Canvas x:Name="GraphCanvas" Width="2600" Height="1800"
+                Background="#0B0F16" />
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

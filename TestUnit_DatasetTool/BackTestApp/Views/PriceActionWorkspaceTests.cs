@@ -15,6 +15,46 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 public sealed class PriceActionWorkspaceTests
 {
     [AvaloniaFact]
+    public void Visual_Graph_ShowsHumanPorts_AndSupportsMoveUndo()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog =
+            PriceActionWorkspaceCatalog.CreateDefault();
+        PriceActionCatalogEntry candle = catalog.Single(item =>
+            item.Id == "source.candle.current");
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration node = store.Add(
+            candle,
+            candle.Parameters.ToDictionary(item => item.Key, item => item.DefaultValue),
+            candle.DefaultDisplay,
+            name: "Current");
+        var manager = new PriceActionManagerWindow(store);
+
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            PriceActionNodeCanvas canvas = manager.FindControl<PriceActionNodeCanvas>(
+                "VisualNodeCanvas")!;
+
+            Assert.Equal(1, canvas.Test_NodeCount);
+            Assert.Equal("Value A", canvas.Test_HumanPort("left"));
+            Assert.Equal("Draw if", canvas.Test_HumanPort("condition"));
+            PriceActionNodeVisual original = node.Visual!;
+
+            canvas.Test_MoveNode(node.Id, 480, 360);
+            Assert.Equal(480, Assert.Single(store.Items).Visual!.X);
+            Assert.Equal(360, Assert.Single(store.Items).Visual!.Y);
+            canvas.Test_Undo();
+
+            Assert.Equal(original, Assert.Single(store.Items).Visual);
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Header_Button_Is_Placed_Immediately_After_Indicator_Button()
     {
         using var data = new TemporaryBinaryDataset();

@@ -168,6 +168,9 @@ Les recettes de composition sont détaillées dans `PRICE_ACTION_STUDIO.md`.
 Le document Price Action de schéma 2 conserve également la géométrie des nœuds
 du canvas. L'import accepte encore le schéma 1 et lui attribue automatiquement
 une disposition initiale, sans modifier les identifiants ni les connexions métier.
+Le contrôle `PriceActionNodeCanvas` ne recalcule aucun indicateur : ses actions
+mettent à jour `PriceActionConfigurationStore`, qui reste la source unique du
+runtime, de la validation, de la sauvegarde et du rendu sur le graphique.
 
 `PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste
 `IGraphIndicator`. Il transforme les bougies fixed-point en bougies métier,

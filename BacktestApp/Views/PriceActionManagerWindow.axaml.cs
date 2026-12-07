@@ -46,7 +46,15 @@ internal sealed partial class PriceActionManagerWindow : Window
             .ToArray();
         CategoryFilter.SelectedIndex = 0;
         _store.Changed += Store_Changed;
-        Closed += (_, _) => _store.Changed -= Store_Changed;
+        VisualNodeCanvas.Initialize(_store, _catalog);
+        VisualNodeCanvas.StatusChanged += SetStatus;
+        VisualNodeCanvas.SelectedNodeChanged += VisualNodeCanvas_SelectedNodeChanged;
+        Closed += (_, _) =>
+        {
+            _store.Changed -= Store_Changed;
+            VisualNodeCanvas.StatusChanged -= SetStatus;
+            VisualNodeCanvas.SelectedNodeChanged -= VisualNodeCanvas_SelectedNodeChanged;
+        };
         RefreshCatalog();
         RefreshActiveConfigurations();
         WorkspaceNameBox.Text = _store.DocumentName;
@@ -71,6 +79,13 @@ internal sealed partial class PriceActionManagerWindow : Window
             .ToArray();
     internal event Action<SavedPriceActionWorkspace>? WorkspaceSaved;
     internal event Action? WorkspaceReset;
+
+    private void VisualNodeCanvas_SelectedNodeChanged(Guid? id)
+    {
+        ActiveConfigurationList.SelectedItem = id.HasValue
+            ? _store.Items.FirstOrDefault(item => item.Id == id.Value)
+            : null;
+    }
 
     private void CatalogSearchBox_TextChanged(object? sender, TextChangedEventArgs e) =>
         RefreshCatalog();
@@ -357,8 +372,32 @@ internal sealed partial class PriceActionManagerWindow : Window
                 button.Classes.Add("catalog-entry");
                 ToolTip.SetTip(button, entry.Description);
                 button.Click += (_, _) => SelectCatalogEntry(entry);
+                button.DoubleTapped += (_, _) => AddCatalogEntryToCanvas(entry);
+                ToolTip.SetTip(button, $"{entry.Description}\nDouble-click to add it to the visual graph.");
                 CatalogGroupPanel.Children.Add(button);
             }
+        }
+    }
+
+    private void AddCatalogEntryToCanvas(PriceActionCatalogEntry entry)
+    {
+        try
+        {
+            PriceActionWorkspaceConfiguration added = _store.Add(
+                entry,
+                entry.Parameters.ToDictionary(
+                    parameter => parameter.Key,
+                    parameter => parameter.DefaultValue,
+                    StringComparer.Ordinal),
+                entry.DefaultDisplay,
+                name: entry.Name);
+            ActiveConfigurationList.SelectedItem = added;
+            StudioCenterTabs.SelectedIndex = 0;
+            SetStatus($"{entry.Name} added to the visual graph.");
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            SetStatus(exception.Message);
         }
     }
 
