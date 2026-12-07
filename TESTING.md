@@ -394,6 +394,8 @@ la migration du schéma 1, le déplacement avec annulation et les libellés de p
 humains. Une réouverture en culture française avec positions décimales et
 connexion protège le parsing invariant des courbes. L'opérateur de comparaison
 couvre notamment le choix `NotEqual`.
+Le même parcours vérifie les quatre ancres Candle, leur résolution automatique
+en Number ou Point et la modification du symbole du comparateur compact.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
 Il vérifie également les libellés explicites `Session name` et `Chart label`.
@@ -449,7 +451,7 @@ tests superficiels.
 ## État de référence du 7 décembre 2026
 
 - 527 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ treize secondes hors compilation.
+- Durée observée : environ seize secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

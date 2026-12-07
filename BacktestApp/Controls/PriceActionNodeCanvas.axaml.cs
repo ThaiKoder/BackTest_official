@@ -37,12 +37,26 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     private PriceActionNodeVisual? _dragVisual;
     private double _zoom = 1;
     private bool _catalogDragActive;
+    private int _candleAnchorCount;
+    private int _comparisonSurfaceCount;
     private const string CatalogDragFormat = "BacktestApp.PriceAction.CatalogId";
 
     internal event Action<Guid?>? SelectedNodeChanged;
     internal event Action<string>? StatusChanged;
     internal int Test_NodeCount => _store?.Items.Count ?? 0;
+    internal int Test_CandleAnchorCount => _candleAnchorCount;
+    internal int Test_ComparisonSurfaceCount => _comparisonSurfaceCount;
     internal string Test_HumanPort(string key) => HumanPort(key);
+    internal string? Test_ResolveCandleAnchor(
+        string numberKey,
+        string pointKey,
+        IndicatorValueType targetType) => ResolveSourceKey(
+            new PortReference(
+                Guid.Empty, numberKey, IndicatorValueType.Number, true,
+                pointKey, IndicatorValueType.Point),
+            targetType);
+    internal void Test_SetComparisonOperation(Guid id, ComparisonBuilderOperation operation) =>
+        SetComparisonOperation(id, operation, ComparisonSymbol(operation));
     internal void Test_MoveNode(Guid id, double x, double y)
     {
         if (_store is null)
@@ -109,6 +123,8 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     private void Rebuild()
     {
         GraphCanvas.Children.Clear();
+        _candleAnchorCount = 0;
+        _comparisonSurfaceCount = 0;
         if (_store is null)
         {
             return;
@@ -142,10 +158,14 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             port.Key == connection.SourceOutputKey));
         int targetIndex = Math.Max(0, targetEntry.Inputs.ToList().FindIndex(port =>
             port.Key == connection.TargetInputKey));
-        double x1 = sourceVisual.X + sourceVisual.Width;
-        double y1 = sourceVisual.Y + 92 + sourceIndex * 25;
-        double x2 = targetVisual.X;
-        double y2 = targetVisual.Y + 92 + targetIndex * 25;
+        Point sourceAnchor = PortAnchor(
+            sourceVisual, sourceEntry, connection.SourceOutputKey, sourceIndex, isOutput: true);
+        Point targetAnchor = PortAnchor(
+            targetVisual, targetEntry, connection.TargetInputKey, targetIndex, isOutput: false);
+        double x1 = sourceAnchor.X;
+        double y1 = sourceAnchor.Y;
+        double x2 = targetAnchor.X;
+        double y2 = targetAnchor.Y;
         double bend = Math.Max(70, Math.Abs(x2 - x1) * 0.45);
         IndicatorValueType type = sourceEntry.Outputs[sourceIndex].ValueType;
         string geometry = FormattableString.Invariant(
@@ -160,7 +180,8 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         };
         ToolTip.SetTip(path,
             $"{source.Name} · {HumanPort(connection.SourceOutputKey)} → " +
-            $"{target.Name} · {HumanPort(connection.TargetInputKey)}\nClick to remove");
+            $"{target.Name} · {HumanPort(connection.TargetInputKey)}\n" +
+            "Use Typed Connections to remove or inspect this link.");
         path.PointerPressed += Connection_PointerPressed;
         GraphCanvas.Children.Add(path);
     }
@@ -186,6 +207,10 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             if (IsCandle(entry))
             {
                 content.Children.Add(CreateCandleBody(configuration, entry));
+            }
+            else if (IsComparison(entry))
+            {
+                content.Children.Add(CreateComparisonBody(configuration, entry));
             }
             else if (IsRectangle(entry))
             {
@@ -338,47 +363,99 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         PriceActionWorkspaceConfiguration configuration,
         PriceActionCatalogEntry entry)
     {
-        var grid = new Grid
+        var candle = new Canvas
         {
-            ColumnDefinitions = new ColumnDefinitions("62,*"),
-            Height = 158,
-            Margin = new Thickness(10, 6, 8, 10)
+            Height = 178,
+            Margin = new Thickness(8, 6, 8, 8),
+            Background = Brush.Parse("#111822")
         };
-        var candle = new Canvas { Width = 60, Height = 145 };
         candle.Children.Add(new Line
         {
-            StartPoint = new Point(30, 8), EndPoint = new Point(30, 137),
+            StartPoint = new Point(105, 12), EndPoint = new Point(105, 152),
             Stroke = Brush.Parse("#20B486"), StrokeThickness = 3
         });
         var body = new Rectangle
         {
-            Width = 28, Height = 58, Fill = Brush.Parse("#163F37"),
+            Width = 54, Height = 58, Fill = Brush.Parse("#163F37"),
             Stroke = Brush.Parse("#20B486"), StrokeThickness = 2
         };
-        Canvas.SetLeft(body, 16);
-        Canvas.SetTop(body, 43);
+        Canvas.SetLeft(body, 78);
+        Canvas.SetTop(body, 52);
         candle.Children.Add(body);
-        grid.Children.Add(candle);
-        var ports = new StackPanel { Spacing = 2 };
-        Grid.SetColumn(ports, 1);
-        string[] preferred =
-        [
-            CandleBuilderOutputKeys.High, CandleBuilderOutputKeys.HighPoint,
-            CandleBuilderOutputKeys.Close, CandleBuilderOutputKeys.ClosePoint,
-            CandleBuilderOutputKeys.Open, CandleBuilderOutputKeys.OpenPoint,
-            CandleBuilderOutputKeys.Low, CandleBuilderOutputKeys.LowPoint,
-            CandleBuilderOutputKeys.Volume
-        ];
-        foreach (string key in preferred)
+        AddCandleAnchor(candle, configuration.Id, entry, "H", 4,
+            CandleBuilderOutputKeys.High, CandleBuilderOutputKeys.HighPoint);
+        AddCandleAnchor(candle, configuration.Id, entry, "C", 44,
+            CandleBuilderOutputKeys.Close, CandleBuilderOutputKeys.ClosePoint);
+        AddCandleAnchor(candle, configuration.Id, entry, "O", 102,
+            CandleBuilderOutputKeys.Open, CandleBuilderOutputKeys.OpenPoint);
+        AddCandleAnchor(candle, configuration.Id, entry, "L", 144,
+            CandleBuilderOutputKeys.Low, CandleBuilderOutputKeys.LowPoint);
+        IndicatorPortDefinition? volume = entry.Outputs.FirstOrDefault(port =>
+            port.Key == CandleBuilderOutputKeys.Volume);
+        if (volume is not null)
         {
-            IndicatorPortDefinition? output = entry.Outputs.FirstOrDefault(port => port.Key == key);
-            if (output is not null)
-            {
-                ports.Children.Add(CreatePortButton(configuration.Id, output, isOutput: true));
-            }
+            Button volumePort = CreatePortButton(configuration.Id, volume, isOutput: true);
+            volumePort.Content = "Volume  ●";
+            Canvas.SetLeft(volumePort, 8);
+            Canvas.SetTop(volumePort, 151);
+            candle.Children.Add(volumePort);
         }
-        grid.Children.Add(ports);
-        return grid;
+        return candle;
+    }
+
+    private void AddCandleAnchor(
+        Canvas candle,
+        Guid nodeId,
+        PriceActionCatalogEntry entry,
+        string shortLabel,
+        double y,
+        string numberKey,
+        string pointKey)
+    {
+        IndicatorPortDefinition? number = entry.Outputs.FirstOrDefault(port => port.Key == numberKey);
+        IndicatorPortDefinition? point = entry.Outputs.FirstOrDefault(port => port.Key == pointKey);
+        if (number is null || point is null)
+        {
+            return;
+        }
+        candle.Children.Add(new Line
+        {
+            StartPoint = new Point(60, y + 9),
+            EndPoint = new Point(203, y + 9),
+            Stroke = Brush.Parse("#405067"),
+            StrokeThickness = 1,
+            StrokeDashArray = [2, 3]
+        });
+        var label = new TextBlock
+        {
+            Text = shortLabel,
+            FontSize = 9,
+            Foreground = Brush.Parse("#91A0B5")
+        };
+        Canvas.SetLeft(label, 48);
+        Canvas.SetTop(label, y + 2);
+        candle.Children.Add(label);
+        var anchor = new Button
+        {
+            Width = 22,
+            Height = 22,
+            Padding = new Thickness(0),
+            Content = "●",
+            FontSize = 12,
+            Foreground = Brush.Parse("#B783FF"),
+            Background = Brush.Parse("#192333"),
+            BorderBrush = Brush.Parse("#586A84"),
+            Tag = new PortReference(
+                nodeId, numberKey, number.ValueType, true, pointKey, point.ValueType)
+        };
+        ToolTip.SetTip(anchor,
+            $"{HumanPort(numberKey)} · click this price level\n" +
+            "Automatically connects as Number or Point.");
+        anchor.Click += Port_Click;
+        Canvas.SetLeft(anchor, 192);
+        Canvas.SetTop(anchor, y);
+        candle.Children.Add(anchor);
+        _candleAnchorCount++;
     }
 
     private Control CreateShapeBody(
@@ -410,6 +487,134 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         return panel;
     }
 
+    private Control CreateComparisonBody(
+        PriceActionWorkspaceConfiguration configuration,
+        PriceActionCatalogEntry entry)
+    {
+        _comparisonSurfaceCount++;
+        var surface = new Canvas
+        {
+            Height = 116,
+            Margin = new Thickness(8, 4, 8, 8),
+            Background = Brush.Parse("#111822")
+        };
+        surface.Children.Add(new Line
+        {
+            StartPoint = new Point(24, 58),
+            EndPoint = new Point(190, 58),
+            Stroke = Brush.Parse("#8796AB"),
+            StrokeThickness = 2
+        });
+        Button leftAnchor = CreateIconPortButton(
+            configuration.Id, entry.Inputs.First(port => port.Key == "left"), false, "Value A");
+        Button rightAnchor = CreateIconPortButton(
+            configuration.Id, entry.Inputs.First(port => port.Key == "right"), false, "Value B");
+        Button resultAnchor = CreateIconPortButton(
+            configuration.Id, entry.Outputs.First(port => port.Key == "result"), true,
+            "Boolean result");
+        Canvas.SetLeft(leftAnchor, 2);
+        Canvas.SetTop(leftAnchor, 47);
+        Canvas.SetLeft(rightAnchor, 186);
+        Canvas.SetTop(rightAnchor, 47);
+        Canvas.SetLeft(resultAnchor, 96);
+        Canvas.SetTop(resultAnchor, 84);
+        surface.Children.Add(leftAnchor);
+        surface.Children.Add(rightAnchor);
+        surface.Children.Add(resultAnchor);
+
+        ComparisonChoice[] choices = Enum.GetValues<ComparisonBuilderOperation>()
+            .Select(operation => new ComparisonChoice(operation, ComparisonSymbol(operation)))
+            .ToArray();
+        ComparisonBuilderOperation selected = configuration.Parameters.TryGetValue(
+            "operation", out object? supplied) && supplied is ComparisonBuilderOperation operation
+                ? operation
+                : ComparisonBuilderOperation.GreaterThan;
+        var selector = new ComboBox
+        {
+            Width = 58,
+            ItemsSource = choices,
+            SelectedItem = choices.First(choice => choice.Operation == selected),
+            Tag = configuration.Id,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        selector.SelectionChanged += ComparisonSelector_SelectionChanged;
+        ToolTip.SetTip(selector, "Change the comparison carried by this visual line.");
+        Canvas.SetLeft(selector, 78);
+        Canvas.SetTop(selector, 10);
+        surface.Children.Add(selector);
+        var formula = new TextBlock
+        {
+            Text = DescribeFormula(configuration, entry),
+            FontSize = 9,
+            Foreground = Brush.Parse("#AAB5C4"),
+            TextAlignment = TextAlignment.Center,
+            Width = 206,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Canvas.SetLeft(formula, 2);
+        Canvas.SetTop(formula, 68);
+        surface.Children.Add(formula);
+        return surface;
+    }
+
+    private Button CreateIconPortButton(
+        Guid nodeId,
+        IndicatorPortDefinition port,
+        bool isOutput,
+        string tooltip)
+    {
+        var button = new Button
+        {
+            Width = 22,
+            Height = 22,
+            Padding = new Thickness(0),
+            Content = "●",
+            Foreground = Brush.Parse(ColorFor(port.ValueType)),
+            Background = Brush.Parse("#192333"),
+            Tag = new PortReference(nodeId, port.Key, port.ValueType, isOutput)
+        };
+        if (!isOutput && !IsInputConnected(nodeId, port.Key))
+        {
+            button.BorderBrush = Brush.Parse("#B4415C");
+        }
+        ToolTip.SetTip(button, $"{tooltip} · {port.ValueType}");
+        button.Click += Port_Click;
+        return button;
+    }
+
+    private void ComparisonSelector_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_store is null || sender is not ComboBox { Tag: Guid id } selector ||
+            selector.SelectedItem is not ComparisonChoice choice)
+        {
+            return;
+        }
+        SetComparisonOperation(id, choice.Operation, choice.Symbol);
+    }
+
+    private void SetComparisonOperation(
+        Guid id,
+        ComparisonBuilderOperation operation,
+        string symbol)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        PriceActionWorkspaceConfiguration node = _store.Items.First(item => item.Id == id);
+        if (node.Parameters.TryGetValue("operation", out object? current) && Equals(current, operation))
+        {
+            return;
+        }
+        PushUndo();
+        var parameters = new Dictionary<string, object?>(node.Parameters, StringComparer.Ordinal)
+        {
+            ["operation"] = operation
+        };
+        _store.Update(node with { Parameters = parameters });
+        StatusChanged?.Invoke($"Comparison changed to {symbol}.");
+    }
+
     private Button CreatePortButton(
         Guid nodeId,
         IndicatorPortDefinition port,
@@ -426,9 +631,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             Background = Brushes.Transparent,
             Tag = new PortReference(nodeId, port.Key, port.ValueType, isOutput)
         };
-        if (!isOutput && _store is not null && !_store.Connections.Any(connection =>
-                connection.TargetConfigurationId == nodeId &&
-                connection.TargetInputKey == port.Key))
+        if (!isOutput && !IsInputConnected(nodeId, port.Key))
         {
             button.Background = Brush.Parse("#351C24");
             button.BorderBrush = Brush.Parse("#7A3345");
@@ -447,7 +650,9 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         if (port.IsOutput)
         {
             _pendingOutput = port;
-            StatusChanged?.Invoke($"Output selected: {HumanPort(port.Key)}. Choose an input port.");
+            StatusChanged?.Invoke(port.AlternativeKey is null
+                ? $"Output selected: {HumanPort(port.Key)}. Choose an input port."
+                : $"{HumanPort(port.Key)} level selected. Choose a Number or Point input.");
             return;
         }
         if (_pendingOutput is null)
@@ -457,11 +662,17 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         }
         try
         {
+            string? sourceKey = ResolveSourceKey(_pendingOutput, port.Type);
+            if (sourceKey is null)
+            {
+                throw new InvalidOperationException(
+                    $"This anchor cannot connect to {port.Type}.");
+            }
             PushUndo();
             _store.AddConnection(new PriceActionWorkspaceConnection(
-                _pendingOutput.NodeId, _pendingOutput.Key, port.NodeId, port.Key), _catalog);
+                _pendingOutput.NodeId, sourceKey, port.NodeId, port.Key), _catalog);
             StatusChanged?.Invoke(
-                $"Connected {HumanPort(_pendingOutput.Key)} → {HumanPort(port.Key)}.");
+                $"Connected {HumanPort(sourceKey)} → {HumanPort(port.Key)}.");
             _pendingOutput = null;
         }
         catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException)
@@ -555,9 +766,14 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     {
         if (_store is not null && sender is Path { Tag: PriceActionWorkspaceConnection connection })
         {
-            PushUndo();
-            _store.RemoveConnection(connection);
-            StatusChanged?.Invoke("Connection removed.");
+            PriceActionWorkspaceConfiguration source = _store.Items.First(item =>
+                item.Id == connection.SourceConfigurationId);
+            PriceActionWorkspaceConfiguration target = _store.Items.First(item =>
+                item.Id == connection.TargetConfigurationId);
+            StatusChanged?.Invoke(
+                $"{source.Name} · {HumanPort(connection.SourceOutputKey)} → " +
+                $"{target.Name} · {HumanPort(connection.TargetInputKey)}. " +
+                "Edit or remove it in Typed Connections.");
             e.Handled = true;
         }
     }
@@ -731,6 +947,8 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
 
     private static bool IsCandle(PriceActionCatalogEntry entry) =>
         entry.Id.StartsWith("source.candle.", StringComparison.Ordinal);
+    private static bool IsComparison(PriceActionCatalogEntry entry) =>
+        entry.Id == "operator.comparison";
     private static bool IsRectangle(PriceActionCatalogEntry entry) =>
         entry.Id.Contains("rectangle", StringComparison.Ordinal);
     private static bool IsLine(PriceActionCatalogEntry entry) =>
@@ -814,11 +1032,78 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     private static string ColorFor(IndicatorValueType type) =>
         PortColors.TryGetValue(type, out string? color) ? color : "#AAB5C4";
 
+    private bool IsInputConnected(Guid nodeId, string inputKey) =>
+        _store?.Connections.Any(connection =>
+            connection.TargetConfigurationId == nodeId &&
+            connection.TargetInputKey == inputKey) == true;
+
+    private static Point PortAnchor(
+        PriceActionNodeVisual visual,
+        PriceActionCatalogEntry entry,
+        string portKey,
+        int portIndex,
+        bool isOutput)
+    {
+        if (IsCandle(entry) && isOutput)
+        {
+            double offset = portKey switch
+            {
+                CandleBuilderOutputKeys.High or CandleBuilderOutputKeys.HighPoint => 70,
+                CandleBuilderOutputKeys.Close or CandleBuilderOutputKeys.ClosePoint => 110,
+                CandleBuilderOutputKeys.Open or CandleBuilderOutputKeys.OpenPoint => 168,
+                CandleBuilderOutputKeys.Low or CandleBuilderOutputKeys.LowPoint => 210,
+                _ => 225
+            };
+            return new Point(visual.X + visual.Width, visual.Y + offset);
+        }
+        if (IsComparison(entry))
+        {
+            if (isOutput)
+            {
+                return new Point(visual.X + visual.Width / 2, visual.Y + 154);
+            }
+            return new Point(
+                portKey == "right" ? visual.X + visual.Width : visual.X,
+                visual.Y + 116);
+        }
+        return new Point(
+            isOutput ? visual.X + visual.Width : visual.X,
+            visual.Y + 92 + portIndex * 25);
+    }
+
+    private static string ComparisonSymbol(ComparisonBuilderOperation operation) => operation switch
+    {
+        ComparisonBuilderOperation.GreaterThan => ">",
+        ComparisonBuilderOperation.GreaterOrEqual => "≥",
+        ComparisonBuilderOperation.LessThan => "<",
+        ComparisonBuilderOperation.LessOrEqual => "≤",
+        ComparisonBuilderOperation.Equal => "=",
+        ComparisonBuilderOperation.NotEqual => "≠",
+        ComparisonBuilderOperation.ApproximatelyEqual => "≈",
+        _ => "?"
+    };
+
+    private static string? ResolveSourceKey(
+        PortReference source,
+        IndicatorValueType targetType) => targetType == source.Type
+        ? source.Key
+        : targetType == source.AlternativeType
+            ? source.AlternativeKey
+            : null;
+
     private sealed record PortReference(
         Guid NodeId,
         string Key,
         IndicatorValueType Type,
-        bool IsOutput);
+        bool IsOutput,
+        string? AlternativeKey = null,
+        IndicatorValueType? AlternativeType = null);
+    private sealed record ComparisonChoice(
+        ComparisonBuilderOperation Operation,
+        string Symbol)
+    {
+        public override string ToString() => Symbol;
+    }
     private sealed record Snapshot(
         IReadOnlyList<PriceActionWorkspaceConfiguration> Nodes,
         IReadOnlyList<PriceActionWorkspaceConnection> Connections);

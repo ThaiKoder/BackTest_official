@@ -52,8 +52,27 @@ public sealed class PriceActionWorkspaceTests
             Dispatcher.UIThread.RunJobs();
 
             Assert.True(manager.IsVisible);
-            Assert.Equal(2, manager.FindControl<PriceActionNodeCanvas>(
-                "VisualNodeCanvas")!.Test_NodeCount);
+            PriceActionNodeCanvas canvas = manager.FindControl<PriceActionNodeCanvas>(
+                "VisualNodeCanvas")!;
+            Assert.Equal(2, canvas.Test_NodeCount);
+            Assert.Equal(4, canvas.Test_CandleAnchorCount);
+            Assert.Equal(1, canvas.Test_ComparisonSurfaceCount);
+            Assert.Equal(CandleBuilderOutputKeys.High,
+                canvas.Test_ResolveCandleAnchor(
+                    CandleBuilderOutputKeys.High,
+                    CandleBuilderOutputKeys.HighPoint,
+                    IndicatorValueType.Number));
+            Assert.Equal(CandleBuilderOutputKeys.HighPoint,
+                canvas.Test_ResolveCandleAnchor(
+                    CandleBuilderOutputKeys.High,
+                    CandleBuilderOutputKeys.HighPoint,
+                    IndicatorValueType.Point));
+
+            canvas.Test_SetComparisonOperation(target.Id, ComparisonBuilderOperation.LessThan);
+
+            Assert.Equal(
+                ComparisonBuilderOperation.LessThan,
+                store.Items.Single(item => item.Id == target.Id).Parameters["operation"]);
         }
         finally
         {

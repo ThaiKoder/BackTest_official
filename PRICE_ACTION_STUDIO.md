@@ -35,6 +35,18 @@ La sortie indiquée dans le pied de chaque carte utilise le même adaptateur que
 la liste des indicateurs : toute modification du canvas reconstruit donc le
 runtime existant et met à jour le graphique sans moteur de calcul parallèle.
 
+Sur une carte Candle, les quatre points violets sont placés directement aux
+niveaux H, C, O et L de la mèche ou du corps. Un seul clic sur un niveau suffit :
+le Studio choisit automatiquement sa sortie numérique pour un calcul, ou sa
+sortie Point pour un dessin. La courbe part ensuite de la hauteur OHLC concernée.
+
+Le comparateur est présenté comme une ligne compacte : ses deux extrémités
+reçoivent les valeurs et le symbole placé au-dessus (`>`, `≥`, `<`, `≤`, `=`,
+`≠` ou `≈`) est modifiable directement. Sa sortie booléenne reste connectable à
+une condition logique ou à **Draw if**. L'onglet **Properties** et le panneau
+**Typed Connections** restent disponibles pour toutes les opérations manuelles,
+les sorties avancées et la suppression explicite d'une connexion.
+
 ## Rectangle basé sur les bougies précédentes
 
 1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.

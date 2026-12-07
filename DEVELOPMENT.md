@@ -171,6 +171,10 @@ une disposition initiale, sans modifier les identifiants ni les connexions méti
 Le contrôle `PriceActionNodeCanvas` ne recalcule aucun indicateur : ses actions
 mettent à jour `PriceActionConfigurationStore`, qui reste la source unique du
 runtime, de la validation, de la sauvegarde et du rendu sur le graphique.
+Ses ancres Candle regroupent visuellement les variantes Number et Point d'un
+même niveau OHLC, puis choisissent la clé métier compatible au moment du raccord.
+Le comparateur compact ne remplace pas le nœud moteur : il en édite simplement
+le paramètre d'opération et conserve ainsi la compatibilité JSON et runtime.
 
 `PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste
 `IGraphIndicator`. Il transforme les bougies fixed-point en bougies métier,
