@@ -224,6 +224,12 @@ internal static class PriceActionWorkspaceValidator
             try
             {
                 configuration.Display.Validate();
+                if (entry.Outputs.All(output => output.Key != configuration.Display.OutputKey))
+                {
+                    errors.Add(
+                        $"{configuration.Name}: unknown display output " +
+                        $"'{configuration.Display.OutputKey}'.");
+                }
                 if (configuration.Kind == PriceActionCatalogItemKind.Indicator)
                 {
                     IPriceActionIndicator indicator = PriceActionIndicatorCatalog.CreateDefault()

@@ -50,24 +50,35 @@
           <StackPanel x:Name="ParameterEditorPanel" Spacing="6" />
 
           <TextBlock Text="DISPLAY" Classes="section-title" Margin="0,6,0,0" />
-          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-            <TextBlock Text="Type" VerticalAlignment="Center" />
-            <ComboBox x:Name="DisplayKindCombo" Grid.Column="1" />
-            <TextBlock Grid.Row="1" Text="Color" VerticalAlignment="Center" />
-            <TextBox x:Name="DisplayColorBox" Grid.Row="1" Grid.Column="1" />
-            <TextBlock Grid.Row="2" Text="Opacity" VerticalAlignment="Center" />
-            <NumericUpDown x:Name="DisplayOpacityInput" Grid.Row="2" Grid.Column="1"
+          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Text="Output" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayOutputCombo" Grid.Column="1"
+                      AutomationProperties.Name="Display output" />
+            <TextBlock Grid.Row="1" Text="Type" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayKindCombo" Grid.Row="1" Grid.Column="1" />
+            <TextBlock Grid.Row="2" Text="Color" VerticalAlignment="Center" />
+            <TextBox x:Name="DisplayColorBox" Grid.Row="2" Grid.Column="1" />
+            <TextBlock Grid.Row="3" Text="Opacity" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplayOpacityInput" Grid.Row="3" Grid.Column="1"
                            Minimum="0" Maximum="1" Increment="0.05" FormatString="0.00" />
-            <TextBlock Grid.Row="3" Text="Thickness" VerticalAlignment="Center" />
-            <NumericUpDown x:Name="DisplayThicknessInput" Grid.Row="3" Grid.Column="1"
+            <TextBlock Grid.Row="4" Text="Thickness" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplayThicknessInput" Grid.Row="4" Grid.Column="1"
                            Minimum="0.1" Maximum="20" Increment="0.1" />
-            <TextBlock Grid.Row="4" Text="Size" VerticalAlignment="Center" />
-            <NumericUpDown x:Name="DisplaySizeInput" Grid.Row="4" Grid.Column="1"
+            <TextBlock Grid.Row="5" Text="Size" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplaySizeInput" Grid.Row="5" Grid.Column="1"
                            Minimum="1" Maximum="100" Increment="1" />
-            <TextBlock Grid.Row="5" Text="Line style" VerticalAlignment="Center" />
-            <ComboBox x:Name="DisplayStyleCombo" Grid.Row="5" Grid.Column="1" />
-            <TextBlock Grid.Row="6" Text="Position" VerticalAlignment="Center" />
-            <ComboBox x:Name="DisplayPositionCombo" Grid.Row="6" Grid.Column="1" />
+            <TextBlock Grid.Row="6" Text="Length (bars)" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplayLengthBarsInput" Grid.Row="6" Grid.Column="1"
+                           Minimum="1" Maximum="100000" Increment="1"
+                           AutomationProperties.Name="Display length in bars" />
+            <TextBlock Grid.Row="7" Text="History limit" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="DisplayHistoryLimitInput" Grid.Row="7" Grid.Column="1"
+                           Minimum="1" Maximum="1000000" Increment="100"
+                           AutomationProperties.Name="Display history limit" />
+            <TextBlock Grid.Row="8" Text="Line style" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayStyleCombo" Grid.Row="8" Grid.Column="1" />
+            <TextBlock Grid.Row="9" Text="Position" VerticalAlignment="Center" />
+            <ComboBox x:Name="DisplayPositionCombo" Grid.Row="9" Grid.Column="1" />
           </Grid>
           <TextBox x:Name="DisplayTextBox" Watermark="Optional label" />
           <WrapPanel Orientation="Horizontal">

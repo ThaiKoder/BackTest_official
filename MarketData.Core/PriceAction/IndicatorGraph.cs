@@ -166,6 +166,8 @@ public sealed class IndicatorGraph
 {
     private readonly IReadOnlyDictionary<Guid, IndicatorGraphNode> _nodes;
     private readonly IReadOnlyList<IndicatorConnection> _connections;
+    private readonly IReadOnlyDictionary<Guid, IReadOnlyList<IndicatorConnection>>
+        _incomingConnections;
     private readonly IReadOnlyList<Guid> _order;
     private readonly IReadOnlyDictionary<Guid, Guid> _canonicalNodes;
 
@@ -177,6 +179,11 @@ public sealed class IndicatorGraph
     {
         _nodes = new Dictionary<Guid, IndicatorGraphNode>(nodes);
         _connections = connections.ToArray();
+        _incomingConnections = _nodes.Keys.ToDictionary(
+            nodeId => nodeId,
+            nodeId => (IReadOnlyList<IndicatorConnection>)_connections
+                .Where(connection => connection.TargetNodeId == nodeId)
+                .ToArray());
         _order = order.ToArray();
         _canonicalNodes = FindCanonicalNodes();
 
@@ -260,9 +267,7 @@ public sealed class IndicatorGraph
         foreach (Guid nodeId in _order)
         {
             IndicatorGraphNode node = _nodes[nodeId];
-            IndicatorConnection[] incoming = _connections
-                .Where(connection => connection.TargetNodeId == nodeId)
-                .ToArray();
+            IReadOnlyList<IndicatorConnection> incoming = _incomingConnections[nodeId];
             string dependencies = string.Join(",", incoming
                 .OrderBy(connection => connection.TargetInputKey, StringComparer.Ordinal)
                 .Select(connection =>
@@ -296,7 +301,7 @@ public sealed class IndicatorGraph
         IReadOnlyDictionary<IndicatorInputReference, IndicatorValue>? externalInputs)
     {
         var inputs = new Dictionary<string, IndicatorValue>(StringComparer.Ordinal);
-        foreach (IndicatorConnection connection in _connections.Where(item => item.TargetNodeId == nodeId))
+        foreach (IndicatorConnection connection in _incomingConnections[nodeId])
         {
             Guid sourceId = _canonicalNodes[connection.SourceNodeId];
             inputs.Add(

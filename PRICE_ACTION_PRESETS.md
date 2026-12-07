@@ -27,6 +27,19 @@ mutualise un détecteur de pivots local lorsqu'aucun nœud pivot explicite n'est
 connecté. Le label est placé au prix et au timestamp du second sommet, seulement
 après réception des barres droites qui le confirment.
 
+## Affichage des sessions et des gaps
+
+Pour une kill zone personnalisée, ajouter `session.metrics`, renseigner `start`,
+`end`, `activeDays`, `timeZoneId` et conserver la sortie `session.zone` avec le
+rendu `Zone`. Le rectangle suit le plus haut et le plus bas de la session, puis
+est finalisé à son heure de fin. `History limit` contrôle le nombre de sessions
+conservées et `Length (bars)` peut raccourcir volontairement la largeur.
+
+Pour les gaps, `gap.detect_and_track` sélectionne par défaut `gap.zone`. Le
+rectangle conserve l'identité du gap et s'allonge sans duplication pendant son
+suivi. Choisir une autre sortie permet par exemple de tracer `gap.fill_ratio`,
+`gap.remaining_size` ou `gap.age` sous forme de série numérique.
+
 ## Mouvements et régimes
 
 | Preset | Critère et paramètres par défaut |

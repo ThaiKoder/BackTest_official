@@ -211,6 +211,15 @@ public sealed class TemporalAggregationTests
             .Require<bool>(IndicatorValueType.Boolean));
         Assert.Equal(100m, ended.Outputs[SessionOutputKeys.Close]
             .Require<decimal>(IndicatorValueType.Number));
+        PriceZone activeZone = active.Outputs[SessionOutputKeys.Zone]
+            .Require<PriceZone>(IndicatorValueType.Zone);
+        PriceZone completedZone = ended.Outputs[SessionOutputKeys.Zone]
+            .Require<PriceZone>(IndicatorValueType.Zone);
+        Assert.Equal(100, activeZone.Lower);
+        Assert.Equal(100, activeZone.Upper);
+        Assert.Equal(activeTimestamp, activeZone.EndTimestampNanoseconds);
+        Assert.Equal(activeZone.Id, completedZone.Id);
+        Assert.Equal(endedTimestamp, completedZone.EndTimestampNanoseconds);
     }
 
     [Fact]

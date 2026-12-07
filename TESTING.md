@@ -386,6 +386,14 @@ les commandes de nœuds/connexions/duplication/preview du studio et la publicati
 réelle d'un label HH après deux sommets confirmés sur une série synthétique.
 Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
 (`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
+La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
+`session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
+stable sans rectangles superposés et la validation de la limite historique.
+La phase performances traite 20 000 bougies incrémentalement sous un seuil de
+dix secondes, conserve seulement 64 objets configurés et borne la fenêtre du
+détecteur de pivots après 50 000 bougies. La phase backtesting rejoue une série
+HH à l'identique après reset, puis confirme qu'une correction supprimant le
+HH retire aussi son ancien rendu.
 
 Depuis la racine :
 
@@ -411,10 +419,10 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 6 décembre 2026
+## État de référence du 7 décembre 2026
 
-- 506 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ treize secondes hors compilation.
+- 512 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ douze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

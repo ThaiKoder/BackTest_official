@@ -75,9 +75,12 @@ public sealed record PriceZone(
     Guid Id,
     decimal Lower,
     decimal Upper,
-    long CreatedAtNanoseconds)
+    long CreatedAtNanoseconds,
+    long? EndTimestampNanoseconds = null)
 {
-    public bool IsValid => Upper >= Lower;
+    public bool IsValid => Upper >= Lower &&
+        (!EndTimestampNanoseconds.HasValue ||
+         EndTimestampNanoseconds.Value >= CreatedAtNanoseconds);
 }
 
 public readonly record struct PriceLine(

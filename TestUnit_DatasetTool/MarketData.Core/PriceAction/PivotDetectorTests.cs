@@ -103,6 +103,20 @@ public sealed class PivotDetectorTests
         Assert.Equal(first, withFuture);
     }
 
+    [Fact]
+    public void LocalPivot_KeepsOnlyItsConfiguredSlidingWindow()
+    {
+        var detector = new LocalPivotDetector(new LocalPivotOptions(4, 3));
+
+        for (int index = 0; index < 50_000; index++)
+        {
+            decimal center = 100 + (index % 17);
+            detector.Update(index, Candle(index, center + 2, center - 2));
+        }
+
+        Assert.InRange(detector.BufferedCandleCount, 1, 8);
+    }
+
     [Theory]
     [InlineData(ReversalDetectionMethod.ZigZag)]
     [InlineData(ReversalDetectionMethod.DirectionalChange)]

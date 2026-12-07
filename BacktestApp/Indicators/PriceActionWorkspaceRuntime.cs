@@ -12,7 +12,9 @@ internal sealed record PriceActionWorkspacePreview(
     long ProcessedCandles,
     int PublishedItems,
     int CurrentMatches,
-    string? Error = null);
+    string? Error = null,
+    int RetainedEvents = 0,
+    int CalculationCount = 0);
 
 /// <summary>
 /// Executes the safe Price Action graph before its rendering adapters. The chart
@@ -21,10 +23,13 @@ internal sealed record PriceActionWorkspacePreview(
 /// </summary>
 internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
 {
+    private const int EventHistoryLimit = 10_000;
     private readonly IndicatorRegistry _registry = PriceActionIndicatorCatalog.CreateDefault();
     private readonly CompositePresetRegistry _presets = DefaultCompositePresets.Create();
     private IReadOnlyList<PriceActionWorkspaceConfiguration> _configurations = [];
     private IReadOnlyList<PriceActionWorkspaceConnection> _connections = [];
+    private IReadOnlyDictionary<Guid, PriceActionWorkspaceConfiguration> _configurationById =
+        new Dictionary<Guid, PriceActionWorkspaceConfiguration>();
     private IReadOnlyDictionary<Guid, PriceActionCatalogEntry> _entries =
         new Dictionary<Guid, PriceActionCatalogEntry>();
     private IReadOnlyDictionary<Guid, PriceActionGraphIndicatorAdapter> _adapters =
@@ -32,6 +37,7 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
     private readonly Dictionary<Guid, List<PriceActionRenderItem>> _published = [];
     private readonly List<string> _eventHistory = [];
     private readonly HashSet<Guid> _processedPivots = [];
+    private readonly Dictionary<Guid, CompositePreset> _compositeByConfigurationId = [];
     private IndicatorGraph? _graph;
     private HashSet<Guid> _graphNodeIds = [];
     private LocalPivotDetector _automaticPivots = CreateAutomaticPivots();
@@ -41,6 +47,7 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
     private decimal _tickSize = 0.25m;
     private long _sequenceNumber;
     private decimal _lastClose;
+    private bool _needsAutomaticStructurePivots;
 
     public string Name => "Price Action runtime";
 
@@ -67,10 +74,19 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
 
         _configurations = configurations.ToArray();
         _connections = connections.ToArray();
+        _configurationById = _configurations.ToDictionary(item => item.Id);
         _entries = configurations.ToDictionary(
             item => item.Id,
             item => catalog.First(entry => entry.Id == item.CatalogId));
         _adapters = new Dictionary<Guid, PriceActionGraphIndicatorAdapter>(adapters);
+        _compositeByConfigurationId.Clear();
+        foreach (PriceActionWorkspaceConfiguration configuration in _configurations.Where(item =>
+                     item.Kind == PriceActionCatalogItemKind.CompositePreset))
+        {
+            _compositeByConfigurationId.Add(
+                configuration.Id,
+                _presets.Get(configuration.CatalogId));
+        }
         _timeframe = timeframe;
         _tickSize = tickSize;
         ValidationErrors = PriceActionWorkspaceValidator.Validate(
@@ -78,6 +94,7 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
             _connections,
             catalog);
         BuildExecutableGraph();
+        _needsAutomaticStructurePivots = CalculateNeedsAutomaticStructurePivots();
         Reset();
     }
 
@@ -127,6 +144,7 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
                 volume);
             _lastClose = candle.Close;
             long sequence = _sequenceNumber++;
+            _processedPivots.Clear();
             var metrics = new Dictionary<string, decimal>(StringComparer.Ordinal);
             var currentEvents = new List<string>();
             var eventPoints = new Dictionary<string, PricePoint>(StringComparer.Ordinal);
@@ -137,8 +155,7 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
                 IndicatorGraphResult result = _graph.Update(ts, sequence, candle);
                 foreach ((Guid nodeId, IndicatorResult nodeResult) in result.NodeResults)
                 {
-                    PriceActionWorkspaceConfiguration configuration =
-                        _configurations.First(item => item.Id == nodeId);
+                    PriceActionWorkspaceConfiguration configuration = _configurationById[nodeId];
                     CollectObservation(nodeId, nodeResult, metrics, currentEvents, eventPoints);
                     PublishConfiguredOutput(configuration, nodeResult, candle.Close);
                 }
@@ -158,7 +175,7 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
                          item.CalculationEnabled &&
                          item.Kind == PriceActionCatalogItemKind.CompositePreset))
             {
-                CompositePreset preset = _presets.Get(configuration.CatalogId);
+                CompositePreset preset = _compositeByConfigurationId[configuration.Id];
                 IReadOnlyDictionary<string, decimal> overrides = configuration.Parameters
                     .ToDictionary(
                         item => item.Key,
@@ -187,11 +204,17 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
             }
 
             _eventHistory.AddRange(currentEvents);
+            if (_eventHistory.Count > EventHistoryLimit)
+            {
+                _eventHistory.RemoveRange(0, _eventHistory.Count - EventHistoryLimit);
+            }
             PublishAdapters();
             Preview = new PriceActionWorkspacePreview(
                 _sequenceNumber,
                 _published.Values.Sum(items => items.Count),
-                matches);
+                matches,
+                RetainedEvents: _eventHistory.Count,
+                CalculationCount: _graph?.CalculationCount ?? 0);
         }
         catch (Exception exception) when (
             exception is ArgumentException or InvalidOperationException or KeyNotFoundException)
@@ -381,6 +404,14 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
             case bool boolean when boolean:
                 yield return Item(configuration, [new(timestamp, (double)currentClose)], text: text);
                 break;
+            case PriceActionCandle candle:
+                yield return Item(configuration,
+                    [
+                        new(candle.TimestampNanoseconds, (double)candle.High),
+                        new(candle.TimestampNanoseconds, (double)candle.Low)
+                    ],
+                    text: text);
+                break;
             case PricePoint point:
                 yield return Item(configuration, [Point(point)], text: text);
                 break;
@@ -396,9 +427,45 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
                     text: text);
                 break;
             case PriceZone zone:
+                yield return ZoneItem(configuration, zone, timestamp, text);
+                break;
+            case PriceGap gap:
+                yield return ZoneItem(configuration, gap.Zone, timestamp, text);
+                break;
+            case PriceLine line:
+                long previousTimestamp = timestamp - checked(_timeframe.Ticks * 100L);
                 yield return Item(configuration,
-                    [new(zone.CreatedAtNanoseconds, (double)zone.Upper), new(timestamp, (double)zone.Lower)],
+                    [
+                        new(previousTimestamp, (double)line.Evaluate(previousTimestamp)),
+                        new(timestamp, (double)line.Evaluate(timestamp))
+                    ],
                     text: text);
+                break;
+            case PriceCurve curve:
+                const int curveSamples = 32;
+                decimal curveSpan = curve.DomainEnd - curve.DomainStart;
+                PriceActionRenderPoint[] curvePoints = Enumerable.Range(0, curveSamples)
+                    .Select(index =>
+                    {
+                        decimal x = curve.DomainStart +
+                            (curveSpan * index / (curveSamples - 1));
+                        return new PriceActionRenderPoint(
+                            decimal.ToInt64(x),
+                            (double)CurveGeometry.Evaluate(curve, x));
+                    })
+                    .ToArray();
+                yield return Item(configuration, curvePoints, text: text);
+                break;
+            case IPriceInteractionTarget target:
+                InteractionTargetRange range = target.Evaluate(timestamp);
+                long targetStart = timestamp - checked(_timeframe.Ticks * 100L);
+                yield return Item(configuration,
+                    [
+                        new(targetStart, (double)range.Upper),
+                        new(timestamp, (double)range.Lower)
+                    ],
+                    text: text,
+                    identity: target.Id);
                 break;
             case PriceActionEvent priceEvent:
                 PricePoint eventPoint = EventPoint(priceEvent, currentClose);
@@ -410,6 +477,26 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
                     sequence.Events.Select(item => Point(EventPoint(item, currentClose))).ToArray(),
                     sequence.State,
                     text);
+                break;
+            case SequenceEngineResult sequenceResult:
+                foreach (SequenceInstance instance in sequenceResult.ChangedInstances)
+                {
+                    ConfirmationState state = instance.State switch
+                    {
+                        SequenceState.Confirmed => ConfirmationState.Confirmed,
+                        SequenceState.Invalidated or SequenceState.Expired =>
+                            ConfirmationState.Invalidated,
+                        _ => ConfirmationState.Provisional
+                    };
+                    yield return Item(configuration,
+                        [
+                            new(instance.StartedAtNanoseconds, (double)currentClose),
+                            new(instance.LastDetectionTimestampNanoseconds, (double)currentClose)
+                        ],
+                        state,
+                        text ?? instance.DefinitionId,
+                        instance.Id);
+                }
                 break;
             case PricePattern pattern:
                 yield return Item(configuration,
@@ -437,7 +524,33 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
         PriceActionWorkspaceConfiguration configuration,
         IReadOnlyList<PriceActionRenderPoint> points,
         ConfirmationState state = ConfirmationState.Confirmed,
-        string? text = null) => new(configuration.Display.Kind, points, state, text);
+        string? text = null,
+        Guid? identity = null) =>
+        new(configuration.Display.Kind, points, state, text, identity);
+
+    private PriceActionRenderItem ZoneItem(
+        PriceActionWorkspaceConfiguration configuration,
+        PriceZone zone,
+        long timestamp,
+        string? text)
+    {
+        long zoneEnd = zone.EndTimestampNanoseconds ?? timestamp;
+        if (configuration.Display.LengthBars.HasValue)
+        {
+            long timeframeNanoseconds = checked(_timeframe.Ticks * 100L);
+            long configuredEnd = checked(
+                zone.CreatedAtNanoseconds +
+                (configuration.Display.LengthBars.Value * timeframeNanoseconds));
+            zoneEnd = Math.Min(zoneEnd, configuredEnd);
+        }
+        return Item(configuration,
+            [
+                new(zone.CreatedAtNanoseconds, (double)zone.Upper),
+                new(zoneEnd, (double)zone.Lower)
+            ],
+            text: text,
+            identity: zone.Id);
+    }
 
     private static PriceActionRenderPoint Point(PricePoint point) =>
         new(point.TimestampNanoseconds, (double)point.Price);
@@ -481,7 +594,21 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
             items = [];
             _published.Add(configurationId, items);
         }
+        if (item.Identity.HasValue)
+        {
+            int existing = items.FindIndex(candidate => candidate.Identity == item.Identity);
+            if (existing >= 0)
+            {
+                items[existing] = item;
+                return;
+            }
+        }
         items.Add(item);
+        int historyLimit = _configurationById[configurationId].Display.HistoryLimit;
+        if (items.Count > historyLimit)
+        {
+            items.RemoveRange(0, items.Count - historyLimit);
+        }
     }
 
     private void PublishAdapters()
@@ -494,13 +621,15 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
         }
     }
 
-    private bool NeedsAutomaticStructurePivots() =>
+    private bool NeedsAutomaticStructurePivots() => _needsAutomaticStructurePivots;
+
+    private bool CalculateNeedsAutomaticStructurePivots() =>
         _configurations.Any(item =>
             item.CalculationEnabled &&
             item.Kind == PriceActionCatalogItemKind.CompositePreset &&
-            _presets.Get(item.CatalogId).Criteria.Any(criterion =>
+            _compositeByConfigurationId[item.Id].Criteria.Any(criterion =>
                 criterion.SourceKey.StartsWith("pivot.", StringComparison.Ordinal))) &&
-        !_graphNodeIds.Any(id => _configurations.First(item => item.Id == id).CatalogId is
+        !_graphNodeIds.Any(id => _configurationById[id].CatalogId is
             "pivot.local" or "pivot.reversal");
 
     private static LocalPivotDetector CreateAutomaticPivots() =>

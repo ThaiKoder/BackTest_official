@@ -108,6 +108,7 @@ public static class SessionOutputKeys
     public const string Close = "session.close";
     public const string Range = "session.range";
     public const string IsActive = "session.is_active";
+    public const string Zone = "session.zone";
 }
 
 public sealed class SessionIndicator : IPriceActionIndicator
@@ -143,7 +144,8 @@ public sealed class SessionIndicator : IPriceActionIndicator
             new(SessionOutputKeys.Open, IndicatorValueType.Number),
             new(SessionOutputKeys.Close, IndicatorValueType.Number),
             new(SessionOutputKeys.Range, IndicatorValueType.Number),
-            new(SessionOutputKeys.IsActive, IndicatorValueType.Boolean)
+            new(SessionOutputKeys.IsActive, IndicatorValueType.Boolean),
+            new(SessionOutputKeys.Zone, IndicatorValueType.Zone)
         ],
         [
             new("name", IndicatorParameterKind.Custom, typeof(string), "Custom session"),
@@ -204,7 +206,8 @@ public sealed class SessionIndicator : IPriceActionIndicator
                 [SessionOutputKeys.Open] = Metric(result.Value?.Open, "No session value is available."),
                 [SessionOutputKeys.Close] = Metric(result.Value?.Close, "No session value is available."),
                 [SessionOutputKeys.Range] = Metric(result.Value?.Range, "No session value is available."),
-                [SessionOutputKeys.IsActive] = new(IndicatorValueType.Boolean, result.IsActive)
+                [SessionOutputKeys.IsActive] = new(IndicatorValueType.Boolean, result.IsActive),
+                [SessionOutputKeys.Zone] = Zone(result, update.TimestampNanoseconds)
             });
     }
 
@@ -213,6 +216,32 @@ public sealed class SessionIndicator : IPriceActionIndicator
     private static IndicatorValue Metric(decimal? value, string error) => value.HasValue
         ? new IndicatorValue(IndicatorValueType.Number, value.Value)
         : IndicatorValue.Invalid(IndicatorValueType.Number, error);
+
+    private static IndicatorValue Zone(SessionAggregationResult result, long timestamp)
+    {
+        if (result.Value is not OhlcPeriod period)
+        {
+            return IndicatorValue.Invalid(
+                IndicatorValueType.Zone,
+                "No session zone is available.");
+        }
+        long end = result.IsActive ? timestamp : period.EndTimestampNanoseconds;
+        Span<byte> identity = stackalloc byte[16];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(
+            identity[..8],
+            period.StartTimestampNanoseconds);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(
+            identity[8..],
+            period.EndTimestampNanoseconds);
+        return new IndicatorValue(
+            IndicatorValueType.Zone,
+            new PriceZone(
+                new Guid(identity),
+                period.Low,
+                period.High,
+                period.StartTimestampNanoseconds,
+                end));
+    }
 
     private static T Get<T>(IReadOnlyDictionary<string, object?> values, string key, T fallback) =>
         values.TryGetValue(key, out object? value) && value is T typed ? typed : fallback;

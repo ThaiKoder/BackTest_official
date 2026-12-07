@@ -529,11 +529,19 @@ internal sealed partial class PriceActionManagerWindow : Window
 
     private void LoadDisplay(IndicatorDisplayConfiguration display)
     {
+        PortChoice[] outputs = _selectedEntry?.Outputs
+            .Select(output => new PortChoice(output.Key, output.ValueType))
+            .ToArray() ?? [];
+        DisplayOutputCombo.ItemsSource = outputs;
+        DisplayOutputCombo.SelectedItem = outputs.FirstOrDefault(output =>
+            output.Key == display.OutputKey) ?? outputs.FirstOrDefault();
         DisplayKindCombo.SelectedItem = display.Kind;
         DisplayColorBox.Text = display.Color;
         DisplayOpacityInput.Value = (decimal)display.Opacity;
         DisplayThicknessInput.Value = (decimal)display.Thickness;
         DisplaySizeInput.Value = (decimal)display.Size;
+        DisplayLengthBarsInput.Value = display.LengthBars;
+        DisplayHistoryLimitInput.Value = display.HistoryLimit;
         DisplayStyleCombo.SelectedItem = display.Style;
         DisplayPositionCombo.SelectedItem = display.Position;
         DisplayTextBox.Text = display.Text ?? string.Empty;
@@ -550,9 +558,12 @@ internal sealed partial class PriceActionManagerWindow : Window
     {
         IndicatorDisplayConfiguration basis = _selectedEntry?.DefaultDisplay ??
             throw new InvalidOperationException("No Price Action entry is selected.");
+        string outputKey = DisplayOutputCombo.SelectedItem is PortChoice output
+            ? output.Key
+            : basis.OutputKey;
         return new IndicatorDisplayConfiguration(
             DisplayKindCombo.SelectedItem is IndicatorDisplayKind kind ? kind : basis.Kind,
-            basis.OutputKey,
+            outputKey,
             DisplayColorBox.Text ?? basis.Color,
             (double)(DisplayOpacityInput.Value ?? 1),
             (double)(DisplayThicknessInput.Value ?? 1),
@@ -570,7 +581,11 @@ internal sealed partial class PriceActionManagerWindow : Window
             ShowHistoryCheck.IsChecked != false,
             ShowProvisionalCheck.IsChecked != false,
             ShowConfirmedCheck.IsChecked != false,
-            ShowInvalidatedCheck.IsChecked == true).Validate();
+            ShowInvalidatedCheck.IsChecked == true,
+            DisplayLengthBarsInput.Value.HasValue
+                ? decimal.ToInt32(DisplayLengthBarsInput.Value.Value)
+                : null,
+            decimal.ToInt32(DisplayHistoryLimitInput.Value ?? basis.HistoryLimit)).Validate();
     }
 
     private void SetStatus(string text) => StatusText.Text = text;

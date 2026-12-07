@@ -53,13 +53,13 @@ indépendants d'Avalonia :
 | `PriceActionCandle` | `DomainValues.cs` | Représenter une bougie décimale, horodatée et éventuellement encore ouverte sans dépendre du stockage binaire. |
 | `PricePoint`, `TimeSeries` | `DomainValues.cs` | Porter un point prix/temps et une série typée réutilisables par les indicateurs. |
 | `PricePivot`, `PriceSegment` | `DomainValues.cs` | Porter respectivement un extremum avec confirmation et un mouvement entre deux points. |
-| `PriceLevel`, `PriceZone` | `DomainValues.cs` | Décrire une cible horizontale ponctuelle ou bornée avec identité et date de création. |
+| `PriceLevel`, `PriceZone` | `DomainValues.cs` | Décrire une cible horizontale ponctuelle ou bornée avec identité, début et fin temporelle facultative. |
 | `PriceLine`, `PriceCurve` | `DomainValues.cs` | Décrire les primitives géométriques évaluables sans objet graphique. |
 | `PriceActionEvent`, `EventSequence`, `PricePattern` | `DomainValues.cs` | Conserver formation, détection, confirmation, invalidation et références des détections atomiques puis composées. |
 | `IndicatorCategory`, `IndicatorPortDefinition`, `IndicatorDescriptor` | `IndicatorContracts.cs` | Décrire de manière immuable l'identité, les ports, paramètres, dépendances et besoins historiques d'un indicateur. |
 | `IndicatorInitializationContext`, `IndicatorUpdateContext`, `IndicatorResult` | `IndicatorContracts.cs` | Séparer le contexte stable, l'entrée d'un pas et ses sorties horodatées. |
 | `IPriceActionIndicator` | `IndicatorContracts.cs` | Imposer initialisation, historique, mise à jour incrémentale et reset sans rendu. |
-| `IndicatorDisplayKind`, `IndicatorLineStyle`, `IndicatorLabelPosition`, `IndicatorDisplayConfiguration` | `IndicatorContracts.cs` | Décrire type, style, position, visibilité, extensions, historique et filtres d'état d'un rendu facultatif sans introduire Avalonia dans le calcul. |
+| `IndicatorDisplayKind`, `IndicatorLineStyle`, `IndicatorLabelPosition`, `IndicatorDisplayConfiguration` | `IndicatorContracts.cs` | Décrire sortie, type, style, position, visibilité, extensions, longueur en barres, rétention historique et filtres d'état sans introduire Avalonia dans le calcul. |
 | `IndicatorRegistry`, `PriceActionIndicatorCatalog` | `IndicatorContracts.cs` | Garantir des identifiants uniques, créer des instances indépendantes et exposer le catalogue intégré. |
 | `IndicatorParameterKind`, `MeasurementUnit`, `ConfirmationMode` | `IndicatorParameters.cs` | Centraliser les vocabulaires de paramètres, unités et confirmation. |
 | `IndicatorParameterDefinition`, `IndicatorParameterSet` | `IndicatorParameters.cs` | Déclarer valeurs par défaut/types et produire une configuration fermée, validée et sérialisable. |
@@ -92,7 +92,7 @@ indépendants d'Avalonia :
 | `OhlcPeriod` | `TemporalAggregation.cs` | Porter un agrégat OHLCV avec bornes, nombre de barres et état complet/incomplet explicite. |
 | `MutablePeriod`, `TemporalTimestamp` | `TemporalAggregation.cs` | Encapsuler en interne l'accumulation OHLCV et les conversions UTC nanoseconde. |
 | `PeriodOutputKeys`, `PeriodIndicator` | `TemporalIndicators.cs` | Publier OHLC, range, milieu, temps écoulé, nombre de barres et période précédente dans le graphe. |
-| `SessionOutputKeys`, `SessionIndicator` | `TemporalIndicators.cs` | Publier OHLC/range et état actif d'une session selon un calendrier identifiable et injectable. |
+| `SessionOutputKeys`, `SessionIndicator` | `TemporalIndicators.cs` | Publier OHLC/range, état actif et zone prix/temps stable d'une session selon un calendrier identifiable et injectable. |
 | `PeriodPriceSelector`, `PriceLevelFactory`, `PriceZoneFactory` | `LevelZoneAnalysis.cs` | Créer niveaux et zones déterministes depuis les sources de prix déjà disponibles. |
 | `PriceClusterCenterMethod`, `WeightedPricePoint`, `PriceClusterOptions`, `PriceCluster` | `LevelZoneAnalysis.cs` | Décrire un regroupement de prix pondéré, borné par ancienneté, tolérance et largeur. |
 | `IPriceClusteringMethod`, `TolerancePriceClustering` | `LevelZoneAnalysis.cs` | Fournir une stratégie déterministe initiale tout en laissant un point d'extension pour DBSCAN. |
@@ -137,7 +137,7 @@ indépendants d'Avalonia :
 | `PriceActionWorkspaceNodeDocument`, `PriceActionWorkspaceOutputDocument`, `PriceActionWorkspaceDocument` | `BacktestApp/Controls/PriceActionWorkspaceDocument.cs` | Porter le schéma JSON versionné : identité, nœuds, connexions, références, conditions, sorties et affichage. |
 | `PriceActionWorkspaceDocumentSerializer`, `PriceActionWorkspaceValidator` | `BacktestApp/Controls/PriceActionWorkspaceDocument.cs` | Importer uniquement des composants enregistrés, restaurer leurs types déclarés et rejeter ports invalides, doublons et cycles. |
 | `PriceActionRenderPoint`, `PriceActionRenderItem`, `PriceActionGraphIndicatorAdapter` | `BacktestApp/Indicators/PriceActionGraphIndicatorAdapter.cs` | Adapter les sorties publiées aux treize rendus `IGraphIndicator`, avec filtrage provisoire/confirmé/invalidé et aucun calcul métier dans le rendu. |
-| `PriceActionWorkspacePreview`, `PriceActionWorkspaceRuntime` | `BacktestApp/Indicators/PriceActionWorkspaceRuntime.cs` | Exécuter incrémentalement le graphe sûr avant le rendu, construire le contexte composite et publier notamment les relations HH/HL/LH/LL confirmées. |
+| `PriceActionWorkspacePreview`, `PriceActionWorkspaceRuntime` | `BacktestApp/Indicators/PriceActionWorkspaceRuntime.cs` | Exécuter incrémentalement le graphe sûr avant le rendu, convertir toutes les sorties affichables, publier les composites et borner événements/objets conservés. |
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher les composants/presets, éditer paramètres et affichage, relier les ports, dupliquer/valider/prévisualiser le graphe et gérer son JSON versionné. |
 
 ### Types existants enregistrés

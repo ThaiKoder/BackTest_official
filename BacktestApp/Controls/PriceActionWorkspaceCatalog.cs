@@ -34,7 +34,13 @@ internal sealed record PriceActionCatalogEntry(
 
 internal static class PriceActionWorkspaceCatalog
 {
-    internal static IReadOnlyList<PriceActionCatalogEntry> CreateDefault()
+    private static readonly Lazy<IReadOnlyList<PriceActionCatalogEntry>> DefaultCatalog =
+        new(BuildDefault, isThreadSafe: true);
+
+    internal static IReadOnlyList<PriceActionCatalogEntry> CreateDefault() =>
+        DefaultCatalog.Value;
+
+    private static IReadOnlyList<PriceActionCatalogEntry> BuildDefault()
     {
         var entries = new List<PriceActionCatalogEntry>();
         IndicatorRegistry indicators = PriceActionIndicatorCatalog.CreateDefault();
@@ -107,7 +113,11 @@ internal static class PriceActionWorkspaceCatalog
             IndicatorCategory.Candle => IndicatorDisplayKind.CandleColor,
             _ => IndicatorDisplayKind.NumericSeries
         };
-        string outputKey = descriptor.Outputs.FirstOrDefault()?.Key ?? descriptor.Id;
+        if (descriptor.Id == "session.metrics")
+        {
+            kind = IndicatorDisplayKind.Zone;
+        }
+        string outputKey = PreferredOutput(descriptor, kind)?.Key ?? descriptor.Id;
         return new IndicatorDisplayConfiguration(
             kind,
             outputKey,
@@ -117,6 +127,28 @@ internal static class PriceActionWorkspaceCatalog
             true,
             Size: 6,
             Text: descriptor.Name);
+    }
+
+    private static IndicatorPortDefinition? PreferredOutput(
+        IndicatorDescriptor descriptor,
+        IndicatorDisplayKind kind)
+    {
+        IndicatorValueType[] preferred = kind switch
+        {
+            IndicatorDisplayKind.Zone => [IndicatorValueType.Zone],
+            IndicatorDisplayKind.HorizontalLine => [IndicatorValueType.Level, IndicatorValueType.Number],
+            IndicatorDisplayKind.Line => [IndicatorValueType.Line, IndicatorValueType.Segment],
+            IndicatorDisplayKind.Curve => [IndicatorValueType.Curve, IndicatorValueType.Series],
+            IndicatorDisplayKind.Point => [IndicatorValueType.Pivot, IndicatorValueType.Point],
+            IndicatorDisplayKind.Marker => [IndicatorValueType.Event, IndicatorValueType.Point],
+            IndicatorDisplayKind.Composite =>
+                [IndicatorValueType.Pattern, IndicatorValueType.Sequence, IndicatorValueType.Boolean],
+            _ => [IndicatorValueType.Number, IndicatorValueType.Boolean]
+        };
+        return preferred.Select(type => descriptor.Outputs.FirstOrDefault(output =>
+                output.ValueType == type))
+            .FirstOrDefault(output => output is not null)
+            ?? descriptor.Outputs.FirstOrDefault();
     }
 
     private static string BiasColor(CompositeBias bias) => bias switch
@@ -186,6 +218,7 @@ internal sealed class PriceActionConfigurationStore
         ArgumentNullException.ThrowIfNull(entry);
         ValidateParameters(entry, parameters);
         display.Validate();
+        ValidateDisplayOutput(entry, display);
         var configuration = new PriceActionWorkspaceConfiguration(
             Guid.NewGuid(),
             entry.Id,
@@ -203,6 +236,9 @@ internal sealed class PriceActionConfigurationStore
     {
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Display.Validate();
+        PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
+            .First(item => item.Id == configuration.CatalogId);
+        ValidateDisplayOutput(entry, configuration.Display);
         int index = _items.FindIndex(item => item.Id == configuration.Id);
         if (index < 0)
         {
@@ -376,6 +412,18 @@ internal sealed class PriceActionConfigurationStore
         if (unknown is not null)
         {
             throw new ArgumentException($"Unknown parameter '{unknown}'.", nameof(parameters));
+        }
+    }
+
+    private static void ValidateDisplayOutput(
+        PriceActionCatalogEntry entry,
+        IndicatorDisplayConfiguration display)
+    {
+        if (entry.Outputs.All(output => output.Key != display.OutputKey))
+        {
+            throw new ArgumentException(
+                $"Unknown display output '{display.OutputKey}' for '{entry.Name}'.",
+                nameof(display));
         }
     }
 }

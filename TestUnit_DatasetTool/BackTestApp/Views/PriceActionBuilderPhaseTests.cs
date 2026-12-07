@@ -8,6 +8,7 @@ using BacktestApp.Views;
 using MarketData.Core;
 using MarketData.Core.PriceAction;
 using System.Text.Json;
+using System.Diagnostics;
 
 namespace TestUnit_DatasetTool.BackTestApp.Views;
 
@@ -133,6 +134,192 @@ public sealed class PriceActionBuilderPhaseTests
             Assert.NotNull(manager.FindControl<Button>("ImportJsonButton"));
             Assert.NotNull(manager.FindControl<Button>("ExportJsonButton"));
             Assert.NotNull(manager.FindControl<Button>("SaveWorkspaceButton"));
+            Assert.NotNull(manager.FindControl<ComboBox>("DisplayOutputCombo"));
+            Assert.NotNull(manager.FindControl<NumericUpDown>("DisplayLengthBarsInput"));
+            Assert.NotNull(manager.FindControl<NumericUpDown>("DisplayHistoryLimitInput"));
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
+    [Fact]
+    public void Runtime_PublishesOneStableCustomSessionZone_WithOptionalBarLength()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        PriceActionCatalogEntry entry = catalog.Single(item => item.Id == "session.metrics");
+        Assert.Equal(SessionOutputKeys.Zone, entry.DefaultDisplay.OutputKey);
+        Assert.Equal(IndicatorDisplayKind.Zone, entry.DefaultDisplay.Kind);
+        Assert.Equal(GapOutputKeys.Zone, catalog.Single(item =>
+            item.Id == "gap.detect_and_track").DefaultDisplay.OutputKey);
+        var parameters = entry.Parameters.ToDictionary(item => item.Key, item => item.DefaultValue);
+        parameters["name"] = "UTC custom";
+        parameters["start"] = new TimeOnly(9, 0);
+        parameters["end"] = new TimeOnly(10, 0);
+        parameters["activeDays"] = Enum.GetValues<DayOfWeek>();
+        parameters["timeZoneId"] = "UTC";
+        parameters["kind"] = MarketSessionKind.Custom;
+        parameters["previousSessions"] = 1;
+        parameters["calendarId"] = "weekday";
+        IndicatorDisplayConfiguration display = entry.DefaultDisplay with { LengthBars = 2 };
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration configuration = store.Add(entry, parameters, display);
+        var adapter = new PriceActionGraphIndicatorAdapter(configuration.Name, display);
+        var runtime = new PriceActionWorkspaceRuntime();
+        runtime.Configure(
+            store.Items,
+            store.Connections,
+            catalog,
+            new Dictionary<Guid, PriceActionGraphIndicatorAdapter> { [configuration.Id] = adapter },
+            TimeSpan.FromMinutes(1));
+        long start = Timestamp(2026, 12, 7, 9, 0);
+
+        FeedAt(runtime, start, 100, 102, 99, 101);
+        FeedAt(runtime, start + MarketDataFormat.NanosecondsPerMinute, 101, 105, 98, 104);
+        FeedAt(runtime, Timestamp(2026, 12, 7, 10, 0), 104, 106, 103, 105);
+
+        PriceActionRenderItem zone = Assert.Single(adapter.Test_VisibleItems);
+        Assert.NotNull(zone.Identity);
+        Assert.Equal(2, zone.Points.Count);
+        Assert.Equal(start, zone.Points[0].TimestampNanoseconds);
+        Assert.Equal(start + (2 * MarketDataFormat.NanosecondsPerMinute),
+            zone.Points[1].TimestampNanoseconds);
+        Assert.Equal(105, zone.Points[0].Price);
+        Assert.Equal(98, zone.Points[1].Price);
+    }
+
+    [Fact]
+    public void Runtime_LongHistory_IsIncrementalAndBoundedByDisplayConfiguration()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        Assert.Same(catalog, PriceActionWorkspaceCatalog.CreateDefault());
+        PriceActionCatalogEntry entry = catalog.Single(item => item.Id == "candle.metrics");
+        IndicatorDisplayConfiguration display = entry.DefaultDisplay with
+        {
+            OutputKey = CandleMetricKeys.Body,
+            Kind = IndicatorDisplayKind.NumericSeries,
+            HistoryLimit = 64
+        };
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration configuration = store.Add(entry, new Dictionary<string, object?>(), display);
+        var adapter = new PriceActionGraphIndicatorAdapter(configuration.Name, display);
+        var runtime = new PriceActionWorkspaceRuntime();
+        runtime.Configure(
+            store.Items,
+            store.Connections,
+            catalog,
+            new Dictionary<Guid, PriceActionGraphIndicatorAdapter> { [configuration.Id] = adapter },
+            TimeSpan.FromMinutes(1));
+        var stopwatch = Stopwatch.StartNew();
+
+        for (int index = 0; index < 20_000; index++)
+        {
+            decimal open = 100 + (index % 10);
+            Feed(runtime, index, open, open + 2, open - 1, open + 1);
+        }
+        stopwatch.Stop();
+
+        Assert.Equal(20_000, runtime.Preview.ProcessedCandles);
+        Assert.Equal(64, adapter.Test_VisibleItemCount);
+        Assert.Equal(1, runtime.Preview.CalculationCount);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10),
+            $"20,000 incremental updates took {stopwatch.Elapsed}.");
+    }
+
+    [Fact]
+    public void Runtime_GapDefaultOutputPublishesAndUpdatesOneZoneIdentity()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        PriceActionCatalogEntry entry = catalog.Single(item => item.Id == "gap.detect_and_track");
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration configuration = store.Add(
+            entry,
+            new Dictionary<string, object?> { ["minimumSize"] = 1m },
+            entry.DefaultDisplay);
+        var adapter = new PriceActionGraphIndicatorAdapter(configuration.Name, entry.DefaultDisplay);
+        var runtime = new PriceActionWorkspaceRuntime();
+        runtime.Configure(
+            store.Items,
+            store.Connections,
+            catalog,
+            new Dictionary<Guid, PriceActionGraphIndicatorAdapter> { [configuration.Id] = adapter },
+            TimeSpan.FromMinutes(1));
+
+        Feed(runtime, 0, 100, 101, 99, 100);
+        Feed(runtime, 1, 105, 106, 104, 105);
+        PriceActionRenderItem created = Assert.Single(adapter.Test_VisibleItems);
+        Feed(runtime, 2, 106, 108, 104, 107);
+        PriceActionRenderItem updated = Assert.Single(adapter.Test_VisibleItems);
+
+        Assert.Equal(created.Identity, updated.Identity);
+        Assert.Equal(104, updated.Points[0].Price);
+        Assert.Equal(101, updated.Points[1].Price);
+        Assert.Equal(2 * MarketDataFormat.NanosecondsPerMinute,
+            updated.Points[1].TimestampNanoseconds);
+    }
+
+    [Fact]
+    public void Runtime_ReplayIsDeterministicAndCorrectionRemovesObsoleteHigherHigh()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        PriceActionCatalogEntry entry = catalog.Single(item =>
+            item.Id == "structure.hh.standard.v1");
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration configuration = store.Add(
+            entry,
+            new Dictionary<string, object?>(),
+            entry.DefaultDisplay);
+        var adapter = new PriceActionGraphIndicatorAdapter(configuration.Name, entry.DefaultDisplay);
+        var runtime = new PriceActionWorkspaceRuntime();
+        runtime.Configure(
+            store.Items,
+            store.Connections,
+            catalog,
+            new Dictionary<Guid, PriceActionGraphIndicatorAdapter> { [configuration.Id] = adapter },
+            TimeSpan.FromMinutes(1));
+        decimal[] highs = [10, 12, 15, 12, 11, 10, 13, 17, 13, 12];
+        decimal[] correctedHighs = [10, 12, 15, 12, 11, 10, 13, 14, 13, 12];
+        decimal[] lows = [8, 9, 10, 9, 8, 7, 9, 11, 9, 8];
+
+        FeedSeries(runtime, highs, lows);
+        PriceActionRenderItem first = Assert.Single(adapter.Test_VisibleItems);
+        runtime.Reset();
+        FeedSeries(runtime, highs, lows);
+        PriceActionRenderItem replayed = Assert.Single(adapter.Test_VisibleItems);
+
+        Assert.Equal(first.Text, replayed.Text);
+        Assert.Equal(first.Points.ToArray(), replayed.Points.ToArray());
+
+        runtime.Reset();
+        FeedSeries(runtime, correctedHighs, lows);
+
+        Assert.Empty(adapter.Test_VisibleItems);
+    }
+
+    [AvaloniaFact]
+    public void Studio_AllowsSelectingTheRenderedOutput()
+    {
+        var store = new PriceActionConfigurationStore();
+        var manager = new PriceActionManagerWindow(store);
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            ListBox catalog = manager.FindControl<ListBox>("CatalogList")!;
+            catalog.SelectedItem = catalog.ItemsSource!.Cast<PriceActionCatalogEntry>()
+                .Single(item => item.Id == "gap.detect_and_track");
+            Dispatcher.UIThread.RunJobs();
+            ComboBox output = manager.FindControl<ComboBox>("DisplayOutputCombo")!;
+
+            Assert.StartsWith("gap.zone", output.SelectedItem!.ToString(), StringComparison.Ordinal);
+            Assert.Contains(output.ItemsSource!.Cast<object>(), item =>
+                item.ToString()!.StartsWith("gap.fill_ratio", StringComparison.Ordinal));
+            manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(GapOutputKeys.Zone, Assert.Single(store.Items).Display.OutputKey);
         }
         finally
         {
@@ -221,5 +408,40 @@ public sealed class PriceActionBuilderPhaseTests
         Grid row = panel.Children.OfType<Grid>().Single(candidate =>
             candidate.Children.OfType<TextBlock>().Any(label => label.Text == key));
         row.Children.OfType<NumericUpDown>().Single().Value = value;
+    }
+
+    private static long Timestamp(int year, int month, int day, int hour, int minute) =>
+        checked((new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero).Ticks -
+                 DateTimeOffset.UnixEpoch.Ticks) * 100);
+
+    private static void FeedAt(
+        PriceActionWorkspaceRuntime runtime,
+        long timestamp,
+        decimal open,
+        decimal high,
+        decimal low,
+        decimal close)
+    {
+        long scale = MarketDataFormat.FixedPointScale;
+        runtime.OnCandle(
+            timestamp,
+            decimal.ToInt64(open * scale),
+            decimal.ToInt64(high * scale),
+            decimal.ToInt64(low * scale),
+            decimal.ToInt64(close * scale),
+            1,
+            0,
+            scale);
+    }
+
+    private static void FeedSeries(
+        PriceActionWorkspaceRuntime runtime,
+        IReadOnlyList<decimal> highs,
+        IReadOnlyList<decimal> lows)
+    {
+        for (int index = 0; index < highs.Count; index++)
+        {
+            Feed(runtime, index, lows[index] + 1, highs[index], lows[index], lows[index] + 1);
+        }
     }
 }

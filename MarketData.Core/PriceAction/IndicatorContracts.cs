@@ -118,16 +118,20 @@ public sealed record IndicatorDisplayConfiguration(
     bool ShowHistory = true,
     bool ShowProvisional = true,
     bool ShowConfirmed = true,
-    bool ShowInvalidated = false)
+    bool ShowInvalidated = false,
+    int? LengthBars = null,
+    int HistoryLimit = 2000)
 {
     public IndicatorDisplayConfiguration Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(OutputKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(Color);
-        if (Opacity is < 0 or > 1 || Thickness <= 0 || Size <= 0)
+        if (Opacity is < 0 or > 1 || Thickness <= 0 || Size <= 0 ||
+            LengthBars <= 0 || HistoryLimit <= 0)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(Opacity), "Opacity, thickness or size is outside its valid range.");
+                nameof(Opacity),
+                "Opacity, thickness, size, bar length or history limit is outside its valid range.");
         }
 
         return this;

@@ -15,7 +15,8 @@ internal sealed record PriceActionRenderItem(
     IndicatorDisplayKind Kind,
     IReadOnlyList<PriceActionRenderPoint> Points,
     ConfirmationState State = ConfirmationState.Confirmed,
-    string? Text = null);
+    string? Text = null,
+    Guid? Identity = null);
 
 /// <summary>
 /// Rendering-only bridge between Price Action outputs and the existing chart.
@@ -36,6 +37,8 @@ internal sealed class PriceActionGraphIndicatorAdapter : IGraphIndicator
     public string Name { get; }
     internal IndicatorDisplayConfiguration Display { get; private set; }
     internal int Test_VisibleItemCount => VisibleItems().Count();
+    internal IReadOnlyList<PriceActionRenderItem> Test_VisibleItems =>
+        VisibleItems().ToArray();
 
     internal void Publish(IEnumerable<PriceActionRenderItem> items)
     {
@@ -140,7 +143,14 @@ internal sealed class PriceActionGraphIndicatorAdapter : IGraphIndicator
                 DrawSeries(ctx, item.Points, tsToX, priceToY, pen);
                 break;
             case IndicatorDisplayKind.Zone:
-                DrawZone(ctx, firstX, lastX, firstY, lastY, brush, pen);
+                DrawZone(
+                    ctx,
+                    Display.ExtendLeft ? plot.Left : firstX,
+                    Display.ExtendRight ? plot.Right : lastX,
+                    firstY,
+                    lastY,
+                    brush,
+                    pen);
                 break;
             case IndicatorDisplayKind.Histogram:
                 DrawHistogram(ctx, plot, item.Points, tsToX, priceToY, brush);

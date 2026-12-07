@@ -26,6 +26,8 @@ public sealed class LocalPivotDetector
     private readonly List<IndexedCandle> _candles = new();
     private long? _lastPivotIndex;
 
+    public int BufferedCandleCount => _candles.Count;
+
     public LocalPivotDetector(LocalPivotOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -52,14 +54,14 @@ public sealed class LocalPivotDetector
         int candidateIndex = _candles.Count - 1 - _options.RightBars;
         if (candidateIndex < _options.LeftBars)
         {
-            return new PivotDetectionResult(null, null);
+            return Complete(new PivotDetectionResult(null, null));
         }
 
         IndexedCandle candidate = _candles[candidateIndex];
         if (_lastPivotIndex.HasValue &&
             candidate.SequenceNumber - _lastPivotIndex.Value < _options.MinimumDistanceBars)
         {
-            return new PivotDetectionResult(null, null);
+            return Complete(new PivotDetectionResult(null, null));
         }
 
         int windowStart = candidateIndex - _options.LeftBars;
@@ -68,7 +70,7 @@ public sealed class LocalPivotDetector
         bool low = IsLow(candidateIndex, windowStart, windowEnd);
         if (high == low)
         {
-            return new PivotDetectionResult(null, null);
+            return Complete(new PivotDetectionResult(null, null));
         }
 
         decimal amplitude = high
@@ -78,7 +80,7 @@ public sealed class LocalPivotDetector
                 .Select(index => _candles[index].Candle.High).Max() - candidate.Candle.Low;
         if (amplitude < _options.MinimumAmplitude)
         {
-            return new PivotDetectionResult(null, null);
+            return Complete(new PivotDetectionResult(null, null));
         }
 
         PriceDirection direction = high ? PriceDirection.Up : PriceDirection.Down;
@@ -90,7 +92,7 @@ public sealed class LocalPivotDetector
             ConfirmationState.Confirmed,
             candle.TimestampNanoseconds);
         _lastPivotIndex = candidate.SequenceNumber;
-        return new PivotDetectionResult(pivot, null);
+        return Complete(new PivotDetectionResult(pivot, null));
     }
 
     public void Reset()
@@ -104,6 +106,16 @@ public sealed class LocalPivotDetector
 
     private bool IsLow(int candidateIndex, int start, int end) =>
         IsExtremum(candidateIndex, start, end, high: false);
+
+    private PivotDetectionResult Complete(PivotDetectionResult result)
+    {
+        int capacity = _options.LeftBars + _options.RightBars + 1;
+        if (_candles.Count > capacity)
+        {
+            _candles.RemoveRange(0, _candles.Count - capacity);
+        }
+        return result;
+    }
 
     private bool IsExtremum(int candidateIndex, int start, int end, bool high)
     {

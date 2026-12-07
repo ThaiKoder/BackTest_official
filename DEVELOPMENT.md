@@ -119,6 +119,14 @@ points, marqueurs, labels, histogrammes, séries, couleurs, arrière-plans,
 segments et figures composées. Les états provisoire, confirmé et invalidé sont
 filtrés séparément.
 
+La sortie rendue est choisie explicitement parmi les ports du nœud. Les
+catégories session et gap présélectionnent respectivement `session.zone` et
+`gap.zone`. Une zone porte une identité et une fin facultative : le runtime
+remplace sa version précédente pendant qu'elle évolue au lieu d'empiler un
+rectangle par bougie. `LengthBars` peut limiter son extension horizontale et
+`HistoryLimit` borne le nombre d'objets conservés. Les extensions gauche/droite
+s'appliquent aussi aux rectangles.
+
 La lecture d'un `NumericUpDown` doit retourner exactement le type CLR annoncé
 par `IndicatorParameterDefinition`. Convertir séparément `Int16`, `Int32`,
 `Int64`, `Single`, `Double` et `Decimal` évite que la promotion numérique d'une
@@ -146,6 +154,13 @@ par le catalogue. Le document conserve identifiant, nom, description, nœuds,
 connexions, références, quatre familles de conditions, sorties et affichage. Une
 version inconnue, un composant non enregistré ou une référence orpheline est
 refusé ; ni `eval`, ni réflexion vers un type fourni par le JSON ne sont utilisés.
+
+Le chemin critique incrémental indexe les connexions entrantes par nœud et les
+configurations par identifiant. Le catalogue UI est construit une seule fois.
+`LocalPivotDetector` conserve exactement sa fenêtre gauche/droite, l'historique
+d'événements du runtime est plafonné et chaque sortie respecte sa limite
+d'affichage. Une correction de données passe par `Reset` puis rejeu du préfixe :
+aucun ancien signal ou objet graphique ne survit à cette reconstruction.
 
 ## État actuel
 

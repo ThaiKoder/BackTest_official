@@ -257,5 +257,9 @@ public sealed class PriceActionWorkspaceTests
         Assert.Same(configuration, configuration.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             (configuration with { Opacity = 2 }).Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            (configuration with { LengthBars = 0 }).Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            (configuration with { HistoryLimit = 0 }).Validate());
     }
 }
