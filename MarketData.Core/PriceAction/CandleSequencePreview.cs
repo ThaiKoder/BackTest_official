@@ -113,6 +113,14 @@ public sealed record CandleSequencePreview(
     public CandleSequencePreview Resize(int previousCandleCount)
     {
         ValidateCount(previousCandleCount);
+        CandlePreviewConfiguration? referencedRemoval = Candles.FirstOrDefault(candle =>
+            candle.BarsAgo > previousCandleCount &&
+            candle.FilterReferences is { Count: > 0 });
+        if (referencedRemoval is not null)
+        {
+            throw new InvalidOperationException(
+                $"Cannot remove {referencedRemoval.ReferenceLabel} because it is referenced by a filter.");
+        }
         var existing = Candles.ToDictionary(candle => candle.BarsAgo);
         CandlePreviewConfiguration[] resized = Enumerable.Range(0, previousCandleCount + 1)
             .Select(barsAgo => existing.TryGetValue(barsAgo, out CandlePreviewConfiguration? candle)

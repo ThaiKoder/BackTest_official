@@ -22,6 +22,10 @@ public sealed class PriceActionCandleSequenceTests
             item.Id == "source.candle.sequence");
         Assert.Equal(CandleSequencePreview.DefaultPreviousCandleCount,
             sequence.Parameters.Single(parameter => parameter.Key == "previousCandleCount").DefaultValue);
+        PriceActionParameterMetadata count = sequence.Parameters.Single(parameter =>
+            parameter.Key == "previousCandleCount");
+        Assert.Equal(0, count.Minimum);
+        Assert.Equal(CandleSequencePreview.MaximumPreviousCandleCount, count.Maximum);
     }
 
     [AvaloniaFact]

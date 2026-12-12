@@ -74,10 +74,9 @@ internal static class PriceActionWorkspaceCatalog
                 FamilyFor(descriptor),
                 descriptor.Description,
                 PriceActionCatalogItemKind.Indicator,
-                descriptor.Parameters.Select(parameter => new PriceActionParameterMetadata(
-                    parameter.Key,
-                    parameter.ValueType,
-                    parameter.DefaultValue)).ToArray(),
+                descriptor.Parameters.Select(parameter => ParameterMetadata(
+                    descriptor.Id,
+                    parameter)).ToArray(),
                 descriptor.Inputs,
                 descriptor.Outputs,
                 descriptor.Display ?? DefaultDisplay(descriptor),
@@ -122,6 +121,21 @@ internal static class PriceActionWorkspaceCatalog
                 !LegacyAliasIds.Contains(preset.Id))));
         return entries;
     }
+
+    private static PriceActionParameterMetadata ParameterMetadata(
+        string indicatorId,
+        IndicatorParameterDefinition parameter) =>
+        indicatorId == "source.candle.sequence" && parameter.Key == "previousCandleCount"
+            ? new PriceActionParameterMetadata(
+                parameter.Key,
+                parameter.ValueType,
+                parameter.DefaultValue,
+                0,
+                CandleSequencePreview.MaximumPreviousCandleCount)
+            : new PriceActionParameterMetadata(
+                parameter.Key,
+                parameter.ValueType,
+                parameter.DefaultValue);
 
     private static PriceActionCatalogFamily FamilyFor(IndicatorDescriptor descriptor)
     {

@@ -128,7 +128,7 @@ internal sealed partial class PriceActionManagerWindow : Window
             SetStatus("Configuration added.");
         }
         catch (Exception exception) when (
-            exception is ArgumentException or FormatException or JsonException)
+            exception is ArgumentException or FormatException or InvalidOperationException or JsonException)
         {
             SetStatus(exception.Message);
         }
@@ -157,7 +157,7 @@ internal sealed partial class PriceActionManagerWindow : Window
             SetStatus("Configuration updated.");
         }
         catch (Exception exception) when (
-            exception is ArgumentException or FormatException or JsonException)
+            exception is ArgumentException or FormatException or InvalidOperationException or JsonException)
         {
             SetStatus(exception.Message);
         }

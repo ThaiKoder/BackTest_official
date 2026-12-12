@@ -57,7 +57,9 @@ Le composant **Conditional candle sequence** complète les cartes Candle
 existantes sans les remplacer. Son paramètre `previousCandleCount` règle le
 nombre de bougies historiques ; la carte affiche donc `N - X` à gauche jusqu'à
 `N` à droite. Les identifiants et `BarsAgo` des bougies conservées restent
-stables lorsqu'on agrandit ou réduit la plage.
+stables lorsqu'on agrandit ou réduit la plage. La phase graphique borne `X` de
+0 à 20 et refuse une réduction qui supprimerait une bougie déjà référencée par
+un filtre.
 
 Toutes les bougies partagent une transformation prix-vers-Y fondée initialement
 sur le domaine 0–100 et étendue lorsque les OHLC de prévisualisation le

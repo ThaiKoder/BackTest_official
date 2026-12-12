@@ -41,6 +41,24 @@ public sealed class CandleSequencePreviewTests
     }
 
     [Fact]
+    public void Resize_RejectsRemovalOfACandleReferencedByAFilter()
+    {
+        CandleSequencePreview sequence = CandleSequencePreview.Create(3);
+        CandlePreviewConfiguration referenced = sequence.Candles.Single(candle =>
+            candle.BarsAgo == 3) with
+        {
+            FilterReferences = ["filter.body.minimum"]
+        };
+        sequence = sequence.UpdateCandle(referenced);
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            sequence.Resize(2));
+
+        Assert.Contains("N - 3", exception.Message);
+        Assert.Equal(4, sequence.Candles.Count);
+    }
+
+    [Fact]
     public void DirectionChanges_ReflowDependentsDeterministically_AndBothRealigns()
     {
         CandleSequencePreview sequence = CandleSequencePreview.Create(2);
