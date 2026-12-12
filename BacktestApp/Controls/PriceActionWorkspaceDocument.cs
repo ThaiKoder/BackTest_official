@@ -237,6 +237,22 @@ internal static class PriceActionWorkspaceValidator
         {
             errors.Add("Node identifiers must be unique.");
         }
+        CandleSequencePreview[] sequences = configurations
+            .Select(item => item.CandleSequence)
+            .OfType<CandleSequencePreview>()
+            .ToArray();
+        if (sequences.Select(sequence => sequence.Id).Distinct().Count() != sequences.Length)
+        {
+            errors.Add("Candle sequence identifiers must be unique.");
+        }
+        Guid[] candleIds = sequences
+            .SelectMany(sequence => sequence.Candles)
+            .Select(candle => candle.Id)
+            .ToArray();
+        if (candleIds.Distinct().Count() != candleIds.Length)
+        {
+            errors.Add("Preview candle identifiers must be unique across the workspace.");
+        }
         var byId = configurations.ToDictionary(item => item.Id);
         var entries = catalog.ToDictionary(item => item.Id, StringComparer.Ordinal);
         foreach (PriceActionWorkspaceConfiguration configuration in configurations)

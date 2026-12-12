@@ -310,4 +310,33 @@ public sealed class PriceActionCandleSequenceTests
             PriceActionWorkspaceDocumentSerializer.Import(
                 duplicate.ToJsonString(), new PriceActionConfigurationStore(), catalog));
     }
+
+    [Fact]
+    public void WorkspaceValidatorRejectsSequenceAndCandleIdsDuplicatedAcrossNodes()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        PriceActionCatalogEntry entry = catalog.Single(item => item.Id == "source.candle.sequence");
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration first = store.Add(
+            entry,
+            entry.Parameters.ToDictionary(parameter => parameter.Key, parameter => parameter.DefaultValue),
+            entry.DefaultDisplay);
+        PriceActionWorkspaceConfiguration second = store.Add(
+            entry,
+            entry.Parameters.ToDictionary(parameter => parameter.Key, parameter => parameter.DefaultValue),
+            entry.DefaultDisplay);
+        PriceActionWorkspaceConfiguration invalid = second with
+        {
+            CandleSequence = first.CandleSequence
+        };
+
+        IReadOnlyList<string> errors = PriceActionWorkspaceValidator.Validate(
+            [first, invalid],
+            [],
+            catalog,
+            requireCompleteInputs: false);
+
+        Assert.Contains("Candle sequence identifiers must be unique.", errors);
+        Assert.Contains("Preview candle identifiers must be unique across the workspace.", errors);
+    }
 }
