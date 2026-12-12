@@ -87,6 +87,46 @@ public sealed class CandleSequencePreviewTests
     }
 
     [Fact]
+    public void BearishReflowIsStableAcrossRepeatedUpdates()
+    {
+        CandleSequencePreview sequence = CandleSequencePreview.Create(2);
+        CandlePreviewConfiguration middle = sequence.Candles.Single(candle => candle.BarsAgo == 1);
+        sequence = sequence.UpdateCandle(middle with
+        {
+            Direction = CandleDirectionConstraint.Bearish
+        });
+        CandlePreviewConfiguration bearish = sequence.Candles.Single(candle => candle.BarsAgo == 1);
+        CandleSequencePreview repeated = sequence.UpdateCandle(bearish);
+
+        Assert.True(bearish.Close < bearish.Open);
+        Assert.Equal(
+            -CandleSequencePreview.DirectionStep,
+            Center(bearish) - Center(sequence.Candles.Single(candle => candle.BarsAgo == 2)));
+        Assert.Equal(sequence.Candles, repeated.Candles);
+    }
+
+    [Fact]
+    public void ZeroRangeCandleUsesTheReferenceDomainWithoutDivisionByZero()
+    {
+        CandleSequencePreview sequence = CandleSequencePreview.Create(0);
+        CandlePreviewConfiguration candle = sequence.Candles[0];
+        sequence = sequence.UpdateCandle(candle with
+        {
+            Open = 50,
+            High = 50,
+            Low = 50,
+            Close = 50,
+            IsOhlcExplicitlyModified = true
+        });
+
+        CandlePreviewPriceScale scale = CandlePreviewPriceScale.FromCandles(sequence.Candles);
+
+        Assert.Equal(CandlePreviewPriceScale.InitialMinimum, scale.Minimum);
+        Assert.Equal(CandlePreviewPriceScale.InitialMaximum, scale.Maximum);
+        Assert.Equal(60, scale.PriceToY(50, 10, 100), 8);
+    }
+
+    [Fact]
     public void Scale_IsCommon_ExtendsBeyondReferenceDomain_AndMapsPricesMonotonically()
     {
         CandleSequencePreview sequence = CandleSequencePreview.Create(1);

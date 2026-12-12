@@ -88,6 +88,10 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         PushUndo();
         _store.Update(node with { Parameters = parameters });
     }
+    internal void Test_ApplyCandleSettings(
+        Guid configurationId,
+        CandlePreviewConfiguration updated) =>
+        ApplyCandleSettings(configurationId, updated);
 
     public PriceActionNodeCanvas()
     {
@@ -470,9 +474,24 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         {
             return;
         }
+        ApplyCandleSettings(configurationId, updated);
+        StatusChanged?.Invoke($"{updated.ReferenceLabel} settings updated.");
+    }
+
+    private void ApplyCandleSettings(
+        Guid configurationId,
+        CandlePreviewConfiguration updated)
+    {
+        if (_store is null)
+        {
+            throw new InvalidOperationException("The visual graph is not initialized.");
+        }
+        PriceActionWorkspaceConfiguration configuration = _store.Items.First(item =>
+            item.Id == configurationId);
+        CandleSequencePreview sequence = configuration.CandleSequence ??
+            throw new InvalidOperationException("The conditional candle sequence is missing.");
         PushUndo();
         _store.Update(configuration with { CandleSequence = sequence.UpdateCandle(updated) });
-        StatusChanged?.Invoke($"{updated.ReferenceLabel} settings updated.");
     }
 
     private void AddCandleAnchor(

@@ -75,6 +75,19 @@ internal sealed class CandlePreviewSettingsWindow : Window
     }
 
     internal CandlePreviewConfiguration? Test_CreateResult() => CreateResult();
+    internal void Test_SetValues(
+        CandleDirectionConstraint direction,
+        decimal open,
+        decimal high,
+        decimal low,
+        decimal close)
+    {
+        _direction.SelectedItem = direction;
+        _open.Value = open;
+        _high.Value = high;
+        _low.Value = low;
+        _close.Value = close;
+    }
 
     private void Apply()
     {

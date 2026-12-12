@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 using BacktestApp.Controls;
+using BacktestApp.Views;
 using MarketData.Core.PriceAction;
 
 namespace TestUnit_DatasetTool.BackTestApp.Views;
@@ -122,6 +123,89 @@ public sealed class PriceActionCandleSequenceTests
         Assert.Equal(6, Assert.Single(store.Items).CandleSequence!.Candles.Count);
         canvas.Test_Redo();
         Assert.Equal(3, Assert.Single(store.Items).CandleSequence!.Candles.Count);
+    }
+
+    [AvaloniaFact]
+    public void CandleSettingsParticipateInUndoRedoForDirectionAndOhlc()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        PriceActionCatalogEntry entry = catalog.Single(item => item.Id == "source.candle.sequence");
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration node = store.Add(
+            entry,
+            entry.Parameters.ToDictionary(parameter => parameter.Key, parameter => parameter.DefaultValue),
+            entry.DefaultDisplay);
+        var canvas = new PriceActionNodeCanvas();
+        canvas.Initialize(store, catalog);
+        CandlePreviewConfiguration original = node.CandleSequence!.Candles.Single(candle =>
+            candle.BarsAgo == 0);
+
+        canvas.Test_ApplyCandleSettings(node.Id, original with
+        {
+            Open = 40,
+            High = 90,
+            Low = 20,
+            Close = 70,
+            Direction = CandleDirectionConstraint.Bullish,
+            IsOhlcExplicitlyModified = true
+        });
+        CandlePreviewConfiguration changed = Assert.Single(store.Items).CandleSequence!.Candles
+            .Single(candle => candle.BarsAgo == 0);
+        Assert.Equal(CandleDirectionConstraint.Bullish, changed.Direction);
+        Assert.Equal(90, changed.High);
+
+        canvas.Test_Undo();
+        Assert.Equal(original, Assert.Single(store.Items).CandleSequence!.Candles.Single(candle =>
+            candle.BarsAgo == 0));
+
+        canvas.Test_Redo();
+        CandlePreviewConfiguration redone = Assert.Single(store.Items).CandleSequence!.Candles
+            .Single(candle => candle.BarsAgo == 0);
+        Assert.Equal(CandleDirectionConstraint.Bullish, redone.Direction);
+        Assert.Equal(20, redone.Low);
+    }
+
+    [AvaloniaFact]
+    public void SettingsWindowValidatesOhlcAndKeepsEachCandleIdentity()
+    {
+        CandlePreviewConfiguration candle = CandleSequencePreview.Create(0).Candles[0];
+        var dialog = new CandlePreviewSettingsWindow(candle);
+
+        dialog.Test_SetValues(CandleDirectionConstraint.Bearish, 70, 90, 20, 40);
+        CandlePreviewConfiguration valid = dialog.Test_CreateResult()!;
+
+        Assert.Equal(candle.Id, valid.Id);
+        Assert.Equal(candle.BarsAgo, valid.BarsAgo);
+        Assert.Equal(CandleDirectionConstraint.Bearish, valid.Direction);
+        Assert.True(valid.IsOhlcExplicitlyModified);
+
+        dialog.Test_SetValues(CandleDirectionConstraint.Both, 70, 50, 20, 40);
+        Assert.Null(dialog.Test_CreateResult());
+    }
+
+    [AvaloniaFact]
+    public void OverlappingDojiZonesExposeEquivalentCandidatesDeterministically()
+    {
+        CandleSequencePreview sequence = CandleSequencePreview.Create(0);
+        CandlePreviewConfiguration candle = sequence.Candles[0];
+        sequence = sequence.UpdateCandle(candle with
+        {
+            Open = 50,
+            High = 50,
+            Low = 50,
+            Close = 50,
+            IsOhlcExplicitlyModified = true
+        });
+        var control = new PriceActionCandleSequenceControl { Sequence = sequence };
+        control.Test_RebuildGeometry();
+        CandlePreviewGeometrySnapshot geometry = Assert.Single(control.Test_Geometries);
+
+        CandleZoneSelection selection = control.Test_Hit(geometry.CenterX, geometry.HighY)!;
+
+        Assert.Equal(CandleInteractionZone.High, selection.SelectedZone);
+        Assert.Contains(CandleCharacteristic.High, selection.EquivalentCandidates);
+        Assert.Contains(CandleCharacteristic.Low, selection.EquivalentCandidates);
+        Assert.Contains(CandleCharacteristic.BodyHigh, selection.EquivalentCandidates);
     }
 
     [Fact]
