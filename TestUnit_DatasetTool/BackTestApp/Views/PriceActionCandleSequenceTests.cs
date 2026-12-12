@@ -50,8 +50,43 @@ public sealed class PriceActionCandleSequenceTests
             control.Test_Geometries.Single(item => item.BarsAgo == 1).HighY, 8);
         Assert.Equal(ChartPalette.Accent,
             PriceActionCandleSequenceControl.Test_Color(CandleDirectionConstraint.Both));
+        Assert.Equal(ChartPalette.Positive,
+            PriceActionCandleSequenceControl.Test_Color(CandleDirectionConstraint.Bullish));
+        Assert.Equal(ChartPalette.Negative,
+            PriceActionCandleSequenceControl.Test_Color(CandleDirectionConstraint.Bearish));
         MenuItem settings = Assert.IsType<MenuItem>(Assert.Single(control.ContextMenu!.Items));
         Assert.Equal("Paramètres", settings.Header);
+    }
+
+    [AvaloniaFact]
+    public void AnnotationsAppearOnlyForExplicitChangesAndFollowDirectionPlacement()
+    {
+        CandleSequencePreview sequence = CandleSequencePreview.Create(2);
+        var initial = new PriceActionCandleSequenceControl { Sequence = sequence };
+        initial.Test_RebuildGeometry();
+        Assert.Empty(initial.Test_Annotations);
+
+        CandlePreviewConfiguration bearish = sequence.Candles.Single(candle =>
+            candle.BarsAgo == 2);
+        sequence = sequence.UpdateCandle(bearish with
+        {
+            Direction = CandleDirectionConstraint.Bearish
+        });
+        CandlePreviewConfiguration bullish = sequence.Candles.Single(candle =>
+            candle.BarsAgo == 1);
+        sequence = sequence.UpdateCandle(bullish with
+        {
+            Direction = CandleDirectionConstraint.Bullish
+        });
+        var changed = new PriceActionCandleSequenceControl { Sequence = sequence };
+        changed.Test_RebuildGeometry();
+
+        Assert.Equal(2, changed.Test_Annotations.Count);
+        Assert.Contains(changed.Test_Annotations, annotation =>
+            annotation.Label == "N - 2" && annotation.IsAbove);
+        Assert.Contains(changed.Test_Annotations, annotation =>
+            annotation.Label == "N - 1" && !annotation.IsAbove);
+        Assert.DoesNotContain(changed.Test_Annotations, annotation => annotation.Label == "N");
     }
 
     [AvaloniaFact]

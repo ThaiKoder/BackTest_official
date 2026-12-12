@@ -72,6 +72,7 @@ public sealed class CandleSequencePreviewTests
         CandlePreviewConfiguration current = bullish.Candles.Single(candle => candle.BarsAgo == 0);
 
         Assert.True(bullishMiddle.Close > bullishMiddle.Open);
+        Assert.False(current.IsExplicitlyModified);
         Assert.Equal(Center(bullishMiddle), Center(current));
         Assert.Equal(
             CandleSequencePreview.DirectionStep,

@@ -15,8 +15,8 @@ internal sealed class PriceActionCandleSequenceControl : Control
     internal const double CandleSpacing = 58;
     internal const double BodyWidth = 24;
     internal const double HitRadius = 8;
-    private const double PlotTop = 16;
-    private const double PlotHeight = 126;
+    private const double PlotTop = 26;
+    private const double PlotHeight = 116;
     private const double AnnotationMargin = 6;
     private const string PresetId = "source.candle.sequence";
 
@@ -55,6 +55,14 @@ internal sealed class PriceActionCandleSequenceControl : Control
             item.BodyTopY,
             item.BodyBottomY)).ToArray();
     internal CandleInteractionZone? Test_HoveredZone => _hovered?.Zone;
+    internal IReadOnlyList<(Guid CandleId, string Label, bool IsAbove)> Test_Annotations =>
+        _geometries
+            .Where(item => item.Candle.IsExplicitlyModified)
+            .Select(item => (
+                item.Candle.Id,
+                item.Candle.ReferenceLabel,
+                item.Candle.Direction == CandleDirectionConstraint.Bearish))
+            .ToArray();
 
     internal void Test_RebuildGeometry() => RebuildGeometry();
 
