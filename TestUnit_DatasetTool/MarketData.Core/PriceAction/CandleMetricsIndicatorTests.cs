@@ -7,7 +7,7 @@ public sealed class CandleMetricsIndicatorTests
     [Fact]
     public void ExplicitCandleInputOverridesTheContextCandle()
     {
-        var indicator = new CandleMetricsIndicator();
+        var indicator = new SelectedCandleMetricsIndicator();
         indicator.Initialize(new IndicatorInitializationContext(
             "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
         var context = new PriceActionCandle(1, 100, 120, 90, 110, 1);
@@ -34,7 +34,11 @@ public sealed class CandleMetricsIndicatorTests
         IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();
 
         Assert.Contains("candle.metrics", registry.Identifiers);
+        Assert.Contains("candle.metrics.selected", registry.Identifiers);
         Assert.IsType<CandleMetricsIndicator>(registry.Create("candle.metrics"));
+        Assert.IsType<SelectedCandleMetricsIndicator>(registry.Create("candle.metrics.selected"));
+        Assert.Empty(registry.Create("candle.metrics").Descriptor.Inputs);
+        Assert.True(registry.Create("candle.metrics.selected").Descriptor.Inputs.Single().IsRequired);
     }
 
     [Fact]

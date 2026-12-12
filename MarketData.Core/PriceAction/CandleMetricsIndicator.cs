@@ -50,7 +50,7 @@ public sealed class CandleMetricsIndicator : IPriceActionIndicator
         "Atomic OHLC characteristics calculated once for downstream composition.",
         IndicatorCategory.Candle,
         new Version(1, 0),
-        [new("candle", IndicatorValueType.Candle, IsRequired: false)],
+        [],
         CandleMetricKeys.All
             .Select(key => new IndicatorPortDefinition(key, IndicatorValueType.Number))
             .ToArray(),
@@ -69,9 +69,8 @@ public sealed class CandleMetricsIndicator : IPriceActionIndicator
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
-        PriceActionCandle candle = update.Inputs.TryGetValue("candle", out IndicatorValue selected)
-            ? selected.Require<PriceActionCandle>(IndicatorValueType.Candle)
-            : update.Candle ?? throw new InvalidOperationException("Candle metrics require a candle.");
+        PriceActionCandle candle = update.Candle
+            ?? throw new InvalidOperationException("Candle metrics require a candle.");
         if (!candle.IsValid)
         {
             throw new ArgumentException("The OHLC candle is inconsistent.", nameof(update));
@@ -123,4 +122,42 @@ public sealed class CandleMetricsIndicator : IPriceActionIndicator
         denominator == 0
             ? IndicatorValue.Invalid(IndicatorValueType.Number, "A zero-range candle has no defined ratio.")
             : Number(numerator / denominator);
+}
+
+public sealed class SelectedCandleMetricsIndicator : IPriceActionIndicator
+{
+    private readonly CandleMetricsIndicator _inner = new();
+
+    public IndicatorDescriptor Descriptor { get; } = new(
+        "candle.metrics.selected",
+        "Selected candle metrics",
+        "Atomic OHLC characteristics calculated from an explicitly selected candle.",
+        IndicatorCategory.Candle,
+        new Version(1, 0),
+        [new("candle", IndicatorValueType.Candle)],
+        CandleMetricKeys.All
+            .Select(key => new IndicatorPortDefinition(key, IndicatorValueType.Number))
+            .ToArray(),
+        [],
+        1);
+
+    public void Initialize(IndicatorInitializationContext context) =>
+        _inner.Initialize(context);
+
+    public IReadOnlyList<IndicatorResult> CalculateHistory(
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
+
+    public IndicatorResult Update(IndicatorUpdateContext update)
+    {
+        PriceActionCandle candle = update.Inputs["candle"]
+            .Require<PriceActionCandle>(IndicatorValueType.Candle);
+        return _inner.Update(update with
+        {
+            Candle = candle,
+            Inputs = new Dictionary<string, IndicatorValue>()
+        });
+    }
+
+    public void Reset() => _inner.Reset();
 }

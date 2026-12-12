@@ -87,10 +87,11 @@ aval réutilisent sa sortie `Result`; le Studio ne parse aucun texte et ne crée
 pas une seconde hiérarchie d'opérateurs. Renommer le nœud ne casse donc pas ses
 connexions, qui restent fondées sur son identifiant.
 
-**Candle metrics** accepte désormais en entrée une bougie explicitement
+**Selected candle metrics** accepte en entrée une bougie explicitement
 sélectionnée. Une même caractéristique peut ainsi être calculée sur `N`, `N - 1`
 ou toute autre bougie fournie par les sélecteurs existants, puis exposée comme
-preset nommé.
+preset nommé. **Candle metrics** reste sans entrée et calcule la bougie courante,
+ce qui permet au moteur de mutualiser les nœuds strictement identiques.
 
 L'onglet **MATH PRESETS** liste ces sorties nommées. Il permet de créer,
 sélectionner, renommer via **Properties**, dupliquer et supprimer un preset. La

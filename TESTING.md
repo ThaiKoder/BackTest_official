@@ -93,8 +93,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   refus de retirer une bougie référencée, retour en Both, extension du domaine
   commun et résolution BodyHigh/BodyLow.
 - `BuilderOperatorIndicatorTests` et `CandleMetricsIndicatorTests` vérifient le
-  passthrough numérique nommé et l'application des métriques à une bougie
-  explicitement sélectionnée, sans modifier la bougie du contexte. Ils couvrent
+  passthrough numérique nommé et le composant dédié appliquant les métriques à
+  une bougie explicitement sélectionnée, sans modifier la bougie du contexte ni
+  empêcher la mutualisation des métriques courantes. Ils couvrent
   aussi `Sign`, la conversion `30 % → 0,30`, NOT unaire et la propagation des
   erreurs booléennes.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,

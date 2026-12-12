@@ -72,7 +72,7 @@ indépendants d'Avalonia :
 | `IndicatorGraphBuilder` | `IndicatorGraph.cs` | Valider les ports et construire un ordre sans dépendance circulaire. |
 | `IndicatorGraph` | `IndicatorGraph.cs` | Exécuter historique/incrémental et mutualiser les calculs strictement identiques. |
 | `IndicatorGraphNode` | `IndicatorGraph.cs` | Regrouper en interne l'instance et ses paramètres validés pour l'exécution. |
-| `CandleMetricKeys`, `CandleMetricsIndicator` | `CandleMetricsIndicator.cs` | Nommer et calculer en un seul passage les 16 caractéristiques atomiques OHLC, dont le true range incrémental. |
+| `CandleMetricKeys`, `CandleMetricsIndicator`, `SelectedCandleMetricsIndicator` | `CandleMetricsIndicator.cs` | Nommer et calculer en un seul passage les 16 caractéristiques atomiques OHLC, dont le true range incrémental, depuis la bougie courante ou une bougie explicitement sélectionnée. |
 | `IntervalNormalization`, `PriceInterval`, `IntervalRelations` | `IntervalRelations.cs` | Représenter corps/amplitude et centraliser inclusion, englobement, chevauchement, intersection, distance, similarité, franchissement et différence d'amplitude. |
 | `CandlePriceSource`, `ExtremaOutputKeys`, `RollingExtremaIndicator` | `RollingExtremaIndicator.cs` | Sélectionner une source OHLC et publier extrema/indexes sur une fenêtre bornée configurable. |
 | `PricePlateauPolicy`, `LocalPivotOptions`, `PivotDetectionResult`, `LocalPivotDetector` | `PivotDetectors.cs` | Configurer les égalités et confirmer un extremum local uniquement après disponibilité des barres droites. |

@@ -198,6 +198,7 @@ public static class PriceActionIndicatorCatalog
         registry.Register(() => new MatchingCandleSelectorIndicator());
         registry.Register(() => new NumericConstantIndicator());
         registry.Register(() => new CandleMetricsIndicator());
+        registry.Register(() => new SelectedCandleMetricsIndicator());
         registry.Register(() => new NumericBuilderOperatorIndicator());
         registry.Register(() => new UnaryNumericBuilderIndicator());
         registry.Register(() => new NumericLagIndicator());
