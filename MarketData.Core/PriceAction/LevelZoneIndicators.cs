@@ -20,6 +20,15 @@ public static class LevelZoneOutputKeys
     public const string ZonePosition = "zone.position";
     public const string ZoneDistance = "zone.distance";
     public const string ZoneTouchCount = "zone.touch_count";
+
+    internal static IndicatorPortDefinition NumberPort(string key) =>
+        new(key, IndicatorValueType.Number);
+
+    internal static IndicatorValue Number(decimal value) =>
+        new(IndicatorValueType.Number, value);
+
+    internal static IndicatorValue Missing(string error) =>
+        IndicatorValue.Invalid(IndicatorValueType.Number, error);
 }
 
 public sealed class LevelGeneratorIndicator : IPriceActionIndicator
@@ -38,7 +47,8 @@ public sealed class LevelGeneratorIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -76,7 +86,8 @@ public sealed class ZoneGeneratorIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -113,15 +124,15 @@ public sealed class LevelMetricsIndicator : IPriceActionIndicator
             new("interactions", IndicatorValueType.Sequence, false)
         ],
         [
-            Number(LevelZoneOutputKeys.LevelPrice),
-            Number(LevelZoneOutputKeys.LevelAge),
-            Number(LevelZoneOutputKeys.LevelDistance),
-            Number(LevelZoneOutputKeys.LevelSignedDistance),
-            Number(LevelZoneOutputKeys.LevelTouchCount),
-            Number(LevelZoneOutputKeys.LevelCrossCount),
-            Number(LevelZoneOutputKeys.LevelRejectionCount),
-            Number(LevelZoneOutputKeys.LevelTimeSinceTouch),
-            Number(LevelZoneOutputKeys.LevelReactionMagnitude)
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelPrice),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelAge),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelDistance),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelSignedDistance),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelTouchCount),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelCrossCount),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelRejectionCount),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelTimeSinceTouch),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.LevelReactionMagnitude)
         ],
         [],
         0);
@@ -129,7 +140,8 @@ public sealed class LevelMetricsIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -145,10 +157,11 @@ public sealed class LevelMetricsIndicator : IPriceActionIndicator
             update.TimestampNanoseconds,
             new Dictionary<string, IndicatorValue>
             {
-                [LevelZoneOutputKeys.LevelPrice] = Value(metrics.Price),
-                [LevelZoneOutputKeys.LevelAge] = Value(metrics.AgeNanoseconds),
-                [LevelZoneOutputKeys.LevelDistance] = Value(metrics.Distance),
-                [LevelZoneOutputKeys.LevelSignedDistance] = Value(metrics.SignedDistance),
+                [LevelZoneOutputKeys.LevelPrice] = LevelZoneOutputKeys.Number(metrics.Price),
+                [LevelZoneOutputKeys.LevelAge] = LevelZoneOutputKeys.Number(metrics.AgeNanoseconds),
+                [LevelZoneOutputKeys.LevelDistance] = LevelZoneOutputKeys.Number(metrics.Distance),
+                [LevelZoneOutputKeys.LevelSignedDistance] = LevelZoneOutputKeys.Number(
+                    metrics.SignedDistance),
                 [LevelZoneOutputKeys.LevelTouchCount] = Optional(metrics.TouchCount),
                 [LevelZoneOutputKeys.LevelCrossCount] = Optional(metrics.CrossCount),
                 [LevelZoneOutputKeys.LevelRejectionCount] = Optional(metrics.RejectionCount),
@@ -161,18 +174,9 @@ public sealed class LevelMetricsIndicator : IPriceActionIndicator
     {
     }
 
-    private static IndicatorPortDefinition Number(string key) =>
-        new(key, IndicatorValueType.Number);
-
-    private static IndicatorValue Value(decimal value) =>
-        new(IndicatorValueType.Number, value);
-
     private static IndicatorValue Optional(decimal? value) => value.HasValue
-        ? Value(value.Value)
-        : Missing("No interaction history was supplied.");
-
-    private static IndicatorValue Missing(string error) =>
-        IndicatorValue.Invalid(IndicatorValueType.Number, error);
+        ? LevelZoneOutputKeys.Number(value.Value)
+        : LevelZoneOutputKeys.Missing("No interaction history was supplied.");
 }
 
 public sealed class ZoneMetricsIndicator : IPriceActionIndicator
@@ -189,13 +193,13 @@ public sealed class ZoneMetricsIndicator : IPriceActionIndicator
             new("interactions", IndicatorValueType.Sequence, false)
         ],
         [
-            Number(LevelZoneOutputKeys.ZoneUpper),
-            Number(LevelZoneOutputKeys.ZoneLower),
-            Number(LevelZoneOutputKeys.ZoneWidth),
-            Number(LevelZoneOutputKeys.ZoneMidpoint),
-            Number(LevelZoneOutputKeys.ZonePosition),
-            Number(LevelZoneOutputKeys.ZoneDistance),
-            Number(LevelZoneOutputKeys.ZoneTouchCount)
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZoneUpper),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZoneLower),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZoneWidth),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZoneMidpoint),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZonePosition),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZoneDistance),
+            LevelZoneOutputKeys.NumberPort(LevelZoneOutputKeys.ZoneTouchCount)
         ],
         [],
         0);
@@ -203,7 +207,8 @@ public sealed class ZoneMetricsIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -218,17 +223,18 @@ public sealed class ZoneMetricsIndicator : IPriceActionIndicator
             update.TimestampNanoseconds,
             new Dictionary<string, IndicatorValue>
             {
-                [LevelZoneOutputKeys.ZoneUpper] = Value(metrics.Upper),
-                [LevelZoneOutputKeys.ZoneLower] = Value(metrics.Lower),
-                [LevelZoneOutputKeys.ZoneWidth] = Value(metrics.Width),
-                [LevelZoneOutputKeys.ZoneMidpoint] = Value(metrics.Midpoint),
+                [LevelZoneOutputKeys.ZoneUpper] = LevelZoneOutputKeys.Number(metrics.Upper),
+                [LevelZoneOutputKeys.ZoneLower] = LevelZoneOutputKeys.Number(metrics.Lower),
+                [LevelZoneOutputKeys.ZoneWidth] = LevelZoneOutputKeys.Number(metrics.Width),
+                [LevelZoneOutputKeys.ZoneMidpoint] = LevelZoneOutputKeys.Number(metrics.Midpoint),
                 [LevelZoneOutputKeys.ZonePosition] = metrics.Position.HasValue
-                    ? Value(metrics.Position.Value)
-                    : Missing("Position is undefined for a zero-width zone."),
-                [LevelZoneOutputKeys.ZoneDistance] = Value(metrics.Distance),
+                    ? LevelZoneOutputKeys.Number(metrics.Position.Value)
+                    : LevelZoneOutputKeys.Missing(
+                        "Position is undefined for a zero-width zone."),
+                [LevelZoneOutputKeys.ZoneDistance] = LevelZoneOutputKeys.Number(metrics.Distance),
                 [LevelZoneOutputKeys.ZoneTouchCount] = metrics.TouchCount.HasValue
-                    ? Value(metrics.TouchCount.Value)
-                    : Missing("No interaction history was supplied.")
+                    ? LevelZoneOutputKeys.Number(metrics.TouchCount.Value)
+                    : LevelZoneOutputKeys.Missing("No interaction history was supplied.")
             });
     }
 
@@ -236,12 +242,4 @@ public sealed class ZoneMetricsIndicator : IPriceActionIndicator
     {
     }
 
-    private static IndicatorPortDefinition Number(string key) =>
-        new(key, IndicatorValueType.Number);
-
-    private static IndicatorValue Value(decimal value) =>
-        new(IndicatorValueType.Number, value);
-
-    private static IndicatorValue Missing(string error) =>
-        IndicatorValue.Invalid(IndicatorValueType.Number, error);
 }

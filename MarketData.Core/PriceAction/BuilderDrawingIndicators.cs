@@ -9,7 +9,8 @@ public sealed class PointFromNumberIndicator : IPriceActionIndicator
         [new("value", IndicatorValueType.Number)], [new("point", IndicatorValueType.Point)], [], 1);
     public void Initialize(IndicatorInitializationContext context) => Reset();
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
         decimal value = update.Inputs["value"].Require<decimal>(IndicatorValueType.Number);
@@ -32,7 +33,8 @@ public sealed class SegmentFromPointsIndicator : IPriceActionIndicator
         [new("segment", IndicatorValueType.Segment)], [], 1);
     public void Initialize(IndicatorInitializationContext context) => Reset();
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
         PricePoint first = update.Inputs["first"].Require<PricePoint>(IndicatorValueType.Point);
@@ -64,21 +66,14 @@ public sealed class RectangleFromPointsIndicator : IPriceActionIndicator
         _extensionNanoseconds = checked(extendBars * context.Timeframe.Ticks * 100L);
     }
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
         PricePoint first = update.Inputs["first"].Require<PricePoint>(IndicatorValueType.Point);
         PricePoint second = update.Inputs["second"].Require<PricePoint>(IndicatorValueType.Point);
-        long start = Math.Min(first.TimestampNanoseconds, second.TimestampNanoseconds);
-        long end = checked(Math.Max(first.TimestampNanoseconds, second.TimestampNanoseconds) +
-                           _extensionNanoseconds);
-        var zone = new PriceZone(
-            PriceObjectIdentity.Create(
-                "zone", start, "builder.rectangle", first.Price, second.Price),
-            Math.Min(first.Price, second.Price),
-            Math.Max(first.Price, second.Price),
-            start,
-            end);
+        PriceZone zone = RectangleFromPoints(
+            first, second, _extensionNanoseconds, "builder.rectangle");
         return new IndicatorResult(update.TimestampNanoseconds,
             new Dictionary<string, IndicatorValue>
             {
@@ -86,6 +81,24 @@ public sealed class RectangleFromPointsIndicator : IPriceActionIndicator
             });
     }
     public void Reset() { }
+
+    internal static PriceZone RectangleFromPoints(
+        PricePoint first,
+        PricePoint second,
+        long extensionNanoseconds,
+        string identitySource)
+    {
+        long start = Math.Min(first.TimestampNanoseconds, second.TimestampNanoseconds);
+        long end = checked(Math.Max(first.TimestampNanoseconds, second.TimestampNanoseconds) +
+                           extensionNanoseconds);
+        return new PriceZone(
+            PriceObjectIdentity.Create(
+                "zone", start, identitySource, first.Price, second.Price),
+            Math.Min(first.Price, second.Price),
+            Math.Max(first.Price, second.Price),
+            start,
+            end);
+    }
 }
 
 public sealed class ConditionalRectangleFromPointsIndicator : IPriceActionIndicator
@@ -112,7 +125,8 @@ public sealed class ConditionalRectangleFromPointsIndicator : IPriceActionIndica
     }
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -130,16 +144,8 @@ public sealed class ConditionalRectangleFromPointsIndicator : IPriceActionIndica
         }
         PricePoint first = update.Inputs["first"].Require<PricePoint>(IndicatorValueType.Point);
         PricePoint second = update.Inputs["second"].Require<PricePoint>(IndicatorValueType.Point);
-        long start = Math.Min(first.TimestampNanoseconds, second.TimestampNanoseconds);
-        long end = checked(Math.Max(first.TimestampNanoseconds, second.TimestampNanoseconds) +
-                           _extensionNanoseconds);
-        var zone = new PriceZone(
-            PriceObjectIdentity.Create(
-                "zone", start, "builder.conditional-rectangle", first.Price, second.Price),
-            Math.Min(first.Price, second.Price),
-            Math.Max(first.Price, second.Price),
-            start,
-            end);
+        PriceZone zone = RectangleFromPointsIndicator.RectangleFromPoints(
+            first, second, _extensionNanoseconds, "builder.conditional-rectangle");
         return new IndicatorResult(update.TimestampNanoseconds,
             new Dictionary<string, IndicatorValue>
             {

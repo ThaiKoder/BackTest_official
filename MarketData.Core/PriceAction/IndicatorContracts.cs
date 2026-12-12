@@ -68,6 +68,29 @@ public interface IPriceActionIndicator
     void Reset();
 }
 
+internal static class IndicatorHistory
+{
+    public static IReadOnlyList<IndicatorResult> Calculate(
+        IPriceActionIndicator indicator,
+        IReadOnlyList<IndicatorUpdateContext> history,
+        bool resetBeforeCalculation)
+    {
+        ArgumentNullException.ThrowIfNull(indicator);
+        ArgumentNullException.ThrowIfNull(history);
+        if (resetBeforeCalculation)
+        {
+            indicator.Reset();
+        }
+
+        var results = new IndicatorResult[history.Count];
+        for (int index = 0; index < history.Count; index++)
+        {
+            results[index] = indicator.Update(history[index]);
+        }
+        return results;
+    }
+}
+
 public enum IndicatorDisplayKind : byte
 {
     HorizontalLine,

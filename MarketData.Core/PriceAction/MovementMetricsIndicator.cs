@@ -58,11 +58,8 @@ public sealed class MovementMetricsIndicator : IPriceActionIndicator
     }
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history)
-    {
-        ArgumentNullException.ThrowIfNull(history);
-        return history.Select(Update).ToArray();
-    }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {

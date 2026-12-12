@@ -78,7 +78,8 @@ public sealed class CurrentCandleIndicator : IPriceActionIndicator
 
     public void Initialize(IndicatorInitializationContext context) => Reset();
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
     public IndicatorResult Update(IndicatorUpdateContext update) =>
         CandleBuilderOutputKeys.Result(update.TimestampNanoseconds, RequireCandle(update));
     public void Reset() { }
@@ -138,11 +139,8 @@ public sealed class HistoricalCandleSelectorIndicator : IPriceActionIndicator
     }
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history)
-    {
-        Reset();
-        return history.Select(Update).ToArray();
-    }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -208,11 +206,8 @@ public sealed class MatchingCandleSelectorIndicator : IPriceActionIndicator
     }
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history)
-    {
-        Reset();
-        return history.Select(Update).ToArray();
-    }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {

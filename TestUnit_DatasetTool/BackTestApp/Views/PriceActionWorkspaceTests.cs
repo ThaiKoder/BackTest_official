@@ -10,11 +10,32 @@ using DatasetToolTest.TestInfrastructure;
 using LucideAvalonia;
 using MarketData.Core.PriceAction;
 using System.Globalization;
+using System.Text.Json;
 
 namespace TestUnit_DatasetTool.BackTestApp.Views;
 
 public sealed class PriceActionWorkspaceTests
 {
+    [Fact]
+    public void Visible_Catalog_Does_Not_Expose_Functionally_Equivalent_Presets()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog =
+            PriceActionWorkspaceCatalog.CreateDefault();
+        CompositePresetRegistry presets = DefaultCompositePresets.Create();
+        string[] duplicates = catalog
+            .Where(item => item.IsVisibleInCatalog &&
+                           item.Kind == PriceActionCatalogItemKind.CompositePreset)
+            .Select(item => presets.Get(item.Id))
+            .GroupBy(FunctionalSignature, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => string.Join(", ", group.Select(item => item.Id)))
+            .ToArray();
+
+        Assert.True(
+            duplicates.Length == 0,
+            $"Equivalent visible presets: {string.Join("; ", duplicates)}");
+    }
+
     [AvaloniaFact]
     public void Studio_OpensWithFractionalConnectedNodes_InFrenchCulture()
     {
@@ -180,6 +201,15 @@ public sealed class PriceActionWorkspaceTests
             Assert.Contains(manager.Test_Catalog, item => item.Id == "gap.detect_and_track");
             Assert.Contains(manager.Test_Catalog, item => item.Id == "sequence.match");
             Assert.Contains(manager.Test_Catalog, item => item.Id == "composite.preset");
+            Assert.DoesNotContain(
+                manager.Test_VisibleCatalogEntries,
+                item => item.Id == "composite.preset");
+            Assert.DoesNotContain(
+                manager.Test_VisibleCatalogEntries,
+                item => item.Id is
+                    "candle.pin_bar.bullish.standard.v1" or
+                    "candle.pin_bar.bearish.standard.v1" or
+                    "reaction.sr_flip.standard.v1");
             Assert.Contains(manager.Test_Catalog, item => item.Id == "pattern.double.bearish.v1");
             Assert.True(manager.Test_Catalog.Count > 100);
             Assert.Contains(
@@ -396,4 +426,14 @@ public sealed class PriceActionWorkspaceTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             (configuration with { HistoryLimit = 0 }).Validate());
     }
+
+    private static string FunctionalSignature(CompositePreset preset) =>
+        JsonSerializer.Serialize(new
+        {
+            preset.Bias,
+            Version = preset.Version.ToString(),
+            preset.Criteria,
+            preset.Parameters,
+            preset.Sequence
+        });
 }

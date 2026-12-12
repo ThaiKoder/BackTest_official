@@ -46,12 +46,8 @@ public sealed class SequenceMatcherIndicator : IPriceActionIndicator
     }
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history)
-    {
-        ArgumentNullException.ThrowIfNull(history);
-        Reset();
-        return history.Select(Update).ToArray();
-    }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {

@@ -67,6 +67,8 @@ internal sealed partial class PriceActionManagerWindow : Window
     }
 
     internal IReadOnlyList<PriceActionCatalogEntry> Test_Catalog => _catalog;
+    internal IReadOnlyList<PriceActionCatalogEntry> Test_VisibleCatalogEntries =>
+        _catalog.Where(item => item.IsVisibleInCatalog).ToArray();
     internal PriceActionConfigurationStore Test_Store => _store;
     internal string Test_ExportJson() => ExportWorkspaceJson();
     internal void Test_ImportJson(string json) => ImportWorkspaceJson(json);
@@ -351,6 +353,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         string search = CatalogSearchBox.Text?.Trim() ?? string.Empty;
         string familyFilter = CategoryFilter.SelectedItem?.ToString() ?? "All";
         PriceActionCatalogEntry[] visible = _catalog.Where(item =>
+                item.IsVisibleInCatalog &&
                 (familyFilter == "All" || FamilyLabel(item.Family) == familyFilter) &&
                 (search.Length == 0 ||
                  item.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||

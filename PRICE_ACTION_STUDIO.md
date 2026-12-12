@@ -13,6 +13,10 @@
 
 Les connexions sont typées : `Number` ne se connecte qu'à `Number`, `Point` à
 `Point`, etc. Un nœud peut calculer sans être visible en décochant `Visible`.
+Le catalogue visible exclut les alias fonctionnellement identiques et l'entrée
+générique `Composite preset`, puisque chaque preset concret est directement
+disponible. Ces identifiants restent enregistrés pour relire les espaces de
+travail existants sans migration destructive.
 
 ## Éditeur visuel
 

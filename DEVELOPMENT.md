@@ -154,6 +154,10 @@ expose OHLCV sous forme numérique ainsi que quatre `PricePoint` dessinables.
 `HistoricalCandleSelectorIndicator` sélectionne par nombre de barres, date UTC ou
 extrême sur une fenêtre ; `MatchingCandleSelectorIndicator` mémorise les bougies
 pour lesquelles une condition booléenne connectée est vraie.
+Les entrées strictement équivalentes sont conservées uniquement comme alias de
+compatibilité : elles restent résolubles lors du chargement d'un document mais
+ne sont pas proposées dans le catalogue visible. Un test compare critères,
+paramètres, séquence, version et biais de tous les presets visibles.
 
 Les constantes, lags, opérateurs unaires et fenêtres numériques glissantes
 permettent de composer des formules sans code exécuté. Une fenêtre publie à la

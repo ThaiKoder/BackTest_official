@@ -372,6 +372,10 @@ presets, leur version/documentation, la symétrie partagée, les seuils modifiab
 et bornés, l'absence de valeur implicite pour une métrique manquante, l'ordre des
 événements, les définitions multiples par concept, le registre extensible et
 l'indicateur générique.
+Le catalogue visible est aussi contrôlé par signature fonctionnelle complète :
+deux presets ne peuvent plus exposer simultanément les mêmes critères,
+paramètres, séquence, version et biais. Les anciens alias redondants restent
+présents dans le catalogue interne afin de valider les documents sauvegardés.
 La phase affichage vérifie la position du bouton Price Action à côté du bouton
 Indicateurs, l'ouverture singleton d'une fenêtre redimensionnable, la présence
 des catalogues atomique et composite, les treize types de rendu, l'ajout, la
@@ -448,10 +452,10 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 7 décembre 2026
+## État de référence du 12 décembre 2026
 
-- 527 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ seize secondes hors compilation.
+- 528 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ quinze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

@@ -29,7 +29,8 @@ public sealed class LineGeneratorIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -72,7 +73,8 @@ public sealed class LineMetricsIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -116,7 +118,8 @@ public sealed class LinearRegressionIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -174,7 +177,8 @@ public sealed class QuadraticCurveIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {

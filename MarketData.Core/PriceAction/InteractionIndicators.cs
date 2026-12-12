@@ -19,7 +19,8 @@ public sealed class LevelInteractionTargetIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -61,7 +62,8 @@ public sealed class ZoneInteractionTargetIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -83,7 +85,8 @@ public sealed class LineInteractionTargetIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -107,7 +110,8 @@ public sealed class CurveInteractionTargetIndicator : IPriceActionIndicator
     public void Initialize(IndicatorInitializationContext context) => Reset();
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
@@ -179,12 +183,8 @@ public sealed class PriceInteractionIndicator : IPriceActionIndicator
     }
 
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history)
-    {
-        ArgumentNullException.ThrowIfNull(history);
-        Reset();
-        return history.Select(Update).ToArray();
-    }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {

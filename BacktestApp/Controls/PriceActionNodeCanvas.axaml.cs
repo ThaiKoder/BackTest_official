@@ -991,18 +991,9 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
                 item.Id == connection.SourceConfigurationId);
             return $"{HumanPort(connection.SourceOutputKey)} of {source.Name}";
         }
-        string operation = configuration.Parameters.TryGetValue("operation", out object? value)
-            ? value?.ToString() switch
-            {
-                "GreaterThan" => ">",
-                "GreaterOrEqual" => "≥",
-                "LessThan" => "<",
-                "LessOrEqual" => "≤",
-                "Equal" => "=",
-                "NotEqual" => "≠",
-                "ApproximatelyEqual" => "≈",
-                _ => "?"
-            }
+        string operation = configuration.Parameters.TryGetValue(
+            "operation", out object? value) && value is ComparisonBuilderOperation comparison
+            ? ComparisonSymbol(comparison)
             : "?";
         return $"{ValueFor("left")} {operation} {ValueFor("right")}";
     }

@@ -61,6 +61,7 @@ indépendants d'Avalonia :
 | `IPriceActionIndicator` | `IndicatorContracts.cs` | Imposer initialisation, historique, mise à jour incrémentale et reset sans rendu. |
 | `IndicatorDisplayKind`, `IndicatorLineStyle`, `IndicatorLabelPosition`, `IndicatorDisplayConfiguration` | `IndicatorContracts.cs` | Décrire sortie, type, style, position, visibilité, extensions, longueur en barres, rétention historique et filtres d'état sans introduire Avalonia dans le calcul. |
 | `IndicatorRegistry`, `PriceActionIndicatorCatalog` | `IndicatorContracts.cs` | Garantir des identifiants uniques, créer des instances indépendantes et exposer le catalogue intégré. |
+| `IndicatorHistory` | `IndicatorContracts.cs` | Exécuter uniformément un historique d'indicateur, avec validation et reset optionnel. |
 | `IndicatorParameterKind`, `MeasurementUnit`, `ConfirmationMode` | `IndicatorParameters.cs` | Centraliser les vocabulaires de paramètres, unités et confirmation. |
 | `IndicatorParameterDefinition`, `IndicatorParameterSet` | `IndicatorParameters.cs` | Déclarer valeurs par défaut/types et produire une configuration fermée, validée et sérialisable. |
 | `MeasurementConverter` | `MeasurementConverter.cs` | Convertir prix et durées depuis une source unique utilisant le tick réel et les références explicites. |
@@ -153,6 +154,7 @@ indépendants d'Avalonia :
 | Type | Projet et fichier | Responsabilité | Justification |
 |---|---|---|---|
 | `MarketDataFormat` | `MarketData.Core/MarketDataFormat.cs` | Centraliser les unités, l'échelle fixed-point et les tailles des formats binaires partagés. | Supprime les littéraux dupliqués entre conversion, stockage et affichage. |
+| `DatasetImportUtilities`, `ImportedCandle` | `DatasetTool/DatasetImportUtilities.cs` | Mutualiser la sélection des transactions, l'agrégation OHLCV, l'écriture des bougies et les conventions d'identification des imports. | Garantit un comportement identique aux importeurs MBO et MBP-10 sans recopier leur pipeline commun. |
 | `ChartPalette` | `BacktestApp/Controls/ChartPalette.cs` | Exposer au rendu C# les couleurs globales du thème et les couleurs spécialisées des indicateurs. | Évite les couleurs codées en dur dispersées tout en conservant `App.axaml` comme source du thème. |
 | `ChartIndicatorPlacement` | `BacktestApp/Controls/ChartIndicatorCatalog.cs` | Distinguer un indicateur superposé au graphique d'un indicateur rendu dans un panneau. | Évite de déduire l'emplacement depuis un nom ou un type graphique. |
 | `ChartIndicatorDefinition` | `BacktestApp/Controls/ChartIndicatorCatalog.cs` | Décrire la clé, le nom, l'emplacement et la fabrique optionnelle d'un indicateur. | Le catalogue expose des métadonnées immuables et ne conserve aucune instance active. |

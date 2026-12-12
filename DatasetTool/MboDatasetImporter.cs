@@ -114,7 +114,6 @@ public static class LocalMarketDataImporter
 
 public static class MboDatasetImporter
 {
-    private const long NanosecondsPerSecond = MarketData.Core.MarketDataFormat.NanosecondsPerSecond;
     public static Task<JsonDatasetImportResult> ImportDirectoryAsync(
         string sourceDirectory,
         string datasetsRootDirectory,
@@ -148,7 +147,7 @@ public static class MboDatasetImporter
 
         string rootPath = Path.GetFullPath(datasetsRootDirectory);
         Directory.CreateDirectory(rootPath);
-        string id = CreateUniqueId(rootPath, datasetName);
+        string id = DatasetImportUtilities.CreateUniqueId(rootPath, datasetName);
         string finalDirectory = Path.Combine(rootPath, id);
         string stagingDirectory = Path.Combine(rootPath, $".{id}.{Guid.NewGuid():N}.tmp");
         Directory.CreateDirectory(stagingDirectory);
@@ -172,7 +171,7 @@ public static class MboDatasetImporter
                 string sourceStem = Path.GetFileNameWithoutExtension(sourceFile);
                 string mboFileName = $"{sourceStem}.bin";
                 string mboPath = Path.Combine(stagingDirectory, mboFileName);
-                var candles = new SortedDictionary<long, CandleAccumulator>();
+                var candles = new SortedDictionary<long, ImportedCandle>();
 
                 using (var eventWriter = new MboBinaryWriter(mboPath))
                 {
@@ -191,8 +190,8 @@ public static class MboDatasetImporter
                 mboFileNames.Add(mboFileName);
                 if (candles.Count == 0) continue;
 
-                uint startYmd = ToYmd(candles.First().Key);
-                uint endYmd = ToYmd(candles.Last().Key);
+                uint startYmd = DatasetImportUtilities.ToYmd(candles.First().Key);
+                uint endYmd = DatasetImportUtilities.ToYmd(candles.Last().Key);
                 if (previousLastCandleTimestamp.HasValue &&
                     candles.First().Key <= previousLastCandleTimestamp.Value)
                 {
@@ -208,7 +207,8 @@ public static class MboDatasetImporter
                         "Split or merge the source files before importing.");
                 }
 
-                WriteCandles(Path.Combine(stagingDirectory, candleFileName), candles);
+                DatasetImportUtilities.WriteCandles(
+                    Path.Combine(stagingDirectory, candleFileName), candles);
                 candleFileNames.Add(candleFileName);
                 ranges.Add((startYmd, endYmd));
                 totalCandleCount += candles.Count;
@@ -414,7 +414,8 @@ public static class MboDatasetImporter
                                     $"{fileName} size is {actualSize:N0} bytes, but manifest.json " +
                                     $"declares {expectation.Size:N0} bytes.");
                             }
-                            else if (NormalizeSha256(expectation.Hash) is { } expectedHash &&
+                            else if (DatasetImportUtilities.NormalizeSha256(expectation.Hash) is
+                                     { } expectedHash &&
                                      (!sourceHashes.TryGetValue(fileName, out string? actualHash) ||
                                       !string.Equals(
                                           actualHash,
@@ -466,21 +467,10 @@ public static class MboDatasetImporter
         return false;
     }
 
-    private static string? NormalizeSha256(string? hash)
-    {
-        if (string.IsNullOrWhiteSpace(hash)) return null;
-        string value = hash.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
-            ? hash[7..]
-            : hash;
-        return value.Length == 64 && value.All(Uri.IsHexDigit)
-            ? value
-            : null;
-    }
-
     private static string ParseJson(
         string sourceFile,
         MboBinaryWriter writer,
-        SortedDictionary<long, CandleAccumulator> candles,
+        SortedDictionary<long, ImportedCandle> candles,
         ref string? primarySymbol,
         bool useNqFrontContract,
         CancellationToken cancellationToken)
@@ -512,8 +502,12 @@ public static class MboDatasetImporter
             {
                 MboEvent mboEvent = ParseJsonEvent(line);
                 writer.Write(mboEvent);
-                AddTradeToCandles(
-                    mboEvent,
+                DatasetImportUtilities.AddTradeToCandles(
+                    mboEvent.Action,
+                    mboEvent.Symbol,
+                    mboEvent.TsEventNs,
+                    mboEvent.Price,
+                    mboEvent.Size,
                     candles,
                     ref primarySymbol,
                     useNqFrontContract);
@@ -587,124 +581,6 @@ public static class MboDatasetImporter
         return value?.Length == 1
             ? value[0]
             : throw new FormatException($"{property} must contain one character.");
-    }
-
-    private static void AddTradeToCandles(
-        MboEvent mboEvent,
-        SortedDictionary<long, CandleAccumulator> candles,
-        ref string? primarySymbol,
-        bool useNqFrontContract)
-    {
-        if (mboEvent.Action != 'T') return;
-        bool selected;
-        if (useNqFrontContract)
-        {
-            selected = string.Equals(
-                mboEvent.Symbol,
-                GetNqFrontSymbol(mboEvent.TsEventNs),
-                StringComparison.OrdinalIgnoreCase);
-        }
-        else
-        {
-            primarySymbol ??= mboEvent.Symbol;
-            selected = string.Equals(
-                mboEvent.Symbol,
-                primarySymbol,
-                StringComparison.Ordinal);
-        }
-        if (!selected) return;
-
-        long bucket = Math.DivRem(
-            mboEvent.TsEventNs,
-            NanosecondsPerSecond,
-            out _) * NanosecondsPerSecond;
-        if (candles.TryGetValue(bucket, out CandleAccumulator current))
-            candles[bucket] = current.Add(mboEvent.Price, mboEvent.Size);
-        else
-            candles.Add(bucket, CandleAccumulator.Create(mboEvent.Price, mboEvent.Size));
-    }
-
-    private static string GetNqFrontSymbol(long timestampNs)
-    {
-        long seconds = Math.DivRem(timestampNs, NanosecondsPerSecond, out _);
-        DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(seconds);
-        byte quarter = JsonToBinaryConverter.GetQuarter(timestampNs);
-        char monthCode = quarter switch
-        {
-            1 => 'H',
-            2 => 'M',
-            3 => 'U',
-            4 => 'Z',
-            _ => throw new InvalidOperationException("Unsupported futures quarter.")
-        };
-        int contractYear = quarter == 1 && timestamp.Month == 12
-            ? timestamp.Year + 1
-            : timestamp.Year;
-        return $"NQ{monthCode}{contractYear % 10}";
-    }
-
-    private static void WriteCandles(
-        string path,
-        IReadOnlyDictionary<long, CandleAccumulator> candles)
-    {
-        using var writer = new BinaryWriter(File.Create(path), Encoding.UTF8, leaveOpen: false);
-        foreach ((long timestamp, CandleAccumulator candle) in candles)
-        {
-            writer.Write(timestamp);
-            writer.Write(candle.Open);
-            writer.Write(candle.High);
-            writer.Write(candle.Low);
-            writer.Write(candle.Close);
-            writer.Write(candle.Volume);
-            writer.Write((byte)1);
-        }
-    }
-
-    private static uint ToYmd(long timestampNs)
-    {
-        long seconds = Math.DivRem(timestampNs, NanosecondsPerSecond, out _);
-        DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(seconds);
-        return checked((uint)(timestamp.Year * 10_000 + timestamp.Month * 100 + timestamp.Day));
-    }
-
-    private static string CreateUniqueId(string rootDirectory, string datasetName)
-    {
-        string stem = new string(datasetName.Trim().ToLowerInvariant()
-            .Select(character => char.IsLetterOrDigit(character) ? character : '-')
-            .ToArray());
-        stem = string.Join('-', stem.Split('-', StringSplitOptions.RemoveEmptyEntries));
-        if (string.IsNullOrWhiteSpace(stem)) stem = "dataset";
-        if (stem.Length > 48) stem = stem[..48].TrimEnd('-');
-
-        string candidate = stem;
-        int suffix = 2;
-        while (Directory.Exists(Path.Combine(rootDirectory, candidate)))
-            candidate = $"{stem}-{suffix++}";
-        return candidate;
-    }
-
-    private readonly record struct CandleAccumulator(
-        long Open,
-        long High,
-        long Low,
-        long Close,
-        uint Volume)
-    {
-        public static CandleAccumulator Create(long price, uint size)
-            => new(price, price, price, price, size);
-
-        public CandleAccumulator Add(long price, uint size)
-        {
-            ulong volume = (ulong)Volume + size;
-            if (volume > uint.MaxValue)
-                throw new OverflowException("Aggregated trade volume exceeds UInt32.");
-            return new CandleAccumulator(
-                Open,
-                Math.Max(High, price),
-                Math.Min(Low, price),
-                price,
-                (uint)volume);
-        }
     }
 
     private sealed record MboSourceVerification(

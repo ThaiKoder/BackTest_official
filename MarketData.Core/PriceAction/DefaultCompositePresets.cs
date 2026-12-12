@@ -135,10 +135,20 @@ public static class DefaultCompositePresets
         AddWickBodyPair(registry, "shooting_star", "Shooting Star", lowerWick: false,
             CompositeBias.Bearish, "Inverted-hammer geometry after bullish context.",
             "long_upper_wick");
-        AddWickBodyPair(registry, "pin_bar.bullish", "Pin Bar", true,
-            CompositeBias.Bullish, "Dominant lower rejection wick.", "pin_bar");
-        AddWickBodyPair(registry, "pin_bar.bearish", "Pin Bar", false,
-            CompositeBias.Bearish, "Dominant upper rejection wick.", "pin_bar");
+        AddAlias(
+            registry,
+            "candle.pin_bar.bullish.standard.v1",
+            "Pin Bar",
+            "candle.hammer.standard.v1",
+            "Dominant lower rejection wick.",
+            "pin_bar");
+        AddAlias(
+            registry,
+            "candle.pin_bar.bearish.standard.v1",
+            "Pin Bar",
+            "candle.shooting_star.standard.v1",
+            "Dominant upper rejection wick.",
+            "pin_bar");
         AddMetric(registry, "candle.marubozu.standard.v1", "Marubozu", CompositeBias.Neutral,
             "Body ratio is high and both wick ratios stay below their ceiling.",
             [Parameter("minimum_body_ratio", 0.9m, 0, 1), Parameter("maximum_wick_ratio", 0.05m, 0, 1)],
@@ -298,10 +308,11 @@ public static class DefaultCompositePresets
             CompositePresetCategory.LevelReaction, CompositeBias.Neutral,
             [InteractionEventKinds.CloseCross, InteractionEventKinds.Persistence],
             "Price persists beyond a crossed target for the configured closes/duration.");
-        AddEvent(registry, "reaction.sr_flip.standard.v1", "Support/Resistance Flip",
-            CompositePresetCategory.LevelReaction, CompositeBias.Neutral,
-            [InteractionEventKinds.CloseCross, InteractionEventKinds.Return,
-             InteractionEventKinds.Rejection],
+        AddAlias(
+            registry,
+            "reaction.sr_flip.standard.v1",
+            "Support/Resistance Flip",
+            "reaction.retest.standard.v1",
             "A crossed target rejects price from its opposite side.");
         AddSymmetricEventPair(registry, "reaction.opening_range_break", "Opening Range Breakout",
             CompositePresetCategory.LevelReaction,
@@ -333,6 +344,25 @@ public static class DefaultCompositePresets
                  minWick.Key),
              AtMost(CandleMetricKeys.BodyRatio, maxBody.Key)],
             symmetryFamily ?? id);
+    }
+
+    private static void AddAlias(
+        CompositePresetRegistry registry,
+        string id,
+        string concept,
+        string canonicalId,
+        string documentation,
+        string? symmetryFamily = null)
+    {
+        CompositePreset canonical = registry.Get(canonicalId);
+        registry.Register(canonical with
+        {
+            Id = id,
+            Concept = concept,
+            Description = $"Compatibility alias for {canonical.Concept}.",
+            CriteriaDocumentation = documentation,
+            SymmetryFamily = symmetryFamily ?? canonical.SymmetryFamily
+        });
     }
 
     private static void AddNamedEvent(

@@ -62,7 +62,7 @@ suivi. Choisir une autre sortie permet par exemple de tracer `gap.fill_ratio`,
 |---|---|
 | `candle.doji.standard.v1` | Ratio de corps ≤ 0,10. |
 | `candle.doji.long_legged.v1` | Corps ≤ 0,10 ; mèches haute et basse ≥ 0,35. |
-| `candle.hammer`, `hanging_man`, `inverted_hammer`, `shooting_star`, `pin_bar.*.standard.v1` | Mèche de rejet ≥ 0,60 et corps ≤ 0,35 ; le contexte et le sens distinguent les variantes. |
+| `candle.hammer`, `hanging_man`, `inverted_hammer`, `shooting_star` | Mèche de rejet ≥ 0,60 et corps ≤ 0,35 ; le biais distingue les variantes qui partagent une géométrie. Les anciens identifiants `pin_bar.*.standard.v1`, fonctionnellement équivalents, restent lisibles mais ne sont plus proposés dans le catalogue. |
 | `candle.marubozu.standard.v1` | Corps ≥ 0,90 ; chaque mèche ≤ 0,05. |
 | `candle.spinning_top.standard.v1` | Corps ≤ 0,30 ; chaque mèche ≥ 0,20. |
 | `candle.inside_bar/outside_bar.standard.v1` | Événement produit par les relations génériques d'intervalles. |
@@ -109,7 +109,7 @@ descendant et symétrique, canaux, biseaux, drapeaux et fanions directionnels.
 | `reaction.bear_trap.standard.v1` | `cross_below → reentry`. |
 | `reaction.rejection.standard.v1` | `touch → rejection`. |
 | `reaction.acceptance.standard.v1` | `close_cross → persistence`. |
-| `reaction.sr_flip.standard.v1` | `close_cross → return → rejection` depuis le côté opposé. |
+| `reaction.sr_flip.standard.v1` | Ancien alias de `reaction.retest.standard.v1`, encore lisible mais masqué du catalogue. |
 | `reaction.opening_range_break.*` | Fin de l'Opening Range → franchissement de sa borne haute/basse. |
 
 ## Extension et personnalisation

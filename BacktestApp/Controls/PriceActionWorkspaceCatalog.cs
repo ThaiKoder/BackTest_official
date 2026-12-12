@@ -39,13 +39,21 @@ internal sealed record PriceActionCatalogEntry(
     IReadOnlyList<PriceActionParameterMetadata> Parameters,
     IReadOnlyList<IndicatorPortDefinition> Inputs,
     IReadOnlyList<IndicatorPortDefinition> Outputs,
-    IndicatorDisplayConfiguration DefaultDisplay)
+    IndicatorDisplayConfiguration DefaultDisplay,
+    bool IsVisibleInCatalog = true)
 {
     public override string ToString() => Name;
 }
 
 internal static class PriceActionWorkspaceCatalog
 {
+    private static readonly HashSet<string> LegacyAliasIds = new(StringComparer.Ordinal)
+    {
+        "candle.pin_bar.bullish.standard.v1",
+        "candle.pin_bar.bearish.standard.v1",
+        "reaction.sr_flip.standard.v1"
+    };
+
     private static readonly Lazy<IReadOnlyList<PriceActionCatalogEntry>> DefaultCatalog =
         new(BuildDefault, isThreadSafe: true);
 
@@ -72,7 +80,8 @@ internal static class PriceActionWorkspaceCatalog
                     parameter.DefaultValue)).ToArray(),
                 descriptor.Inputs,
                 descriptor.Outputs,
-                descriptor.Display ?? DefaultDisplay(descriptor)));
+                descriptor.Display ?? DefaultDisplay(descriptor),
+                descriptor.Id != "composite.preset"));
         }
 
         CompositePresetRegistry presets = DefaultCompositePresets.Create();
@@ -109,7 +118,8 @@ internal static class PriceActionWorkspaceCatalog
                     Size: 8,
                     Text: preset.Concept,
                     Position: StructureLabelPosition(preset),
-                    ShowInvalidated: false))));
+                    ShowInvalidated: false),
+                !LegacyAliasIds.Contains(preset.Id))));
         return entries;
     }
 

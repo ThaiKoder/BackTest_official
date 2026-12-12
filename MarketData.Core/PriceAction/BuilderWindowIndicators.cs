@@ -33,7 +33,8 @@ public sealed class NumericConstantIndicator : IPriceActionIndicator
         _value = new IndicatorParameterSet(Descriptor.Parameters, context.Parameters)
             .Get<decimal>("value");
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
     public IndicatorResult Update(IndicatorUpdateContext update) => Result(update, _value);
     public void Reset() { }
     internal static IndicatorResult Result(IndicatorUpdateContext update, decimal value) => new(
@@ -54,7 +55,8 @@ public sealed class UnaryNumericBuilderIndicator : IPriceActionIndicator
         _operation = new IndicatorParameterSet(Descriptor.Parameters, context.Parameters)
             .Get<UnaryNumericOperation>("operation");
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) => history.Select(Update).ToArray();
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
         decimal value = update.Inputs["value"].Require<decimal>(IndicatorValueType.Number);
@@ -93,7 +95,8 @@ public sealed class NumericLagIndicator : IPriceActionIndicator
         Reset();
     }
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) { Reset(); return history.Select(Update).ToArray(); }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
         decimal value = update.Inputs["value"].Require<decimal>(IndicatorValueType.Number);
@@ -130,7 +133,8 @@ public sealed class RollingNumericWindowIndicator : IPriceActionIndicator
         Reset();
     }
     public IReadOnlyList<IndicatorResult> CalculateHistory(
-        IReadOnlyList<IndicatorUpdateContext> history) { Reset(); return history.Select(Update).ToArray(); }
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
         decimal value = update.Inputs["value"].Require<decimal>(IndicatorValueType.Number);
