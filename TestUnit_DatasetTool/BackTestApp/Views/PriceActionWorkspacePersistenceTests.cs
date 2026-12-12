@@ -25,18 +25,21 @@ public sealed class PriceActionWorkspacePersistenceTests
         PriceActionWorkspaceDocument document = PriceActionWorkspaceDocumentSerializer.Import(
             json, restored, catalog);
 
-        Assert.Equal(2, document.SchemaVersion);
+        Assert.Equal(3, document.SchemaVersion);
         Assert.Equal(new PriceActionNodeVisual(321, 654, 280, true, 7),
             Assert.Single(restored.Items).Visual);
 
-        JsonObject legacy = JsonNode.Parse(json)!.AsObject();
-        legacy["schemaVersion"] = 1;
-        legacy["nodes"]!.AsArray()[0]!.AsObject().Remove("visual");
-        string schemaOne = legacy.ToJsonString();
-        var migrated = new PriceActionConfigurationStore();
-        PriceActionWorkspaceDocumentSerializer.Import(schemaOne, migrated, catalog);
+        foreach (int schemaVersion in new[] { 1, 2 })
+        {
+            JsonObject legacy = JsonNode.Parse(json)!.AsObject();
+            legacy["schemaVersion"] = schemaVersion;
+            legacy["nodes"]!.AsArray()[0]!.AsObject().Remove("visual");
+            string legacyJson = legacy.ToJsonString();
+            var migrated = new PriceActionConfigurationStore();
+            PriceActionWorkspaceDocumentSerializer.Import(legacyJson, migrated, catalog);
 
-        Assert.NotNull(Assert.Single(migrated.Items).Visual);
+            Assert.NotNull(Assert.Single(migrated.Items).Visual);
+        }
     }
 
     [Fact]

@@ -1,0 +1,139 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using MarketData.Core.PriceAction;
+using System;
+
+namespace BacktestApp.Views;
+
+internal sealed class CandlePreviewSettingsWindow : Window
+{
+    private readonly CandlePreviewConfiguration _original;
+    private readonly ComboBox _direction;
+    private readonly NumericUpDown _open;
+    private readonly NumericUpDown _high;
+    private readonly NumericUpDown _low;
+    private readonly NumericUpDown _close;
+    private readonly TextBlock _error;
+
+    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle)
+    {
+        ArgumentNullException.ThrowIfNull(candle);
+        _original = candle;
+        Title = $"Paramètres · {candle.ReferenceLabel}";
+        Width = 360;
+        Height = 410;
+        CanResize = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        _direction = new ComboBox
+        {
+            ItemsSource = Enum.GetValues<CandleDirectionConstraint>(),
+            SelectedItem = candle.Direction,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        _open = Number(candle.Open);
+        _high = Number(candle.High);
+        _low = Number(candle.Low);
+        _close = Number(candle.Close);
+        _error = new TextBlock { Foreground = Avalonia.Media.Brushes.IndianRed };
+
+        var fields = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
+        fields.Children.Add(new TextBlock
+        {
+            Text = candle.ReferenceLabel,
+            FontSize = 18,
+            FontWeight = Avalonia.Media.FontWeight.SemiBold
+        });
+        fields.Children.Add(Field("Direction", _direction));
+        fields.Children.Add(Field("Open", _open));
+        fields.Children.Add(Field("High", _high));
+        fields.Children.Add(Field("Low", _low));
+        fields.Children.Add(Field("Close", _close));
+        fields.Children.Add(_error);
+        fields.Children.Add(new TextBlock
+        {
+            Text = "Les filtres mathématiques seront ajoutés dans une phase ultérieure.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Opacity = 0.65
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8
+        };
+        var cancel = new Button { Content = "Annuler" };
+        cancel.Click += (_, _) => Close(null);
+        var apply = new Button { Content = "Appliquer" };
+        apply.Click += (_, _) => Apply();
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(apply);
+        fields.Children.Add(buttons);
+        Content = fields;
+    }
+
+    internal CandlePreviewConfiguration? Test_CreateResult() => CreateResult();
+
+    private void Apply()
+    {
+        CandlePreviewConfiguration? result = CreateResult();
+        if (result is not null)
+        {
+            Close(result);
+        }
+    }
+
+    private CandlePreviewConfiguration? CreateResult()
+    {
+        decimal open = _open.Value ?? 0;
+        decimal high = _high.Value ?? 0;
+        decimal low = _low.Value ?? 0;
+        decimal close = _close.Value ?? 0;
+        CandleDirectionConstraint direction = _direction.SelectedItem is CandleDirectionConstraint value
+            ? value
+            : CandleDirectionConstraint.Both;
+        var result = _original with
+        {
+            Open = open,
+            High = high,
+            Low = low,
+            Close = close,
+            Direction = direction,
+            IsOhlcExplicitlyModified =
+                open != _original.Open || high != _original.High ||
+                low != _original.Low || close != _original.Close ||
+                _original.IsOhlcExplicitlyModified
+        };
+        if (!result.IsValid)
+        {
+            _error.Text = "OHLC invalides : High doit couvrir Open/Close et Low doit être inférieur.";
+            return null;
+        }
+        _error.Text = string.Empty;
+        return result;
+    }
+
+    private static NumericUpDown Number(decimal value) => new()
+    {
+        Value = value,
+        Minimum = -1_000_000_000m,
+        Maximum = 1_000_000_000m,
+        Increment = 1m,
+        FormatString = "0.####"
+    };
+
+    private static Control Field(string label, Control editor)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("100,*") };
+        grid.Children.Add(new TextBlock
+        {
+            Text = label,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        Grid.SetColumn(editor, 1);
+        grid.Children.Add(editor);
+        return grid;
+    }
+}

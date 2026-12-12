@@ -51,6 +51,32 @@ une condition logique ou à **Draw if**. L'onglet **Properties** et le panneau
 **Typed Connections** restent disponibles pour toutes les opérations manuelles,
 les sorties avancées et la suppression explicite d'une connexion.
 
+## Séquence de bougies conditionnelles — phase graphique 1
+
+Le composant **Conditional candle sequence** complète les cartes Candle
+existantes sans les remplacer. Son paramètre `previousCandleCount` règle le
+nombre de bougies historiques ; la carte affiche donc `N - X` à gauche jusqu'à
+`N` à droite. Les identifiants et `BarsAgo` des bougies conservées restent
+stables lorsqu'on agrandit ou réduit la plage.
+
+Toutes les bougies partagent une transformation prix-vers-Y fondée initialement
+sur le domaine 0–100 et étendue lorsque les OHLC de prévisualisation le
+dépassent. Le mode **Both** est bleu et n'impose aucune direction ; **Bullish**
+et **Bearish** utilisent les couleurs haussière et baissière du graphique. Leur
+position verticale est une convention de prévisualisation déterministe, jamais
+une comparaison implicite ni une condition de marché.
+
+Le survol des extrémités High/Low affiche un cercle, tandis que le survol d'un
+bord du corps épaissit ce bord. Un clic produit une référence structurée telle
+que `High(N - 3)` ; il ne crée encore ni connexion ni filtre. Un clic droit sur
+la bougie ouvre **Paramètres**, qui permet de modifier la direction et les OHLC.
+Les filtres mathématiques, la résolution de contraintes et l'évaluation sur les
+données réelles restent explicitement réservés aux phases suivantes.
+
+Le document de workspace est au schéma 3. Il persiste la séquence, ses identités,
+ses références temporelles et ses OHLC, tout en relisant les schémas 1 et 2.
+Les états de survol et les coordonnées calculées ne sont pas sérialisés.
+
 ## Rectangle basé sur les bougies précédentes
 
 1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.

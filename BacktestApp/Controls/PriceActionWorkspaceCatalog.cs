@@ -245,7 +245,8 @@ internal sealed record PriceActionWorkspaceConfiguration(
     IReadOnlyDictionary<string, object?> Parameters,
     IndicatorDisplayConfiguration Display,
     bool CalculationEnabled = true,
-    PriceActionNodeVisual? Visual = null)
+    PriceActionNodeVisual? Visual = null,
+    CandleSequencePreview? CandleSequence = null)
 {
     public override string ToString() => Name;
 }
@@ -308,7 +309,10 @@ internal sealed class PriceActionConfigurationStore
             new Dictionary<string, object?>(parameters, StringComparer.Ordinal),
             display,
             calculationEnabled,
-            PriceActionNodeVisual.Default(_items.Count));
+            PriceActionNodeVisual.Default(_items.Count),
+            entry.Id == "source.candle.sequence"
+                ? CandleSequencePreview.Create(GetPreviousCandleCount(parameters))
+                : null);
         _items.Add(configuration);
         Changed?.Invoke(this, EventArgs.Empty);
         return configuration;
@@ -329,7 +333,28 @@ internal sealed class PriceActionConfigurationStore
         configuration.Display.Validate();
         PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
             .First(item => item.Id == configuration.CatalogId);
+        ValidateParameters(entry, configuration.Parameters);
         ValidateDisplayOutput(entry, configuration.Display);
+        if (entry.Id == "source.candle.sequence")
+        {
+            int previousCount = GetPreviousCandleCount(configuration.Parameters);
+            CandleSequencePreview sequence = configuration.CandleSequence ??
+                CandleSequencePreview.Create(previousCount);
+            configuration = configuration with
+            {
+                CandleSequence = sequence.PreviousCandleCount == previousCount
+                    ? sequence
+                    : sequence.Resize(previousCount)
+            };
+            if (!configuration.CandleSequence.IsValid)
+            {
+                throw new ArgumentException("The conditional candle sequence is invalid.");
+            }
+        }
+        else
+        {
+            configuration = configuration with { CandleSequence = null };
+        }
         int index = _items.FindIndex(item => item.Id == configuration.Id);
         if (index < 0)
         {
@@ -380,6 +405,9 @@ internal sealed class PriceActionConfigurationStore
             Id = Guid.NewGuid(),
             Name = $"{source.Name} copy",
             Parameters = new Dictionary<string, object?>(source.Parameters, StringComparer.Ordinal),
+            CandleSequence = source.CandleSequence is null
+                ? null
+                : DuplicateSequence(source.CandleSequence),
             Visual = (source.Visual ?? PriceActionNodeVisual.Default(_items.Count)) with
             {
                 X = (source.Visual?.X ?? 40) + 32,
@@ -391,6 +419,17 @@ internal sealed class PriceActionConfigurationStore
         Changed?.Invoke(this, EventArgs.Empty);
         return duplicate;
     }
+
+    private static CandleSequencePreview DuplicateSequence(CandleSequencePreview source) =>
+        new(
+            Guid.NewGuid(),
+            source.PreviousCandleCount,
+            source.Candles.Select(candle => candle with { Id = Guid.NewGuid() }).ToArray());
+
+    private static int GetPreviousCandleCount(IReadOnlyDictionary<string, object?> parameters) =>
+        parameters.TryGetValue("previousCandleCount", out object? value) && value is int count
+            ? count
+            : throw new ArgumentException("The previous candle count is required.", nameof(parameters));
 
     internal void AddConnection(
         PriceActionWorkspaceConnection connection,

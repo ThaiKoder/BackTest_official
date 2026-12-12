@@ -193,6 +193,7 @@ public static class PriceActionIndicatorCatalog
     {
         var registry = new IndicatorRegistry();
         registry.Register(() => new CurrentCandleIndicator());
+        registry.Register(() => new ConditionalCandleSequenceIndicator());
         registry.Register(() => new HistoricalCandleSelectorIndicator());
         registry.Register(() => new MatchingCandleSelectorIndicator());
         registry.Register(() => new NumericConstantIndicator());

@@ -86,3 +86,12 @@ ciblés et la non-régression des dépendances sont validés. Un blocage doit pr
 la cause, les fichiers et la décision attendue dans cette roadmap. Les indicateurs
 Price Action initiaux restent exclusivement fondés sur le prix et le temps ; les
 flux volume, Order Flow, ICT et SMC ne seront raccordés qu'après ce périmètre.
+
+## Extension du Studio — séquence de bougies conditionnelles
+
+La phase graphique 1 est intégrée au constructeur existant : preset enregistré,
+séquence `N - X` à `N`, OHLC de prévisualisation, échelle commune, modes Both /
+Bullish / Bearish, hit testing local, menu de paramètres, persistance de schéma 3
+et Undo/Redo. Elle ne contient volontairement ni éditeur mathématique, ni solveur
+de contraintes, ni détection historique. Ces capacités restent des phases
+ultérieures et devront compiler vers le graphe et les opérateurs déjà présents.

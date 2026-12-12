@@ -15,7 +15,8 @@ internal sealed record PriceActionWorkspaceNodeDocument(
     IReadOnlyDictionary<string, JsonElement> Parameters,
     IndicatorDisplayConfiguration Display,
     bool CalculationEnabled,
-    PriceActionNodeVisual? Visual = null);
+    PriceActionNodeVisual? Visual = null,
+    CandleSequencePreview? CandleSequence = null);
 
 internal sealed record PriceActionWorkspaceOutputDocument(
     Guid NodeId,
@@ -38,7 +39,7 @@ internal sealed record PriceActionWorkspaceDocument(
 
 internal static class PriceActionWorkspaceDocumentSerializer
 {
-    internal const int CurrentSchemaVersion = 2;
+    internal const int CurrentSchemaVersion = 3;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -82,7 +83,8 @@ internal static class PriceActionWorkspaceDocumentSerializer
                 configuration.Display,
                 configuration.CalculationEnabled,
                 configuration.Visual ?? PriceActionNodeVisual.Default(Array.IndexOf(
-                    store.Items.ToArray(), configuration)));
+                    store.Items.ToArray(), configuration)),
+                configuration.CandleSequence);
         }).ToArray();
         PriceActionWorkspaceOutputDocument[] outputs = store.Items
             .Where(item => item.Display.IsVisible)
@@ -123,7 +125,7 @@ internal static class PriceActionWorkspaceDocumentSerializer
         PriceActionWorkspaceDocument document = JsonSerializer.Deserialize<PriceActionWorkspaceDocument>(
             json,
             Options) ?? throw new JsonException("The workspace document is empty.");
-        if (document.SchemaVersion is not 1 and not CurrentSchemaVersion)
+        if (document.SchemaVersion is not 1 and not 2 and not CurrentSchemaVersion)
         {
             throw new NotSupportedException(
                 $"Unsupported Price Action schema version {document.SchemaVersion}.");
@@ -161,6 +163,23 @@ internal static class PriceActionWorkspaceDocumentSerializer
             {
                 throw new JsonException($"Unknown parameter '{unknown}'.");
             }
+            CandleSequencePreview? sequence = node.CandleSequence;
+            if (entry.Id == "source.candle.sequence")
+            {
+                int count = parameters.TryGetValue("previousCandleCount", out object? value) &&
+                            value is int typedCount
+                    ? typedCount
+                    : CandleSequencePreview.DefaultPreviousCandleCount;
+                sequence ??= CandleSequencePreview.Create(count);
+                if (!sequence.IsValid || sequence.PreviousCandleCount != count)
+                {
+                    throw new JsonException("The conditional candle sequence is invalid.");
+                }
+            }
+            else if (sequence is not null)
+            {
+                throw new JsonException("Only the conditional candle sequence can contain candle preview data.");
+            }
             configurations.Add(new PriceActionWorkspaceConfiguration(
                 node.Id,
                 entry.Id,
@@ -169,7 +188,8 @@ internal static class PriceActionWorkspaceDocumentSerializer
                 parameters,
                 node.Display.Validate(),
                 node.CalculationEnabled,
-                node.Visual ?? PriceActionNodeVisual.Default(nodeIndex)));
+                node.Visual ?? PriceActionNodeVisual.Default(nodeIndex),
+                sequence));
         }
 
         PriceActionWorkspaceValidator.ValidateOrThrow(
@@ -229,6 +249,24 @@ internal static class PriceActionWorkspaceValidator
             try
             {
                 configuration.Display.Validate();
+                if (configuration.CatalogId == "source.candle.sequence" &&
+                    configuration.CandleSequence?.IsValid != true)
+                {
+                    errors.Add($"{configuration.Name}: invalid conditional candle sequence.");
+                }
+                else if (configuration.CatalogId != "source.candle.sequence" &&
+                         configuration.CandleSequence is not null)
+                {
+                    errors.Add($"{configuration.Name}: unexpected candle sequence data.");
+                }
+                if (configuration.CatalogId == "source.candle.sequence" &&
+                    configuration.Parameters.TryGetValue(
+                        "previousCandleCount", out object? previousCount) &&
+                    previousCount is int count &&
+                    configuration.CandleSequence?.PreviousCandleCount != count)
+                {
+                    errors.Add($"{configuration.Name}: candle count does not match its sequence.");
+                }
                 if (entry.Outputs.All(output => output.Key != configuration.Display.OutputKey))
                 {
                     errors.Add(

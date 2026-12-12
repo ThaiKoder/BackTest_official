@@ -90,6 +90,45 @@ public sealed class CurrentCandleIndicator : IPriceActionIndicator
             : throw new InvalidOperationException("A valid candle is required.");
 }
 
+public sealed class ConditionalCandleSequenceIndicator : IPriceActionIndicator
+{
+    public IndicatorDescriptor Descriptor { get; } = new(
+        "source.candle.sequence",
+        "Conditional candle sequence",
+        "Interactive OHLC preview sequence. Phase 1 exposes the current candle while preserving historical preview references.",
+        IndicatorCategory.Source,
+        new Version(1, 0),
+        [],
+        CandleBuilderOutputKeys.Ports,
+        [new("previousCandleCount", IndicatorParameterKind.Lookback, typeof(int),
+            CandleSequencePreview.DefaultPreviousCandleCount)],
+        1);
+
+    public void Initialize(IndicatorInitializationContext context)
+    {
+        var parameters = new IndicatorParameterSet(Descriptor.Parameters, context.Parameters);
+        int count = parameters.Get<int>("previousCandleCount");
+        if (count is < 0 or > CandleSequencePreview.MaximumPreviousCandleCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(context));
+        }
+    }
+
+    public IReadOnlyList<IndicatorResult> CalculateHistory(
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: true);
+
+    public IndicatorResult Update(IndicatorUpdateContext update)
+    {
+        PriceActionCandle current = CurrentCandleIndicator.RequireCandle(update);
+        return CandleBuilderOutputKeys.Result(update.TimestampNanoseconds, current);
+    }
+
+    public void Reset()
+    {
+    }
+}
+
 public sealed class HistoricalCandleSelectorIndicator : IPriceActionIndicator
 {
     private readonly List<PriceActionCandle> _history = [];

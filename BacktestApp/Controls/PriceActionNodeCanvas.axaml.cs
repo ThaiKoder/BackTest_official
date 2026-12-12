@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using MarketData.Core.PriceAction;
+using BacktestApp.Views;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,6 +40,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     private bool _catalogDragActive;
     private int _candleAnchorCount;
     private int _comparisonSurfaceCount;
+    private int _candleSequenceCount;
     private const string CatalogDragFormat = "BacktestApp.PriceAction.CatalogId";
 
     internal event Action<Guid?>? SelectedNodeChanged;
@@ -46,6 +48,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     internal int Test_NodeCount => _store?.Items.Count ?? 0;
     internal int Test_CandleAnchorCount => _candleAnchorCount;
     internal int Test_ComparisonSurfaceCount => _comparisonSurfaceCount;
+    internal int Test_CandleSequenceCount => _candleSequenceCount;
     internal string Test_HumanPort(string key) => HumanPort(key);
     internal string? Test_ResolveCandleAnchor(
         string numberKey,
@@ -69,6 +72,22 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         _store.UpdateVisual(id, visual with { X = x, Y = y });
     }
     internal void Test_Undo() => Undo_Click(null, new RoutedEventArgs());
+    internal void Test_Redo() => Redo_Click(null, new RoutedEventArgs());
+    internal void CaptureUndoSnapshot() => PushUndo();
+    internal void Test_SetPreviousCandleCount(Guid id, int count)
+    {
+        if (_store is null)
+        {
+            throw new InvalidOperationException("The visual graph is not initialized.");
+        }
+        PriceActionWorkspaceConfiguration node = _store.Items.First(item => item.Id == id);
+        var parameters = new Dictionary<string, object?>(node.Parameters, StringComparer.Ordinal)
+        {
+            ["previousCandleCount"] = count
+        };
+        PushUndo();
+        _store.Update(node with { Parameters = parameters });
+    }
 
     public PriceActionNodeCanvas()
     {
@@ -125,6 +144,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         GraphCanvas.Children.Clear();
         _candleAnchorCount = 0;
         _comparisonSurfaceCount = 0;
+        _candleSequenceCount = 0;
         if (_store is null)
         {
             return;
@@ -190,9 +210,14 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
     {
         PriceActionCatalogEntry entry = Entry(configuration);
         PriceActionNodeVisual visual = configuration.Visual ?? PriceActionNodeVisual.Default(0);
+        bool isSequence = IsCandleSequence(entry);
         var card = new Border
         {
-            Width = visual.Width,
+            Width = isSequence
+                ? Math.Max(visual.Width, 70 +
+                    (configuration.CandleSequence?.Candles.Count ?? 1) *
+                    PriceActionCandleSequenceControl.CandleSpacing)
+                : visual.Width,
             Background = Brush.Parse("#151C27"),
             BorderBrush = Brush.Parse(_selection.Contains(configuration.Id) ? "#4EA1FF" : "#334155"),
             BorderThickness = new Thickness(_selection.Contains(configuration.Id) ? 2 : 1),
@@ -204,7 +229,11 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         content.Children.Add(header);
         if (!visual.IsCollapsed)
         {
-            if (IsCandle(entry))
+            if (isSequence)
+            {
+                content.Children.Add(CreateCandleSequenceBody(configuration));
+            }
+            else if (IsCandle(entry))
             {
                 content.Children.Add(CreateCandleBody(configuration, entry));
             }
@@ -401,6 +430,49 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
             candle.Children.Add(volumePort);
         }
         return candle;
+    }
+
+    private Control CreateCandleSequenceBody(PriceActionWorkspaceConfiguration configuration)
+    {
+        CandleSequencePreview sequence = configuration.CandleSequence ??
+            throw new InvalidOperationException("The conditional candle sequence is missing.");
+        var control = new PriceActionCandleSequenceControl
+        {
+            Sequence = sequence,
+            Margin = new Thickness(8, 6, 8, 8),
+            Tag = configuration.Id
+        };
+        control.ZoneClicked += (_, selection) => StatusChanged?.Invoke(
+            $"{selection.MarketReference} selected ({selection.SelectedZone}).");
+        control.SettingsRequested += (_, candleId) =>
+            OpenCandleSettings(configuration.Id, candleId);
+        _candleSequenceCount++;
+        return control;
+    }
+
+    private async void OpenCandleSettings(Guid configurationId, Guid candleId)
+    {
+        if (_store is null)
+        {
+            return;
+        }
+        PriceActionWorkspaceConfiguration configuration = _store.Items.First(item =>
+            item.Id == configurationId);
+        CandleSequencePreview sequence = configuration.CandleSequence ??
+            throw new InvalidOperationException("The conditional candle sequence is missing.");
+        CandlePreviewConfiguration candle = sequence.Candles.First(item => item.Id == candleId);
+        var dialog = new CandlePreviewSettingsWindow(candle);
+        Window? owner = TopLevel.GetTopLevel(this) as Window;
+        CandlePreviewConfiguration? updated = owner is null
+            ? null
+            : await dialog.ShowDialog<CandlePreviewConfiguration?>(owner);
+        if (updated is null)
+        {
+            return;
+        }
+        PushUndo();
+        _store.Update(configuration with { CandleSequence = sequence.UpdateCandle(updated) });
+        StatusChanged?.Invoke($"{updated.ReferenceLabel} settings updated.");
     }
 
     private void AddCandleAnchor(
@@ -947,6 +1019,8 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
 
     private static bool IsCandle(PriceActionCatalogEntry entry) =>
         entry.Id.StartsWith("source.candle.", StringComparison.Ordinal);
+    private static bool IsCandleSequence(PriceActionCatalogEntry entry) =>
+        entry.Id == "source.candle.sequence";
     private static bool IsComparison(PriceActionCatalogEntry entry) =>
         entry.Id == "operator.comparison";
     private static bool IsRectangle(PriceActionCatalogEntry entry) =>
@@ -962,6 +1036,11 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         if (entry.Id == "source.candle.current")
         {
             return "Current candle · OHLC points";
+        }
+        if (entry.Id == "source.candle.sequence")
+        {
+            int count = configuration.CandleSequence?.PreviousCandleCount ?? 0;
+            return $"Conditional candles · N to N - {count}";
         }
         if (entry.Id == "source.candle.select" &&
             configuration.Parameters.TryGetValue("barsAgo", out object? barsAgo))

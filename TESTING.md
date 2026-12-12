@@ -78,6 +78,16 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   reset.
 - `SilverBulletIfvgTargetIndicatorTests` : sweep, premier IFVG, retour dans la
   zone, target, priorité du stop-loss, sweep ambigu et reset.
+- `PriceActionCandleSequenceTests` : présence du nouveau preset sans retrait des
+  cartes Candle, géométrie OHLC commune, résolution des zones interactives,
+  charge utile `N - X`, contrôle spécialisé, Undo/Redo du nombre de bougies et
+  round-trip du schéma 3 avec rejet d'OHLC invalides.
+
+### MarketData.Core — prévisualisation Price Action
+
+- `CandleSequencePreviewTests` : invariants OHLC, références `BarsAgo`,
+  identifiants stables au redimensionnement, reflow déterministe des directions,
+  retour en Both, extension du domaine commun et résolution BodyHigh/BodyLow.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,
@@ -454,8 +464,8 @@ tests superficiels.
 
 ## État de référence du 12 décembre 2026
 
-- 528 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ quinze secondes hors compilation.
+- 544 réussis, 0 échoué, 0 ignoré.
+- Durée observée : environ quatorze secondes hors compilation.
 - Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
   nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
   de la gestion dynamique des caches.

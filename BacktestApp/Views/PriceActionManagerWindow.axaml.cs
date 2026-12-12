@@ -144,6 +144,7 @@ internal sealed partial class PriceActionManagerWindow : Window
 
         try
         {
+            VisualNodeCanvas.CaptureUndoSnapshot();
             _store.Update(selected with
             {
                 CatalogId = _selectedEntry.Id,

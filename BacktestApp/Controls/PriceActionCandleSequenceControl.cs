@@ -1,0 +1,351 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using MarketData.Core.PriceAction;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace BacktestApp.Controls;
+
+internal sealed class PriceActionCandleSequenceControl : Control
+{
+    internal const double CandleSpacing = 58;
+    internal const double BodyWidth = 24;
+    internal const double HitRadius = 8;
+    private const double PlotTop = 16;
+    private const double PlotHeight = 126;
+    private const double AnnotationMargin = 6;
+    private const string PresetId = "source.candle.sequence";
+
+    private readonly List<CandleGeometry> _geometries = [];
+    private HitTarget? _hovered;
+    private Guid? _contextCandleId;
+    private CandleSequencePreview _sequence = CandleSequencePreview.Create();
+
+    internal event EventHandler<CandleZoneSelection>? ZoneClicked;
+    internal event EventHandler<Guid>? SettingsRequested;
+
+    internal CandleSequencePreview Sequence
+    {
+        get => _sequence;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!value.IsValid)
+            {
+                throw new ArgumentException("The candle sequence is invalid.", nameof(value));
+            }
+            _sequence = value;
+            Width = Math.Max(220, 32 + value.Candles.Count * CandleSpacing);
+            Height = 178;
+            InvalidateVisual();
+        }
+    }
+
+    internal IReadOnlyList<CandlePreviewGeometrySnapshot> Test_Geometries =>
+        _geometries.Select(item => new CandlePreviewGeometrySnapshot(
+            item.Candle.Id,
+            item.Candle.BarsAgo,
+            item.CenterX,
+            item.HighY,
+            item.LowY,
+            item.BodyTopY,
+            item.BodyBottomY)).ToArray();
+    internal CandleInteractionZone? Test_HoveredZone => _hovered?.Zone;
+
+    internal void Test_RebuildGeometry() => RebuildGeometry();
+
+    internal CandleZoneSelection? Test_Hit(double x, double y) =>
+        FindTarget(new Point(x, y)) is { } hit ? CreateSelection(hit) : null;
+    internal static Color Test_Color(CandleDirectionConstraint direction) => ColorFor(direction);
+
+    public PriceActionCandleSequenceControl()
+    {
+        ClipToBounds = false;
+        Cursor = new Cursor(StandardCursorType.Arrow);
+        var settings = new MenuItem { Header = "Paramètres" };
+        settings.Click += (_, _) =>
+        {
+            if (_contextCandleId is Guid id)
+            {
+                SettingsRequested?.Invoke(this, id);
+            }
+        };
+        ContextMenu = new ContextMenu { ItemsSource = new[] { settings } };
+        Sequence = _sequence;
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        RebuildGeometry();
+        foreach (CandleGeometry geometry in _geometries)
+        {
+            DrawCandle(context, geometry);
+        }
+    }
+
+    private void RebuildGeometry()
+    {
+        _geometries.Clear();
+        CandlePreviewPriceScale scale = CandlePreviewPriceScale.FromCandles(_sequence.Candles);
+        for (int index = 0; index < _sequence.Candles.Count; index++)
+        {
+            CandlePreviewConfiguration candle = _sequence.Candles[index];
+            double x = 28 + index * CandleSpacing;
+            double highY = scale.PriceToY(candle.High, PlotTop, PlotHeight);
+            double lowY = scale.PriceToY(candle.Low, PlotTop, PlotHeight);
+            double openY = scale.PriceToY(candle.Open, PlotTop, PlotHeight);
+            double closeY = scale.PriceToY(candle.Close, PlotTop, PlotHeight);
+            double topY = Math.Min(openY, closeY);
+            double bottomY = Math.Max(openY, closeY);
+            if (Math.Abs(bottomY - topY) < 2)
+            {
+                bottomY = topY + 2;
+            }
+            var geometry = new CandleGeometry(
+                candle, x, highY, lowY, topY, bottomY,
+                new Rect(x - BodyWidth / 2, topY, BodyWidth, bottomY - topY));
+            _geometries.Add(geometry);
+        }
+    }
+
+    private void DrawCandle(DrawingContext context, CandleGeometry geometry)
+    {
+        Color color = ColorFor(geometry.Candle.Direction);
+        var brush = new SolidColorBrush(ChartPalette.WithAlpha(100, color));
+        var normalPen = new Pen(new SolidColorBrush(color), 1.5);
+        context.DrawLine(normalPen,
+            new Point(geometry.CenterX, geometry.HighY),
+            new Point(geometry.CenterX, geometry.LowY));
+        context.DrawRectangle(brush, normalPen, geometry.Body);
+
+        if (_hovered is { } hovered && hovered.Geometry.Candle.Id == geometry.Candle.Id)
+        {
+            if (hovered.Zone is CandleInteractionZone.High or CandleInteractionZone.Low)
+            {
+                double y = hovered.Zone == CandleInteractionZone.High
+                    ? geometry.HighY
+                    : geometry.LowY;
+                context.DrawEllipse(
+                    new SolidColorBrush(ChartPalette.Background),
+                    new Pen(new SolidColorBrush(color), 2),
+                    new Point(geometry.CenterX, y),
+                    4,
+                    4);
+            }
+            else
+            {
+                double y = hovered.Zone == CandleInteractionZone.BodyTop
+                    ? geometry.BodyTopY
+                    : geometry.BodyBottomY;
+                context.DrawLine(
+                    new Pen(new SolidColorBrush(color), 3),
+                    new Point(geometry.Body.Left, y),
+                    new Point(geometry.Body.Right, y));
+            }
+        }
+
+        if (geometry.Candle.IsExplicitlyModified)
+        {
+            var text = new FormattedText(
+                geometry.Candle.ReferenceLabel,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                new Typeface("Inter"),
+                10,
+                new SolidColorBrush(ChartPalette.Text));
+            double y = geometry.Candle.Direction == CandleDirectionConstraint.Bearish
+                ? geometry.HighY - AnnotationMargin - text.Height
+                : geometry.LowY + AnnotationMargin;
+            context.DrawText(text, new Point(geometry.CenterX - text.Width / 2, y));
+        }
+    }
+
+    private static Color ColorFor(CandleDirectionConstraint direction) => direction switch
+    {
+        CandleDirectionConstraint.Bullish => ChartPalette.Positive,
+        CandleDirectionConstraint.Bearish => ChartPalette.Negative,
+        _ => ChartPalette.Accent
+    };
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        HitTarget? next = FindTarget(e.GetPosition(this));
+        if (next != _hovered)
+        {
+            _hovered = next;
+            Cursor = new Cursor(next is null ? StandardCursorType.Arrow : StandardCursorType.Hand);
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (_hovered is not null)
+        {
+            _hovered = null;
+            Cursor = new Cursor(StandardCursorType.Arrow);
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        PointerPoint point = e.GetCurrentPoint(this);
+        HitTarget? target = FindTarget(point.Position);
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+        {
+            CandleGeometry? candle = target?.Geometry ?? FindCandle(point.Position);
+            _contextCandleId = candle?.Candle.Id;
+            if (_contextCandleId is not null)
+            {
+                ContextMenu?.Open(this);
+                e.Handled = true;
+            }
+            return;
+        }
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed && target is not null)
+        {
+            ZoneClicked?.Invoke(this, CreateSelection(target));
+            e.Handled = true;
+        }
+    }
+
+    private HitTarget? FindTarget(Point point)
+    {
+        var candidates = new List<HitTarget>();
+        foreach (CandleGeometry geometry in _geometries)
+        {
+            AddPointCandidate(candidates, geometry, CandleInteractionZone.High,
+                point, geometry.CenterX, geometry.HighY);
+            AddPointCandidate(candidates, geometry, CandleInteractionZone.Low,
+                point, geometry.CenterX, geometry.LowY);
+            AddEdgeCandidate(candidates, geometry, CandleInteractionZone.BodyTop,
+                point, geometry.BodyTopY);
+            AddEdgeCandidate(candidates, geometry, CandleInteractionZone.BodyBottom,
+                point, geometry.BodyBottomY);
+        }
+        return candidates
+            .OrderBy(candidate => candidate.Distance)
+            .ThenBy(candidate => candidate.Zone)
+            .FirstOrDefault();
+    }
+
+    private CandleGeometry? FindCandle(Point point) => _geometries
+        .Where(geometry =>
+            point.X >= geometry.Body.Left - HitRadius &&
+            point.X <= geometry.Body.Right + HitRadius &&
+            point.Y >= geometry.HighY - HitRadius &&
+            point.Y <= geometry.LowY + HitRadius)
+        .OrderBy(geometry => Math.Abs(point.X - geometry.CenterX))
+        .FirstOrDefault();
+
+    private static void AddPointCandidate(
+        ICollection<HitTarget> candidates,
+        CandleGeometry geometry,
+        CandleInteractionZone zone,
+        Point point,
+        double x,
+        double y)
+    {
+        double distance = Math.Sqrt(Math.Pow(point.X - x, 2) + Math.Pow(point.Y - y, 2));
+        if (distance <= HitRadius)
+        {
+            candidates.Add(new HitTarget(geometry, zone, distance));
+        }
+    }
+
+    private static void AddEdgeCandidate(
+        ICollection<HitTarget> candidates,
+        CandleGeometry geometry,
+        CandleInteractionZone zone,
+        Point point,
+        double y)
+    {
+        if (point.X >= geometry.Body.Left - 2 && point.X <= geometry.Body.Right + 2)
+        {
+            double distance = Math.Abs(point.Y - y);
+            if (distance <= HitRadius)
+            {
+                candidates.Add(new HitTarget(geometry, zone, distance));
+            }
+        }
+    }
+
+    private CandleZoneSelection CreateSelection(HitTarget target)
+    {
+        CandleCharacteristic characteristic = target.Geometry.Candle.Resolve(target.Zone);
+        IReadOnlyList<CandleCharacteristic> equivalent = EquivalentTargets(target)
+            .Select(candidate => candidate.Geometry.Candle.Resolve(candidate.Zone))
+            .Distinct()
+            .ToArray();
+        string reference = target.Geometry.Candle.ReferenceLabel;
+        return new CandleZoneSelection(
+            PresetId,
+            target.Geometry.Candle.Id,
+            target.Geometry.Candle.BarsAgo,
+            reference,
+            target.Zone,
+            characteristic,
+            target.Geometry.Candle.Value(characteristic),
+            $"{characteristic}({reference})",
+            equivalent);
+    }
+
+    private IEnumerable<HitTarget> EquivalentTargets(HitTarget target)
+    {
+        Point anchor = target.Zone switch
+        {
+            CandleInteractionZone.High => new Point(target.Geometry.CenterX, target.Geometry.HighY),
+            CandleInteractionZone.Low => new Point(target.Geometry.CenterX, target.Geometry.LowY),
+            CandleInteractionZone.BodyTop => new Point(target.Geometry.CenterX, target.Geometry.BodyTopY),
+            _ => new Point(target.Geometry.CenterX, target.Geometry.BodyBottomY)
+        };
+        return Enum.GetValues<CandleInteractionZone>()
+            .Select(zone => new HitTarget(target.Geometry, zone, DistanceToZone(target.Geometry, zone, anchor)))
+            .Where(candidate => candidate.Distance < 0.01);
+    }
+
+    private static double DistanceToZone(
+        CandleGeometry geometry,
+        CandleInteractionZone zone,
+        Point point) => zone switch
+    {
+        CandleInteractionZone.High => Math.Sqrt(
+            Math.Pow(point.X - geometry.CenterX, 2) + Math.Pow(point.Y - geometry.HighY, 2)),
+        CandleInteractionZone.Low => Math.Sqrt(
+            Math.Pow(point.X - geometry.CenterX, 2) + Math.Pow(point.Y - geometry.LowY, 2)),
+        CandleInteractionZone.BodyTop => Math.Abs(point.Y - geometry.BodyTopY),
+        _ => Math.Abs(point.Y - geometry.BodyBottomY)
+    };
+
+    private sealed record CandleGeometry(
+        CandlePreviewConfiguration Candle,
+        double CenterX,
+        double HighY,
+        double LowY,
+        double BodyTopY,
+        double BodyBottomY,
+        Rect Body);
+
+    private sealed record HitTarget(
+        CandleGeometry Geometry,
+        CandleInteractionZone Zone,
+        double Distance);
+}
+
+internal sealed record CandlePreviewGeometrySnapshot(
+    Guid CandleId,
+    int BarsAgo,
+    double CenterX,
+    double HighY,
+    double LowY,
+    double BodyTopY,
+    double BodyBottomY);
