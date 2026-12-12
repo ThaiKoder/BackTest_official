@@ -205,6 +205,7 @@ public static class PriceActionIndicatorCatalog
         registry.Register(() => new ComparisonBuilderOperatorIndicator());
         registry.Register(() => new LogicalBuilderOperatorIndicator());
         registry.Register(() => new NamedNumericPresetIndicator());
+        registry.Register(() => new LogicalNotBuilderIndicator());
         registry.Register(() => new RollingExtremaIndicator());
         registry.Register(() => new LocalPivotIndicator());
         registry.Register(() => new ReversalPivotIndicator());

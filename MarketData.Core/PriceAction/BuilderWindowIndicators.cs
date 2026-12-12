@@ -6,6 +6,8 @@ public enum UnaryNumericOperation : byte
     Negate,
     PositivePart,
     NegativePart,
+    Sign,
+    Percentage,
     Square,
     SquareRoot
 }
@@ -66,6 +68,8 @@ public sealed class UnaryNumericBuilderIndicator : IPriceActionIndicator
             UnaryNumericOperation.Negate => -value,
             UnaryNumericOperation.PositivePart => Math.Max(0, value),
             UnaryNumericOperation.NegativePart => Math.Max(0, -value),
+            UnaryNumericOperation.Sign => Math.Sign(value),
+            UnaryNumericOperation.Percentage => value / 100m,
             UnaryNumericOperation.Square => value * value,
             UnaryNumericOperation.SquareRoot when value >= 0 => (decimal)Math.Sqrt((double)value),
             UnaryNumericOperation.SquareRoot => 0,

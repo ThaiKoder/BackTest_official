@@ -38,6 +38,7 @@ public sealed class BuilderOperatorIndicatorTests
         Assert.Contains("operator.comparison", registry.Identifiers);
         Assert.Contains("operator.logical", registry.Identifiers);
         Assert.Contains("preset.numeric.named", registry.Identifiers);
+        Assert.Contains("operator.logical.not", registry.Identifiers);
     }
 
     [Fact]
@@ -125,6 +126,75 @@ public sealed class BuilderOperatorIndicatorTests
             }));
 
         Assert.Equal(12.5m, result.Outputs["result"]
+            .Require<decimal>(IndicatorValueType.Number));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void LogicalNotNegatesOneCondition(bool input, bool expected)
+    {
+        var indicator = new LogicalNotBuilderIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1,
+            0,
+            null,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["value"] = new(IndicatorValueType.Boolean, input)
+            }));
+
+        Assert.Equal(expected, result.Outputs["result"]
+            .Require<bool>(IndicatorValueType.Boolean));
+    }
+
+    [Fact]
+    public void LogicalNotDoesNotTurnAnInvalidConditionIntoTrue()
+    {
+        var indicator = new LogicalNotBuilderIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
+
+        Assert.Throws<InvalidOperationException>(() => indicator.Update(
+            new IndicatorUpdateContext(
+                1,
+                0,
+                null,
+                new Dictionary<string, IndicatorValue>
+                {
+                    ["value"] = IndicatorValue.Invalid(
+                        IndicatorValueType.Boolean,
+                        "Missing comparison input.")
+                })));
+    }
+
+    [Theory]
+    [InlineData(UnaryNumericOperation.Sign, -5, -1)]
+    [InlineData(UnaryNumericOperation.Sign, 0, 0)]
+    [InlineData(UnaryNumericOperation.Sign, 7, 1)]
+    [InlineData(UnaryNumericOperation.Percentage, 30, 0.3)]
+    public void UnaryNumericOperatorSupportsSignAndPercentageNotation(
+        UnaryNumericOperation operation,
+        decimal input,
+        decimal expected)
+    {
+        var indicator = new UnaryNumericBuilderIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test",
+            0.25m,
+            TimeSpan.FromMinutes(1),
+            new Dictionary<string, object?> { ["operation"] = operation }));
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1,
+            0,
+            null,
+            new Dictionary<string, IndicatorValue> { ["value"] = Number(input) }));
+
+        Assert.Equal(expected, result.Outputs["result"]
             .Require<decimal>(IndicatorValueType.Number));
     }
 

@@ -94,7 +94,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   commun et résolution BodyHigh/BodyLow.
 - `BuilderOperatorIndicatorTests` et `CandleMetricsIndicatorTests` vérifient le
   passthrough numérique nommé et l'application des métriques à une bougie
-  explicitement sélectionnée, sans modifier la bougie du contexte.
+  explicitement sélectionnée, sans modifier la bougie du contexte. Ils couvrent
+  aussi `Sign`, la conversion `30 % → 0,30`, NOT unaire et la propagation des
+  erreurs booléennes.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,

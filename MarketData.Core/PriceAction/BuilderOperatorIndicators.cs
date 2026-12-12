@@ -248,3 +248,39 @@ public sealed class NamedNumericPresetIndicator : IPriceActionIndicator
     {
     }
 }
+
+public sealed class LogicalNotBuilderIndicator : IPriceActionIndicator
+{
+    public IndicatorDescriptor Descriptor { get; } = new(
+        "operator.logical.not",
+        "Logical NOT",
+        "Negates one connected boolean condition without converting evaluation errors into true.",
+        IndicatorCategory.Logical,
+        new Version(1, 0),
+        [new("value", IndicatorValueType.Boolean)],
+        [new("result", IndicatorValueType.Boolean)],
+        [],
+        1);
+
+    public void Initialize(IndicatorInitializationContext context) =>
+        ArgumentNullException.ThrowIfNull(context);
+
+    public IReadOnlyList<IndicatorResult> CalculateHistory(
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
+
+    public IndicatorResult Update(IndicatorUpdateContext update)
+    {
+        bool value = update.Inputs["value"].Require<bool>(IndicatorValueType.Boolean);
+        return new IndicatorResult(
+            update.TimestampNanoseconds,
+            new Dictionary<string, IndicatorValue>(StringComparer.Ordinal)
+            {
+                ["result"] = new(IndicatorValueType.Boolean, !value)
+            });
+    }
+
+    public void Reset()
+    {
+    }
+}

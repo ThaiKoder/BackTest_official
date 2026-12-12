@@ -97,6 +97,11 @@ sélectionner, renommer via **Properties**, dupliquer et supprimer un preset. La
 duplication conserve sa connexion d'expression ; une suppression est refusée
 tant qu'un autre nœud consomme encore le résultat du preset.
 
+L'opérateur numérique unaire prend aussi en charge `Sign` et `Percentage` :
+`Percentage(30)` produit le ratio `0,30`, sans le confondre avec un modulo. Le
+composant **Logical NOT** nie une condition unique. Une condition invalide reste
+une erreur et n'est jamais transformée silencieusement en `true`.
+
 ## Rectangle basé sur les bougies précédentes
 
 1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.
