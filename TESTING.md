@@ -82,6 +82,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   cartes Candle, géométrie OHLC commune, résolution des zones interactives,
   charge utile `N - X`, contrôle spécialisé, Undo/Redo du nombre de bougies et
   round-trip du schéma 3 avec rejet d'OHLC invalides.
+- `PriceActionBuilderPhaseTests` couvre aussi la bibliothèque de presets
+  mathématiques nommés : création, renommage, duplication de la connexion
+  d'expression et refus de suppression tant qu'un consommateur existe.
 
 ### MarketData.Core — prévisualisation Price Action
 
@@ -89,6 +92,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   identifiants stables au redimensionnement, reflow déterministe des directions,
   refus de retirer une bougie référencée, retour en Both, extension du domaine
   commun et résolution BodyHigh/BodyLow.
+- `BuilderOperatorIndicatorTests` et `CandleMetricsIndicatorTests` vérifient le
+  passthrough numérique nommé et l'application des métriques à une bougie
+  explicitement sélectionnée, sans modifier la bougie du contexte.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,

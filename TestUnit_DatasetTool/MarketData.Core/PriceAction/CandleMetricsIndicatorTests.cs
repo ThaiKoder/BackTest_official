@@ -5,6 +5,30 @@ namespace DatasetToolTest.PriceAction;
 public sealed class CandleMetricsIndicatorTests
 {
     [Fact]
+    public void ExplicitCandleInputOverridesTheContextCandle()
+    {
+        var indicator = new CandleMetricsIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
+        var context = new PriceActionCandle(1, 100, 120, 90, 110, 1);
+        var selected = new PriceActionCandle(0, 40, 55, 30, 50, 1);
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1,
+            0,
+            context,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["candle"] = new(IndicatorValueType.Candle, selected)
+            }));
+
+        Assert.Equal(10m, result.Outputs[CandleMetricKeys.Body]
+            .Require<decimal>(IndicatorValueType.Number));
+        Assert.Equal(25m, result.Outputs[CandleMetricKeys.Range]
+            .Require<decimal>(IndicatorValueType.Number));
+    }
+
+    [Fact]
     public void Default_Catalog_Registers_Candle_Metrics()
     {
         IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();

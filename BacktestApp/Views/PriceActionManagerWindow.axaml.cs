@@ -15,6 +15,7 @@ namespace BacktestApp.Views;
 
 internal sealed partial class PriceActionManagerWindow : Window
 {
+    private const string NamedMathematicalPresetId = "preset.numeric.named";
     private readonly PriceActionConfigurationStore _store;
     private readonly IReadOnlyList<PriceActionCatalogEntry> _catalog;
     private readonly Dictionary<string, ParameterEditor> _parameterEditors =
@@ -165,10 +166,20 @@ internal sealed partial class PriceActionManagerWindow : Window
 
     private void RemoveConfigurationButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (ActiveConfigurationList.SelectedItem is PriceActionWorkspaceConfiguration selected &&
-            _store.Remove(selected.Id))
+        if (ActiveConfigurationList.SelectedItem is not PriceActionWorkspaceConfiguration selected)
         {
-            SetStatus("Configuration removed.");
+            return;
+        }
+        try
+        {
+            if (_store.Remove(selected.Id))
+            {
+                SetStatus("Configuration removed.");
+            }
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetStatus(exception.Message);
         }
     }
 
@@ -349,6 +360,85 @@ internal sealed partial class PriceActionManagerWindow : Window
 
     private void Store_Changed(object? sender, EventArgs e) => RefreshActiveConfigurations();
 
+    private void MathPresetList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (MathPresetList.SelectedItem is not PriceActionWorkspaceConfiguration preset)
+        {
+            MathPresetSummaryText.Text = "Select a preset to inspect its expression source.";
+            return;
+        }
+        PriceActionWorkspaceConnection? expression = _store.Connections.FirstOrDefault(connection =>
+            connection.TargetConfigurationId == preset.Id &&
+            connection.TargetInputKey == "expression");
+        MathPresetSummaryText.Text = expression is null
+            ? "Expression is not connected yet. Open Visual Graph and connect a Number output."
+            : $"Expression: {_store.Items.First(item => item.Id == expression.SourceConfigurationId).Name}" +
+              $" · {expression.SourceOutputKey}";
+    }
+
+    private void NewMathPresetButton_Click(object? sender, RoutedEventArgs e)
+    {
+        PriceActionCatalogEntry entry = _catalog.Single(item =>
+            item.Id == NamedMathematicalPresetId);
+        VisualNodeCanvas.CaptureUndoSnapshot();
+        PriceActionWorkspaceConfiguration preset = _store.Add(
+            entry,
+            entry.Parameters.ToDictionary(
+                parameter => parameter.Key,
+                parameter => parameter.DefaultValue,
+                StringComparer.Ordinal),
+            entry.DefaultDisplay with { IsVisible = false },
+            name: "New mathematical preset");
+        MathPresetList.SelectedItem = preset;
+        ActiveConfigurationList.SelectedItem = preset;
+        LoadEntry(entry, preset);
+        StudioCenterTabs.SelectedIndex = 1;
+        SetStatus("Mathematical preset created. Build and connect its expression in Visual Graph.");
+    }
+
+    private void EditMathPresetButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (MathPresetList.SelectedItem is not PriceActionWorkspaceConfiguration preset)
+        {
+            return;
+        }
+        ActiveConfigurationList.SelectedItem = preset;
+        LoadEntry(_catalog.Single(item => item.Id == NamedMathematicalPresetId), preset);
+        StudioCenterTabs.SelectedIndex = 1;
+    }
+
+    private void DuplicateMathPresetButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (MathPresetList.SelectedItem is not PriceActionWorkspaceConfiguration preset)
+        {
+            return;
+        }
+        VisualNodeCanvas.CaptureUndoSnapshot();
+        PriceActionWorkspaceConfiguration duplicate = _store.Duplicate(preset.Id);
+        MathPresetList.SelectedItem = duplicate;
+        ActiveConfigurationList.SelectedItem = duplicate;
+        SetStatus($"Mathematical preset duplicated as {duplicate.Name}.");
+    }
+
+    private void DeleteMathPresetButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (MathPresetList.SelectedItem is not PriceActionWorkspaceConfiguration preset)
+        {
+            return;
+        }
+        try
+        {
+            _store.ValidateRemoval(preset.Id);
+            VisualNodeCanvas.CaptureUndoSnapshot();
+            _store.Remove(preset.Id);
+            SetStatus("Mathematical preset removed.");
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
     private void RefreshCatalog()
     {
         string search = CatalogSearchBox.Text?.Trim() ?? string.Empty;
@@ -435,6 +525,25 @@ internal sealed partial class PriceActionManagerWindow : Window
             ? _store.Items.FirstOrDefault(item => item.Id == selectedId)
             : null;
         RefreshGraphChoices();
+        RefreshMathPresetList();
+    }
+
+    private void RefreshMathPresetList()
+    {
+        Guid? selectedId = (MathPresetList.SelectedItem as
+            PriceActionWorkspaceConfiguration)?.Id;
+        PriceActionWorkspaceConfiguration[] presets = _store.Items
+            .Where(item => item.CatalogId == NamedMathematicalPresetId)
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        MathPresetList.ItemsSource = presets;
+        MathPresetList.SelectedItem = selectedId.HasValue
+            ? presets.FirstOrDefault(item => item.Id == selectedId)
+            : null;
+        if (presets.Length == 0)
+        {
+            MathPresetSummaryText.Text = "No mathematical preset in this workspace.";
+        }
     }
 
     private void RefreshGraphChoices()

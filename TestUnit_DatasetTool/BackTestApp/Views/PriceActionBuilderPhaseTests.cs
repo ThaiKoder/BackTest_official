@@ -15,6 +15,77 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 public sealed class PriceActionBuilderPhaseTests
 {
     [Fact]
+    public void NamedMathematicalPresetDuplicationKeepsExpressionAndDeletionProtectsDependents()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration constant = Add(store, catalog, "source.number.constant");
+        PriceActionWorkspaceConfiguration preset = Add(store, catalog, "preset.numeric.named");
+        PriceActionWorkspaceConfiguration comparison = Add(store, catalog, "operator.comparison");
+        store.AddConnection(new PriceActionWorkspaceConnection(
+            constant.Id, "value", preset.Id, "expression"), catalog);
+        store.AddConnection(new PriceActionWorkspaceConnection(
+            preset.Id, "result", comparison.Id, "left"), catalog);
+
+        InvalidOperationException used = Assert.Throws<InvalidOperationException>(() =>
+            store.Remove(preset.Id));
+        PriceActionWorkspaceConfiguration duplicate = store.Duplicate(preset.Id);
+
+        Assert.Contains("still used", used.Message);
+        Assert.NotEqual(preset.Id, duplicate.Id);
+        PriceActionWorkspaceConnection copied = Assert.Single(store.Connections, connection =>
+            connection.TargetConfigurationId == duplicate.Id);
+        Assert.Equal(constant.Id, copied.SourceConfigurationId);
+        Assert.Equal("expression", copied.TargetInputKey);
+        Assert.True(store.Remove(duplicate.Id));
+    }
+
+    [AvaloniaFact]
+    public void ManagerCreatesEditsDuplicatesAndDeletesNamedMathematicalPresets()
+    {
+        var store = new PriceActionConfigurationStore();
+        var manager = new PriceActionManagerWindow(store);
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            Button create = manager.FindControl<Button>("NewMathPresetButton")!;
+            ListBox presets = manager.FindControl<ListBox>("MathPresetList")!;
+
+            create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            PriceActionWorkspaceConfiguration created = Assert.Single(store.Items);
+            Assert.Equal("preset.numeric.named", created.CatalogId);
+            Assert.False(created.Display.IsVisible);
+            Assert.Equal(created.Id,
+                Assert.IsType<PriceActionWorkspaceConfiguration>(presets.SelectedItem).Id);
+
+            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Editable Body";
+            manager.FindControl<Button>("UpdateConfigurationButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Editable Body", Assert.Single(store.Items).Name);
+
+            presets.SelectedItem = Assert.Single(store.Items);
+            manager.FindControl<Button>("DuplicateMathPresetButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, store.Items.Count);
+            Assert.Equal(2, presets.ItemCount);
+
+            manager.FindControl<Button>("DeleteMathPresetButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(store.Items);
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
+    [Fact]
     public void Workspace_RejectsTypeMismatchAndCircularDependency()
     {
         IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();

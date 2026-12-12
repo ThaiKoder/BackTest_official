@@ -95,3 +95,8 @@ Bullish / Bearish, hit testing local, menu de paramètres, persistance de schém
 et Undo/Redo. Elle ne contient volontairement ni éditeur mathématique, ni solveur
 de contraintes, ni détection historique. Ces capacités restent des phases
 ultérieures et devront compiler vers le graphe et les opérateurs déjà présents.
+
+La fondation de la phase 2 ajoute les presets numériques nommés comme simples
+sorties du graphe existant et permet aux métriques OHLC de consommer une bougie
+explicitement sélectionnée. Les expressions restent structurées par les nœuds
+et connexions typés ; aucun parser ou moteur parallèle n'est introduit.

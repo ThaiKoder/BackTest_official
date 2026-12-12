@@ -79,6 +79,24 @@ Le document de workspace est au schéma 3. Il persiste la séquence, ses identit
 ses références temporelles et ses OHLC, tout en relisant les schémas 1 et 2.
 Les états de survol et les coordonnées calculées ne sont pas sérialisés.
 
+## Presets mathématiques — fondation de phase 2
+
+Le composant **Named mathematical preset** reçoit une expression numérique déjà
+construite dans le graphe et publie sa valeur sous un nom stable. Les nœuds en
+aval réutilisent sa sortie `Result`; le Studio ne parse aucun texte et ne crée
+pas une seconde hiérarchie d'opérateurs. Renommer le nœud ne casse donc pas ses
+connexions, qui restent fondées sur son identifiant.
+
+**Candle metrics** accepte désormais en entrée une bougie explicitement
+sélectionnée. Une même caractéristique peut ainsi être calculée sur `N`, `N - 1`
+ou toute autre bougie fournie par les sélecteurs existants, puis exposée comme
+preset nommé.
+
+L'onglet **MATH PRESETS** liste ces sorties nommées. Il permet de créer,
+sélectionner, renommer via **Properties**, dupliquer et supprimer un preset. La
+duplication conserve sa connexion d'expression ; une suppression est refusée
+tant qu'un autre nœud consomme encore le résultat du preset.
+
 ## Rectangle basé sur les bougies précédentes
 
 1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.

@@ -37,6 +37,7 @@ public sealed class BuilderOperatorIndicatorTests
         Assert.Contains("operator.numeric", registry.Identifiers);
         Assert.Contains("operator.comparison", registry.Identifiers);
         Assert.Contains("operator.logical", registry.Identifiers);
+        Assert.Contains("preset.numeric.named", registry.Identifiers);
     }
 
     [Fact]
@@ -102,6 +103,29 @@ public sealed class BuilderOperatorIndicatorTests
 
         Assert.False(result.Outputs["result"].IsValid);
         Assert.Equal("Division by zero.", result.Outputs["result"].Error);
+    }
+
+    [Fact]
+    public void NamedMathematicalPresetPublishesTheConnectedExpressionWithoutReevaluation()
+    {
+        var indicator = new NamedNumericPresetIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test",
+            0.25m,
+            TimeSpan.FromMinutes(1),
+            new Dictionary<string, object?> { ["description"] = "Editable body formula" }));
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1,
+            0,
+            null,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["expression"] = Number(12.5m)
+            }));
+
+        Assert.Equal(12.5m, result.Outputs["result"]
+            .Require<decimal>(IndicatorValueType.Number));
     }
 
     private static IndicatorValue Number(decimal value) =>

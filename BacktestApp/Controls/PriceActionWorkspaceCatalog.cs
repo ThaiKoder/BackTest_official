@@ -381,6 +381,7 @@ internal sealed class PriceActionConfigurationStore
 
     internal bool Remove(Guid id)
     {
+        ValidateRemoval(id);
         int removed = _items.RemoveAll(item => item.Id == id);
         if (removed > 0)
         {
@@ -391,6 +392,17 @@ internal sealed class PriceActionConfigurationStore
         }
 
         return removed > 0;
+    }
+
+    internal void ValidateRemoval(Guid id)
+    {
+        PriceActionWorkspaceConfiguration? item = _items.FirstOrDefault(value => value.Id == id);
+        if (item?.CatalogId == "preset.numeric.named" && _connections.Any(connection =>
+                connection.SourceConfigurationId == id))
+        {
+            throw new InvalidOperationException(
+                $"Mathematical preset '{item.Name}' is still used by another node.");
+        }
     }
 
     internal void SetDisplayVisibility(Guid id, bool isVisible)
@@ -430,6 +442,14 @@ internal sealed class PriceActionConfigurationStore
             }
         };
         _items.Add(duplicate);
+        if (source.CatalogId == "preset.numeric.named")
+        {
+            PriceActionWorkspaceConnection[] expressionConnections = _connections
+                .Where(connection => connection.TargetConfigurationId == source.Id)
+                .Select(connection => connection with { TargetConfigurationId = duplicate.Id })
+                .ToArray();
+            _connections.AddRange(expressionConnections);
+        }
         Changed?.Invoke(this, EventArgs.Empty);
         return duplicate;
     }

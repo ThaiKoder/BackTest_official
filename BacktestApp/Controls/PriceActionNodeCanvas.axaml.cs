@@ -875,6 +875,18 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         {
             return;
         }
+        try
+        {
+            foreach (Guid id in _selection)
+            {
+                _store.ValidateRemoval(id);
+            }
+        }
+        catch (InvalidOperationException exception)
+        {
+            StatusChanged?.Invoke(exception.Message);
+            return;
+        }
         PushUndo();
         foreach (Guid id in _selection.ToArray())
         {
@@ -1102,6 +1114,7 @@ internal sealed partial class PriceActionNodeCanvas : UserControl
         "right" => "Value B",
         "result" => "Result (true / false)",
         "condition" => "Draw if",
+        "expression" => "Expression",
         "first" => "Start point",
         "second" => "Opposite point",
         CandleBuilderOutputKeys.Open => "Open",

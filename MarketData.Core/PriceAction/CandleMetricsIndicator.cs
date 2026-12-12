@@ -50,7 +50,7 @@ public sealed class CandleMetricsIndicator : IPriceActionIndicator
         "Atomic OHLC characteristics calculated once for downstream composition.",
         IndicatorCategory.Candle,
         new Version(1, 0),
-        [],
+        [new("candle", IndicatorValueType.Candle, IsRequired: false)],
         CandleMetricKeys.All
             .Select(key => new IndicatorPortDefinition(key, IndicatorValueType.Number))
             .ToArray(),
@@ -69,8 +69,9 @@ public sealed class CandleMetricsIndicator : IPriceActionIndicator
 
     public IndicatorResult Update(IndicatorUpdateContext update)
     {
-        PriceActionCandle candle = update.Candle
-            ?? throw new InvalidOperationException("Candle metrics require a candle.");
+        PriceActionCandle candle = update.Inputs.TryGetValue("candle", out IndicatorValue selected)
+            ? selected.Require<PriceActionCandle>(IndicatorValueType.Candle)
+            : update.Candle ?? throw new InvalidOperationException("Candle metrics require a candle.");
         if (!candle.IsValid)
         {
             throw new ArgumentException("The OHLC candle is inconsistent.", nameof(update));

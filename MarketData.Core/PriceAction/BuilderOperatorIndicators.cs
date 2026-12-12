@@ -204,3 +204,47 @@ public sealed class LogicalBuilderOperatorIndicator : IPriceActionIndicator
     {
     }
 }
+
+public sealed class NamedNumericPresetIndicator : IPriceActionIndicator
+{
+    public IndicatorDescriptor Descriptor { get; } = new(
+        "preset.numeric.named",
+        "Named mathematical preset",
+        "Names a connected numeric expression so it can be reused by comparisons and other formulas.",
+        IndicatorCategory.Mathematical,
+        new Version(1, 0),
+        [new("expression", IndicatorValueType.Number)],
+        [new("result", IndicatorValueType.Number)],
+        [new("description", IndicatorParameterKind.Custom, typeof(string), string.Empty)],
+        1);
+
+    public void Initialize(IndicatorInitializationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _ = new IndicatorParameterSet(Descriptor.Parameters, context.Parameters)
+            .Get<string>("description");
+    }
+
+    public IReadOnlyList<IndicatorResult> CalculateHistory(
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
+
+    public IndicatorResult Update(IndicatorUpdateContext update)
+    {
+        IndicatorValue value = update.Inputs["expression"];
+        if (value.Type != IndicatorValueType.Number)
+        {
+            throw new InvalidOperationException("A mathematical preset requires a numeric expression.");
+        }
+        return new IndicatorResult(
+            update.TimestampNanoseconds,
+            new Dictionary<string, IndicatorValue>(StringComparer.Ordinal)
+            {
+                ["result"] = value
+            });
+    }
+
+    public void Reset()
+    {
+    }
+}
