@@ -100,10 +100,16 @@ tant qu'un autre nœud consomme encore le résultat du preset.
 
 Le sélecteur **Add editable common preset** instancie `Range`, `Body`,
 `BodyHigh`, `BodyLow`, les mèches, milieux, pourcentages, ratios, positions et
-`Direction`. Chacune des 17 définitions est un graphe ordinaire construit depuis
+`Direction`. Chacune de ces 17 définitions est un graphe ordinaire construit depuis
 Open, High, Low et Close : tous ses opérateurs et constantes restent visibles et
 modifiables dans **Visual Graph**. Une division par zéro produit une valeur
 invalide explicite et ne substitue jamais silencieusement zéro.
+
+Six modèles historiques complètent la liste : `AverageBody`, `AverageRange`,
+`RelativeBodySize`, `RelativeRangeSize`, `TrueRange` et `ATR`. Les moyennes et
+l'ATR utilisent une fenêtre glissante de 14 bougies par défaut ; le paramètre
+`lookback` du nœud correspondant reste modifiable dans **Properties**. Le calcul
+de True Range utilise exclusivement la clôture précédente, sans donnée future.
 
 L'opérateur numérique unaire prend aussi en charge `Sign` et `Percentage` :
 `Percentage(30)` produit le ratio `0,30`, sans le confondre avec un modulo. Le

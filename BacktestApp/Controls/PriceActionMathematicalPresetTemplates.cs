@@ -23,7 +23,13 @@ public enum CommonMathematicalPreset
     LowerWickToBodyRatio,
     ClosePosition,
     OpenPosition,
-    Direction
+    Direction,
+    AverageBody,
+    AverageRange,
+    RelativeBodySize,
+    RelativeRangeSize,
+    TrueRange,
+    ATR
 }
 
 internal static class PriceActionMathematicalPresetTemplates
@@ -32,6 +38,8 @@ internal static class PriceActionMathematicalPresetTemplates
     private const string ConstantId = "source.number.constant";
     private const string NumericOperatorId = "operator.numeric";
     private const string UnaryOperatorId = "operator.numeric.unary";
+    private const string NumericLagId = "window.number.lag";
+    private const string RollingWindowId = "window.number.rolling";
     private const string NamedPresetId = "preset.numeric.named";
 
     internal static PriceActionWorkspaceConfiguration Add(
@@ -107,6 +115,16 @@ internal static class PriceActionMathematicalPresetTemplates
                 CommonMathematicalPreset.Direction =>
                     Unary(Binary(Close, Open, NumericBuilderOperation.Subtract, "Close - Open"),
                         UnaryNumericOperation.Sign, "Direction sign"),
+                CommonMathematicalPreset.AverageBody => RollingAverage(Body(), "Average body"),
+                CommonMathematicalPreset.AverageRange => RollingAverage(Range(), "Average range"),
+                CommonMathematicalPreset.RelativeBodySize =>
+                    Binary(Body(), RollingAverage(Body(), "Average body"),
+                        NumericBuilderOperation.Divide, "Relative body size"),
+                CommonMathematicalPreset.RelativeRangeSize =>
+                    Binary(Range(), RollingAverage(Range(), "Average range"),
+                        NumericBuilderOperation.Divide, "Relative range size"),
+                CommonMathematicalPreset.TrueRange => TrueRange(),
+                CommonMathematicalPreset.ATR => RollingAverage(TrueRange(), "ATR"),
                 _ => throw new ArgumentOutOfRangeException(nameof(_template))
             };
 
@@ -158,6 +176,24 @@ internal static class PriceActionMathematicalPresetTemplates
                 NumericBuilderOperation.Divide,
                 "Body midpoint");
 
+        private Output TrueRange()
+        {
+            Output previousClose = Lag(Close, 1, "Previous close");
+            Output highGap = Unary(
+                Binary(High, previousClose, NumericBuilderOperation.Subtract, "High - previous close"),
+                UnaryNumericOperation.Absolute,
+                "Absolute high gap");
+            Output lowGap = Unary(
+                Binary(Low, previousClose, NumericBuilderOperation.Subtract, "Low - previous close"),
+                UnaryNumericOperation.Absolute,
+                "Absolute low gap");
+            return Binary(
+                Range(),
+                Binary(highGap, lowGap, NumericBuilderOperation.Maximum, "Maximum price gap"),
+                NumericBuilderOperation.Maximum,
+                "True range");
+        }
+
         private Output Percentage(Output numerator, Output denominator, string name) =>
             Binary(
                 Binary(numerator, denominator, NumericBuilderOperation.Divide, $"{name} ratio"),
@@ -180,6 +216,30 @@ internal static class PriceActionMathematicalPresetTemplates
                 UnaryOperatorId,
                 name,
                 new Dictionary<string, object?> { ["operation"] = operation });
+            Connect(value, node, "value");
+            return new Output(node.Id, "result");
+        }
+
+        private Output Lag(Output value, int barsAgo, string name)
+        {
+            PriceActionWorkspaceConfiguration node = AddNode(
+                NumericLagId,
+                name,
+                new Dictionary<string, object?> { ["barsAgo"] = barsAgo });
+            Connect(value, node, "value");
+            return new Output(node.Id, "result");
+        }
+
+        private Output RollingAverage(Output value, string name)
+        {
+            PriceActionWorkspaceConfiguration node = AddNode(
+                RollingWindowId,
+                name,
+                new Dictionary<string, object?>
+                {
+                    ["lookback"] = 14,
+                    ["operation"] = RollingNumericOperation.Average
+                });
             Connect(value, node, "value");
             return new Output(node.Id, "result");
         }
@@ -250,6 +310,13 @@ internal static class PriceActionMathematicalPresetTemplates
         CommonMathematicalPreset.ClosePosition => "(Close - Low) / Range * 100",
         CommonMathematicalPreset.OpenPosition => "(Open - Low) / Range * 100",
         CommonMathematicalPreset.Direction => "sign(Close - Open)",
+        CommonMathematicalPreset.AverageBody => "average(Body, period)",
+        CommonMathematicalPreset.AverageRange => "average(Range, period)",
+        CommonMathematicalPreset.RelativeBodySize => "Body / AverageBody",
+        CommonMathematicalPreset.RelativeRangeSize => "Range / AverageRange",
+        CommonMathematicalPreset.TrueRange =>
+            "max(Range, abs(High - PreviousClose), abs(Low - PreviousClose))",
+        CommonMathematicalPreset.ATR => "average(TrueRange, period)",
         _ => throw new ArgumentOutOfRangeException(nameof(template))
     };
 }

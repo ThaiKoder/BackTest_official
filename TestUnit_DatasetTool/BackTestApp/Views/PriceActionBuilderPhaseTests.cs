@@ -72,6 +72,54 @@ public sealed class PriceActionBuilderPhaseTests
                 .Require<decimal>(IndicatorValueType.Number));
     }
 
+    [Theory]
+    [InlineData(CommonMathematicalPreset.AverageBody, 7.5)]
+    [InlineData(CommonMathematicalPreset.AverageRange, 18.5)]
+    [InlineData(CommonMathematicalPreset.RelativeBodySize, 0.6666666666666666)]
+    [InlineData(CommonMathematicalPreset.RelativeRangeSize, 0.6486486486486487)]
+    [InlineData(CommonMathematicalPreset.TrueRange, 20)]
+    [InlineData(CommonMathematicalPreset.ATR, 22.5)]
+    public void HistoricalMathematicalPresetTemplatesUseOnlyPastAndCurrentCandles(
+        CommonMathematicalPreset template,
+        double expected)
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration preset =
+            PriceActionMathematicalPresetTemplates.Add(store, catalog, template);
+        IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();
+        var builder = new IndicatorGraphBuilder();
+        foreach (PriceActionWorkspaceConfiguration item in store.Items)
+        {
+            builder.Add(item.Id, registry.Create(item.CatalogId), item.Parameters);
+        }
+        foreach (PriceActionWorkspaceConnection connection in store.Connections)
+        {
+            builder.Connect(
+                connection.SourceConfigurationId,
+                connection.SourceOutputKey,
+                connection.TargetConfigurationId,
+                connection.TargetInputKey);
+        }
+        IndicatorGraph graph = builder.Build(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
+        graph.Update(1, 0, new PriceActionCandle(1, 100, 115, 90, 110, 1));
+
+        IndicatorGraphResult result = graph.Update(
+            2, 1, new PriceActionCandle(2, 120, 130, 118, 125, 1));
+
+        decimal actual = result.NodeResults[preset.Id].Outputs["result"]
+            .Require<decimal>(IndicatorValueType.Number);
+        Assert.Equal((decimal)expected, actual, 12);
+        if (template != CommonMathematicalPreset.TrueRange)
+        {
+            Assert.Contains(store.Items, item =>
+                item.CatalogId == "window.number.rolling" &&
+                item.Parameters.TryGetValue("lookback", out object? lookback) &&
+                Equals(lookback, 14));
+        }
+    }
+
     [AvaloniaFact]
     public void ManagerCanAddAnEditableCommonMathematicalPreset()
     {
