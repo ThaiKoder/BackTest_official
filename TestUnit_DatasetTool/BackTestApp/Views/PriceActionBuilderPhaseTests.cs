@@ -14,6 +14,92 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 
 public sealed class PriceActionBuilderPhaseTests
 {
+    [Theory]
+    [InlineData(CommonMathematicalPreset.Range, 25)]
+    [InlineData(CommonMathematicalPreset.Body, 10)]
+    [InlineData(CommonMathematicalPreset.BodyHigh, 110)]
+    [InlineData(CommonMathematicalPreset.BodyLow, 100)]
+    [InlineData(CommonMathematicalPreset.UpperWick, 5)]
+    [InlineData(CommonMathematicalPreset.LowerWick, 10)]
+    [InlineData(CommonMathematicalPreset.Midpoint, 102.5)]
+    [InlineData(CommonMathematicalPreset.BodyMidpoint, 105)]
+    [InlineData(CommonMathematicalPreset.TotalWicks, 15)]
+    [InlineData(CommonMathematicalPreset.BodyPercentage, 40)]
+    [InlineData(CommonMathematicalPreset.UpperWickPercentage, 20)]
+    [InlineData(CommonMathematicalPreset.LowerWickPercentage, 40)]
+    [InlineData(CommonMathematicalPreset.UpperWickToBodyRatio, 0.5)]
+    [InlineData(CommonMathematicalPreset.LowerWickToBodyRatio, 1)]
+    [InlineData(CommonMathematicalPreset.ClosePosition, 80)]
+    [InlineData(CommonMathematicalPreset.OpenPosition, 40)]
+    [InlineData(CommonMathematicalPreset.Direction, 1)]
+    public void CommonMathematicalPresetTemplatesBuildEditableExecutableGraphs(
+        CommonMathematicalPreset template,
+        double expected)
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration preset =
+            PriceActionMathematicalPresetTemplates.Add(store, catalog, template);
+
+        PriceActionWorkspaceValidator.ValidateOrThrow(
+            store.Items, store.Connections, catalog, requireCompleteInputs: true);
+        Assert.All(store.Items, item => Assert.False(item.Display.IsVisible));
+        Assert.Equal(template.ToString(), preset.Name);
+
+        IndicatorRegistry registry = PriceActionIndicatorCatalog.CreateDefault();
+        var builder = new IndicatorGraphBuilder();
+        foreach (PriceActionWorkspaceConfiguration item in store.Items)
+        {
+            builder.Add(item.Id, registry.Create(item.CatalogId), item.Parameters);
+        }
+        foreach (PriceActionWorkspaceConnection connection in store.Connections)
+        {
+            builder.Connect(
+                connection.SourceConfigurationId,
+                connection.SourceOutputKey,
+                connection.TargetConfigurationId,
+                connection.TargetInputKey);
+        }
+        IndicatorGraph graph = builder.Build(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1), new Dictionary<string, object?>()));
+
+        IndicatorGraphResult result = graph.Update(
+            1, 0, new PriceActionCandle(1, 100, 115, 90, 110, 1));
+
+        Assert.Equal(
+            (decimal)expected,
+            result.NodeResults[preset.Id].Outputs["result"]
+                .Require<decimal>(IndicatorValueType.Number));
+    }
+
+    [AvaloniaFact]
+    public void ManagerCanAddAnEditableCommonMathematicalPreset()
+    {
+        var store = new PriceActionConfigurationStore();
+        var manager = new PriceActionManagerWindow(store);
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            manager.FindControl<ComboBox>("CommonMathPresetTemplateCombo")!.SelectedItem =
+                CommonMathematicalPreset.UpperWickPercentage;
+            manager.FindControl<Button>("AddCommonMathPresetButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            PriceActionWorkspaceConfiguration preset = Assert.Single(
+                store.Items, item => item.CatalogId == "preset.numeric.named");
+            Assert.Equal("UpperWickPercentage", preset.Name);
+            Assert.True(store.Items.Count > 2);
+            Assert.Contains(store.Connections, item =>
+                item.TargetConfigurationId == preset.Id && item.TargetInputKey == "expression");
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
     [Fact]
     public void NamedMathematicalPresetDuplicationKeepsExpressionAndDeletionProtectsDependents()
     {

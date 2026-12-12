@@ -98,6 +98,13 @@ sélectionner, renommer via **Properties**, dupliquer et supprimer un preset. La
 duplication conserve sa connexion d'expression ; une suppression est refusée
 tant qu'un autre nœud consomme encore le résultat du preset.
 
+Le sélecteur **Add editable common preset** instancie `Range`, `Body`,
+`BodyHigh`, `BodyLow`, les mèches, milieux, pourcentages, ratios, positions et
+`Direction`. Chacune des 17 définitions est un graphe ordinaire construit depuis
+Open, High, Low et Close : tous ses opérateurs et constantes restent visibles et
+modifiables dans **Visual Graph**. Une division par zéro produit une valeur
+invalide explicite et ne substitue jamais silencieusement zéro.
+
 L'opérateur numérique unaire prend aussi en charge `Sign` et `Percentage` :
 `Percentage(30)` produit le ratio `0,30`, sans le confondre avec un modulo. Le
 composant **Logical NOT** nie une condition unique. Une condition invalide reste

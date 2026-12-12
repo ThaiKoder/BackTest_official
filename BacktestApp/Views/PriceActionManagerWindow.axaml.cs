@@ -42,6 +42,8 @@ internal sealed partial class PriceActionManagerWindow : Window
         DisplayKindCombo.ItemsSource = Enum.GetValues<IndicatorDisplayKind>();
         DisplayStyleCombo.ItemsSource = Enum.GetValues<IndicatorLineStyle>();
         DisplayPositionCombo.ItemsSource = Enum.GetValues<IndicatorLabelPosition>();
+        CommonMathPresetTemplateCombo.ItemsSource = Enum.GetValues<CommonMathematicalPreset>();
+        CommonMathPresetTemplateCombo.SelectedIndex = 0;
         CategoryFilter.ItemsSource = new[] { "All" }
             .Concat(Enum.GetValues<PriceActionCatalogFamily>().Select(FamilyLabel))
             .ToArray();
@@ -394,6 +396,28 @@ internal sealed partial class PriceActionManagerWindow : Window
         LoadEntry(entry, preset);
         StudioCenterTabs.SelectedIndex = 1;
         SetStatus("Mathematical preset created. Build and connect its expression in Visual Graph.");
+    }
+
+    private void AddCommonMathPresetButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (CommonMathPresetTemplateCombo.SelectedItem is not CommonMathematicalPreset template)
+        {
+            return;
+        }
+        try
+        {
+            VisualNodeCanvas.CaptureUndoSnapshot();
+            PriceActionWorkspaceConfiguration preset =
+                PriceActionMathematicalPresetTemplates.Add(_store, _catalog, template);
+            MathPresetList.SelectedItem = preset;
+            ActiveConfigurationList.SelectedItem = preset;
+            StudioCenterTabs.SelectedIndex = 0;
+            SetStatus($"Editable {template} preset added as a typed calculation graph.");
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            SetStatus(exception.Message);
+        }
     }
 
     private void EditMathPresetButton_Click(object? sender, RoutedEventArgs e)

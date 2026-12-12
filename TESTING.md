@@ -97,7 +97,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   une bougie explicitement sélectionnée, sans modifier la bougie du contexte ni
   empêcher la mutualisation des métriques courantes. Ils couvrent
   aussi `Sign`, la conversion `30 % → 0,30`, NOT unaire et la propagation des
-  erreurs booléennes.
+  erreurs booléennes. Les 17 modèles mathématiques OHLC communs sont validés
+  comme graphes complets et leur calcul est contrôlé sur une bougie connue.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,
