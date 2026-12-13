@@ -89,6 +89,13 @@ désignent BodyHigh et BodyLow en Both, Close et Open en Bullish, Open et Close
 en Bearish. Le clic transmet l'identifiant de la séquence et la sélection
 structurée, y compris les caractéristiques superposées, sans créer de lien.
 
+Dans le Pattern Builder, un clic droit sur N ou une bougie précédente ouvre
+le menu de cette bougie. « Paramètres » permet de modifier la direction et les
+quatre prix de prévisualisation. « Appliquer » vérifie les valeurs avant de
+mettre à jour la séquence. « Annuler » conserve la séquence initiale.
+Le raccourci « Direction… » reste disponible et seule N permet de modifier
+le nombre de bougies précédentes. Un clic droit dans le vide reste sans effet.
+
 ## Séquence de bougies conditionnelles — phase graphique 1
 
 Le composant **Conditional candle sequence** complète les cartes Candle

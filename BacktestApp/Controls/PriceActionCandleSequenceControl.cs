@@ -134,7 +134,16 @@ internal sealed class PriceActionCandleSequenceControl : Control
         {
             if (_contextCandleId is Guid id)
             {
+                ContextMenu?.Close();
                 SettingsRequested?.Invoke(this, id);
+            }
+        };
+        // OnPointerPressed opens the menu only for a hit candle.
+        ContextRequested += (_, e) =>
+        {
+            if (IsPreviousCandleCountMenuEnabled)
+            {
+                e.Handled = true;
             }
         };
         ContextMenu = new ContextMenu();

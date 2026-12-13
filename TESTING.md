@@ -99,6 +99,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   sélection de la direction depuis le menu de la bougie ciblée. Les tests de
   pointeur vérifient les quatre zones après zoom et déplacement, la référence
   affichée, les événements et les candidats superposés d'une bougie plate.
+  Le test Avalonia `SettingsValidateApplyAndCancelForTheClickedCandle` vérifie
+  le ciblage de N et N - 1, le rejet de prix incohérents, l'application,
+  l'annulation et le clic droit hors bougie dans le Pattern Builder.
 - `PriceActionBuilderPhaseTests` couvre aussi la bibliothèque de presets
   mathématiques nommés : création, renommage, duplication de la connexion
   d'expression et refus de suppression tant qu'un consommateur existe.

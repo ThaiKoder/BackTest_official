@@ -16,7 +16,7 @@ internal sealed class CandlePreviewSettingsWindow : Window
     private readonly NumericUpDown _close;
     private readonly TextBlock _error;
 
-    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle)
+    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle, bool patternBuilder = false)
     {
         ArgumentNullException.ThrowIfNull(candle);
         _original = candle;
@@ -36,7 +36,11 @@ internal sealed class CandlePreviewSettingsWindow : Window
         _high = Number(candle.High);
         _low = Number(candle.Low);
         _close = Number(candle.Close);
-        _error = new TextBlock { Foreground = Avalonia.Media.Brushes.IndianRed };
+        _error = new TextBlock
+        {
+            Foreground = Avalonia.Media.Brushes.IndianRed,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap
+        };
 
         var fields = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
         fields.Children.Add(new TextBlock
@@ -51,12 +55,24 @@ internal sealed class CandlePreviewSettingsWindow : Window
         fields.Children.Add(Field("Low", _low));
         fields.Children.Add(Field("Close", _close));
         fields.Children.Add(_error);
-        fields.Children.Add(new TextBlock
+        if (patternBuilder)
         {
-            Text = "Les filtres mathématiques seront ajoutés dans une phase ultérieure.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Opacity = 0.65
-        });
+            fields.Children.Add(new TextBlock
+            {
+                Text = "Les prix servent à la prévisualisation. La direction ajuste automatiquement Open et Close.",
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Opacity = 0.75
+            });
+        }
+        else
+        {
+            fields.Children.Add(new TextBlock
+            {
+                Text = "Les filtres mathématiques seront ajoutés dans une phase ultérieure.",
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Opacity = 0.65
+            });
+        }
 
         var buttons = new StackPanel
         {
@@ -100,13 +116,13 @@ internal sealed class CandlePreviewSettingsWindow : Window
 
     private CandlePreviewConfiguration? CreateResult()
     {
-        decimal open = _open.Value ?? 0;
-        decimal high = _high.Value ?? 0;
-        decimal low = _low.Value ?? 0;
-        decimal close = _close.Value ?? 0;
-        CandleDirectionConstraint direction = _direction.SelectedItem is CandleDirectionConstraint value
-            ? value
-            : CandleDirectionConstraint.Both;
+        if (_open.Value is not decimal open || _high.Value is not decimal high ||
+            _low.Value is not decimal low || _close.Value is not decimal close ||
+            _direction.SelectedItem is not CandleDirectionConstraint direction)
+        {
+            _error.Text = "Sélectionnez une direction et renseignez les quatre prix.";
+            return null;
+        }
         var result = _original with
         {
             Open = open,

@@ -171,9 +171,8 @@ public sealed class PriceActionPatternBuilderTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(countItem.IsVisible);
             Assert.True(candleControl.ContextMenu.IsOpen);
-            Assert.Single(candleControl.ContextMenu.Items
-                .OfType<MenuItem>()
-                .Where(item => item.IsVisible));
+            Assert.Equal(new[] { "Direction…", "Paramètres" }, candleControl.ContextMenu.Items
+                .OfType<MenuItem>().Where(item => item.IsVisible).Select(item => item.Header));
         }
         finally
         {
@@ -396,6 +395,82 @@ public sealed class PriceActionPatternBuilderTests
         Assert.Equal(CandleInteractionZone.High, click.SelectedZone);
         Assert.Equal(new[] { CandleCharacteristic.High, CandleCharacteristic.Low,
             CandleCharacteristic.BodyHigh, CandleCharacteristic.BodyLow }, click.EquivalentCandidates);
+    }
+
+    [AvaloniaFact]
+    public void SettingsValidateApplyAndCancelForTheClickedCandle()
+    {
+        var builder = new PriceActionPatternBuilderCanvas();
+        builder.Test_SetPreviousCandleCount(2);
+        var window = new Window { Width = 900, Height = 600, Content = builder };
+        var control = builder.GetLogicalDescendants().OfType<PriceActionCandleSequenceControl>().Single();
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            CandleSequencePreview initial = builder.Sequence;
+            void RightClick(Point local)
+            {
+                Point point = control.TranslatePoint(local, window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Right);
+                window.MouseUp(point, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+            }
+            CandlePreviewSettingsWindow OpenSettings(int barsAgo)
+            {
+                var geometry = control.Test_Geometries.Single(g => g.BarsAgo == barsAgo);
+                RightClick(new Point(geometry.CenterX, geometry.HighY));
+                Assert.True(control.ContextMenu!.IsOpen);
+                var item = control.ContextMenu.Items.OfType<MenuItem>()
+                    .Single(menu => menu.IsVisible && Equals(menu.Header, "Paramètres"));
+                item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var dialog = Assert.IsType<CandlePreviewSettingsWindow>(Assert.Single(window.OwnedWindows));
+                Assert.Empty(dialog.GetLogicalDescendants().OfType<CheckBox>());
+                return dialog;
+            }
+            static void Click(Window dialog, string label)
+            {
+                dialog.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, label))
+                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var history = OpenSettings(1);
+            Assert.Equal("Paramètres · N - 1", history.Title);
+            history.Test_SetValues(CandleDirectionConstraint.Bearish, 74, 60, 20, 42);
+            Click(history, "Appliquer");
+            Assert.Same(history, Assert.Single(window.OwnedWindows));
+            Assert.Same(initial, builder.Sequence);
+            history.Test_SetValues(CandleDirectionConstraint.Bearish, 74, 90, 20, 42);
+            Click(history, "Appliquer");
+            var applied = builder.Sequence;
+            var changed = applied.Candles[1];
+            Assert.Equal(initial.Candles[1].Id, changed.Id);
+            Assert.Equal(CandleDirectionConstraint.Bearish, changed.Direction);
+            Assert.Equal((74m, 90m, 20m, 42m), (changed.Open, changed.High, changed.Low, changed.Close));
+            Assert.Equal(initial.Candles[0], applied.Candles[0]);
+            Assert.Equal("N - 1", Assert.Single(control.Test_Annotations).Label);
+            Assert.Equal(Center(changed), Center(applied.Candles[2]));
+
+            var current = OpenSettings(0);
+            Assert.Equal("Paramètres · N", current.Title);
+            current.Test_SetValues(CandleDirectionConstraint.Bullish, 40, 90, 20, 70);
+            Click(current, "Annuler");
+            Assert.Same(applied, builder.Sequence);
+            Assert.Empty(window.OwnedWindows);
+            RightClick(new Point(10, 10));
+            Assert.False(control.ContextMenu!.IsOpen);
+        }
+        finally
+        {
+            foreach (Window child in window.OwnedWindows.ToArray())
+            {
+                child.Close();
+            }
+            window.Close();
+        }
     }
 
     private static decimal Center(CandlePreviewConfiguration candle) =>

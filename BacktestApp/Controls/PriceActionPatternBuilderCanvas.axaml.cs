@@ -32,7 +32,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.IsInteractionEnabled = true;
         CurrentCandle.IsDirectionMenuEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
-        CurrentCandle.IsSettingsMenuEnabled = false;
+        CurrentCandle.SettingsRequested += CurrentCandle_SettingsRequested;
         CurrentCandle.ZoneClicked += (_, selection) =>
         {
             ZoomText.Text = $"{_zoom:P0} · {selection.MarketReference} = {selection.PreviewValue}";
@@ -61,11 +61,28 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         CandlePreviewConfiguration candle = CurrentCandle.Sequence.Candles.Single(item =>
             item.Id == candleId);
-        CurrentCandle.Sequence = CurrentCandle.Sequence.UpdateCandle(candle with
-        {
-            Direction = direction
-        });
+        ApplySettings(candle with { Direction = direction });
+    }
+
+    private void ApplySettings(CandlePreviewConfiguration candle)
+    {
+        CurrentCandle.Sequence = Sequence.UpdateCandle(candle);
         ShowNavigationHint();
+    }
+
+    private async void CurrentCandle_SettingsRequested(object? sender, Guid candleId)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        CandlePreviewConfiguration candle = Sequence.Candles.Single(item => item.Id == candleId);
+        var dialog = new CandlePreviewSettingsWindow(candle, patternBuilder: true);
+        if (await dialog.ShowDialog<CandlePreviewConfiguration?>(owner) is { } updated)
+        {
+            ApplySettings(updated with { FilterReferences = candle.FilterReferences });
+        }
     }
 
     private async void CurrentCandle_DirectionRequested(object? sender, Guid candleId)
