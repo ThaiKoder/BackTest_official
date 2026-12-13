@@ -118,7 +118,19 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.Sequence = result.Sequence;
         PreviewStatus.Text = $"Prévisualisation · {result.Message}" +
             (_presets.Conditions.Children.IsEmpty ? " · directions seules" : "");
-        ToolTip.SetTip(PreviewStatus, PreviewStatus.Text);
+        // Keep exact subpixel changes inspectable without altering the shared scale.
+        var details = Sequence.Candles.Zip(_configured.Candles)
+            .Where(pair => pair.First != pair.Second || pair.First.FilterReferences?.Count > 0)
+            .Reverse().Take(8).Select(pair =>
+            {
+                var c = pair.First;
+                decimal bodyLow = Math.Min(c.Open, c.Close);
+                decimal bodyHigh = Math.Max(c.Open, c.Close);
+                decimal shift = bodyLow - Math.Min(pair.Second.Open, pair.Second.Close);
+                return $"{c.ReferenceLabel} · ΔY {shift:G29} · H {c.High:G29} · L {c.Low:G29}\n" +
+                    $"Corps {bodyHigh - bodyLow:G29} · Mèche haute {c.High - bodyHigh:G29} · Mèche basse {bodyLow - c.Low:G29}";
+            });
+        ToolTip.SetTip(PreviewStatus, string.Join("\n", details.Prepend(PreviewStatus.Text)));
     }
 
     private async void CurrentCandle_SettingsRequested(object? sender, Guid candleId)

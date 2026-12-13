@@ -16,7 +16,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
     internal const double BodyWidth = 24;
     internal const double HitRadius = 8;
     private const double PlotTop = 26;
-    private const double PlotHeight = 116;
+    internal const double PlotHeight = 116;
     private const double AnnotationMargin = 6;
     private const string PresetId = "source.candle.sequence";
 

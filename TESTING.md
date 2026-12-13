@@ -106,6 +106,15 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Ces tests nécessitent la bibliothèque native Z3 (testée sur Windows x64).
   Restaurer les dépendances avec `dotnet restore TestUnit_DatasetTool/DatasetToolTest.csproj`
   avant une première exécution avec `--no-restore`.
+- `PriceActionDeltaTests` complète `PriceActionGeometryTests` et
+  `PriceActionRuleTests` pour les 22 cas de la spécification Delta (§34).
+  Vérifier la translation exacte, les variations indépendantes, les proportions,
+  les orientations, les écarts imposés et la stabilité après recalcul et zoom.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionDeltaTests|FullyQualifiedName~PriceActionGeometryTests|FullyQualifiedName~PriceActionRuleTests"`.
+  Pour la recette visuelle, comparer trois bougies Bullish avant et après
+  `High(N) < High(N-1)`, puis vérifier l'inclusion, l'englobement, le gap,
+  le Doji et le retour à la référence à la suppression. Le mode de test
+  headless standard ne valide pas les pixels. Utiliser un rendu Skia effectif.
 - `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
   onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,

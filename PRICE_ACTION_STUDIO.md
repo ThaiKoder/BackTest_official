@@ -155,11 +155,34 @@ utilise une échelle commune. Les comparaisons priment sur l'alignement vertical
 initial. La suppression des filtres rétablit les prix configurés, en tenant
 compte des directions. Aucune donnée de marché n'est utilisée.
 
-Si les conditions sont fausses, le solveur Z3 cherche simultanément des prix
-physiquement valides. Il privilégie un écart visible pour les inégalités
-strictes (jusqu'à deux unités), puis minimise la somme des écarts absolus
-aux prix configurés. Le moteur décimal vérifie à nouveau toutes les conditions
-avant d'afficher **Vrai · géométrie adaptée**.
+Le solveur Z3 conserve la référence lorsqu'elle convient et reste lisible.
+Il repart à chaque application des prix configurés. Les quatre deltas en
+unités de prix sont le déplacement de la base du corps et les variations de
+longueur du corps et des deux mèches. Le sommet du corps est sa base plus sa
+longueur. High ajoute la mèche haute au sommet, Low retire la mèche basse
+à la base. Open et Close suivent la direction. Both conserve l'orientation
+de référence de préférence et autorise son inversion si nécessaire.
+
+Le solveur minimise d'abord les changements de forme rapportés au range de
+référence (avec la marge comme plancher de normalisation). Une translation
+pure ne coûte rien à ce niveau. Réduire une dimension coûte cinq fois plus
+que l'agrandir à amplitude égale. Ce rapport favorise encore la croissance
+si une mèche doit suivre un corps agrandi, sans imposer des mèches énormes
+pour un Doji. À coût égal, le solveur préserve les proportions, puis limite
+les déplacements en favorisant la bougie éditée et le réancrage de celle
+qui grandit. Le moteur décimal vérifie le résultat global avant affichage.
+
+Pour les différences strictes, la cible commune est de 6 pixels logiques
+à 100 %, soit quatre épaisseurs de trait de 1,5 pixel. Le calcul utilise
+l'amplitude de référence sur 116 pixels et arrondit au prix entier supérieur
+(6 unités sur le domaine 0–100). Un facteur multiplicatif inférieur à un
+peut réduire la cible dans les unités de la formule. Si une cible est
+incompatible, les marges deviennent facultatives. Si la recherche de
+visibilité fait plus que doubler le range de référence (au minimum la
+marge), le solveur réessaie sans cette préférence. Ces objectifs n'ajoutent
+aucune condition de détection. Zoom et déplacement ne relancent aucun calcul.
+Pour une différence très fine, survoler le résultat en bas du graphique
+pour lire les valeurs et ΔY des huit dernières bougies modifiées ou filtrées.
 
 - **Contradiction** indique une incompatibilité démontrée par le solveur.
 - **Non résolu** conserve les prix configurés si la recherche est incomplète
