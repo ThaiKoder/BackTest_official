@@ -81,7 +81,10 @@ public sealed class PriceActionRuleTests
             Assert.Contains(Find<TextBlock>(), t => t.Text == "Prévisualisation · Faux");
             Press("Appliquer");
             var status = builder.FindControl<TextBlock>("PreviewStatus")!;
-            Assert.Equal("Prévisualisation · Faux", status.Text);
+            Assert.Equal("Prévisualisation · Vrai · géométrie adaptée", status.Text);
+            var solved = builder.Sequence.Candles.Single(c => c.BarsAgo == 1);
+            Assert.True(solved.Close <= solved.Open);
+            Assert.True(Math.Abs(solved.Close - builder.Sequence.Candles.Single(c => c.BarsAgo == 2).Open) > 0.2m);
             var id = builder.Sequence.Candles.Single(c => c.BarsAgo == 1).Id;
             builder.SetDirection(id, CandleDirectionConstraint.Bearish);
             Assert.Equal("Prévisualisation · Vrai", status.Text);
@@ -98,6 +101,18 @@ public sealed class PriceActionRuleTests
             Press("Supprimer");
             Press("Annuler");
             Assert.Equal(2, builder.Sequence.Candles.Single(c => c.BarsAgo == 1).FilterReferences!.Count);
+            builder.SetDirection(id, CandleDirectionConstraint.Both);
+            Assert.Contains("adaptée", status.Text);
+            Click(builder.FindControl<Button>("ConditionsButton")!);
+            dialog = Assert.IsType<PatternRuleWindow>(Assert.Single(window.OwnedWindows));
+            Press("Supprimer");
+            Press("Supprimer");
+            Press("Appliquer");
+            Assert.Contains("directions seules", status.Text);
+            Assert.All(builder.Sequence.Candles, c => Assert.Empty(c.FilterReferences!));
+            var restored = builder.Sequence.Candles.Single(c => c.Id == id);
+            // Both keeps the last configured body orientation after Bearish.
+            Assert.Equal((55m, 70m, 30m, 45m), (restored.Open, restored.High, restored.Low, restored.Close));
         }
         finally
         {

@@ -99,6 +99,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   les références relatives et globales, les sept comparateurs, les groupes,
   les erreurs numériques et les données manquantes. `PriceActionRuleTests`
   vérifie aussi le résultat affiché après changement de direction.
+- `PriceActionGeometryTests` vérifie les contraintes simultanées du corps et des
+  mèches, les bougies historiques, les directions, OR, les intervalles étroits,
+  les contradictions et les limites du solveur. `PriceActionRuleTests` vérifie
+  aussi l'adaptation et le retour aux valeurs configurées après suppression.
+  Ces tests nécessitent la bibliothèque native Z3 (testée sur Windows x64).
+  Restaurer les dépendances avec `dotnet restore TestUnit_DatasetTool/DatasetToolTest.csproj`
+  avant une première exécution avec `--no-restore`.
 - `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
   onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,

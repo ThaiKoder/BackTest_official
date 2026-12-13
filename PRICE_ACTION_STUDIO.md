@@ -145,8 +145,30 @@ signale par exemple une division par zéro. **Indisponible** indique un manque
 d'historique, y compris dans un preset imbriqué. Une moyenne inclut la bougie
 d'entrée puis les précédentes. Ainsi, ATR sur 14 périodes nécessite 15 bougies
 pour accéder à la clôture précédente du plus ancien TrueRange. Les erreurs
-restent visibles même dans un groupe OR déjà satisfait. Cette évaluation
-ne déplace pas les bougies et n'utilise aucune donnée de marché.
+restent visibles même dans un groupe OR déjà satisfait.
+
+### Adaptation automatique de la géométrie
+
+Après application, le Pattern Builder conserve les prix configurés dans
+**Paramètres** et adapte uniquement les OHLC de prévisualisation. Le graphique
+utilise une échelle commune. Les comparaisons priment sur l'alignement vertical
+initial. La suppression des filtres rétablit les prix configurés, en tenant
+compte des directions. Aucune donnée de marché n'est utilisée.
+
+Si les conditions sont fausses, le solveur Z3 cherche simultanément des prix
+physiquement valides. Il privilégie un écart visible pour les inégalités
+strictes (jusqu'à deux unités), puis minimise la somme des écarts absolus
+aux prix configurés. Le moteur décimal vérifie à nouveau toutes les conditions
+avant d'afficher **Vrai · géométrie adaptée**.
+
+- **Contradiction** indique une incompatibilité démontrée par le solveur.
+- **Non résolu** conserve les prix configurés si la recherche est incomplète
+  (500 ms par tentative) ou si l'arrondi décimal empêche la validation.
+  Les divisions par une expression variable sont recherchées à dénominateur
+  constant, fixé à sa valeur initiale. Un échec dans ce cas reste non résolu.
+- **Résolution non prise en charge** indique notamment un produit de deux
+  expressions variables. Une formule déjà satisfaite reste utilisable.
+  La résolution dépend de la bibliothèque native Microsoft.Z3.
 
 ## Séquence de bougies conditionnelles — phase graphique 1
 
