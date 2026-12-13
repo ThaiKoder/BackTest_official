@@ -86,7 +86,7 @@ public sealed class PriceActionRuleTests
             Assert.True(solved.Close <= solved.Open);
             Assert.True(Math.Abs(solved.Close - builder.Sequence.Candles.Single(c => c.BarsAgo == 2).Open) > 0.2m);
             var id = builder.Sequence.Candles.Single(c => c.BarsAgo == 1).Id;
-            builder.SetDirection(id, CandleDirectionConstraint.Bearish);
+            builder.ApplySettings(builder.ConfiguredCandle(id) with { Direction = CandleDirectionConstraint.Bearish });
             Assert.Equal("Prévisualisation · Vrai", status.Text);
             Assert.Equal(2, builder.Sequence.Candles.Single(c => c.BarsAgo == 1).FilterReferences!.Count);
             builder.Test_SetPreviousCandleCount(1);
@@ -101,7 +101,7 @@ public sealed class PriceActionRuleTests
             Press("Supprimer");
             Press("Annuler");
             Assert.Equal(2, builder.Sequence.Candles.Single(c => c.BarsAgo == 1).FilterReferences!.Count);
-            builder.SetDirection(id, CandleDirectionConstraint.Both);
+            builder.ApplySettings(builder.ConfiguredCandle(id) with { Direction = CandleDirectionConstraint.Both });
             Assert.Contains("adaptée", status.Text);
             Click(builder.FindControl<Button>("ConditionsButton")!);
             dialog = Assert.IsType<PatternRuleWindow>(Assert.Single(window.OwnedWindows));

@@ -208,7 +208,7 @@ public sealed class PriceActionPatternBuilderTests
             .Single();
         Guid middleId = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 1).Id;
 
-        builder.SetDirection(middleId, CandleDirectionConstraint.Bullish);
+        builder.ApplySettings(builder.ConfiguredCandle(middleId) with { Direction = CandleDirectionConstraint.Bullish });
         CandlePreviewConfiguration oldest = builder.Sequence.Candles.Single(candle =>
             candle.BarsAgo == 2);
         CandlePreviewConfiguration bullish = builder.Sequence.Candles.Single(candle =>
@@ -234,7 +234,7 @@ public sealed class PriceActionPatternBuilderTests
         Assert.Equal("N - 1", bullishAnnotation.Label);
         Assert.False(bullishAnnotation.IsAbove);
 
-        builder.SetDirection(middleId, CandleDirectionConstraint.Bearish);
+        builder.ApplySettings(builder.ConfiguredCandle(middleId) with { Direction = CandleDirectionConstraint.Bearish });
         CandlePreviewConfiguration bearish = builder.Sequence.Candles.Single(candle =>
             candle.BarsAgo == 1);
         current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
@@ -251,7 +251,7 @@ public sealed class PriceActionPatternBuilderTests
         Assert.Equal(middleGeometry.HighY, currentGeometry.HighY, precision: 6);
         Assert.True(Assert.Single(candleControl.Test_Annotations).IsAbove);
 
-        builder.SetDirection(middleId, CandleDirectionConstraint.Both);
+        builder.ApplySettings(builder.ConfiguredCandle(middleId) with { Direction = CandleDirectionConstraint.Both });
         CandlePreviewConfiguration restored = builder.Sequence.Candles.Single(candle =>
             candle.BarsAgo == 1);
         current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
@@ -344,7 +344,7 @@ public sealed class PriceActionPatternBuilderTests
                 (CandleDirectionConstraint.Bearish, CandleCharacteristic.Open, CandleCharacteristic.Close)
             })
             {
-                builder.SetDirection(id, mode);
+                builder.ApplySettings(builder.ConfiguredCandle(id) with { Direction = mode });
                 Dispatcher.UIThread.RunJobs();
                 var candle = builder.Sequence.Candles[1];
                 var g = control.Test_Geometries[1];

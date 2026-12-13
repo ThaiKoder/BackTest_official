@@ -113,7 +113,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   des identifiants et références temporelles lors des redimensionnements. Ils
   couvrent aussi les modes Both/Bullish/Bearish, leurs couleurs et invariants
   OHLC, le reflow vertical déterministe, le retour à Both, les annotations et la
-  sélection de la direction dans les paramètres de la bougie ciblée. Les tests de
+  sélection de la direction dans les paramètres de la bougie ciblée. Les tests
+  de direction et de géométrie appliquent les mêmes paramètres que la fenêtre,
+  en conservant les prix configurés avant adaptation. Les tests de
   pointeur vérifient les quatre zones après zoom et déplacement, la référence
   affichée, les événements et les candidats superposés d'une bougie plate.
   Le test Avalonia `SettingsValidateApplyAndCancelForTheClickedCandle` vérifie

@@ -73,16 +73,17 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         ShowNavigationHint();
     }
 
-    internal void SetDirection(Guid candleId, CandleDirectionConstraint direction)
-    {
-        CandlePreviewConfiguration candle = _configured.Candles.Single(item =>
-            item.Id == candleId);
-        ApplySettings(candle with { Direction = direction });
-    }
+    internal CandlePreviewConfiguration ConfiguredCandle(Guid candleId) =>
+        _configured.Candles.Single(item => item.Id == candleId);
 
-    private void ApplySettings(CandlePreviewConfiguration candle)
+    internal void ApplySettings(CandlePreviewConfiguration candle, PatternRule? draft = null)
     {
         _configured = _configured.UpdateCandle(candle);
+        if (draft != null && !ReferenceEquals(draft, _presets.Conditions))
+        {
+            ApplyConditions(draft);
+            return;
+        }
         UpdatePreview();
         ShowNavigationHint();
     }
@@ -127,7 +128,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             return;
         }
 
-        CandlePreviewConfiguration candle = _configured.Candles.Single(item => item.Id == candleId);
+        CandlePreviewConfiguration candle = ConfiguredCandle(candleId);
         var dialog = new CandlePreviewSettingsWindow(candle, patternBuilder: true);
         var draft = _presets.Conditions;
         void AddAction(string label, bool create)
@@ -146,10 +147,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         AddAction("Conditions du pattern", false);
         if (await dialog.ShowDialog<CandlePreviewConfiguration?>(owner) is { } updated)
         {
-            _configured = _configured.UpdateCandle(updated with { FilterReferences = candle.FilterReferences });
-            if (ReferenceEquals(draft, _presets.Conditions)) UpdatePreview();
-            else ApplyConditions(draft);
-            ShowNavigationHint();
+            ApplySettings(updated with { FilterReferences = candle.FilterReferences }, draft);
         }
     }
 
