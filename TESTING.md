@@ -93,7 +93,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,
   menu contextuel de `N`, validation de `X`, création de `N - X` et conservation
-  des identifiants et références temporelles lors des redimensionnements.
+  des identifiants et références temporelles lors des redimensionnements. Ils
+  couvrent aussi les modes Both/Bullish/Bearish, leurs couleurs et invariants
+  OHLC, le reflow vertical déterministe, le retour à Both, les annotations et la
+  sélection de la direction depuis le menu de la bougie ciblée.
 - `PriceActionBuilderPhaseTests` couvre aussi la bibliothèque de presets
   mathématiques nommés : création, renommage, duplication de la connexion
   d'expression et refus de suppression tant qu'un consommateur existe.

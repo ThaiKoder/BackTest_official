@@ -5,6 +5,7 @@ using Avalonia.Media;
 using BacktestApp.Views;
 using MarketData.Core.PriceAction;
 using System;
+using System.Linq;
 
 namespace BacktestApp.Controls;
 
@@ -28,8 +29,10 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         InitializeComponent();
         CurrentCandle.Sequence = CandleSequencePreview.Create(previousCandleCount: 0);
         CurrentCandle.IsInteractionEnabled = true;
+        CurrentCandle.IsDirectionMenuEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
         CurrentCandle.IsSettingsMenuEnabled = false;
+        CurrentCandle.DirectionRequested += CurrentCandle_DirectionRequested;
         CurrentCandle.PreviousCandleCountRequested += CurrentCandle_PreviousCandleCountRequested;
         UpdateZoom();
     }
@@ -42,6 +45,34 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     internal void Test_SetPreviousCandleCount(int count) =>
         CurrentCandle.Sequence = CurrentCandle.Sequence.Resize(count);
+
+    internal void Test_SetDirection(Guid candleId, CandleDirectionConstraint direction)
+    {
+        CandlePreviewConfiguration candle = CurrentCandle.Sequence.Candles.Single(item =>
+            item.Id == candleId);
+        CurrentCandle.Sequence = CurrentCandle.Sequence.UpdateCandle(candle with
+        {
+            Direction = direction
+        });
+    }
+
+    private async void CurrentCandle_DirectionRequested(object? sender, Guid candleId)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        CandlePreviewConfiguration candle = CurrentCandle.Sequence.Candles.Single(item =>
+            item.Id == candleId);
+        var dialog = new CandleDirectionWindow(candle);
+        CandleDirectionConstraint? direction =
+            await dialog.ShowDialog<CandleDirectionConstraint?>(owner);
+        if (direction is CandleDirectionConstraint value)
+        {
+            Test_SetDirection(candleId, value);
+        }
+    }
 
     private async void CurrentCandle_PreviousCandleCountRequested(object? sender, EventArgs e)
     {

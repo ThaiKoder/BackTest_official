@@ -67,8 +67,21 @@ Un clic droit sur `N` propose **Nombre de bougies précédentes…**. La valeur
 entière `X >= 0` ajoute `N - X` à gauche jusqu'à `N - 1`, ou retire les bougies
 historiques excédentaires. Les bougies conservées gardent leur identifiant et
 leur `BarsAgo` ; `N` reste obligatoire et à droite. Cette action n'est pas
-proposée sur les bougies historiques. Les directions configurables, paramètres
-individuels et interactions OHLC restent réservés aux étapes suivantes.
+proposée sur les bougies historiques.
+
+Chaque bougie propose également **Direction…**. Le mode **Both** conserve la
+couleur bleue et n'impose aucune direction réelle. **Bullish** impose
+`Close > Open` et utilise la couleur positive du graphique ; **Bearish** impose
+`Close < Open` et utilise sa couleur négative. En l'absence de géométrie
+explicitement configurée, chaque changement recalcule les positions depuis
+l'ancre historique la plus ancienne avec un pas constant, sans accumuler les
+décalages au fil des modifications. Une bougie suivante en mode Both s'aligne
+sur la précédente.
+
+Une bougie dont la direction diffère de Both affiche sa référence `N - X` :
+au-dessous en Bullish et au-dessus en Bearish. Le retour à Both restaure
+l'alignement par défaut et retire cette annotation. La fenêtre complète de
+paramètres et les interactions OHLC restent réservées aux étapes suivantes.
 
 ## Séquence de bougies conditionnelles — phase graphique 1
 

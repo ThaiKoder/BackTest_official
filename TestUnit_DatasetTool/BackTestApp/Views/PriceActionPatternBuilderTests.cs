@@ -128,8 +128,9 @@ public sealed class PriceActionPatternBuilderTests
 
             manager.MouseDown(body, MouseButton.Right, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            MenuItem countItem = Assert.IsType<MenuItem>(
-                Assert.Single(candleControl.ContextMenu!.Items));
+            MenuItem countItem = candleControl.ContextMenu!.Items
+                .OfType<MenuItem>()
+                .Single(item => Equals(item.Header, "Nombre de bougies précédentes…"));
             Assert.Equal("Nombre de bougies précédentes…", countItem.Header);
             countItem.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
             Dispatcher.UIThread.RunJobs();
@@ -169,7 +170,10 @@ public sealed class PriceActionPatternBuilderTests
             manager.MouseDown(historicalBody, MouseButton.Right, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.False(countItem.IsVisible);
-            Assert.False(candleControl.ContextMenu.IsOpen);
+            Assert.True(candleControl.ContextMenu.IsOpen);
+            Assert.Single(candleControl.ContextMenu.Items
+                .OfType<MenuItem>()
+                .Where(item => item.IsVisible));
         }
         finally
         {
@@ -190,4 +194,130 @@ public sealed class PriceActionPatternBuilderTests
 
         Assert.Null(dialog.Test_CreateResult());
     }
+
+    [AvaloniaFact]
+    public void DirectionModesUpdateColorPositionAndAnnotationsDeterministically()
+    {
+        var builder = new PriceActionPatternBuilderCanvas();
+        builder.Test_SetPreviousCandleCount(2);
+        PriceActionCandleSequenceControl candleControl = builder
+            .GetLogicalDescendants()
+            .OfType<PriceActionCandleSequenceControl>()
+            .Single();
+        Guid middleId = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 1).Id;
+
+        builder.Test_SetDirection(middleId, CandleDirectionConstraint.Bullish);
+        CandlePreviewConfiguration oldest = builder.Sequence.Candles.Single(candle =>
+            candle.BarsAgo == 2);
+        CandlePreviewConfiguration bullish = builder.Sequence.Candles.Single(candle =>
+            candle.BarsAgo == 1);
+        CandlePreviewConfiguration current = builder.Sequence.Candles.Single(candle =>
+            candle.BarsAgo == 0);
+        Assert.True(bullish.Close > bullish.Open);
+        Assert.Equal(CandleSequencePreview.DirectionStep,
+            Center(bullish) - Center(oldest));
+        Assert.Equal(Center(bullish), Center(current));
+        Assert.Equal(ChartPalette.Positive,
+            PriceActionCandleSequenceControl.Test_Color(bullish.Direction));
+        candleControl.Test_RebuildGeometry();
+        CandlePreviewGeometrySnapshot oldestGeometry = candleControl.Test_Geometries
+            .Single(geometry => geometry.BarsAgo == 2);
+        CandlePreviewGeometrySnapshot middleGeometry = candleControl.Test_Geometries
+            .Single(geometry => geometry.BarsAgo == 1);
+        CandlePreviewGeometrySnapshot currentGeometry = candleControl.Test_Geometries
+            .Single(geometry => geometry.BarsAgo == 0);
+        Assert.True(middleGeometry.HighY < oldestGeometry.HighY);
+        Assert.Equal(middleGeometry.HighY, currentGeometry.HighY, precision: 6);
+        var bullishAnnotation = Assert.Single(candleControl.Test_Annotations);
+        Assert.Equal("N - 1", bullishAnnotation.Label);
+        Assert.False(bullishAnnotation.IsAbove);
+
+        builder.Test_SetDirection(middleId, CandleDirectionConstraint.Bearish);
+        CandlePreviewConfiguration bearish = builder.Sequence.Candles.Single(candle =>
+            candle.BarsAgo == 1);
+        current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
+        Assert.True(bearish.Close < bearish.Open);
+        Assert.Equal(-CandleSequencePreview.DirectionStep,
+            Center(bearish) - Center(oldest));
+        Assert.Equal(Center(bearish), Center(current));
+        Assert.Equal(ChartPalette.Negative,
+            PriceActionCandleSequenceControl.Test_Color(bearish.Direction));
+        candleControl.Test_RebuildGeometry();
+        middleGeometry = candleControl.Test_Geometries.Single(geometry => geometry.BarsAgo == 1);
+        currentGeometry = candleControl.Test_Geometries.Single(geometry => geometry.BarsAgo == 0);
+        Assert.True(middleGeometry.HighY > oldestGeometry.HighY);
+        Assert.Equal(middleGeometry.HighY, currentGeometry.HighY, precision: 6);
+        Assert.True(Assert.Single(candleControl.Test_Annotations).IsAbove);
+
+        builder.Test_SetDirection(middleId, CandleDirectionConstraint.Both);
+        CandlePreviewConfiguration restored = builder.Sequence.Candles.Single(candle =>
+            candle.BarsAgo == 1);
+        current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
+        Assert.Equal(Center(oldest), Center(restored));
+        Assert.Equal(Center(restored), Center(current));
+        Assert.Equal(ChartPalette.Accent,
+            PriceActionCandleSequenceControl.Test_Color(restored.Direction));
+        candleControl.Test_RebuildGeometry();
+        Assert.Empty(candleControl.Test_Annotations);
+    }
+
+    [AvaloniaFact]
+    public void DirectionMenuAppliesTheSelectedModeToTheTargetCandle()
+    {
+        var manager = new PriceActionManagerWindow(new PriceActionConfigurationStore());
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            PriceActionPatternBuilderCanvas builder = manager
+                .FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
+            builder.Test_SetPreviousCandleCount(1);
+            PriceActionCandleSequenceControl candleControl = builder
+                .GetLogicalDescendants()
+                .OfType<PriceActionCandleSequenceControl>()
+                .Single();
+            candleControl.Test_RebuildGeometry();
+            CandlePreviewGeometrySnapshot historical = candleControl.Test_Geometries
+                .Single(geometry => geometry.BarsAgo == 1);
+            Point body = candleControl.TranslatePoint(
+                new Point(
+                    historical.CenterX,
+                    (historical.BodyTopY + historical.BodyBottomY) / 2),
+                manager)!.Value;
+
+            manager.MouseDown(body, MouseButton.Right, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            MenuItem directionItem = candleControl.ContextMenu!.Items
+                .OfType<MenuItem>()
+                .Single(item => Equals(item.Header, "Direction…"));
+            directionItem.RaiseEvent(
+                new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            CandleDirectionWindow dialog = Assert.IsType<CandleDirectionWindow>(
+                Assert.Single(manager.OwnedWindows));
+            Assert.Contains("N - 1", dialog.Title, StringComparison.Ordinal);
+            dialog.Test_SetDirection(CandleDirectionConstraint.Bearish);
+            Button apply = dialog.GetLogicalDescendants().OfType<Button>()
+                .Single(button => Equals(button.Content, "Appliquer"));
+            apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            CandlePreviewConfiguration updated = builder.Sequence.Candles.Single(candle =>
+                candle.BarsAgo == 1);
+            Assert.Equal(CandleDirectionConstraint.Bearish, updated.Direction);
+            Assert.True(updated.Close < updated.Open);
+        }
+        finally
+        {
+            foreach (Window child in manager.OwnedWindows.ToArray())
+            {
+                child.Close();
+            }
+            manager.Close();
+        }
+    }
+
+    private static decimal Center(CandlePreviewConfiguration candle) =>
+        (candle.High + candle.Low) / 2m;
 }
