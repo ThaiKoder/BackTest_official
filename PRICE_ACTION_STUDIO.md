@@ -96,6 +96,24 @@ mettre à jour la séquence. « Annuler » conserve la séquence initiale.
 Seule N permet de modifier
 le nombre de bougies précédentes. Un clic droit dans le vide reste sans effet.
 
+### Évaluation ponctuelle sur le graphique principal (§56)
+
+Dans **Pattern Builder**, cliquez sur **Évaluer sur le graphique** pour tester
+la configuration en cours, même sans l’enregistrer. N désigne la dernière bougie
+disponible dans le tampon du graphique principal, limitée par le curseur du
+replay. Le survol et le déplacement de la vue ne sélectionnent pas N.
+Le résultat indique l’heure d’ouverture UTC et les prix OHLC du marché.
+Relancez le test après un changement de période ou une avancée du replay.
+Une modification du pattern efface le précédent résultat.
+
+Les directions, comparaisons, groupes et presets utilisent les prix du graphique
+à leur échelle réelle. La prévisualisation reste indépendante. Les moyennes
+peuvent lire au-delà de X dans l’historique chargé. Une bougie en formation
+utilise uniquement les intervalles sources terminés. Si la coupure traverse
+un intervalle source ou si des données manquent, le test indique **Indisponible**.
+**Invalide** signale une erreur de calcul ou des OHLC incohérents.
+**Faux** signifie que les conditions évaluées ne sont pas satisfaites.
+
 ### Gestion des patterns (§42 à §44)
 
 Saisissez un nom puis cliquez sur **Enregistrer**. Modifier le nom puis

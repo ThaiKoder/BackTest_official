@@ -120,8 +120,30 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         ShowNavigationHint();
     }
 
+    internal Func<CandleChartControl?>? MarketChart { get; set; }
+
+    private void EvaluateMarket_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (MarketChart?.Invoke() is not { } chart)
+        {
+            MarketStatus.Text = "Indisponible · Aucun graphique principal.";
+            return;
+        }
+        var (current, result) = chart.EvaluateDisplayedPattern(_configured, _presets);
+        if (current is not { } candle)
+        {
+            MarketStatus.Text = result.Label;
+            return;
+        }
+        var time = DateTimeOffset.FromUnixTimeMilliseconds(candle.TimestampNanoseconds / 1_000_000);
+        string state = candle.IsClosed ? "" : " (partielle)";
+        MarketStatus.Text = $"Test ponctuel · N {time:yyyy-MM-dd HH:mm:ss} UTC{state} · {result.Label}\n" +
+            $"O {candle.Open}   H {candle.High}   L {candle.Low}   C {candle.Close}";
+    }
+
     private void UpdatePreview()
     {
+        MarketStatus.Text = "";
         var result = PatternGeometrySolver.Solve(_configured, _presets);
         CurrentCandle.Sequence = result.Sequence;
         PreviewStatus.Text = $"Prévisualisation · {result.Message}" +

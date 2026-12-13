@@ -115,6 +115,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `High(N) < High(N-1)`, puis vérifier l'inclusion, l'englobement, le gap,
   le Doji et le retour à la référence à la suppression. Le mode de test
   headless standard ne valide pas les pixels. Utiliser un rendu Skia effectif.
+- §56 — `PriceActionPreviewTests` et `CandleChartNavigationTests` vérifient
+  les prix réels, les références relatives, les directions, l’ATR, le bouton
+  du Pattern Builder et les coupures de replay sur des fichiers temporaires.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionMarket|FullyQualifiedName~MarketPriceAction"`.
 - `PriceActionReferenceTests` couvre le §45 avec les douze exemples des §60 à §71.
   Le test applique les expressions au Pattern Builder, réévalue les conditions
   et vérifie sur une échelle commune les quatre coordonnées de chaque bougie.

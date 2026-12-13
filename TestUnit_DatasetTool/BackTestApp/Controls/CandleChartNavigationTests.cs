@@ -8,12 +8,91 @@ using BacktestApp.Controls;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
 using MarketData.Core;
+using MarketData.Core.PriceAction;
 
 namespace DatasetToolTest.BackTestApp.Controls;
 
 [Collection(CandleChartTestCollection.Name)]
 public sealed class CandleChartNavigationTests
 {
+    [AvaloniaFact]
+    public void PriceActionMarketButtonUsesReplayBoundaryAndKeepsPreviewUnchanged()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        var all = chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[4].Ts, 60));
+        var library = new PatternPresetLibrary();
+        var sequence = CandleSequencePreview.Create(4);
+        var (current, result) = chart.EvaluateDisplayedPattern(sequence, library);
+        Assert.True(result.Value);
+        Assert.Equal(all[4].Ts, current!.Value.TimestampNanoseconds);
+        Assert.Equal(all[4].C / (decimal)MarketDataFormat.FixedPointScale, current.Value.Close);
+        Assert.True(chart.EvaluateDisplayedPattern(CandleSequencePreview.Create(5), library).Result.Missing);
+
+        var builder = new PriceActionPatternBuilderCanvas { MarketChart = () => chart };
+        var window = new Window { Content = builder, Width = 900, Height = 600 };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var preview = builder.Sequence;
+            var button = builder.FindControl<Button>("EvaluateMarketButton")!;
+            var status = builder.FindControl<TextBlock>("MarketStatus")!;
+            void TestMarket() => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(button.IsEffectivelyVisible);
+            TestMarket();
+            Assert.Contains("00:04:00 UTC · Vrai", status.Text);
+            Assert.Same(preview, builder.Sequence);
+            builder.Test_SetPreviousCandleCount(5);
+            Assert.Empty(status.Text!);
+            TestMarket();
+            Assert.Contains("Indisponible", status.Text);
+            chart.Test_SetReplayCutoff(CandleEnd(all[5].Ts, 60));
+            TestMarket();
+            Assert.Contains("00:05:00 UTC · Vrai", status.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void PriceActionMarketNeverFallsBackToTheFullCandleInsideReplay()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        var all = chart.Test_GetRingCandles();
+        chart.Test_SetReplayCutoff(all[4].Ts + MarketDataFormat.NanosecondsPerSecond);
+        var (current, result) = chart.EvaluateDisplayedPattern(CandleSequencePreview.Create(0), new());
+        Assert.Null(current);
+        Assert.True(result.Missing);
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        Assert.True(chart.EvaluateDisplayedPattern(CandleSequencePreview.Create(0), new()).Result.Missing);
+    }
+
+    [Fact]
+    public void PriceActionMarketUsesOnlyCompletedMinutesOfTheFormingFiveMinuteBar()
+    {
+        using var data = CreateReplayDataset();
+        string cacheRoot = data.PathFor("timeframes");
+        BinaryTimeframeConverter.Convert(data.DirectoryPath, cacheRoot, [5]);
+        using var chart = CreateChart(data);
+        Assert.True(chart.SwitchTimeframe(Path.Combine(cacheRoot, "5m"), "5m"));
+        var full = chart.Test_GetRingCandles()[1];
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(full.Ts, 60));
+        var sequence = CandleSequencePreview.Create(1);
+        var rule = new PatternRule(Guid.NewGuid(), new(sequence.Candles.Last().Id,
+            new(PatternTermKind.Close), "<", new(PatternTermKind.Constant, Value: 0.0000016m)), []);
+        var library = new PatternPresetLibrary { Conditions = PatternRule.Group([rule]) };
+        var (partial, result) = chart.EvaluateDisplayedPattern(sequence, library);
+        Assert.True(result.Value);
+        Assert.False(partial!.Value.IsClosed);
+        Assert.Equal(0.00000154m, partial.Value.Close);
+        Assert.True(chart.StepReplay(1));
+        Assert.False(chart.EvaluateDisplayedPattern(sequence, library).Result.Value);
+    }
+
     [Fact]
     public void ChartReplayState_Hides_Timestamps_After_The_Active_Cutoff()
     {

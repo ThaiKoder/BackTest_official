@@ -1072,6 +1072,8 @@ namespace BacktestApp.Views
                 _priceActionConfigurations,
                 () => _priceActionRuntime.Preview,
                 _priceActionPersistence);
+            _priceActionManager.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!
+                .MarketChart = () => _chart;
             _priceActionManager.WorkspaceSaved += workspace =>
             {
                 _activePriceActionWorkspaceId = workspace.Id;

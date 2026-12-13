@@ -10,6 +10,7 @@ using System.Linq;
 using BacktestApp.Indicators;
 using Avalonia.Media;
 using MarketData.Core;
+using MarketData.Core.PriceAction;
 using static BacktestApp.Controls.DebugMessage;
 
 
@@ -226,6 +227,32 @@ public sealed partial class CandleChartControl : Control, IDisposable
 
     private int GetLastDisplayedCandleIndex()
         => _replayState.FindLastIncludedIndex(_ringCount, RingTsAtLogical);
+
+    internal (PriceActionCandle? Current, PatternResult<bool> Result) EvaluateDisplayedPattern(
+        CandleSequencePreview configuration, PatternPresetLibrary library)
+    {
+        int last = GetLastDisplayedCandleIndex();
+        if (last < 0) return (null, new(null, "Aucune bougie affichée.", true));
+
+        // A replay cutoff inside N must never expose the complete bar stored in the ring.
+        long elapsed = _replayState.VisibleThroughTimestampNs is long cutoff
+            ? cutoff - GetTs(last) : long.MaxValue;
+        bool partial = elapsed < GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond - 1;
+        long sourceInterval = _replayTimeline.SourceIntervalSeconds * MarketDataFormat.NanosecondsPerSecond;
+        if (partial && (sourceInterval <= 0 || (elapsed + 1) % sourceInterval != 0 ||
+            !TryGetPartialReplayCandle(last, out _)))
+            return (null, new(null, "Bougie partielle indisponible en replay.", true));
+
+        PriceActionCandle Read(int offset)
+        {
+            int i = last - offset;
+            const decimal scale = MarketDataFormat.FixedPointScale;
+            return new(GetTs(i), GetO(i) / scale, GetH(i) / scale, GetL(i) / scale,
+                GetC(i) / scale, GetV(i), offset != 0 || !partial);
+        }
+
+        return (Read(0), PatternPreviewEvaluator.EvaluateMarket(configuration, library, last + 1, Read));
+    }
 
     internal bool TryGetLastDisplayedStrategyContext(
         out StrategyEvaluationContext context)

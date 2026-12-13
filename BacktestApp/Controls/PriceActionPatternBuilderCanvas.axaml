@@ -73,10 +73,18 @@
         </Canvas>
       </ScrollViewer>
     </Border>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="8,6,8,2">
-      <TextBlock x:Name="PreviewStatus" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-      <TextBlock x:Name="PatternMessage" Grid.Column="1" Margin="8,0,0,0"
-                 MaxWidth="260" TextTrimming="CharacterEllipsis" />
-    </Grid>
+    <StackPanel Grid.Row="2" Margin="8,6,8,2" Spacing="4">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="PreviewStatus" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="PatternMessage" Grid.Column="1" Margin="8,0,0,0"
+                   MaxWidth="260" TextTrimming="CharacterEllipsis" />
+      </Grid>
+      <Grid ColumnDefinitions="Auto,*">
+        <Button x:Name="EvaluateMarketButton" Content="Évaluer sur le graphique"
+                Click="EvaluateMarket_Click" ToolTip.Tip="Tester le pattern sur la dernière bougie affichée du graphique principal" />
+        <TextBlock x:Name="MarketStatus" Grid.Column="1" Margin="8,0,0,0"
+                   VerticalAlignment="Center" TextWrapping="Wrap" />
+      </Grid>
+    </StackPanel>
   </Grid>
 </UserControl>

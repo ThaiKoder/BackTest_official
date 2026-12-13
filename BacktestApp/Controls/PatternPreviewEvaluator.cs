@@ -18,10 +18,12 @@ internal readonly record struct PatternResult<T>(T? Value, string? Error = null,
     };
 }
 
-/// <summary>One calculation pass over the preview, independent of the Avalonia controls.</summary>
+/// <summary>One evaluation over preview or market prices, independent of the renderer.</summary>
 internal sealed class PatternPreviewEvaluator
 {
-    private readonly Dictionary<int, CandlePreviewConfiguration> _candles;
+    private readonly Func<int, PriceActionCandle> _read;
+    private readonly int _available;
+    private readonly Dictionary<int, CandlePreviewConfiguration> _configuration;
     private readonly Dictionary<Guid, int> _positions;
     private readonly Dictionary<Guid, PatternPreset> _presets;
     private readonly Dictionary<(Guid Id, int Position), decimal> _cache = new();
@@ -32,11 +34,38 @@ internal sealed class PatternPreviewEvaluator
     private readonly Dictionary<Guid, PatternResult<bool>> _results = new();
 
     internal PatternPreviewEvaluator(CandleSequencePreview sequence, PatternPresetLibrary library)
+        : this(sequence, library, sequence.Candles.Count, null) { }
+
+    private PatternPreviewEvaluator(CandleSequencePreview sequence, PatternPresetLibrary library,
+        int available, Func<int, PriceActionCandle>? market)
     {
         _valid = sequence.IsValid && sequence.Candles.DistinctBy(c => c.Id).Count() == sequence.Candles.Count;
-        _candles = _valid ? sequence.Candles.ToDictionary(c => c.BarsAgo) : [];
+        _configuration = _valid ? sequence.Candles.ToDictionary(c => c.BarsAgo) : [];
+        _available = available;
+        _read = market ?? Preview;
         _positions = _valid ? sequence.Candles.ToDictionary(c => c.Id, c => c.BarsAgo) : [];
         _presets = library.Items.ToDictionary(p => p.Id);
+    }
+
+    private PriceActionCandle Preview(int offset)
+    {
+        var c = _configuration[offset];
+        return new(0, c.Open, c.High, c.Low, c.Close, 0);
+    }
+
+    internal static PatternResult<bool> EvaluateMarket(CandleSequencePreview configuration,
+        PatternPresetLibrary library, int available, Func<int, PriceActionCandle> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var evaluator = new PatternPreviewEvaluator(configuration, library, available, read);
+        return evaluator.Evaluate(library.Conditions);
+    }
+
+    private PriceActionCandle Candle(int offset)
+    {
+        var candle = _read(offset);
+        if (!candle.IsValid) throw new InvalidOperationException($"OHLC invalides pour N − {offset}.");
+        return candle;
     }
 
     internal PatternResult<bool> ResultFor(Guid ruleId) => _results[ruleId];
@@ -47,12 +76,20 @@ internal sealed class PatternPreviewEvaluator
         var result = Visit(root);
         if (!_valid) return new(null, "Séquence OHLC invalide.");
         if (result.Value == null) return result;
-        bool directions = _candles.Values.All(c => c.Direction switch
+        if (_available < _configuration.Count)
+            return new(null, $"Historique insuffisant pour N − {_configuration.Count - 1}.", true);
+        bool directions = true;
+        foreach (var configured in _configuration.Values)
         {
-            CandleDirectionConstraint.Bullish => c.Close > c.Open,
-            CandleDirectionConstraint.Bearish => c.Close < c.Open,
-            _ => true
-        });
+            var candle = _read(configured.BarsAgo);
+            if (!candle.IsValid) return new(null, $"OHLC invalides pour {configured.ReferenceLabel}.");
+            directions &= configured.Direction switch
+            {
+                CandleDirectionConstraint.Bullish => candle.Close > candle.Open,
+                CandleDirectionConstraint.Bearish => candle.Close < candle.Open,
+                _ => true
+            };
+        }
         return new(result.Value.Value && directions);
     }
 
@@ -121,7 +158,7 @@ internal sealed class PatternPreviewEvaluator
 
     private int Position(long index)
     {
-        if (index < 0 || index >= _candles.Count)
+        if (index < 0 || index >= _available)
             throw new ArgumentOutOfRangeException(null, $"Historique insuffisant pour N − {index}.");
         return (int)index;
     }
@@ -136,10 +173,10 @@ internal sealed class PatternPreviewEvaluator
         int Index() => Position((term.FromN ? 0L : position) + term.Offset);
         return term.Kind switch
         {
-            Open => _candles[Index()].Open,
-            High => _candles[Index()].High,
-            Low => _candles[Index()].Low,
-            Close => _candles[Index()].Close,
+            Open => Candle(Index()).Open,
+            High => Candle(Index()).High,
+            Low => Candle(Index()).Low,
+            Close => Candle(Index()).Close,
             Constant or Parameter => term.Value,
             Percent => term.Value / 100m,
             Preset => Resolve(term.Reference, Index()),
@@ -162,7 +199,7 @@ internal sealed class PatternPreviewEvaluator
     {
         if (term.Right!.Kind is not (Constant or Parameter) || period < 1 || period != decimal.Truncate(period))
             throw new InvalidOperationException("Période invalide.");
-        if (period > _candles.Count - position)
+        if (period > _available - position)
             throw new ArgumentOutOfRangeException(null, $"Historique insuffisant pour {period} bougies.");
         // Nested moving averages revisit the same windows at different depths.
         if (!_means.TryGetValue(term, out var windows))

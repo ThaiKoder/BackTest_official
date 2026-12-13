@@ -18,6 +18,49 @@ public sealed class PriceActionPreviewTests
         new(Guid.NewGuid(), new(_sequence.Candles.Last().Id, left, op, right, tolerance), []);
 
     [Fact]
+    public void MarketPriceActionUsesActualDirectionsRelativeReferencesAndFreshPrices()
+    {
+        var sequence = CandleSequencePreview.Create(2);
+        var previous = sequence.Candles[1];
+        sequence = sequence.UpdateCandle(previous with { Direction = CandleDirectionConstraint.Bearish });
+        var relative = new PatternRule(Guid.NewGuid(), new(previous.Id,
+            new(Close, Offset: 1), ">", new(High, FromN: true)), []);
+        _library.Conditions = PatternRule.Group([relative with { Negated = true }]);
+        PriceActionCandle[] market = [new(3, 10, 15, 8, 12, 0), new(2, 20, 22, 16, 17, 0),
+            new(1, 13, 14, 11, 12, 0)];
+        PatternResult<bool> Evaluate() =>
+            PatternPreviewEvaluator.EvaluateMarket(sequence, _library, market.Length, i => market[i]);
+        Assert.True(Evaluate().Value);
+        market[2] = market[2] with { Close = 16, High = 16 };
+        Assert.False(Evaluate().Value);
+        market[2] = market[2] with { Close = 12 };
+        market[1] = market[1] with { Close = 21 };
+        Assert.False(Evaluate().Value);
+        market[1] = market[1] with { High = 19 };
+        Assert.Null(Evaluate().Value);
+        Assert.False(Evaluate().Missing);
+    }
+
+    [Fact]
+    public void MarketPriceActionAllowsAtrHistoryBeyondThePatternAndNeverNegatesMissingData()
+    {
+        var sequence = CandleSequencePreview.Create(0);
+        var rule = new PatternRule(Guid.NewGuid(), new(sequence.Candles.Single().Id,
+            Reference("ATR"), ">", new(Constant, Value: 4)), []);
+        _library.Conditions = PatternRule.Group([rule]) with { Negated = true };
+        PatternResult<bool> Evaluate(int available) =>
+            PatternPreviewEvaluator.EvaluateMarket(sequence, _library, available, i =>
+            {
+                Assert.InRange(i, 0, available - 1);
+                return new(100 - i, 101, 103, 99, 102, 0);
+            });
+        Assert.True(Evaluate(15).Value);
+        Assert.True(Evaluate(14).Missing);
+        Assert.Null(Evaluate(0).Value);
+        Assert.True(Evaluate(0).Missing);
+    }
+
+    [Fact]
     public void AllDefaultsEvaluateAndHistoryIncludesPreviousCloseForAtr()
     {
         var preview = new PatternPreviewEvaluator(_sequence, _library);
