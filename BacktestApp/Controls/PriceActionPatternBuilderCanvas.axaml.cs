@@ -122,6 +122,18 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     internal Func<CandleChartControl?>? MarketChart { get; set; }
 
+    private async void PatternHistory_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var history = MarketChart?.Invoke()?.CaptureClosedHistory();
+        if (history is not { Length: > 0 })
+        {
+            MarketStatus.Text = "Indisponible · Aucune bougie clôturée chargée.";
+            return;
+        }
+        await new PatternHistoryWindow(CapturePattern(), history).ShowDialog(owner);
+    }
+
     private void EvaluateMarket_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (MarketChart?.Invoke() is not { } chart)

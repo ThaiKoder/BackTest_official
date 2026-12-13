@@ -2,6 +2,7 @@ using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using static BacktestApp.Controls.PatternTermKind;
 
 namespace BacktestApp.Controls;
@@ -22,7 +23,7 @@ internal readonly record struct PatternResult<T>(T? Value, string? Error = null,
 internal sealed class PatternPreviewEvaluator
 {
     private readonly Func<int, PriceActionCandle> _read;
-    private readonly int _available;
+    private int _available;
     private readonly Dictionary<int, CandlePreviewConfiguration> _configuration;
     private readonly Dictionary<Guid, int> _positions;
     private readonly Dictionary<Guid, PatternPreset> _presets;
@@ -59,6 +60,28 @@ internal sealed class PatternPreviewEvaluator
         ArgumentNullException.ThrowIfNull(read);
         var evaluator = new PatternPreviewEvaluator(configuration, library, available, read);
         return evaluator.Evaluate(library.Conditions);
+    }
+
+    internal static PatternResult<bool>[] EvaluateHistory(CandleSequencePreview configuration,
+        PatternPresetLibrary library, IReadOnlyList<PriceActionCandle> history, CancellationToken token = default)
+    {
+        var results = new PatternResult<bool>[history.Count];
+        int n = 0;
+        var evaluator = new PatternPreviewEvaluator(configuration, library, 0, offset => history[n - offset]);
+        for (; n < history.Count; n++)
+        {
+            token.ThrowIfCancellationRequested();
+            // Equal timestamps are distinct chart entries. Their original order defines N - 1.
+            if (!history[n].IsClosed || (n > 0 && history[n].TimestampNanoseconds < history[n - 1].TimestampNanoseconds))
+                throw new ArgumentException("L’historique doit contenir des bougies clôturées par ordre chronologique.");
+
+            // Preset and average cache keys are relative to N, including references anchored at N.
+            evaluator._cache.Clear();
+            evaluator._means.Clear();
+            evaluator._available = n + 1;
+            results[n] = evaluator.Evaluate(library.Conditions);
+        }
+        return results;
     }
 
     private PriceActionCandle Candle(int offset)

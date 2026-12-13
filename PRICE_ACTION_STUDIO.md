@@ -114,6 +114,25 @@ un intervalle source ou si des données manquent, le test indique **Indisponible
 **Invalide** signale une erreur de calcul ou des OHLC incohérents.
 **Faux** signifie que les conditions évaluées ne sont pas satisfaites.
 
+### Détection historique (§57)
+
+Dans **Pattern Builder**, cliquez sur **Historique…** pour analyser le pattern
+courant, même sans l’enregistrer. La fenêtre indique la période UTC et le nombre
+de bougies clôturées chargées dans le graphique principal, préchargement inclus.
+En replay, la bougie en formation et les bougies futures sont exclues.
+La recherche se limite au tampon chargé. Elle ne parcourt pas les autres fichiers
+du jeu de données.
+
+Chaque bougie devient N à son tour. Le numéro commence à 1 pour la plus
+ancienne bougie chargée. Les bougies de même horodatage conservent leur ordre
+dans le graphique et sont évaluées séparément. Les premières lignes peuvent indiquer
+**Indisponible** si le pattern ou ses moyennes exigent davantage de recul.
+Le menu affiche les détections les plus récentes en premier, ou toutes les
+bougies si aucune ne correspond. Filtrez les résultats pour examiner les
+conditions fausses, les données manquantes ou les erreurs avec leurs prix OHLC.
+Fermer la fenêtre interrompt l’analyse en cours. Rouvrez-la pour actualiser
+les résultats après une modification du pattern ou du graphique.
+
 ### Gestion des patterns (§42 à §44)
 
 Saisissez un nom puis cliquez sur **Enregistrer**. Modifier le nom puis

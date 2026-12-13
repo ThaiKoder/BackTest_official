@@ -18,6 +18,71 @@ public sealed class PriceActionPreviewTests
         new(Guid.NewGuid(), new(_sequence.Candles.Last().Id, left, op, right, tolerance), []);
 
     [Fact]
+    public void PriceActionHistoryReanchorsPresetsAndAveragesWithoutLookingAhead()
+    {
+        var sequence = CandleSequencePreview.Create(1);
+        var previous = sequence.Candles.First();
+        var average = new PatternTerm(Average, Reference("Body"), new(Constant, Value: 2));
+        var condition = new PatternRule(Guid.NewGuid(), new(previous.Id,
+            Reference("Body") with { FromN = true }, ">", average), []);
+        _library.Conditions = PatternRule.Group([condition]);
+        PriceActionCandle[] history = [new(1, 10, 13, 9, 12, 0), new(2, 10, 15, 9, 14, 0),
+            new(3, 10, 16, 9, 15, 0), new(4, 10, 12, 9, 11, 0)];
+        var results = PatternPreviewEvaluator.EvaluateHistory(sequence, _library, history);
+        Assert.True(results[0].Missing);
+        Assert.True(results[1].Missing);
+        Assert.True(results[2].Value);
+        Assert.False(results[3].Value);
+        for (int n = 0; n < history.Length; n++)
+        {
+            var prefix = history[..(n + 1)];
+            Assert.Equal(PatternPreviewEvaluator.EvaluateMarket(sequence, _library,
+                prefix.Length, offset => prefix[n - offset]), results[n]);
+        }
+        history[3] = history[3] with { Close = 99, High = 100 };
+        var updated = PatternPreviewEvaluator.EvaluateHistory(sequence, _library, history);
+        Assert.Equal(results[..3], updated[..3]);
+        Assert.True(updated[3].Value);
+    }
+
+    [Fact]
+    public void PriceActionHistoryKeepsChartOrderForEqualTimestamps()
+    {
+        var sequence = CandleSequencePreview.Create(1);
+        var condition = new PatternRule(Guid.NewGuid(), new(sequence.Candles.Last().Id,
+            new(Close), ">", new(Close, Offset: 1)), []);
+        _library.Conditions = PatternRule.Group([condition]);
+        PriceActionCandle[] history = [new(1, 10, 13, 9, 12, 0), new(1, 10, 15, 9, 14, 0),
+            new(2, 10, 16, 9, 13, 0)];
+        var results = PatternPreviewEvaluator.EvaluateHistory(sequence, _library, history);
+        Assert.True(results[0].Missing);
+        Assert.True(results[1].Value);
+        Assert.False(results[2].Value);
+    }
+
+    [Fact]
+    public void PriceActionHistoryDistinguishesErrorsAndRejectsUnorderedOrOpenBars()
+    {
+        var sequence = CandleSequencePreview.Create(0);
+        var condition = new PatternRule(Guid.NewGuid(), new(sequence.Candles.Single().Id,
+            new(Divide, new(Constant, Value: 1), Reference("Body")), ">", new(Constant)), []);
+        _library.Conditions = PatternRule.Group([condition]) with { Negated = true };
+        PriceActionCandle[] history = [new(1, 10, 10, 10, 10, 0), new(2, 10, 15, 9, 14, 0)];
+        var results = PatternPreviewEvaluator.EvaluateHistory(sequence, _library, history);
+        Assert.Null(results[0].Value);
+        Assert.False(results[0].Missing);
+        Assert.Contains("Division", results[0].Error);
+        Assert.False(results[1].Value);
+        Assert.Empty(PatternPreviewEvaluator.EvaluateHistory(sequence, _library, []));
+        Assert.Throws<ArgumentException>(() => PatternPreviewEvaluator.EvaluateHistory(sequence, _library,
+            [history[1], history[0]]));
+        Assert.Throws<ArgumentException>(() => PatternPreviewEvaluator.EvaluateHistory(sequence, _library,
+            [history[0] with { IsClosed = false }]));
+        Assert.Throws<OperationCanceledException>(() => PatternPreviewEvaluator.EvaluateHistory(
+            sequence, _library, history, new System.Threading.CancellationToken(true)));
+    }
+
+    [Fact]
     public void MarketPriceActionUsesActualDirectionsRelativeReferencesAndFreshPrices()
     {
         var sequence = CandleSequencePreview.Create(2);

@@ -119,6 +119,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   les prix réels, les références relatives, les directions, l’ATR, le bouton
   du Pattern Builder et les coupures de replay sur des fichiers temporaires.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionMarket|FullyQualifiedName~MarketPriceAction"`.
+- §57 — Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionHistory`.
+  Les tests comparent chaque résultat à une évaluation ponctuelle limitée à la
+  même date, modifient une bougie future et vérifient les erreurs, l’annulation,
+  la limite du replay et les filtres de la fenêtre d’historique.
 - `PriceActionReferenceTests` couvre le §45 avec les douze exemples des §60 à §71.
   Le test applique les expressions au Pattern Builder, réévalue les conditions
   et vérifie sur une échelle commune les quatre coordonnées de chaque bougie.

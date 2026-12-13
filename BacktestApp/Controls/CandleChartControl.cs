@@ -228,6 +228,26 @@ public sealed partial class CandleChartControl : Control, IDisposable
     private int GetLastDisplayedCandleIndex()
         => _replayState.FindLastIncludedIndex(_ringCount, RingTsAtLogical);
 
+    private bool IsFormingInReplay(int index) =>
+        _replayState.VisibleThroughTimestampNs is long cutoff &&
+        cutoff - GetTs(index) < GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond - 1;
+
+    private PriceActionCandle ReadMarketCandle(int index, bool closed)
+    {
+        const decimal scale = MarketDataFormat.FixedPointScale;
+        return new(GetTs(index), GetO(index) / scale, GetH(index) / scale, GetL(index) / scale,
+            GetC(index) / scale, GetV(index), closed);
+    }
+
+    internal PriceActionCandle[] CaptureClosedHistory()
+    {
+        int last = GetLastDisplayedCandleIndex();
+        if (last >= 0 && IsFormingInReplay(last)) last--;
+        var candles = new PriceActionCandle[last + 1];
+        for (int i = 0; i <= last; i++) candles[i] = ReadMarketCandle(i, true);
+        return candles;
+    }
+
     internal (PriceActionCandle? Current, PatternResult<bool> Result) EvaluateDisplayedPattern(
         CandleSequencePreview configuration, PatternPresetLibrary library)
     {
@@ -237,19 +257,13 @@ public sealed partial class CandleChartControl : Control, IDisposable
         // A replay cutoff inside N must never expose the complete bar stored in the ring.
         long elapsed = _replayState.VisibleThroughTimestampNs is long cutoff
             ? cutoff - GetTs(last) : long.MaxValue;
-        bool partial = elapsed < GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond - 1;
+        bool partial = IsFormingInReplay(last);
         long sourceInterval = _replayTimeline.SourceIntervalSeconds * MarketDataFormat.NanosecondsPerSecond;
         if (partial && (sourceInterval <= 0 || (elapsed + 1) % sourceInterval != 0 ||
             !TryGetPartialReplayCandle(last, out _)))
             return (null, new(null, "Bougie partielle indisponible en replay.", true));
 
-        PriceActionCandle Read(int offset)
-        {
-            int i = last - offset;
-            const decimal scale = MarketDataFormat.FixedPointScale;
-            return new(GetTs(i), GetO(i) / scale, GetH(i) / scale, GetL(i) / scale,
-                GetC(i) / scale, GetV(i), offset != 0 || !partial);
-        }
+        PriceActionCandle Read(int offset) => ReadMarketCandle(last - offset, offset != 0 || !partial);
 
         return (Read(0), PatternPreviewEvaluator.EvaluateMarket(configuration, library, last + 1, Read));
     }

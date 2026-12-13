@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using BacktestApp.Controls;
+using BacktestApp.Views;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
 using MarketData.Core;
@@ -15,6 +17,52 @@ namespace DatasetToolTest.BackTestApp.Controls;
 [Collection(CandleChartTestCollection.Name)]
 public sealed class CandleChartNavigationTests
 {
+    [AvaloniaFact]
+    public async Task PriceActionHistoryDialogFiltersClosedBarsAtTheReplayBoundary()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        var all = chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(all[0].Ts);
+        Assert.Empty(chart.CaptureClosedHistory());
+        chart.Test_SetReplayCutoff(all[5].Ts + MarketDataFormat.NanosecondsPerSecond);
+        var builder = new PriceActionPatternBuilderCanvas { MarketChart = () => chart };
+        var window = new Window { Content = builder, Width = 900, Height = 600 };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            builder.Test_SetPreviousCandleCount(1);
+            var current = builder.Sequence.Candles.Last();
+            var comparison = new PatternRule(Guid.NewGuid(), new(current.Id,
+                new(PatternTermKind.Low), ">", new(PatternTermKind.High, Offset: 1)), []);
+            builder.ApplySettings(current, PatternRule.Group([comparison]));
+            var preview = builder.Sequence;
+            var button = builder.FindControl<Button>("PatternHistoryButton")!;
+            Assert.True(button.IsEffectivelyVisible);
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var dialog = Assert.IsType<PatternHistoryWindow>(Assert.Single(window.OwnedWindows));
+            var filter = dialog.GetLogicalDescendants().OfType<ComboBox>().Single();
+            var list = dialog.GetLogicalDescendants().OfType<ListBox>().Single();
+            for (int i = 0; i < 200 && !filter.IsEnabled; i++) await Task.Delay(10);
+            Assert.True(filter.IsEnabled);
+            Assert.Equal(4, list.ItemCount);
+            Assert.Contains("00:04:00 UTC", Assert.IsType<string>(list.Items[0]));
+            chart.Test_SetReplayCutoff(CandleEnd(all[6].Ts, 60));
+            filter.SelectedIndex = 1;
+            Assert.Equal(5, list.ItemCount);
+            filter.SelectedIndex = 3;
+            Assert.Contains("Indisponible", Assert.IsType<string>(Assert.Single(list.Items)));
+            filter.SelectedIndex = 2;
+            Assert.Empty(list.Items);
+            dialog.Close();
+            Assert.Same(preview, builder.Sequence);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public void PriceActionMarketButtonUsesReplayBoundaryAndKeepsPreviewUnchanged()
     {
