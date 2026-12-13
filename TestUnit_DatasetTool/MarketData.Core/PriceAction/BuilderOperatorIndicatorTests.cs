@@ -38,6 +38,7 @@ public sealed class BuilderOperatorIndicatorTests
         Assert.Contains("operator.comparison", registry.Identifiers);
         Assert.Contains("operator.logical", registry.Identifiers);
         Assert.Contains("preset.numeric.named", registry.Identifiers);
+        Assert.Contains("preset.boolean.named", registry.Identifiers);
         Assert.Contains("operator.logical.not", registry.Identifiers);
     }
 
@@ -127,6 +128,45 @@ public sealed class BuilderOperatorIndicatorTests
 
         Assert.Equal(12.5m, result.Outputs["result"]
             .Require<decimal>(IndicatorValueType.Number));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NamedBooleanFilterPassesThroughAValidCondition(bool value)
+    {
+        var indicator = new NamedBooleanFilterIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1),
+            new Dictionary<string, object?> { ["description"] = "Reusable filter" }));
+
+        IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
+            1, 0, null,
+            new Dictionary<string, IndicatorValue>
+            {
+                ["condition"] = new(IndicatorValueType.Boolean, value)
+            }));
+
+        Assert.Equal(value, result.Outputs["result"]
+            .Require<bool>(IndicatorValueType.Boolean));
+    }
+
+    [Fact]
+    public void NamedBooleanFilterDoesNotConvertAnInvalidCondition()
+    {
+        var indicator = new NamedBooleanFilterIndicator();
+        indicator.Initialize(new IndicatorInitializationContext(
+            "test", 0.25m, TimeSpan.FromMinutes(1),
+            new Dictionary<string, object?> { ["description"] = string.Empty }));
+
+        Assert.Throws<InvalidOperationException>(() => indicator.Update(
+            new IndicatorUpdateContext(
+                1, 0, null,
+                new Dictionary<string, IndicatorValue>
+                {
+                    ["condition"] = IndicatorValue.Invalid(
+                        IndicatorValueType.Boolean, "Upstream comparison failed.")
+                })));
     }
 
     [Theory]

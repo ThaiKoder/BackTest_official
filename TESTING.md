@@ -100,6 +100,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   erreurs booléennes. Les 23 modèles mathématiques OHLC communs ou historiques
   sont validés comme graphes complets et leur calcul est contrôlé sur des
   bougies connues, y compris les moyennes, tailles relatives, True Range et ATR.
+  Les filtres booléens nommés couvrent aussi le passthrough strict, la
+  duplication de leur condition et la protection des dépendances.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,

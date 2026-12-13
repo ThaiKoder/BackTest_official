@@ -397,11 +397,11 @@ internal sealed class PriceActionConfigurationStore
     internal void ValidateRemoval(Guid id)
     {
         PriceActionWorkspaceConfiguration? item = _items.FirstOrDefault(value => value.Id == id);
-        if (item?.CatalogId == "preset.numeric.named" && _connections.Any(connection =>
-                connection.SourceConfigurationId == id))
+        if (item is not null && IsNamedReusableDefinition(item.CatalogId) &&
+            _connections.Any(connection => connection.SourceConfigurationId == id))
         {
             throw new InvalidOperationException(
-                $"Mathematical preset '{item.Name}' is still used by another node.");
+                $"Named definition '{item.Name}' is still used by another node.");
         }
     }
 
@@ -442,7 +442,7 @@ internal sealed class PriceActionConfigurationStore
             }
         };
         _items.Add(duplicate);
-        if (source.CatalogId == "preset.numeric.named")
+        if (IsNamedReusableDefinition(source.CatalogId))
         {
             PriceActionWorkspaceConnection[] expressionConnections = _connections
                 .Where(connection => connection.TargetConfigurationId == source.Id)
@@ -453,6 +453,9 @@ internal sealed class PriceActionConfigurationStore
         Changed?.Invoke(this, EventArgs.Empty);
         return duplicate;
     }
+
+    private static bool IsNamedReusableDefinition(string catalogId) =>
+        catalogId is "preset.numeric.named" or "preset.boolean.named";
 
     private static CandleSequencePreview DuplicateSequence(CandleSequencePreview source) =>
         new(

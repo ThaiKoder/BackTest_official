@@ -16,6 +16,7 @@ namespace BacktestApp.Views;
 internal sealed partial class PriceActionManagerWindow : Window
 {
     private const string NamedMathematicalPresetId = "preset.numeric.named";
+    private const string NamedBooleanFilterId = "preset.boolean.named";
     private readonly PriceActionConfigurationStore _store;
     private readonly IReadOnlyList<PriceActionCatalogEntry> _catalog;
     private readonly Dictionary<string, ParameterEditor> _parameterEditors =
@@ -463,6 +464,84 @@ internal sealed partial class PriceActionManagerWindow : Window
         }
     }
 
+    private void FilterList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (FilterList.SelectedItem is not PriceActionWorkspaceConfiguration filter)
+        {
+            FilterSummaryText.Text = "Select a filter to inspect its condition source.";
+            return;
+        }
+        PriceActionWorkspaceConnection? condition = _store.Connections.FirstOrDefault(connection =>
+            connection.TargetConfigurationId == filter.Id &&
+            connection.TargetInputKey == "condition");
+        FilterSummaryText.Text = condition is null
+            ? "Condition is not connected yet. Connect a Boolean output in Visual Graph."
+            : $"Condition: {_store.Items.First(item => item.Id == condition.SourceConfigurationId).Name}" +
+              $" · {condition.SourceOutputKey}";
+    }
+
+    private void NewFilterButton_Click(object? sender, RoutedEventArgs e)
+    {
+        PriceActionCatalogEntry entry = _catalog.Single(item => item.Id == NamedBooleanFilterId);
+        VisualNodeCanvas.CaptureUndoSnapshot();
+        PriceActionWorkspaceConfiguration filter = _store.Add(
+            entry,
+            entry.Parameters.ToDictionary(
+                parameter => parameter.Key,
+                parameter => parameter.DefaultValue,
+                StringComparer.Ordinal),
+            entry.DefaultDisplay with { IsVisible = false },
+            name: "New boolean filter");
+        FilterList.SelectedItem = filter;
+        ActiveConfigurationList.SelectedItem = filter;
+        LoadEntry(entry, filter);
+        StudioCenterTabs.SelectedIndex = 1;
+        SetStatus("Boolean filter created. Build and connect its condition in Visual Graph.");
+    }
+
+    private void EditFilterButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (FilterList.SelectedItem is not PriceActionWorkspaceConfiguration filter)
+        {
+            return;
+        }
+        ActiveConfigurationList.SelectedItem = filter;
+        LoadEntry(_catalog.Single(item => item.Id == NamedBooleanFilterId), filter);
+        StudioCenterTabs.SelectedIndex = 1;
+    }
+
+    private void DuplicateFilterButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (FilterList.SelectedItem is not PriceActionWorkspaceConfiguration filter)
+        {
+            return;
+        }
+        VisualNodeCanvas.CaptureUndoSnapshot();
+        PriceActionWorkspaceConfiguration duplicate = _store.Duplicate(filter.Id);
+        FilterList.SelectedItem = duplicate;
+        ActiveConfigurationList.SelectedItem = duplicate;
+        SetStatus($"Boolean filter duplicated as {duplicate.Name}.");
+    }
+
+    private void DeleteFilterButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (FilterList.SelectedItem is not PriceActionWorkspaceConfiguration filter)
+        {
+            return;
+        }
+        try
+        {
+            _store.ValidateRemoval(filter.Id);
+            VisualNodeCanvas.CaptureUndoSnapshot();
+            _store.Remove(filter.Id);
+            SetStatus("Boolean filter removed.");
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetStatus(exception.Message);
+        }
+    }
+
     private void RefreshCatalog()
     {
         string search = CatalogSearchBox.Text?.Trim() ?? string.Empty;
@@ -550,6 +629,7 @@ internal sealed partial class PriceActionManagerWindow : Window
             : null;
         RefreshGraphChoices();
         RefreshMathPresetList();
+        RefreshFilterList();
     }
 
     private void RefreshMathPresetList()
@@ -567,6 +647,24 @@ internal sealed partial class PriceActionManagerWindow : Window
         if (presets.Length == 0)
         {
             MathPresetSummaryText.Text = "No mathematical preset in this workspace.";
+        }
+    }
+
+    private void RefreshFilterList()
+    {
+        Guid? selectedId = (FilterList.SelectedItem as
+            PriceActionWorkspaceConfiguration)?.Id;
+        PriceActionWorkspaceConfiguration[] filters = _store.Items
+            .Where(item => item.CatalogId == NamedBooleanFilterId)
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        FilterList.ItemsSource = filters;
+        FilterList.SelectedItem = selectedId.HasValue
+            ? filters.FirstOrDefault(item => item.Id == selectedId)
+            : null;
+        if (filters.Length == 0)
+        {
+            FilterSummaryText.Text = "No named boolean filter in this workspace.";
         }
     }
 

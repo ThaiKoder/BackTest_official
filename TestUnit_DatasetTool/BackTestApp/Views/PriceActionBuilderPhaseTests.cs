@@ -14,6 +14,54 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 
 public sealed class PriceActionBuilderPhaseTests
 {
+    [AvaloniaFact]
+    public void ManagerCreatesAndDuplicatesNamedBooleanFilters()
+    {
+        var store = new PriceActionConfigurationStore();
+        var manager = new PriceActionManagerWindow(store);
+        try
+        {
+            manager.Show();
+            Dispatcher.UIThread.RunJobs();
+            manager.FindControl<Button>("NewFilterButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            PriceActionWorkspaceConfiguration filter = Assert.Single(store.Items);
+            Assert.Equal("preset.boolean.named", filter.CatalogId);
+            manager.FindControl<Button>("DuplicateFilterButton")!.RaiseEvent(
+                new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, store.Items.Count);
+        }
+        finally
+        {
+            manager.Close();
+        }
+    }
+
+    [Fact]
+    public void NamedBooleanFilterDuplicationKeepsConditionAndDeletionProtectsDependents()
+    {
+        IReadOnlyList<PriceActionCatalogEntry> catalog = PriceActionWorkspaceCatalog.CreateDefault();
+        var store = new PriceActionConfigurationStore();
+        PriceActionWorkspaceConfiguration comparison = Add(store, catalog, "operator.comparison");
+        PriceActionWorkspaceConfiguration filter = Add(store, catalog, "preset.boolean.named");
+        PriceActionWorkspaceConfiguration logical = Add(store, catalog, "operator.logical.not");
+        store.AddConnection(new PriceActionWorkspaceConnection(
+            comparison.Id, "result", filter.Id, "condition"), catalog);
+        store.AddConnection(new PriceActionWorkspaceConnection(
+            filter.Id, "result", logical.Id, "value"), catalog);
+
+        Assert.Throws<InvalidOperationException>(() => store.Remove(filter.Id));
+        PriceActionWorkspaceConfiguration duplicate = store.Duplicate(filter.Id);
+
+        PriceActionWorkspaceConnection copied = Assert.Single(store.Connections, connection =>
+            connection.TargetConfigurationId == duplicate.Id);
+        Assert.Equal(comparison.Id, copied.SourceConfigurationId);
+        Assert.Equal("condition", copied.TargetInputKey);
+    }
+
     [Theory]
     [InlineData(CommonMathematicalPreset.Range, 25)]
     [InlineData(CommonMathematicalPreset.Body, 10)]

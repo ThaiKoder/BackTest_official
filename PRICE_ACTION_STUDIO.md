@@ -116,6 +116,13 @@ L'opérateur numérique unaire prend aussi en charge `Sign` et `Percentage` :
 composant **Logical NOT** nie une condition unique. Une condition invalide reste
 une erreur et n'est jamais transformée silencieusement en `true`.
 
+L'onglet **FILTERS** gère les conditions booléennes nommées. Un filtre reçoit
+n'importe quel résultat `Boolean` construit avec les comparaisons typées et les
+nœuds AND, OR, XOR ou NOT. La topologie du graphe conserve les groupes et leur
+priorité ; les comparaisons peuvent relier des expressions de la même bougie ou
+de bougies historiques différentes. Un filtre peut être renommé, dupliqué,
+réutilisé et supprimé seulement lorsqu'aucun nœud ne dépend de sa sortie.
+
 ## Rectangle basé sur les bougies précédentes
 
 1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.

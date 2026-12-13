@@ -284,3 +284,43 @@ public sealed class LogicalNotBuilderIndicator : IPriceActionIndicator
     {
     }
 }
+
+public sealed class NamedBooleanFilterIndicator : IPriceActionIndicator
+{
+    public IndicatorDescriptor Descriptor { get; } = new(
+        "preset.boolean.named",
+        "Named boolean filter",
+        "Names a connected boolean condition so it can be reused by patterns and logical groups.",
+        IndicatorCategory.Logical,
+        new Version(1, 0),
+        [new("condition", IndicatorValueType.Boolean)],
+        [new("result", IndicatorValueType.Boolean)],
+        [new("description", IndicatorParameterKind.Custom, typeof(string), string.Empty)],
+        1);
+
+    public void Initialize(IndicatorInitializationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _ = new IndicatorParameterSet(Descriptor.Parameters, context.Parameters)
+            .Get<string>("description");
+    }
+
+    public IReadOnlyList<IndicatorResult> CalculateHistory(
+        IReadOnlyList<IndicatorUpdateContext> history) =>
+        IndicatorHistory.Calculate(this, history, resetBeforeCalculation: false);
+
+    public IndicatorResult Update(IndicatorUpdateContext update)
+    {
+        bool value = update.Inputs["condition"].Require<bool>(IndicatorValueType.Boolean);
+        return new IndicatorResult(
+            update.TimestampNanoseconds,
+            new Dictionary<string, IndicatorValue>(StringComparer.Ordinal)
+            {
+                ["result"] = new(IndicatorValueType.Boolean, value)
+            });
+    }
+
+    public void Reset()
+    {
+    }
+}
