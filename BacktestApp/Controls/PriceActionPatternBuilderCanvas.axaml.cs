@@ -42,6 +42,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         };
         CurrentCandle.DirectionRequested += CurrentCandle_DirectionRequested;
         CurrentCandle.PreviousCandleCountRequested += CurrentCandle_PreviousCandleCountRequested;
+        UpdatePreview();
         UpdateZoom();
     }
 
@@ -49,7 +50,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         if (TopLevel.GetTopLevel(this) is Window owner)
         {
-            await new PatternPresetWindow(_presets).ShowDialog(owner);
+            await new PatternPresetWindow(_presets, Sequence).ShowDialog(owner);
+            UpdatePreview();
         }
     }
 
@@ -69,6 +71,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             return;
         }
         CurrentCandle.Sequence = Sequence.Resize(count);
+        UpdatePreview();
         ShowNavigationHint();
     }
 
@@ -82,6 +85,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     private void ApplySettings(CandlePreviewConfiguration candle)
     {
         CurrentCandle.Sequence = Sequence.UpdateCandle(candle);
+        UpdatePreview();
         ShowNavigationHint();
     }
 
@@ -105,7 +109,16 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             Candles = Sequence.Candles.Select(c => c with { FilterReferences = links[c.Id].ToArray() }).ToArray()
         };
         ConditionsButton.Content = $"Conditions ({root.Comparisons().Count()})";
+        UpdatePreview();
         ShowNavigationHint();
+    }
+
+    private void UpdatePreview()
+    {
+        var result = new PatternPreviewEvaluator(Sequence, _presets).Evaluate(_presets.Conditions);
+        PreviewStatus.Text = $"Prévisualisation · {result.Label}" +
+            (_presets.Conditions.Children.IsEmpty ? " · directions seules" : "");
+        ToolTip.SetTip(PreviewStatus, PreviewStatus.Text);
     }
 
     private async void CurrentCandle_SettingsRequested(object? sender, Guid candleId)
@@ -123,7 +136,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             var button = new Button { Content = label, Margin = new Thickness(2) };
             button.Click += async (_, _) =>
             {
-                var editor = new PatternRuleWindow(_presets, Sequence, candleId, draft, create);
+                if (dialog.CreateResult() is not { } pending) return;
+                var editor = new PatternRuleWindow(_presets, Sequence.UpdateCandle(pending), candleId, draft, create);
                 draft = await editor.ShowDialog<PatternRule?>(dialog) ?? draft;
             };
             dialog.ConditionActions.Children.Add(button);

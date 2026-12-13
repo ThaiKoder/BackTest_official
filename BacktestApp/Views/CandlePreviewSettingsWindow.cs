@@ -118,7 +118,7 @@ internal sealed class CandlePreviewSettingsWindow : Window
         }
     }
 
-    private CandlePreviewConfiguration? CreateResult()
+    internal CandlePreviewConfiguration? CreateResult()
     {
         if (_open.Value is not decimal open || _high.Value is not decimal high ||
             _low.Value is not decimal low || _close.Value is not decimal close ||

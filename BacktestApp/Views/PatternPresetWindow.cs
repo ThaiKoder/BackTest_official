@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BacktestApp.Controls;
+using MarketData.Core.PriceAction;
 using System;
 using System.Linq;
 
@@ -12,11 +13,13 @@ namespace BacktestApp.Views;
 internal sealed class PatternPresetWindow : Window
 {
     private readonly PatternPresetLibrary _library;
+    private readonly CandleSequencePreview _sequence;
     private TextBlock _error = null!;
 
-    internal PatternPresetWindow(PatternPresetLibrary library)
+    internal PatternPresetWindow(PatternPresetLibrary library, CandleSequencePreview sequence)
     {
         _library = library;
+        _sequence = sequence;
         Title = "Presets mathématiques";
         Width = 820;
         Height = 580;
@@ -66,7 +69,8 @@ internal sealed class PatternPresetWindow : Window
             _error.Text = "";
             buttons.Children.Clear();
             if (list.SelectedItem is not PatternPreset preset) return;
-            description.Text = $"{preset.Name} = {_library.Describe(preset)}";
+            var value = new PatternPreviewEvaluator(_sequence, _library).Number(preset.Expression, 0);
+            description.Text = $"{preset.Name} = {_library.Describe(preset)}\nValeur sur N · {value.Label}";
             buttons.Children.Add(ActionButton("Modifier", () => Edit(preset)));
             buttons.Children.Add(ActionButton("Dupliquer", () =>
                 Edit(preset with { Id = Guid.NewGuid(), Name = preset.Name + " (copie)" })));

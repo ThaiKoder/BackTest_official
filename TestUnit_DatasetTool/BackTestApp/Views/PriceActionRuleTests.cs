@@ -78,7 +78,13 @@ public sealed class PriceActionRuleTests
             var not = Find<CheckBox>().Where(c => Equals(c.Content, "NOT")).ElementAt(1);
             not.IsChecked = true;
             Click(not);
+            Assert.Contains(Find<TextBlock>(), t => t.Text == "Prévisualisation · Faux");
             Press("Appliquer");
+            var status = builder.FindControl<TextBlock>("PreviewStatus")!;
+            Assert.Equal("Prévisualisation · Faux", status.Text);
+            var id = builder.Sequence.Candles.Single(c => c.BarsAgo == 1).Id;
+            builder.SetDirection(id, CandleDirectionConstraint.Bearish);
+            Assert.Equal("Prévisualisation · Vrai", status.Text);
             Assert.Equal(2, builder.Sequence.Candles.Single(c => c.BarsAgo == 1).FilterReferences!.Count);
             builder.Test_SetPreviousCandleCount(1);
             Assert.Equal(2, builder.Sequence.PreviousCandleCount);

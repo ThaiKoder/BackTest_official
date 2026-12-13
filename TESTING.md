@@ -95,6 +95,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `PriceActionRuleTests` couvre les dépendances des filtres, les pourcentages,
   la tolérance, le regroupement, OR, NOT, la réouverture, l'annulation et le
   refus de retirer une bougie référencée.
+- `PriceActionPreviewTests` vérifie les 23 presets, les moyennes imbriquées,
+  les références relatives et globales, les sept comparateurs, les groupes,
+  les erreurs numériques et les données manquantes. `PriceActionRuleTests`
+  vérifie aussi le résultat affiché après changement de direction.
 - `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
   onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,

@@ -111,8 +111,8 @@ paramètre `period` de 14 bougies, modifiable dans la formule.
 Une définition utilisée est protégée contre la suppression. Les modèles
 supprimés peuvent être rétablis depuis la barre supérieure. Si une dépendance
 manque, rétablissez-la en premier. Les changements restent en mémoire pendant
-la session du Pattern Builder. Cette étape prépare les expressions sans les
-évaluer ni modifier le graphe existant.
+la session du Pattern Builder. La fiche du preset affiche sa valeur sur N
+sans modifier le graphe existant.
 
 ### Comparaisons et filtres du Pattern Builder
 
@@ -129,8 +129,24 @@ sur plusieurs lignes du même niveau puis **Grouper** pour les imbriquer.
 Chaque groupe accepte AND ou OR et chaque ligne peut être inversée par NOT.
 **Appliquer** conserve les modifications en mémoire. Depuis **Paramètres**,
 validez aussi la fenêtre de la bougie. **Annuler** écarte les changements.
-Le compteur indique le nombre de comparaisons, sans évaluer leur résultat.
-Les références directes empêchent la suppression des bougies et presets utilisés.
+Le compteur indique le nombre de comparaisons. Les références directes
+empêchent la suppression des bougies et presets utilisés.
+
+### Résultats de prévisualisation
+
+Le bas du graphique indique si les prix de prévisualisation respectent les
+directions et les conditions du pattern. Sans filtre, seules les directions
+s'appliquent. **Conditions** détaille le résultat de chaque comparaison et
+groupe, après NOT éventuel. Le résultat est recalculé après validation des
+modifications et à la fermeture de la bibliothèque de presets.
+
+**Faux** signifie que les prix ne satisfont pas la condition. **Invalide**
+signale par exemple une division par zéro. **Indisponible** indique un manque
+d'historique, y compris dans un preset imbriqué. Une moyenne inclut la bougie
+d'entrée puis les précédentes. Ainsi, ATR sur 14 périodes nécessite 15 bougies
+pour accéder à la clôture précédente du plus ancien TrueRange. Les erreurs
+restent visibles même dans un groupe OR déjà satisfait. Cette évaluation
+ne déplace pas les bougies et n'utilise aucune donnée de marché.
 
 ## Séquence de bougies conditionnelles — phase graphique 1
 

@@ -16,6 +16,7 @@ internal sealed class PatternRuleWindow : Window
 {
     private readonly PatternPresetLibrary _library;
     private readonly CandleSequencePreview _sequence;
+    private readonly PatternPreviewEvaluator _preview;
     private readonly CandlePreviewConfiguration _owner;
     private PatternRule _root;
     private readonly StackPanel _body = new() { Spacing = 8 };
@@ -27,6 +28,7 @@ internal sealed class PatternRuleWindow : Window
     {
         _library = library;
         _sequence = sequence;
+        _preview = new PatternPreviewEvaluator(sequence, library);
         _owner = sequence.Candles.Single(c => c.Id == candleId);
         _root = root;
         Title = "Conditions du pattern";
@@ -65,6 +67,8 @@ internal sealed class PatternRuleWindow : Window
     private void Browse()
     {
         Reset();
+        var result = _preview.Evaluate(_root);
+        _body.Children.Add(new TextBlock { Text = $"Prévisualisation · {result.Label}", FontWeight = FontWeight.SemiBold });
         _body.Children.Add(new TextBlock
         {
             Text = "Cochez deux éléments ou plus du même niveau pour les regrouper. NOT inverse le résultat."
@@ -88,6 +92,11 @@ internal sealed class PatternRuleWindow : Window
         var not = new CheckBox { Content = "NOT", IsChecked = rule.Negated };
         not.Click += (_, _) => Change(rule with { Negated = not.IsChecked == true });
         row.Children.Add(not);
+        row.Children.Add(new TextBlock
+        {
+            Text = _preview.ResultFor(rule.Id).Label,
+            VerticalAlignment = VerticalAlignment.Center, MaxWidth = 210, TextWrapping = TextWrapping.Wrap
+        });
         if (rule.Comparison is { } comparison)
         {
             var owner = _sequence.Candles.Single(c => c.Id == comparison.CandleId);
