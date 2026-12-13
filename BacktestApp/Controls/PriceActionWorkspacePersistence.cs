@@ -34,6 +34,8 @@ internal sealed class PriceActionWorkspacePersistence
         _libraryPath = Path.Combine(_directory, LibraryFileName);
     }
 
+    internal PriceActionWorkspacePersistence ForPatterns() => new(Path.Combine(_directory, "Patterns"));
+
     internal IReadOnlyList<SavedPriceActionWorkspace> LoadAll() =>
         ReadLibrary().Workspaces
             .OrderBy(workspace => workspace.Name, StringComparer.OrdinalIgnoreCase)

@@ -1,0 +1,107 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using BacktestApp.Views;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BacktestApp.Controls;
+
+internal sealed partial class PriceActionPatternBuilderCanvas
+{
+    private readonly Stack<PatternDocument> _undo = new();
+    private readonly Stack<PatternDocument> _redo = new();
+    private string _storedName = "";
+    private bool _changed;
+
+    internal PriceActionWorkspacePersistence PatternStorage { get; set; } =
+        new PriceActionWorkspacePersistence().ForPatterns();
+
+    private bool HasChanges => _changed || _storedName != (PatternName.Text ?? "").Trim();
+
+    internal PatternDocument CapturePattern() => new(PatternDocument.CurrentVersion,
+        (PatternName.Text ?? "").Trim(), _configured, _presets.Items.ToArray(), _presets.Conditions,
+        _zoom, PatternScroll.Offset.X, PatternScroll.Offset.Y);
+
+    private void UpdatePatternStatus(string? error = null)
+    {
+        UndoPatternButton.IsEnabled = _undo.Count > 0;
+        RedoPatternButton.IsEnabled = _redo.Count > 0;
+        PatternMessage.Text = error ?? (HasChanges ? "Modifications non enregistrées" :
+            _storedName.Length > 0 ? "Pattern enregistré" : "");
+        ToolTip.SetTip(PatternMessage, PatternMessage.Text);
+    }
+
+    private void RecordChange(PatternDocument before)
+    {
+        _undo.Push(before);
+        _redo.Clear();
+        _changed = true;
+        UpdatePatternStatus();
+    }
+
+    private void SavePattern_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var document = CapturePattern();
+            document.Save(PatternStorage);
+            _storedName = document.Name;
+            _changed = false;
+            PatternName.Text = document.Name;
+            UpdatePatternStatus();
+        }
+        catch (Exception ex) when (PatternLibraryWindow.IsDocumentError(ex))
+        {
+            UpdatePatternStatus(ex.Message);
+        }
+    }
+
+    private async void Patterns_Click(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new PatternLibraryWindow(PatternStorage, CapturePattern(), HasChanges);
+        if (await dialog.ShowDialog<PatternDocument?>(owner) is { } document)
+        {
+            _storedName = document.Name;
+            _undo.Clear();
+            _redo.Clear();
+            RestorePattern(document, switching: true);
+        }
+        else if (dialog.CurrentDeleted)
+        {
+            _storedName = "";
+            _changed = true;
+            UpdatePatternStatus();
+        }
+    }
+
+    private void RestorePattern(PatternDocument document, bool switching)
+    {
+        _presets = document.Validate();
+        _configured = document.Sequence;
+        _changed = !switching;
+        if (switching) PatternName.Text = document.Name;
+        ConditionsButton.Content = $"Conditions ({_presets.Conditions.Comparisons().Count()})";
+        UpdatePreview();
+        UpdatePatternStatus();
+        if (switching)
+        {
+            SetZoom(document.Zoom);
+            UpdateLayout();
+            PatternScroll.Offset = new Vector(document.OffsetX, document.OffsetY);
+        }
+        ShowNavigationHint();
+    }
+
+    private void UndoPattern_Click(object? sender, RoutedEventArgs e) => NavigateHistory(_undo, _redo);
+    private void RedoPattern_Click(object? sender, RoutedEventArgs e) => NavigateHistory(_redo, _undo);
+
+    private void NavigateHistory(Stack<PatternDocument> from, Stack<PatternDocument> to)
+    {
+        if (!from.TryPop(out var document)) return;
+        to.Push(CapturePattern());
+        RestorePattern(document, switching: false);
+    }
+}

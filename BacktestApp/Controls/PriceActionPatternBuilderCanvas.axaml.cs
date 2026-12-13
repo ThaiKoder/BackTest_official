@@ -19,7 +19,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     private Point _panStart;
     private Vector _panOffset;
     private double _zoom = 1;
-    private readonly PatternPresetLibrary _presets = new();
+    private PatternPresetLibrary _presets = new();
     private CandleSequencePreview _configured = CandleSequencePreview.Create(previousCandleCount: 0);
 
     internal CandleSequencePreview Sequence => CurrentCandle.Sequence;
@@ -30,6 +30,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     public PriceActionPatternBuilderCanvas()
     {
         InitializeComponent();
+        PatternName.TextChanged += (_, _) => UpdatePatternStatus();
         CurrentCandle.IsInteractionEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
         CurrentCandle.SettingsRequested += CurrentCandle_SettingsRequested;
@@ -48,7 +49,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         if (TopLevel.GetTopLevel(this) is Window owner)
         {
+            var before = CapturePattern();
             await new PatternPresetWindow(_presets, Sequence).ShowDialog(owner);
+            if (!before.Presets.SequenceEqual(_presets.Items)) RecordChange(before);
             UpdatePreview();
         }
     }
@@ -68,7 +71,10 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             ZoomText.Text = "Réduction impossible · bougie utilisée dans Conditions";
             return;
         }
-        _configured = _configured.Resize(count);
+        if (count == _configured.PreviousCandleCount) return;
+        var resized = _configured.Resize(count);
+        RecordChange(CapturePattern());
+        _configured = resized;
         UpdatePreview();
         ShowNavigationHint();
     }
@@ -78,7 +84,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     internal void ApplySettings(CandlePreviewConfiguration candle, PatternRule? draft = null)
     {
-        _configured = _configured.UpdateCandle(candle);
+        var updated = _configured.UpdateCandle(candle);
+        RecordChange(CapturePattern());
+        _configured = updated;
         if (draft != null && !ReferenceEquals(draft, _presets.Conditions))
         {
             ApplyConditions(draft);
@@ -95,18 +103,18 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         var dialog = new PatternRuleWindow(_presets, Sequence, id, _presets.Conditions, create);
-        if (await dialog.ShowDialog<PatternRule?>(owner) is { } root) ApplyConditions(root);
+        if (await dialog.ShowDialog<PatternRule?>(owner) is { } root && !ReferenceEquals(root, _presets.Conditions))
+        {
+            RecordChange(CapturePattern());
+            ApplyConditions(root);
+        }
     }
 
     private void ApplyConditions(PatternRule root)
     {
         if (ReferenceEquals(root, _presets.Conditions)) return;
         _presets.Conditions = root;
-        var links = root.Leaves().ToLookup(rule => rule.Comparison!.CandleId, rule => rule.Id.ToString("D"));
-        _configured = _configured with
-        {
-            Candles = _configured.Candles.Select(c => c with { FilterReferences = links[c.Id].ToArray() }).ToArray()
-        };
+        _configured = PatternDocument.Link(_configured, root);
         ConditionsButton.Content = $"Conditions ({root.Comparisons().Count()})";
         UpdatePreview();
         ShowNavigationHint();

@@ -1,0 +1,110 @@
+using MarketData.Core.PriceAction;
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BacktestApp.Controls;
+
+internal sealed record PatternDocument(int Version, string Name, CandleSequencePreview Sequence,
+    PatternPreset[] Presets, PatternRule Conditions, double Zoom, double OffsetX, double OffsetY)
+{
+    internal const int CurrentVersion = 1;
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        IgnoreReadOnlyProperties = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+    };
+
+    internal static PatternDocument New(PatternPreset[] presets) =>
+        new(CurrentVersion, "", CandleSequencePreview.Create(0), presets, PatternRule.Group([]), 1, 0, 0);
+
+    internal PatternDocument Duplicate(string name)
+    {
+        var ids = Sequence.Candles.ToDictionary(c => c.Id, _ => Guid.NewGuid());
+        PatternRule Copy(PatternRule rule) => rule with
+        {
+            Id = Guid.NewGuid(),
+            Comparison = rule.Comparison is { } c ? c with { CandleId = ids[c.CandleId] } : null,
+            Children = rule.Children.Select(Copy).ToImmutableArray()
+        };
+        var root = Copy(Conditions);
+        var sequence = Sequence with
+        {
+            Id = Guid.NewGuid(),
+            Candles = Sequence.Candles.Select(c => c with { Id = ids[c.Id] }).ToArray()
+        };
+        return this with { Name = name, Conditions = root, Sequence = Link(sequence, root) };
+    }
+
+    internal static CandleSequencePreview Link(CandleSequencePreview sequence, PatternRule root)
+    {
+        var links = root.Leaves().ToLookup(rule => rule.Comparison!.CandleId, rule => rule.Id.ToString("D"));
+        return sequence with
+        {
+            Candles = sequence.Candles.Select(c => c with { FilterReferences = links[c.Id].ToArray() }).ToArray()
+        };
+    }
+
+    internal static PatternDocument Load(SavedPriceActionWorkspace entry)
+    {
+        var doc = JsonSerializer.Deserialize<PatternDocument>(entry.Json, Options);
+        if (doc == null || doc.Sequence?.Id != entry.Id || doc.Name != entry.Name || string.IsNullOrWhiteSpace(doc.Name))
+            throw new InvalidDataException("Identité du pattern incohérente.");
+        doc.Validate();
+        return doc;
+    }
+
+    internal void Save(PriceActionWorkspacePersistence storage)
+    {
+        if (string.IsNullOrWhiteSpace(Name) || Name != Name.Trim())
+            throw new InvalidDataException("Donnez un nom au pattern.");
+        Validate();
+        var entries = storage.LoadAll();
+        if (entries.Any(e => e.Id != Sequence.Id && string.Equals(e.Name, Name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Ce nom de pattern est déjà utilisé.");
+        var previous = entries.SingleOrDefault(e => e.Id == Sequence.Id);
+        if (previous != null) Load(previous);
+        storage.Save(Sequence.Id, Name, "", JsonSerializer.Serialize(this, Options));
+    }
+
+    internal PatternPresetLibrary Validate()
+    {
+        if (Version != CurrentVersion)
+            throw new InvalidDataException($"Version du pattern non prise en charge ({Version}).");
+        if (Sequence?.Candles == null || Sequence.Candles.Any(c => c == null || !Enum.IsDefined(c.Direction)) ||
+            !Sequence.IsValid || Sequence.Candles.DistinctBy(c => c.Id).Count() != Sequence.Candles.Count ||
+            Sequence.Candles.Where((c, i) => c.BarsAgo != Sequence.PreviousCandleCount - i).Any())
+            throw new InvalidDataException("Bougies ou références temporelles invalides.");
+        if (!double.IsFinite(Zoom) || Zoom <= 0 || !double.IsFinite(OffsetX) || !double.IsFinite(OffsetY) ||
+            OffsetX < 0 || OffsetY < 0 || Conditions == null || Conditions.Comparison != null || Presets == null)
+            throw new InvalidDataException("Configuration du pattern incomplète.");
+        var library = PatternPresetLibrary.FromDefinitions(Presets, Conditions);
+        var ids = new HashSet<Guid>();
+        void Visit(PatternRule rule)
+        {
+            if (rule == null || rule.Id == Guid.Empty || !ids.Add(rule.Id) || rule.Children.IsDefault)
+                throw new InvalidDataException("Groupe ou identifiant de condition invalide.");
+            if (rule.Comparison is { } c)
+            {
+                if (!rule.Children.IsEmpty || c.Left == null || c.Right == null || c.Tolerance < 0 ||
+                    !PatternComparison.Operators.Contains(c.Operator) || !Sequence.Candles.Any(x => x.Id == c.CandleId) ||
+                    c.RequiredHistory(Sequence) > Sequence.PreviousCandleCount)
+                    throw new InvalidDataException("Comparaison ou bougie référencée invalide.");
+                library.ValidateTerms(null, "", c.Left, c.Right);
+            }
+            foreach (var child in rule.Children) Visit(child);
+        }
+        Visit(Conditions);
+        var linked = Link(Sequence, Conditions);
+        foreach (var (candle, expected) in Sequence.Candles.Zip(linked.Candles))
+            if (!(candle.FilterReferences ?? []).SequenceEqual(expected.FilterReferences!))
+                throw new InvalidDataException($"Référence de filtre incohérente sur {candle.ReferenceLabel}.");
+        return library;
+    }
+}

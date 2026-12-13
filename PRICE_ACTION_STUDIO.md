@@ -96,6 +96,30 @@ mettre à jour la séquence. « Annuler » conserve la séquence initiale.
 Seule N permet de modifier
 le nombre de bougies précédentes. Un clic droit dans le vide reste sans effet.
 
+### Gestion des patterns (§42 à §44)
+
+Saisissez un nom puis cliquez sur **Enregistrer**. Modifier le nom puis
+enregistrer renomme le même pattern. **Patterns…** ouvre la bibliothèque.
+**Nouveau** démarre avec une seule bougie N et reprend les définitions de
+presets de la surface actuelle. **Charger** remplace la configuration de la
+même surface après confirmation si des modifications restent à enregistrer.
+**Dupliquer** enregistre une copie indépendante du pattern sélectionné.
+**Supprimer** demande confirmation. Si le pattern affiché est supprimé, son
+contenu reste disponible en mémoire jusqu'au remplacement ou à la fermeture.
+
+L'enregistrement est manuel. Le fichier local
+`%LOCALAPPDATA%\BacktestApp\PriceActionStudio\Patterns\price-action-workspaces.json`
+est distinct de la bibliothèque du graphe. Le document v1 conserve le nom,
+les identifiants, les prix configurés, les directions, les conditions,
+les définitions de presets, le zoom et la position. La prévisualisation est
+recalculée à partir des prix configurés. Un document non reconnu ou une
+référence rompue bloque le chargement et laisse la surface actuelle intacte.
+
+**Annuler** et **Rétablir** concernent les modifications de la séquence,
+des paramètres, des conditions et de la bibliothèque de presets (une étape par
+ouverture modifiée). L'historique reste en mémoire et se vide au changement de
+pattern. Il ne couvre ni les opérations sur disque ni la navigation.
+
 ### Presets mathématiques du Pattern Builder
 
 Le bouton **Presets mathématiques** ouvre une bibliothèque propre à la surface.
@@ -110,8 +134,8 @@ paramètre `period` de 14 bougies, modifiable dans la formule.
 **Restaurer** rétablit la formule initiale et conserve le nom et l'identifiant.
 Une définition utilisée est protégée contre la suppression. Les modèles
 supprimés peuvent être rétablis depuis la barre supérieure. Si une dépendance
-manque, rétablissez-la en premier. Les changements restent en mémoire pendant
-la session du Pattern Builder. La fiche du preset affiche sa valeur sur N
+manque, rétablissez-la en premier. Enregistrez le pattern pour conserver
+les changements. La fiche du preset affiche sa valeur sur N
 sans modifier le graphe existant.
 
 ### Comparaisons et filtres du Pattern Builder
@@ -127,7 +151,7 @@ Après **Valider la comparaison**, la fenêtre **Conditions** affiche l'ensemble
 du pattern. Le groupe initial combine les filtres par AND. Cochez **Inclure**
 sur plusieurs lignes du même niveau puis **Grouper** pour les imbriquer.
 Chaque groupe accepte AND ou OR et chaque ligne peut être inversée par NOT.
-**Appliquer** conserve les modifications en mémoire. Depuis **Paramètres**,
+**Appliquer** met à jour le pattern en mémoire. Depuis **Paramètres**,
 validez aussi la fenêtre de la bougie. **Annuler** écarte les changements.
 Le compteur indique le nombre de comparaisons. Les références directes
 empêchent la suppression des bougies et presets utilisés.

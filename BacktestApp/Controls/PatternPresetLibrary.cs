@@ -85,6 +85,21 @@ internal sealed class PatternPresetLibrary
     internal string Resolve(Guid id) => _items[id].Name;
     internal PatternRule Conditions { get; set; } = PatternRule.Group([]);
 
+    internal static PatternPresetLibrary FromDefinitions(IEnumerable<PatternPreset> definitions, PatternRule conditions)
+    {
+        var library = new PatternPresetLibrary { Conditions = conditions };
+        library._items.Clear();
+        foreach (var preset in definitions)
+        {
+            if (preset == null || preset.Id == Guid.Empty || preset.Expression == null ||
+                string.IsNullOrWhiteSpace(preset.Name) || !library._items.TryAdd(preset.Id, preset))
+                throw new InvalidOperationException("Définition de preset invalide ou dupliquée.");
+        }
+        // All IDs must exist before validating forward references.
+        foreach (var preset in library._items.Values.ToArray()) library.Save(preset);
+        return library;
+    }
+
     internal void Save(PatternPreset preset)
     {
         string name = preset.Name.Trim();
@@ -116,7 +131,8 @@ internal sealed class PatternPresetLibrary
         foreach (var term in roots.SelectMany(root => root.Nodes()))
         {
             int arity = PatternTerm.Arity(term.Kind);
-            if ((term.Left != null) != (arity > 0) || (term.Right != null) != (arity == 2) || term.Offset < 0)
+            if (!Enum.IsDefined(term.Kind) || (term.Kind == Preset) != term.Reference.HasValue ||
+                (term.Left != null) != (arity > 0) || (term.Right != null) != (arity == 2) || term.Offset < 0)
                 throw new InvalidOperationException("Expression incomplète ou décalage invalide.");
             if (term.Kind == Preset)
                 CheckReference(term.Reference ?? throw new InvalidOperationException("Choisissez un preset."));
@@ -153,8 +169,13 @@ internal sealed class PatternPresetLibrary
     private static Dictionary<Guid, PatternPreset> CreateDefaults()
     {
         var items = new Dictionary<CommonMathematicalPreset, PatternPreset>();
-        void Define(CommonMathematicalPreset key, PatternTerm expression) =>
-            items.Add(key, new PatternPreset(Guid.NewGuid(), key.ToString(), expression));
+        void Define(CommonMathematicalPreset key, PatternTerm expression)
+        {
+            // These names are persistent keys, independent of the editable display names.
+            byte[] keyBytes = System.Text.Encoding.UTF8.GetBytes($"PriceActionStudio.Preset.{key}");
+            var id = new Guid(System.Security.Cryptography.SHA256.HashData(keyBytes).AsSpan(0, 16));
+            items.Add(key, new PatternPreset(id, key.ToString(), expression));
+        }
         PatternTerm Ref(CommonMathematicalPreset key) => new(Preset, Reference: items[key].Id);
         PatternTerm Percent(PatternTerm numerator) =>
             new(Multiply, new(Divide, numerator, Ref(CommonMathematicalPreset.Range)), new(Constant, Value: 100));

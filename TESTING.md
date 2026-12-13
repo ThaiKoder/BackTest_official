@@ -115,6 +115,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `High(N) < High(N-1)`, puis vérifier l'inclusion, l'englobement, le gap,
   le Doji et le retour à la référence à la suppression. Le mode de test
   headless standard ne valide pas les pixels. Utiliser un rendu Skia effectif.
+- `PriceActionPatternStorageTests` vérifie la sauvegarde et la relecture depuis
+  un dossier temporaire, la séparation du graphe, les presets renommés,
+  les références, les versions inconnues et les erreurs de chargement.
+  Les parcours Avalonia couvrent aussi les commandes de bibliothèque,
+  l'annulation, le rétablissement, la vue et le recalcul depuis les OHLC configurés.
 - `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
   onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,
