@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using BacktestApp.Controls;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -18,6 +19,14 @@ internal sealed class PatternLibraryWindow : Window
     private readonly WrapPanel _actions = new();
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap };
     private SavedPriceActionWorkspace[] _entries = [];
+    private SavedPriceActionWorkspace[] _all = [];
+    private Dictionary<string, List<Guid>> _categories = [];
+    private readonly ComboBox _filter = new() { MinWidth = 180 };
+    private readonly ComboBox _target = new() { MinWidth = 180 };
+    private readonly TextBox _name = new() { Watermark = "Nom de catégorie", Width = 180 };
+    private readonly CheckBox _byCount = new() { Content = "Trier par nombre de bougies" };
+    private readonly TextBlock _detail = new() { TextWrapping = TextWrapping.Wrap, MaxHeight = 62 };
+    private readonly Dictionary<Guid, int> _counts = [];
 
     internal bool CurrentDeleted { get; private set; }
 
@@ -27,16 +36,58 @@ internal sealed class PatternLibraryWindow : Window
         _current = current;
         _dirty = dirty;
         Title = "Patterns enregistrés";
-        Width = 620;
-        Height = 440;
+        Width = 780;
+        Height = 580;
         MinWidth = 380;
         MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var footer = new StackPanel { Spacing = 10, Children = { _message, _actions } };
+        var header = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 10) };
+        WrapPanel Row(params Control[] controls)
+        {
+            var row = new WrapPanel();
+            foreach (var control in controls)
+            {
+                control.Margin = new Thickness(0, 0, 8, 4);
+                row.Children.Add(control);
+            }
+            return row;
+        }
+        Button Command(string text, Action action)
+        {
+            var button = new Button { Content = text };
+            button.Click += (_, _) => Run(action);
+            return button;
+        }
+        header.Children.Add(Row(_filter, _byCount));
+        header.Children.Add(Row(_name, Command("Créer une catégorie", () => SaveCategory(false)),
+            Command("Renommer la catégorie filtrée", () => SaveCategory(true))));
+        var assignment = Row(_target, Command("Classer la sélection", () =>
+        {
+            var id = Selected().Id;
+            _storage.ClassifyPattern(id, _target.SelectedIndex > 0 ? (string?)_target.SelectedItem : null);
+            Refresh();
+            _message.Text = "Classement enregistré.";
+        }));
+        var footer = new StackPanel { Spacing = 8, Children = { _detail, assignment, _message, _actions } };
+        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(footer, Avalonia.Controls.Dock.Bottom);
         _list.Margin = new Thickness(0, 0, 0, 12);
-        Content = new DockPanel { Margin = new Thickness(16), Children = { footer, _list } };
-        Run(Refresh);
+        Content = new DockPanel { Margin = new Thickness(16), Children = { header, footer, _list } };
+        _filter.SelectionChanged += (_, _) => Filter();
+        _byCount.IsCheckedChanged += (_, _) => Filter();
+        _list.SelectionChanged += (_, _) =>
+        {
+            if (_list.SelectedIndex < 0 || _list.SelectedIndex >= _entries.Length) return;
+            var entry = Selected();
+            _target.SelectedItem = Category(entry.Id);
+            _detail.Text = entry.Description;
+            ToolTip.SetTip(_detail, entry.Description);
+        };
+        _list.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsEnabledProperty) header.IsEnabled = assignment.IsEnabled = _list.IsEnabled;
+        };
+        Run(() => Refresh());
     }
 
     private void Run(Action operation)
@@ -58,10 +109,59 @@ internal sealed class PatternLibraryWindow : Window
         _actions.Children.Add(button);
     }
 
-    private void Refresh()
+    private string Category(Guid id) =>
+        _categories.FirstOrDefault(pair => pair.Value.Contains(id)).Key ?? "Sans catégorie";
+
+    private void SaveCategory(bool rename)
     {
-        _entries = _storage.LoadAll().ToArray();
-        _list.ItemsSource = _entries.Select(e => e.Name).ToArray();
+        if (rename && _filter.SelectedIndex < 2)
+            throw new InvalidOperationException("Filtrez d’abord la catégorie à renommer.");
+        var name = (_name.Text ?? "").Trim();
+        _storage.SavePatternCategory(name, rename ? (string?)_filter.SelectedItem : null);
+        _name.Text = "";
+        Refresh(rename ? name : "Toutes les catégories");
+        _target.SelectedItem = name;
+        _message.Text = rename ? "Catégorie renommée." : "Catégorie créée. Sélectionnez un pattern à classer.";
+    }
+
+    private void Refresh(string? filter = null)
+    {
+        filter ??= _filter.SelectedItem as string;
+        _all = _storage.LoadAll().ToArray();
+        _categories = _storage.LoadPatternCategories();
+        _counts.Clear();
+        foreach (var entry in _all)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(entry.Json);
+                _counts[entry.Id] = json.RootElement.GetProperty("sequence").GetProperty("candles").GetArrayLength();
+            }
+            catch (Exception e) when (IsDocumentError(e) || e is KeyNotFoundException)
+            {
+                _counts[entry.Id] = 0;
+            }
+        }
+        string[] names = ["Sans catégorie", .. _categories.Keys.Order(StringComparer.OrdinalIgnoreCase)];
+        _target.ItemsSource = names;
+        _filter.ItemsSource = new[] { "Toutes les catégories" }.Concat(names).ToArray();
+        _filter.SelectedItem = filter != null && names.Contains(filter) ? filter : "Toutes les catégories";
+        Filter();
+    }
+
+    private void Filter()
+    {
+        if (_filter.SelectedIndex < 0) return;
+        _entries = _all.Where(e => _filter.SelectedIndex == 0 || Category(e.Id) == (string?)_filter.SelectedItem)
+            .OrderBy(e => _byCount.IsChecked == true ? _counts[e.Id] : 0).ToArray();
+        _detail.Text = "";
+        _list.SelectedIndex = -1;
+        _list.ItemsSource = _entries.Select(e =>
+        {
+            string count = _counts[e.Id] switch { 0 => "?", 1 => "1 bougie", var n => $"{n} bougies" };
+            var category = Category(e.Id);
+            return category == count ? $"{e.Name}   ·   {count}" : $"{e.Name}   ·   {count}   ·   {category}";
+        }).ToArray();
         int selected = Array.FindIndex(_entries, e => e.Id == _current.Sequence.Id);
         if (_entries.Length > 0) _list.SelectedIndex = Math.Max(0, selected);
         Actions();
@@ -70,7 +170,8 @@ internal sealed class PatternLibraryWindow : Window
     private void Actions()
     {
         _list.IsEnabled = true;
-        _message.Text = _entries.Length == 0 ? "Aucun pattern enregistré." : "Sélectionnez un pattern.";
+        _message.Text = _all.Length == 0 ? "Aucun pattern enregistré." :
+            _entries.Length == 0 ? "Aucun pattern dans cette catégorie." : "Sélectionnez un pattern.";
         _actions.Children.Clear();
         Add("Nouveau", () => Switch(() => PatternDocument.New(_current.Presets)));
         if (_entries.Length > 0)
@@ -84,10 +185,12 @@ internal sealed class PatternLibraryWindow : Window
             {
                 var source = PatternDocument.Load(Selected());
                 string name = source.Name + " (copie)";
-                for (int i = 2; _entries.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)); i++)
+                for (int i = 2; _all.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)); i++)
                     name = $"{source.Name} (copie {i})";
                 var copy = source.Duplicate(name);
                 copy.Save(_storage);
+                if (_categories.ContainsKey(Category(source.Sequence.Id)))
+                    _storage.ClassifyPattern(copy.Sequence.Id, Category(source.Sequence.Id));
                 Refresh();
                 _list.SelectedIndex = Array.FindIndex(_entries, e => e.Id == copy.Sequence.Id);
                 _message.Text = $"« {name} » enregistré. Charger pour modifier la copie.";

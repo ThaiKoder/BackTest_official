@@ -144,6 +144,17 @@ même surface après confirmation si des modifications restent à enregistrer.
 **Supprimer** demande confirmation. Si le pattern affiché est supprimé, son
 contenu reste disponible en mémoire jusqu'au remplacement ou à la fermeture.
 
+Dans **Patterns…**, le premier menu filtre la bibliothèque. Cochez **Trier par
+nombre de bougies** pour regrouper les séquences de même longueur, puis les
+ordonner par nom. Saisissez un nom et choisissez **Créer une catégorie**.
+Pour renommer une catégorie, sélectionnez-la dans le filtre, saisissez son
+nouveau nom et choisissez **Renommer la catégorie filtrée**. Pour déplacer un
+pattern enregistré, sélectionnez sa ligne, choisissez la destination en bas
+et cliquez sur **Classer la sélection**. **Sans catégorie** retire le classement.
+Chaque pattern appartient à une seule catégorie. Une copie hérite de celle de
+l’original. Le classement est enregistré immédiatement dans le champ facultatif
+`patternCategories` de la bibliothèque, indépendamment des conditions.
+
 L'enregistrement est manuel. Le fichier local
 `%LOCALAPPDATA%\BacktestApp\PriceActionStudio\Patterns\price-action-workspaces.json`
 est distinct de la bibliothèque du graphe. Le document v1 conserve le nom,

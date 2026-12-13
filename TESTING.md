@@ -133,6 +133,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   **Conditions**, enregistrer, rouvrir et vérifier les proportions. Ajouter
   `Body > Range`, vérifier le signalement de contradiction, puis retirer cette
   condition et contrôler le retour à la géométrie précédente.
+- `CategoriesSurviveRenameReloadAndCopyWithoutChangingPatternDefinitions`
+  parcourt les commandes de classement de **Patterns…**, le renommage, les
+  noms invalides, le tri, la duplication, le retrait et la relecture du fichier.
 - `PriceActionPatternStorageTests` vérifie la sauvegarde et la relecture depuis
   un dossier temporaire, la séparation du graphe, les presets renommés,
   les références, les versions inconnues et les erreurs de chargement.

@@ -143,6 +143,56 @@ public sealed class PriceActionPatternStorageTests
     }
 
     [AvaloniaFact]
+    public void CategoriesSurviveRenameReloadAndCopyWithoutChangingPatternDefinitions()
+    {
+        using var data = new TemporaryBinaryDataset();
+        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var current = Example() with { Name = "A" };
+        current.Save(storage);
+        var single = PatternDocument.New(current.Presets) with { Name = "B" };
+        single.Save(storage);
+        var before = storage.LoadAll().ToArray();
+        var dialog = new PatternLibraryWindow(storage, current, false);
+        T[] Find<T>() => dialog.GetLogicalDescendants().OfType<T>().ToArray();
+        void Press(string label)
+        {
+            Find<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+        }
+        try
+        {
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            var list = Find<ListBox>().Single();
+            var filter = Find<ComboBox>().Single(c => Equals(c.SelectedItem, "Toutes les catégories"));
+            var name = Find<TextBox>().Single();
+            name.Text = "  Retournement  ";
+            Press("Créer une catégorie");
+            Press("Classer la sélection");
+            filter.SelectedItem = "Retournement";
+            Assert.Contains("A   ·   4 bougies", Assert.IsType<string>(Assert.Single(list.Items)));
+            name.Text = "Reprise";
+            Press("Renommer la catégorie filtrée");
+            Assert.Equal(before, storage.LoadAll());
+            Assert.Throws<InvalidOperationException>(() => storage.SavePatternCategory("reprise"));
+            Assert.Throws<InvalidOperationException>(() => storage.SavePatternCategory(" "));
+            Assert.Throws<InvalidOperationException>(() => storage.SavePatternCategory("Sans catégorie"));
+            Press("Dupliquer");
+            Assert.Equal(2, list.ItemCount);
+            Press("Supprimer");
+            Press("Confirmer");
+            var reopened = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+            Assert.Equal(current.Sequence.Id, Assert.Single(reopened.LoadPatternCategories()["Reprise"]));
+            filter.SelectedItem = "Toutes les catégories";
+            Find<CheckBox>().Single().IsChecked = true;
+            Assert.Contains("B   ·   1 bougie", Assert.IsType<string>(list.Items[0]));
+            filter.SelectedItem = "Sans catégorie";
+            Assert.Contains("B   ·   1 bougie", Assert.IsType<string>(Assert.Single(list.Items)));
+        }
+        finally { dialog.Close(); }
+    }
+
+    [AvaloniaFact]
     public void ToolbarSavesRenamesSwitchesDuplicatesAndDeletesInOneCanvas()
     {
         using var data = new TemporaryBinaryDataset();
