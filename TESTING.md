@@ -115,6 +115,16 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `High(N) < High(N-1)`, puis vérifier l'inclusion, l'englobement, le gap,
   le Doji et le retour à la référence à la suppression. Le mode de test
   headless standard ne valide pas les pixels. Utiliser un rendu Skia effectif.
+- `PriceActionReferenceTests` couvre le §45 avec les douze exemples des §60 à §71.
+  Le test applique les expressions au Pattern Builder, réévalue les conditions
+  et vérifie sur une échelle commune les quatre coordonnées de chaque bougie.
+  Le §68 utilise une tolérance de 0,2. Un autre test parcourt les cinq onglets
+  et vérifie l’indépendance des deux zooms et la conservation de la vue.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionReferenceTests`.
+  Pour la recette manuelle, construire le Hammer puis l’Inside Bar dans
+  **Conditions**, enregistrer, rouvrir et vérifier les proportions. Ajouter
+  `Body > Range`, vérifier le signalement de contradiction, puis retirer cette
+  condition et contrôler le retour à la géométrie précédente.
 - `PriceActionPatternStorageTests` vérifie la sauvegarde et la relecture depuis
   un dossier temporaire, la séparation du graphe, les presets renommés,
   les références, les versions inconnues et les erreurs de chargement.
