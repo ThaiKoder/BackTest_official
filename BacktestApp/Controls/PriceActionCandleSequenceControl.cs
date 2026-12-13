@@ -21,11 +21,36 @@ internal sealed class PriceActionCandleSequenceControl : Control
     private const string PresetId = "source.candle.sequence";
 
     private readonly List<CandleGeometry> _geometries = [];
+    private readonly MenuItem _previousCandleCountMenuItem;
+    private readonly MenuItem _settingsMenuItem;
     private HitTarget? _hovered;
     private Guid? _contextCandleId;
     private CandleSequencePreview _sequence = CandleSequencePreview.Create();
+    private bool _isPreviousCandleCountMenuEnabled;
+    private bool _isSettingsMenuEnabled = true;
+
+    internal bool IsInteractionEnabled { get; set; } = true;
+    internal bool IsPreviousCandleCountMenuEnabled
+    {
+        get => _isPreviousCandleCountMenuEnabled;
+        set
+        {
+            _isPreviousCandleCountMenuEnabled = value;
+            UpdateContextMenuItems();
+        }
+    }
+    internal bool IsSettingsMenuEnabled
+    {
+        get => _isSettingsMenuEnabled;
+        set
+        {
+            _isSettingsMenuEnabled = value;
+            UpdateContextMenuItems();
+        }
+    }
 
     internal event EventHandler<CandleZoneSelection>? ZoneClicked;
+    internal event EventHandler? PreviousCandleCountRequested;
     internal event EventHandler<Guid>? SettingsRequested;
 
     internal CandleSequencePreview Sequence
@@ -74,16 +99,38 @@ internal sealed class PriceActionCandleSequenceControl : Control
     {
         ClipToBounds = false;
         Cursor = new Cursor(StandardCursorType.Arrow);
-        var settings = new MenuItem { Header = "Paramètres" };
-        settings.Click += (_, _) =>
+        _previousCandleCountMenuItem = new MenuItem
+        {
+            Header = "Nombre de bougies précédentes…"
+        };
+        _previousCandleCountMenuItem.Click += (_, _) =>
+            PreviousCandleCountRequested?.Invoke(this, EventArgs.Empty);
+        _settingsMenuItem = new MenuItem { Header = "Paramètres" };
+        _settingsMenuItem.Click += (_, _) =>
         {
             if (_contextCandleId is Guid id)
             {
                 SettingsRequested?.Invoke(this, id);
             }
         };
-        ContextMenu = new ContextMenu { ItemsSource = new[] { settings } };
+        ContextMenu = new ContextMenu();
+        UpdateContextMenuItems();
         Sequence = _sequence;
+    }
+
+    private void UpdateContextMenuItems()
+    {
+        if (ContextMenu is null || _previousCandleCountMenuItem is null ||
+            _settingsMenuItem is null)
+        {
+            return;
+        }
+
+        ContextMenu.ItemsSource = new[] { _previousCandleCountMenuItem, _settingsMenuItem }
+            .Where(item => item == _previousCandleCountMenuItem
+                ? IsPreviousCandleCountMenuEnabled
+                : IsSettingsMenuEnabled)
+            .ToArray();
     }
 
     public override void Render(DrawingContext context)
@@ -183,6 +230,10 @@ internal sealed class PriceActionCandleSequenceControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (!IsInteractionEnabled)
+        {
+            return;
+        }
         HitTarget? next = FindTarget(e.GetPosition(this));
         if (next != _hovered)
         {
@@ -206,6 +257,10 @@ internal sealed class PriceActionCandleSequenceControl : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (!IsInteractionEnabled)
+        {
+            return;
+        }
         PointerPoint point = e.GetCurrentPoint(this);
         HitTarget? target = FindTarget(point.Position);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
@@ -214,8 +269,14 @@ internal sealed class PriceActionCandleSequenceControl : Control
             _contextCandleId = candle?.Candle.Id;
             if (_contextCandleId is not null)
             {
-                ContextMenu?.Open(this);
-                e.Handled = true;
+                _previousCandleCountMenuItem.IsVisible =
+                    IsPreviousCandleCountMenuEnabled && candle?.Candle.BarsAgo == 0;
+                _settingsMenuItem.IsVisible = IsSettingsMenuEnabled;
+                if (_previousCandleCountMenuItem.IsVisible || _settingsMenuItem.IsVisible)
+                {
+                    ContextMenu?.Open(this);
+                    e.Handled = true;
+                }
             }
             return;
         }

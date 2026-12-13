@@ -51,6 +51,25 @@ une condition logique ou à **Draw if**. L'onglet **Properties** et le panneau
 **Typed Connections** restent disponibles pour toutes les opérations manuelles,
 les sorties avancées et la suppression explicite d'une connexion.
 
+## Pattern Builder — première bougie
+
+L'onglet **PATTERN BUILDER** possède sa propre surface graphique, sans axe ni
+quadrillage. Elle dispose de son propre déplacement et de son propre niveau de
+zoom ; ces valeurs ne modifient pas la navigation de **VISUAL GRAPH**.
+
+À sa création, cet espace affiche uniquement la bougie courante `N`, avec
+`X = 0`. Il réutilise le rendu OHLC de prévisualisation et son domaine initial
+0–100 : le corps et les deux mèches proviennent donc bien des quatre valeurs
+Open, High, Low et Close. La bougie est initialisée en mode **Both**, avec la
+couleur bleue du thème.
+
+Un clic droit sur `N` propose **Nombre de bougies précédentes…**. La valeur
+entière `X >= 0` ajoute `N - X` à gauche jusqu'à `N - 1`, ou retire les bougies
+historiques excédentaires. Les bougies conservées gardent leur identifiant et
+leur `BarsAgo` ; `N` reste obligatoire et à droite. Cette action n'est pas
+proposée sur les bougies historiques. Les directions configurables, paramètres
+individuels et interactions OHLC restent réservés aux étapes suivantes.
+
 ## Séquence de bougies conditionnelles — phase graphique 1
 
 Le composant **Conditional candle sequence** complète les cartes Candle

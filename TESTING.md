@@ -80,8 +80,20 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   zone, target, priorité du stop-loss, sweep ambigu et reset.
 - `PriceActionCandleSequenceTests` : présence du nouveau preset sans retrait des
   cartes Candle, géométrie OHLC commune, résolution des zones interactives,
-  charge utile `N - X`, contrôle spécialisé, Undo/Redo du nombre de bougies et
-  round-trip du schéma 3 avec rejet d'OHLC invalides.
+  charge utile `N - X` et identifiant d'instance, contrôle spécialisé, quatre
+  zones de survol, menu contextuel multi-bougies, fenêtre Apply/Cancel,
+  déplacement/zoom, vrai éditeur de `previousCandleCount`, Undo/Redo et refus
+  d'une réduction référencée. L'éditeur accepte aussi les valeurs supérieures à
+  l'ancienne borne de 20. Les tests couvrent l'attachement d'un filtre booléen
+  réutilisable à une bougie et le refus de supprimer cette dépendance. Ils
+  couvrent aussi le round-trip du schéma 3, les
+  migrations 1/2, la sauvegarde locale puis réouverture et le rejet d'OHLC ou
+  d'identifiants invalides.
+- `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
+  onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
+  sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,
+  menu contextuel de `N`, validation de `X`, création de `N - X` et conservation
+  des identifiants et références temporelles lors des redimensionnements.
 - `PriceActionBuilderPhaseTests` couvre aussi la bibliothèque de presets
   mathématiques nommés : création, renommage, duplication de la connexion
   d'expression et refus de suppression tant qu'un consommateur existe.

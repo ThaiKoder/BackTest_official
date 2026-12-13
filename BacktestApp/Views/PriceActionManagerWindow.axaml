@@ -60,10 +60,13 @@
     </Border>
 
     <TabControl Grid.Row="1" Grid.Column="2" x:Name="StudioCenterTabs">
-      <TabItem Header="VISUAL GRAPH">
+      <TabItem x:Name="PatternBuilderTab" Header="PATTERN BUILDER">
+        <controls:PriceActionPatternBuilderCanvas x:Name="PatternBuilderCanvas" Margin="8" />
+      </TabItem>
+      <TabItem x:Name="VisualGraphTab" Header="VISUAL GRAPH">
         <controls:PriceActionNodeCanvas x:Name="VisualNodeCanvas" Margin="8" />
       </TabItem>
-      <TabItem Header="PROPERTIES">
+      <TabItem x:Name="PropertiesTab" Header="PROPERTIES">
     <Border Classes="panel" Padding="12" Margin="8">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="10">

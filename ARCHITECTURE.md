@@ -148,7 +148,8 @@ indépendants d'Avalonia :
 | `PriceActionNodeVisual` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver la position, la largeur, l'état réduit et l'ordre d'affichage d'un nœud du canvas visuel. |
 | `PriceActionNodeCanvas` | `BacktestApp/Controls/PriceActionNodeCanvas.axaml(.cs)` | Afficher et manipuler les nœuds, ports humains et connexions typées tout en déléguant calcul et validation au graphe Price Action existant. |
 | `PriceActionCandleSequenceControl`, `CandlePreviewGeometrySnapshot` | `BacktestApp/Controls/PriceActionCandleSequenceControl.cs` | Dessiner une séquence OHLC sur une échelle commune, conserver sa géométrie locale et résoudre de façon déterministe survols et clics. |
-| `PriceActionWorkspaceConfiguration`, `PriceActionWorkspaceConnection`, `PriceActionConfigurationStore` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver nœuds, connexions, paramètres, calcul et affichage indépendants, puis notifier chaque modification. |
+| `PriceActionPatternBuilderCanvas` | `BacktestApp/Controls/PriceActionPatternBuilderCanvas.axaml(.cs)` | Fournir au nouvel onglet Pattern Builder une surface sans axes ni quadrillage, avec navigation indépendante et une bougie courante N initiale en mode Both. |
+| `PriceActionWorkspaceConfiguration`, `PriceActionWorkspaceConnection`, `PriceActionConfigurationStore` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver nœuds, connexions, paramètres, calcul et affichage indépendants, notifier chaque modification et protéger les définitions nommées référencées par le graphe ou une bougie. |
 | `PriceActionWorkspaceNodeDocument`, `PriceActionWorkspaceOutputDocument`, `PriceActionWorkspaceDocument` | `BacktestApp/Controls/PriceActionWorkspaceDocument.cs` | Porter le schéma JSON versionné : identité, nœuds, connexions, références, conditions, sorties et affichage. |
 | `PriceActionWorkspaceDocumentSerializer`, `PriceActionWorkspaceValidator` | `BacktestApp/Controls/PriceActionWorkspaceDocument.cs` | Importer uniquement des composants enregistrés, restaurer leurs types déclarés et rejeter ports invalides, doublons et cycles. |
 | `SavedPriceActionWorkspace`, `PriceActionWorkspacePersistence` | `BacktestApp/Controls/PriceActionWorkspacePersistence.cs` | Conserver une bibliothèque locale versionnée de documents Price Action, écrire atomiquement et désigner la configuration restaurée au démarrage. |
@@ -156,7 +157,8 @@ indépendants d'Avalonia :
 | `PriceActionWorkspacePreview`, `PriceActionWorkspaceRuntime` | `BacktestApp/Indicators/PriceActionWorkspaceRuntime.cs` | Exécuter incrémentalement le graphe sûr avant le rendu, convertir toutes les sorties affichables, publier les composites et borner événements/objets conservés. |
 | `PriceActionWorkspaceGraph` | `BacktestApp/Indicators/PriceActionWorkspaceGraph.cs` | Isoler le store, le runtime et les adaptateurs d'une combinaison Price Action sauvegardée afin que plusieurs graphes puissent être calculés et rendus simultanément. |
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher les composants/presets, éditer paramètres et affichage, relier les ports, dupliquer/valider/prévisualiser le graphe et gérer son JSON versionné. |
-| `CandlePreviewSettingsWindow` | `BacktestApp/Views/CandlePreviewSettingsWindow.cs` | Éditer direction et OHLC d'une bougie sélectionnée, valider les invariants physiques et annuler sans modifier le store. |
+| `PreviousCandleCountWindow` | `BacktestApp/Views/PreviousCandleCountWindow.cs` | Saisir et valider le nombre non négatif de bougies historiques demandé depuis le menu contextuel de N. |
+| `CandlePreviewSettingsWindow` | `BacktestApp/Views/CandlePreviewSettingsWindow.cs` | Éditer direction, OHLC et filtres booléens attachés à une bougie, valider les invariants physiques et annuler sans modifier le store. |
 
 ### Types existants enregistrés
 

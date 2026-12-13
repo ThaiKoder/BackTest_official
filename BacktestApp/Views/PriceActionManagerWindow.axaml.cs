@@ -395,7 +395,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         MathPresetList.SelectedItem = preset;
         ActiveConfigurationList.SelectedItem = preset;
         LoadEntry(entry, preset);
-        StudioCenterTabs.SelectedIndex = 1;
+        StudioCenterTabs.SelectedItem = PropertiesTab;
         SetStatus("Mathematical preset created. Build and connect its expression in Visual Graph.");
     }
 
@@ -412,7 +412,7 @@ internal sealed partial class PriceActionManagerWindow : Window
                 PriceActionMathematicalPresetTemplates.Add(_store, _catalog, template);
             MathPresetList.SelectedItem = preset;
             ActiveConfigurationList.SelectedItem = preset;
-            StudioCenterTabs.SelectedIndex = 0;
+            StudioCenterTabs.SelectedItem = VisualGraphTab;
             SetStatus($"Editable {template} preset added as a typed calculation graph.");
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
@@ -429,7 +429,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         }
         ActiveConfigurationList.SelectedItem = preset;
         LoadEntry(_catalog.Single(item => item.Id == NamedMathematicalPresetId), preset);
-        StudioCenterTabs.SelectedIndex = 1;
+        StudioCenterTabs.SelectedItem = PropertiesTab;
     }
 
     private void DuplicateMathPresetButton_Click(object? sender, RoutedEventArgs e)
@@ -495,7 +495,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         FilterList.SelectedItem = filter;
         ActiveConfigurationList.SelectedItem = filter;
         LoadEntry(entry, filter);
-        StudioCenterTabs.SelectedIndex = 1;
+        StudioCenterTabs.SelectedItem = PropertiesTab;
         SetStatus("Boolean filter created. Build and connect its condition in Visual Graph.");
     }
 
@@ -507,7 +507,7 @@ internal sealed partial class PriceActionManagerWindow : Window
         }
         ActiveConfigurationList.SelectedItem = filter;
         LoadEntry(_catalog.Single(item => item.Id == NamedBooleanFilterId), filter);
-        StudioCenterTabs.SelectedIndex = 1;
+        StudioCenterTabs.SelectedItem = PropertiesTab;
     }
 
     private void DuplicateFilterButton_Click(object? sender, RoutedEventArgs e)
@@ -591,7 +591,7 @@ internal sealed partial class PriceActionManagerWindow : Window
                 entry.DefaultDisplay,
                 name: entry.Name);
             ActiveConfigurationList.SelectedItem = added;
-            StudioCenterTabs.SelectedIndex = 0;
+            StudioCenterTabs.SelectedItem = VisualGraphTab;
             SetStatus($"{entry.Name} added to the visual graph.");
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
