@@ -96,6 +96,24 @@ mettre à jour la séquence. « Annuler » conserve la séquence initiale.
 Le raccourci « Direction… » reste disponible et seule N permet de modifier
 le nombre de bougies précédentes. Un clic droit dans le vide reste sans effet.
 
+### Presets mathématiques du Pattern Builder
+
+Le bouton **Presets mathématiques** ouvre une bibliothèque propre à la surface.
+Elle contient 17 définitions OHLC et 6 historiques. Sélectionnez une formule
+pour la lire, puis **Modifier** pour changer son nom ou ses termes. Les
+opérandes sont indentés sous leur opérateur. **Entrée** désigne la bougie
+fournie au preset et **N** la bougie courante du pattern. Le décalage se
+compte en bougies vers le passé. Les moyennes utilisent par défaut un
+paramètre `period` de 14 bougies, modifiable dans la formule.
+
+**Dupliquer** ouvre une copie indépendante conservant ses références.
+**Restaurer** rétablit la formule initiale et conserve le nom et l'identifiant.
+Une définition utilisée est protégée contre la suppression. Les modèles
+supprimés peuvent être rétablis depuis la barre supérieure. Si une dépendance
+manque, rétablissez-la en premier. Les changements restent en mémoire pendant
+la session du Pattern Builder. Cette étape prépare les expressions sans les
+évaluer ni modifier le graphe existant.
+
 ## Séquence de bougies conditionnelles — phase graphique 1
 
 Le composant **Conditional candle sequence** complète les cartes Candle

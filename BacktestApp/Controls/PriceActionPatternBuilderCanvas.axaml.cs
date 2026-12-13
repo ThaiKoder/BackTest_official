@@ -19,6 +19,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     private Point _panStart;
     private Vector _panOffset;
     private double _zoom = 1;
+    private readonly PatternPresetLibrary _presets = new();
 
     internal CandleSequencePreview Sequence => CurrentCandle.Sequence;
     internal event Action<Guid, CandleZoneSelection>? ZoneClicked;
@@ -41,6 +42,14 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.DirectionRequested += CurrentCandle_DirectionRequested;
         CurrentCandle.PreviousCandleCountRequested += CurrentCandle_PreviousCandleCountRequested;
         UpdateZoom();
+    }
+
+    private async void PatternPresetsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner)
+        {
+            await new PatternPresetWindow(_presets).ShowDialog(owner);
+        }
     }
 
     internal void Test_SetNavigation(double zoom, Vector offset)
