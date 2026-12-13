@@ -31,7 +31,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         InitializeComponent();
         CurrentCandle.IsInteractionEnabled = true;
-        CurrentCandle.IsDirectionMenuEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
         CurrentCandle.SettingsRequested += CurrentCandle_SettingsRequested;
         CurrentCandle.AddConditionMenu(id => OpenConditions(id, true));
@@ -40,7 +39,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             ZoomText.Text = $"{_zoom:P0} · {selection.MarketReference} = {selection.PreviewValue}";
             ZoneClicked?.Invoke(Sequence.Id, selection);
         };
-        CurrentCandle.DirectionRequested += CurrentCandle_DirectionRequested;
         CurrentCandle.PreviousCandleCountRequested += CurrentCandle_PreviousCandleCountRequested;
         UpdatePreview();
         UpdateZoom();
@@ -152,24 +150,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             if (ReferenceEquals(draft, _presets.Conditions)) UpdatePreview();
             else ApplyConditions(draft);
             ShowNavigationHint();
-        }
-    }
-
-    private async void CurrentCandle_DirectionRequested(object? sender, Guid candleId)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
-        {
-            return;
-        }
-
-        CandlePreviewConfiguration candle = CurrentCandle.Sequence.Candles.Single(item =>
-            item.Id == candleId);
-        var dialog = new CandleDirectionWindow(candle);
-        CandleDirectionConstraint? direction =
-            await dialog.ShowDialog<CandleDirectionConstraint?>(owner);
-        if (direction is CandleDirectionConstraint value)
-        {
-            SetDirection(candleId, value);
         }
     }
 

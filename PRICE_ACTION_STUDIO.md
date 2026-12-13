@@ -69,7 +69,7 @@ historiques excédentaires. Les bougies conservées gardent leur identifiant et
 leur `BarsAgo` ; `N` reste obligatoire et à droite. Cette action n'est pas
 proposée sur les bougies historiques.
 
-Chaque bougie propose également **Direction…**. Le mode **Both** conserve la
+La direction se règle dans **Paramètres**. Le mode **Both** conserve la
 couleur bleue et n'impose aucune direction réelle. **Bullish** impose
 `Close > Open` et utilise la couleur positive du graphique ; **Bearish** impose
 `Close < Open` et utilise sa couleur négative. En l'absence de géométrie
@@ -93,7 +93,7 @@ Dans le Pattern Builder, un clic droit sur N ou une bougie précédente ouvre
 le menu de cette bougie. « Paramètres » permet de modifier la direction et les
 quatre prix de prévisualisation. « Appliquer » vérifie les valeurs avant de
 mettre à jour la séquence. « Annuler » conserve la séquence initiale.
-Le raccourci « Direction… » reste disponible et seule N permet de modifier
+Seule N permet de modifier
 le nombre de bougies précédentes. Un clic droit dans le vide reste sans effet.
 
 ### Presets mathématiques du Pattern Builder

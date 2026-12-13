@@ -165,7 +165,6 @@ indépendants d'Avalonia :
 | `PriceActionWorkspaceGraph` | `BacktestApp/Indicators/PriceActionWorkspaceGraph.cs` | Isoler le store, le runtime et les adaptateurs d'une combinaison Price Action sauvegardée afin que plusieurs graphes puissent être calculés et rendus simultanément. |
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Rechercher les composants/presets, éditer paramètres et affichage, relier les ports, dupliquer/valider/prévisualiser le graphe et gérer son JSON versionné. |
 | `PreviousCandleCountWindow` | `BacktestApp/Views/PreviousCandleCountWindow.cs` | Saisir et valider le nombre non négatif de bougies historiques demandé depuis le menu contextuel de N. |
-| `CandleDirectionWindow` | `BacktestApp/Views/CandleDirectionWindow.cs` | Modifier uniquement la restriction Both, Bullish ou Bearish d'une bougie du Pattern Builder sans exposer prématurément les paramètres des étapes suivantes. |
 | `CandlePreviewSettingsWindow` | `BacktestApp/Views/CandlePreviewSettingsWindow.cs` | Éditer direction, OHLC et filtres booléens attachés à une bougie, valider les invariants physiques et annuler sans modifier le store. |
 
 ### Types existants enregistrés

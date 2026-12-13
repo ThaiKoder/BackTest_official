@@ -128,7 +128,9 @@ public sealed class PriceActionPatternBuilderTests
 
             manager.MouseDown(body, MouseButton.Right, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            MenuItem countItem = candleControl.ContextMenu!.Items
+            Assert.Equal(new[] { "Nombre de bougies précédentes…", "Paramètres", "Ajouter une comparaison…", "Ajouter un filtre…" },
+                candleControl.ContextMenu!.Items.OfType<MenuItem>().Where(item => item.IsVisible).Select(item => item.Header));
+            MenuItem countItem = candleControl.ContextMenu.Items
                 .OfType<MenuItem>()
                 .Single(item => Equals(item.Header, "Nombre de bougies précédentes…"));
             Assert.Equal("Nombre de bougies précédentes…", countItem.Header);
@@ -171,7 +173,7 @@ public sealed class PriceActionPatternBuilderTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(countItem.IsVisible);
             Assert.True(candleControl.ContextMenu.IsOpen);
-            Assert.Equal(new[] { "Direction…", "Paramètres", "Ajouter une comparaison…", "Ajouter un filtre…" },
+            Assert.Equal(new[] { "Paramètres", "Ajouter une comparaison…", "Ajouter un filtre…" },
                 candleControl.ContextMenu.Items
                 .OfType<MenuItem>().Where(item => item.IsVisible).Select(item => item.Header));
         }
@@ -262,7 +264,7 @@ public sealed class PriceActionPatternBuilderTests
     }
 
     [AvaloniaFact]
-    public void DirectionMenuAppliesTheSelectedModeToTheTargetCandle()
+    public void SettingsApplyTheSelectedDirectionToTheTargetCandle()
     {
         var manager = new PriceActionManagerWindow(new PriceActionConfigurationStore());
         try
@@ -287,17 +289,18 @@ public sealed class PriceActionPatternBuilderTests
 
             manager.MouseDown(body, MouseButton.Right, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            MenuItem directionItem = candleControl.ContextMenu!.Items
+            MenuItem settingsItem = candleControl.ContextMenu!.Items
                 .OfType<MenuItem>()
-                .Single(item => Equals(item.Header, "Direction…"));
-            directionItem.RaiseEvent(
+                .Single(item => Equals(item.Header, "Paramètres"));
+            settingsItem.RaiseEvent(
                 new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
-            CandleDirectionWindow dialog = Assert.IsType<CandleDirectionWindow>(
+            CandlePreviewSettingsWindow dialog = Assert.IsType<CandlePreviewSettingsWindow>(
                 Assert.Single(manager.OwnedWindows));
             Assert.Contains("N - 1", dialog.Title, StringComparison.Ordinal);
-            dialog.Test_SetDirection(CandleDirectionConstraint.Bearish);
+            dialog.GetLogicalDescendants().OfType<ComboBox>().Single().SelectedItem =
+                CandleDirectionConstraint.Bearish;
             Button apply = dialog.GetLogicalDescendants().OfType<Button>()
                 .Single(button => Equals(button.Content, "Appliquer"));
             apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
