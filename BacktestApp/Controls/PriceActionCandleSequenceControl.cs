@@ -77,6 +77,10 @@ internal sealed class PriceActionCandleSequenceControl : Control
             }
             _sequence = value;
             Width = Math.Max(220, 32 + value.Candles.Count * CandleSpacing);
+            _hovered = null;
+            _contextCandleId = null;
+            Cursor = new Cursor(StandardCursorType.Arrow);
+            RebuildGeometry();
             Height = 178;
             InvalidateVisual();
         }
@@ -164,7 +168,8 @@ internal sealed class PriceActionCandleSequenceControl : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        RebuildGeometry();
+        // Include the tolerance around the thin wicks in Avalonia's hit test.
+        context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
         foreach (CandleGeometry geometry in _geometries)
         {
             DrawCandle(context, geometry);
@@ -185,10 +190,6 @@ internal sealed class PriceActionCandleSequenceControl : Control
             double closeY = scale.PriceToY(candle.Close, PlotTop, PlotHeight);
             double topY = Math.Min(openY, closeY);
             double bottomY = Math.Max(openY, closeY);
-            if (Math.Abs(bottomY - topY) < 2)
-            {
-                bottomY = topY + 2;
-            }
             var geometry = new CandleGeometry(
                 candle, x, highY, lowY, topY, bottomY,
                 new Rect(x - BodyWidth / 2, topY, BodyWidth, bottomY - topY));
@@ -204,7 +205,14 @@ internal sealed class PriceActionCandleSequenceControl : Control
         context.DrawLine(normalPen,
             new Point(geometry.CenterX, geometry.HighY),
             new Point(geometry.CenterX, geometry.LowY));
-        context.DrawRectangle(brush, normalPen, geometry.Body);
+        if (geometry.Body.Height == 0)
+        {
+            context.DrawLine(normalPen, geometry.Body.TopLeft, geometry.Body.TopRight);
+        }
+        else
+        {
+            context.DrawRectangle(brush, normalPen, geometry.Body);
+        }
 
         if (_hovered is { } hovered && hovered.Geometry.Candle.Id == geometry.Candle.Id)
         {
@@ -263,7 +271,8 @@ internal sealed class PriceActionCandleSequenceControl : Control
             return;
         }
         HitTarget? next = FindTarget(e.GetPosition(this));
-        if (next != _hovered)
+        if (next?.Zone != _hovered?.Zone ||
+            next?.Geometry.Candle.Id != _hovered?.Geometry.Candle.Id)
         {
             _hovered = next;
             Cursor = new Cursor(next is null ? StandardCursorType.Arrow : StandardCursorType.Hand);

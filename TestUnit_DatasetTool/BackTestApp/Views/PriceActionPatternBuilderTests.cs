@@ -206,7 +206,7 @@ public sealed class PriceActionPatternBuilderTests
             .Single();
         Guid middleId = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 1).Id;
 
-        builder.Test_SetDirection(middleId, CandleDirectionConstraint.Bullish);
+        builder.SetDirection(middleId, CandleDirectionConstraint.Bullish);
         CandlePreviewConfiguration oldest = builder.Sequence.Candles.Single(candle =>
             candle.BarsAgo == 2);
         CandlePreviewConfiguration bullish = builder.Sequence.Candles.Single(candle =>
@@ -232,7 +232,7 @@ public sealed class PriceActionPatternBuilderTests
         Assert.Equal("N - 1", bullishAnnotation.Label);
         Assert.False(bullishAnnotation.IsAbove);
 
-        builder.Test_SetDirection(middleId, CandleDirectionConstraint.Bearish);
+        builder.SetDirection(middleId, CandleDirectionConstraint.Bearish);
         CandlePreviewConfiguration bearish = builder.Sequence.Candles.Single(candle =>
             candle.BarsAgo == 1);
         current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
@@ -249,7 +249,7 @@ public sealed class PriceActionPatternBuilderTests
         Assert.Equal(middleGeometry.HighY, currentGeometry.HighY, precision: 6);
         Assert.True(Assert.Single(candleControl.Test_Annotations).IsAbove);
 
-        builder.Test_SetDirection(middleId, CandleDirectionConstraint.Both);
+        builder.SetDirection(middleId, CandleDirectionConstraint.Both);
         CandlePreviewConfiguration restored = builder.Sequence.Candles.Single(candle =>
             candle.BarsAgo == 1);
         current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
@@ -316,6 +316,86 @@ public sealed class PriceActionPatternBuilderTests
             }
             manager.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void ZoneClicksFollowZoomScrollAndDirectionWithoutStartingPan()
+    {
+        var builder = new PriceActionPatternBuilderCanvas();
+        builder.Test_SetPreviousCandleCount(2);
+        var window = new Window { Width = 900, Height = 600, Content = builder };
+        var control = builder.GetLogicalDescendants().OfType<PriceActionCandleSequenceControl>().Single();
+        var clicks = new List<(Guid Pattern, CandleZoneSelection Selection)>();
+        builder.ZoneClicked += (pattern, selection) => clicks.Add((pattern, selection));
+        try
+        {
+            window.Show();
+            builder.Test_SetNavigation(1.4, new Vector(150, 100));
+            Dispatcher.UIThread.RunJobs();
+            Vector offset = builder.Test_Offset;
+            Guid id = builder.Sequence.Candles[1].Id;
+            foreach (var (mode, top, bottom) in new[]
+            {
+                (CandleDirectionConstraint.Both, CandleCharacteristic.BodyHigh, CandleCharacteristic.BodyLow),
+                (CandleDirectionConstraint.Bullish, CandleCharacteristic.Close, CandleCharacteristic.Open),
+                (CandleDirectionConstraint.Bearish, CandleCharacteristic.Open, CandleCharacteristic.Close)
+            })
+            {
+                builder.SetDirection(id, mode);
+                Dispatcher.UIThread.RunJobs();
+                var candle = builder.Sequence.Candles[1];
+                var g = control.Test_Geometries[1];
+                double edge = PriceActionCandleSequenceControl.BodyWidth / 2;
+                foreach (var (zone, characteristic, x, y) in new[]
+                {
+                    (CandleInteractionZone.High, CandleCharacteristic.High, 3d, g.HighY),
+                    (CandleInteractionZone.Low, CandleCharacteristic.Low, 0d, g.LowY),
+                    (CandleInteractionZone.BodyTop, top, -edge, g.BodyTopY),
+                    (CandleInteractionZone.BodyBottom, bottom, edge, g.BodyBottomY)
+                })
+                {
+                    Point point = control.TranslatePoint(new Point(g.CenterX + x, y), window)!.Value;
+                    window.MouseMove(point);
+                    Assert.Equal(zone, control.Test_HoveredZone);
+                    window.MouseDown(point, MouseButton.Left);
+                    Point gap = control.TranslatePoint(new Point(g.CenterX + 29, y), window)!.Value;
+                    window.MouseMove(gap, RawInputModifiers.LeftMouseButton);
+                    window.MouseUp(gap, MouseButton.Left);
+                    Assert.Null(control.Test_HoveredZone);
+                    Assert.Equal(offset, builder.Test_Offset);
+                    var (pattern, selection) = Assert.Single(clicks);
+                    Assert.Equal(builder.Sequence.Id, pattern);
+                    Assert.Equal(id, selection.CandleId);
+                    Assert.Equal(1, selection.BarsAgo);
+                    Assert.Equal("N - 1", selection.CandleReference);
+                    Assert.Equal(zone, selection.SelectedZone);
+                    Assert.Equal(characteristic, selection.SelectedCharacteristic);
+                    Assert.Equal(candle.Value(characteristic), selection.PreviewValue);
+                    Assert.Equal($"{characteristic}(N - 1)", selection.MarketReference);
+                    Assert.Contains(selection.MarketReference, builder.FindControl<TextBlock>("ZoomText")!.Text);
+                    clicks.Clear();
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void FlatCandleKeepsAllFourCandidatesAtTheSamePrice()
+    {
+        var control = new PriceActionCandleSequenceControl();
+        var sequence = CandleSequencePreview.Create(0);
+        var flat = sequence.Candles[0] with { Open = 50, High = 50, Low = 50, Close = 50 };
+        control.Sequence = sequence.UpdateCandle(flat);
+        var g = Assert.Single(control.Test_Geometries);
+        Assert.Equal(g.HighY, g.BodyBottomY);
+        var click = control.Test_Hit(g.CenterX, g.HighY)!;
+        Assert.Equal(CandleInteractionZone.High, click.SelectedZone);
+        Assert.Equal(new[] { CandleCharacteristic.High, CandleCharacteristic.Low,
+            CandleCharacteristic.BodyHigh, CandleCharacteristic.BodyLow }, click.EquivalentCandidates);
     }
 
     private static decimal Center(CandlePreviewConfiguration candle) =>

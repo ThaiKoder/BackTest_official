@@ -96,7 +96,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   des identifiants et références temporelles lors des redimensionnements. Ils
   couvrent aussi les modes Both/Bullish/Bearish, leurs couleurs et invariants
   OHLC, le reflow vertical déterministe, le retour à Both, les annotations et la
-  sélection de la direction depuis le menu de la bougie ciblée.
+  sélection de la direction depuis le menu de la bougie ciblée. Les tests de
+  pointeur vérifient les quatre zones après zoom et déplacement, la référence
+  affichée, les événements et les candidats superposés d'une bougie plate.
 - `PriceActionBuilderPhaseTests` couvre aussi la bibliothèque de presets
   mathématiques nommés : création, renommage, duplication de la connexion
   d'expression et refus de suppression tant qu'un consommateur existe.

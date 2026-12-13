@@ -21,6 +21,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     private double _zoom = 1;
 
     internal CandleSequencePreview Sequence => CurrentCandle.Sequence;
+    internal event Action<Guid, CandleZoneSelection>? ZoneClicked;
     internal double Test_Zoom => _zoom;
     internal Vector Test_Offset => PatternScroll.Offset;
 
@@ -32,6 +33,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.IsDirectionMenuEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
         CurrentCandle.IsSettingsMenuEnabled = false;
+        CurrentCandle.ZoneClicked += (_, selection) =>
+        {
+            ZoomText.Text = $"{_zoom:P0} · {selection.MarketReference} = {selection.PreviewValue}";
+            ZoneClicked?.Invoke(Sequence.Id, selection);
+        };
         CurrentCandle.DirectionRequested += CurrentCandle_DirectionRequested;
         CurrentCandle.PreviousCandleCountRequested += CurrentCandle_PreviousCandleCountRequested;
         UpdateZoom();
@@ -43,10 +49,15 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         PatternScroll.Offset = offset;
     }
 
-    internal void Test_SetPreviousCandleCount(int count) =>
-        CurrentCandle.Sequence = CurrentCandle.Sequence.Resize(count);
+    internal void Test_SetPreviousCandleCount(int count) => ResizeSequence(count);
 
-    internal void Test_SetDirection(Guid candleId, CandleDirectionConstraint direction)
+    private void ResizeSequence(int count)
+    {
+        CurrentCandle.Sequence = Sequence.Resize(count);
+        ShowNavigationHint();
+    }
+
+    internal void SetDirection(Guid candleId, CandleDirectionConstraint direction)
     {
         CandlePreviewConfiguration candle = CurrentCandle.Sequence.Candles.Single(item =>
             item.Id == candleId);
@@ -54,6 +65,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         {
             Direction = direction
         });
+        ShowNavigationHint();
     }
 
     private async void CurrentCandle_DirectionRequested(object? sender, Guid candleId)
@@ -70,7 +82,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             await dialog.ShowDialog<CandleDirectionConstraint?>(owner);
         if (direction is CandleDirectionConstraint value)
         {
-            Test_SetDirection(candleId, value);
+            SetDirection(candleId, value);
         }
     }
 
@@ -85,7 +97,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         int? count = await dialog.ShowDialog<int?>(owner);
         if (count is int value)
         {
-            CurrentCandle.Sequence = CurrentCandle.Sequence.Resize(value);
+            ResizeSequence(value);
         }
     }
 
@@ -108,8 +120,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         PatternCanvas.RenderTransform = new ScaleTransform(_zoom, _zoom);
         PatternCanvas.RenderTransformOrigin = RelativePoint.TopLeft;
-        ZoomText.Text = $"{_zoom:P0} · drag to move · Ctrl+wheel to zoom";
+        ShowNavigationHint();
     }
+
+    private void ShowNavigationHint() =>
+        ZoomText.Text = $"{_zoom:P0} · drag to move · Ctrl+wheel to zoom";
 
     private void CenterCurrentCandle()
     {

@@ -80,8 +80,14 @@ sur la précédente.
 
 Une bougie dont la direction diffère de Both affiche sa référence `N - X` :
 au-dessous en Bullish et au-dessus en Bearish. Le retour à Both restaure
-l'alignement par défaut et retire cette annotation. La fenêtre complète de
-paramètres et les interactions OHLC restent réservées aux étapes suivantes.
+l'alignement par défaut et retire cette annotation.
+
+Au survol, un cercle repère le High ou le Low et les bords du corps
+s'épaississent sur toute leur largeur. Un clic gauche affiche la référence et
+la valeur de prévisualisation dans la barre de zoom. De haut en bas, les bords
+désignent BodyHigh et BodyLow en Both, Close et Open en Bullish, Open et Close
+en Bearish. Le clic transmet l'identifiant de la séquence et la sélection
+structurée, y compris les caractéristiques superposées, sans créer de lien.
 
 ## Séquence de bougies conditionnelles — phase graphique 1
 
