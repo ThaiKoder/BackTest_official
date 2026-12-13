@@ -34,6 +34,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.IsDirectionMenuEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
         CurrentCandle.SettingsRequested += CurrentCandle_SettingsRequested;
+        CurrentCandle.AddConditionMenu(id => OpenConditions(id, true));
         CurrentCandle.ZoneClicked += (_, selection) =>
         {
             ZoomText.Text = $"{_zoom:P0} · {selection.MarketReference} = {selection.PreviewValue}";
@@ -62,6 +63,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     private void ResizeSequence(int count)
     {
+        if (_presets.Conditions.Comparisons().Any(c => c.RequiredHistory(Sequence) > count))
+        {
+            ZoomText.Text = "Réduction impossible · bougie utilisée dans Conditions";
+            return;
+        }
         CurrentCandle.Sequence = Sequence.Resize(count);
         ShowNavigationHint();
     }
@@ -79,6 +85,29 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         ShowNavigationHint();
     }
 
+    private void ConditionsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        OpenConditions(Sequence.Candles.Single(c => c.BarsAgo == 0).Id, false);
+
+    private async void OpenConditions(Guid id, bool create)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var dialog = new PatternRuleWindow(_presets, Sequence, id, _presets.Conditions, create);
+        if (await dialog.ShowDialog<PatternRule?>(owner) is { } root) ApplyConditions(root);
+    }
+
+    private void ApplyConditions(PatternRule root)
+    {
+        if (ReferenceEquals(root, _presets.Conditions)) return;
+        _presets.Conditions = root;
+        var links = root.Leaves().ToLookup(rule => rule.Comparison!.CandleId, rule => rule.Id.ToString("D"));
+        CurrentCandle.Sequence = Sequence with
+        {
+            Candles = Sequence.Candles.Select(c => c with { FilterReferences = links[c.Id].ToArray() }).ToArray()
+        };
+        ConditionsButton.Content = $"Conditions ({root.Comparisons().Count()})";
+        ShowNavigationHint();
+    }
+
     private async void CurrentCandle_SettingsRequested(object? sender, Guid candleId)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner)
@@ -88,9 +117,24 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
         CandlePreviewConfiguration candle = Sequence.Candles.Single(item => item.Id == candleId);
         var dialog = new CandlePreviewSettingsWindow(candle, patternBuilder: true);
+        var draft = _presets.Conditions;
+        void AddAction(string label, bool create)
+        {
+            var button = new Button { Content = label, Margin = new Thickness(2) };
+            button.Click += async (_, _) =>
+            {
+                var editor = new PatternRuleWindow(_presets, Sequence, candleId, draft, create);
+                draft = await editor.ShowDialog<PatternRule?>(dialog) ?? draft;
+            };
+            dialog.ConditionActions.Children.Add(button);
+        }
+        AddAction("Ajouter une comparaison…", true);
+        AddAction("Ajouter un filtre…", true);
+        AddAction("Conditions du pattern", false);
         if (await dialog.ShowDialog<CandlePreviewConfiguration?>(owner) is { } updated)
         {
             ApplySettings(updated with { FilterReferences = candle.FilterReferences });
+            ApplyConditions(draft);
         }
     }
 

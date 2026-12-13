@@ -8,6 +8,8 @@ namespace BacktestApp.Views;
 
 internal sealed class CandlePreviewSettingsWindow : Window
 {
+    internal WrapPanel ConditionActions { get; } = new();
+
     private readonly CandlePreviewConfiguration _original;
     private readonly ComboBox _direction;
     private readonly NumericUpDown _open;
@@ -57,6 +59,8 @@ internal sealed class CandlePreviewSettingsWindow : Window
         fields.Children.Add(_error);
         if (patternBuilder)
         {
+            Height = 540;
+            fields.Children.Add(ConditionActions);
             fields.Children.Add(new TextBlock
             {
                 Text = "Les prix servent à la prévisualisation. La direction ajuste automatiquement Open et Close.",

@@ -114,6 +114,24 @@ manque, rétablissez-la en premier. Les changements restent en mémoire pendant
 la session du Pattern Builder. Cette étape prépare les expressions sans les
 évaluer ni modifier le graphe existant.
 
+### Comparaisons et filtres du Pattern Builder
+
+Sur une bougie, les deux commandes **Ajouter une comparaison…** et **Ajouter
+un filtre…** ouvrent le même éditeur, également accessible par **Paramètres**.
+Chaque opérande peut viser l'entrée (la bougie choisie) ou N, avec son propre
+décalage. **Percent** représente un littéral (30 % vaut 0,30), **Negate**
+change le signe et **Group** matérialise des parenthèses. Pour ≈, indiquez
+une tolérance absolue positive ou nulle.
+
+Après **Valider la comparaison**, la fenêtre **Conditions** affiche l'ensemble
+du pattern. Le groupe initial combine les filtres par AND. Cochez **Inclure**
+sur plusieurs lignes du même niveau puis **Grouper** pour les imbriquer.
+Chaque groupe accepte AND ou OR et chaque ligne peut être inversée par NOT.
+**Appliquer** conserve les modifications en mémoire. Depuis **Paramètres**,
+validez aussi la fenêtre de la bougie. **Annuler** écarte les changements.
+Le compteur indique le nombre de comparaisons, sans évaluer leur résultat.
+Les références directes empêchent la suppression des bougies et presets utilisés.
+
 ## Séquence de bougies conditionnelles — phase graphique 1
 
 Le composant **Conditional candle sequence** complète les cartes Candle

@@ -92,6 +92,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `PatternPresetLibraryTests` vérifie les 23 définitions du Pattern Builder,
   les dépendances, les périodes et le parcours Avalonia de création, copie,
   suppression et réouverture avec références temporelles mixtes.
+- `PriceActionRuleTests` couvre les dépendances des filtres, les pourcentages,
+  la tolérance, le regroupement, OR, NOT, la réouverture, l'annulation et le
+  refus de retirer une bougie référencée.
 - `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
   onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,

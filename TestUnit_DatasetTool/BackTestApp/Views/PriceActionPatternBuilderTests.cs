@@ -171,7 +171,8 @@ public sealed class PriceActionPatternBuilderTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(countItem.IsVisible);
             Assert.True(candleControl.ContextMenu.IsOpen);
-            Assert.Equal(new[] { "Direction…", "Paramètres" }, candleControl.ContextMenu.Items
+            Assert.Equal(new[] { "Direction…", "Paramètres", "Ajouter une comparaison…", "Ajouter un filtre…" },
+                candleControl.ContextMenu.Items
                 .OfType<MenuItem>().Where(item => item.IsVisible).Select(item => item.Header));
         }
         finally

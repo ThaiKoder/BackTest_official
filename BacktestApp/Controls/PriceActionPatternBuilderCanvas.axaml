@@ -4,7 +4,7 @@
              x:Class="BacktestApp.Controls.PriceActionPatternBuilderCanvas">
   <Grid RowDefinitions="Auto,*">
     <Border Classes="panel" Padding="8" Margin="0,0,0,8">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
         <Button x:Name="ZoomOutButton"
                 Content="−"
                 Click="ZoomOutButton_Click"
@@ -26,6 +26,11 @@
                 Margin="0,0,8,0"
                 Click="PatternPresetsButton_Click" />
         <Button Grid.Column="4"
+                x:Name="ConditionsButton"
+                Content="Conditions (0)"
+                Margin="0,0,8,0"
+                Click="ConditionsButton_Click" />
+        <Button Grid.Column="5"
                 Content="Center candle"
                 Click="CenterButton_Click" />
       </Grid>

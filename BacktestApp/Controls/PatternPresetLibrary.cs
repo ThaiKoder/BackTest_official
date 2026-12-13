@@ -8,7 +8,8 @@ namespace BacktestApp.Controls;
 internal enum PatternTermKind
 {
     Open, High, Low, Close, Constant, Parameter, Preset,
-    Add, Subtract, Multiply, Divide, Minimum, Maximum, Absolute, Sign, Average
+    Add, Subtract, Multiply, Divide, Minimum, Maximum, Absolute, Sign, Average,
+    Percent, Negate, Group
 }
 
 internal sealed record PatternTerm(
@@ -23,7 +24,7 @@ internal sealed record PatternTerm(
 {
     internal static int Arity(PatternTermKind kind) => kind switch
     {
-        Absolute or Sign => 1,
+        Absolute or Sign or Negate or Group => 1,
         Add or Subtract or Multiply or Divide or Minimum or Maximum or Average => 2,
         _ => 0
     };
@@ -52,6 +53,9 @@ internal sealed record PatternTerm(
             Open or High or Low or Close => $"{Kind}({time})",
             Preset => $"{resolve(Reference!.Value)}({time})",
             Constant => Value.ToString(),
+            Percent => $"{Value} %",
+            Negate => $"−({left})",
+            Group => $"({left})",
             Parameter => $"{ParameterName} [{Value}]",
             Add => $"({left} + {right})",
             Subtract => $"({left} − {right})",
@@ -78,6 +82,8 @@ internal sealed class PatternPresetLibrary
     internal IEnumerable<PatternPreset> MissingDefaults => Defaults.Values.Where(p => !_items.ContainsKey(p.Id));
     internal bool IsDefault(Guid id) => Defaults.ContainsKey(id);
     internal string Describe(PatternPreset preset) => preset.Expression.Describe(id => _items[id].Name);
+    internal string Resolve(Guid id) => _items[id].Name;
+    internal PatternRule Conditions { get; set; } = PatternRule.Group([]);
 
     internal void Save(PatternPreset preset)
     {
@@ -88,10 +94,16 @@ internal sealed class PatternPresetLibrary
             throw new InvalidOperationException("Choisissez un nom non vide et unique.");
         }
 
+        ValidateTerms(preset.Id, name, preset.Expression);
+        _items[preset.Id] = preset with { Name = name };
+    }
+
+    internal void ValidateTerms(Guid? owner, string name, params PatternTerm[] roots)
+    {
         var visited = new HashSet<Guid>();
         void CheckReference(Guid id)
         {
-            if (id == preset.Id)
+            if (id == owner)
                 throw new InvalidOperationException($"Dépendance circulaire vers {name}.");
             if (!visited.Add(id)) return;
             if (!_items.TryGetValue(id, out var dependency))
@@ -101,7 +113,7 @@ internal sealed class PatternPresetLibrary
         }
 
         var parameters = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var term in preset.Expression.Nodes())
+        foreach (var term in roots.SelectMany(root => root.Nodes()))
         {
             int arity = PatternTerm.Arity(term.Kind);
             if ((term.Left != null) != (arity > 0) || (term.Right != null) != (arity == 2) || term.Offset < 0)
@@ -120,7 +132,6 @@ internal sealed class PatternPresetLibrary
                 term.Right.Value < 1 || decimal.Truncate(term.Right.Value) != term.Right.Value))
                 throw new InvalidOperationException("La période doit être un entier positif.");
         }
-        _items[preset.Id] = preset with { Name = name };
     }
 
     internal void Restore(Guid id)
@@ -131,6 +142,8 @@ internal sealed class PatternPresetLibrary
 
     internal void Remove(Guid id)
     {
+        if (Conditions.Comparisons().SelectMany(c => c.Terms()).Any(t => t.Reference == id))
+            throw new InvalidOperationException("Ce preset est utilisé dans une condition du pattern.");
         var consumer = _items.Values.FirstOrDefault(p => p.Expression.Nodes().Any(t => t.Reference == id));
         if (consumer != null)
             throw new InvalidOperationException($"Suppression impossible. Ce preset est utilisé par {consumer.Name}.");

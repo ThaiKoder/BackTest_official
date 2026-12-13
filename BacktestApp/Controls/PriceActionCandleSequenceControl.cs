@@ -151,6 +151,26 @@ internal sealed class PriceActionCandleSequenceControl : Control
         Sequence = _sequence;
     }
 
+    internal void AddConditionMenu(Action<Guid> create)
+    {
+        MenuItem Command(string label)
+        {
+            var item = new MenuItem { Header = label };
+            item.Click += (_, _) =>
+            {
+                if (_contextCandleId is Guid id)
+                {
+                    ContextMenu?.Close();
+                    create(id);
+                }
+            };
+            return item;
+        }
+        ContextMenu!.ItemsSource = ContextMenu.Items.OfType<MenuItem>()
+            .Append(Command("Ajouter une comparaison…"))
+            .Append(Command("Ajouter un filtre…")).ToArray();
+    }
+
     private void UpdateContextMenuItems()
     {
         if (ContextMenu is null || _directionMenuItem is null ||
