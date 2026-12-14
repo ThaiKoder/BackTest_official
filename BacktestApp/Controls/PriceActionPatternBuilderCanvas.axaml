@@ -82,6 +82,8 @@
               <Button Grid.Column="1" Content="Fermer" Click="CloseRectangles_Click"/>
             </Grid>
             <ComboBox x:Name="RectangleList" HorizontalAlignment="Stretch"/>
+            <Button Content="Graphique principal…" x:Name="MarketRectanglesButton"
+                    Click="MarketRectangles_Click" HorizontalAlignment="Stretch" />
           </StackPanel>
           <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="8" Margin="0,0,10,0">

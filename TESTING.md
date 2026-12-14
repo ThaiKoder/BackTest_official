@@ -123,6 +123,17 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Les tests comparent chaque résultat à une évaluation ponctuelle limitée à la
   même date, modifient une bougie future et vérifient les erreurs, l’annulation,
   la limite du replay et les filtres de la fenêtre d’historique.
+- §58 et phase 3 des rectangles — `PriceActionMarketRectangleTests` couvre
+  l’activation, les clôtures, le replay, les décalages en bougies, les dates,
+  les corrections, les invalidations indépendantes et la sélection visible.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionMarketRectangleTests --logger "console;verbosity=detailed"`.
+  Le scénario de charge ajoute 100, 1 000 puis 10 000 bougies synthétiques à
+  deux patterns. Le premier crée une zone de deux minutes ouverte en prix,
+  le second une zone ouverte à droite supprimée à la clôture suivante.
+  Les mesures distinguent rejet des entrées partielles, traitement des clôtures,
+  enregistrement de 20 rendus Avalonia en mémoire, allocations du fil et
+  variation du tas géré. Les temps dépendent de la machine, du JIT et du GC.
+  Ils excluent l’affichage matériel et la réception réseau.
 - `PriceActionReferenceTests` couvre le §45 avec les douze exemples des §60 à §71.
   Le test applique les expressions au Pattern Builder, réévalue les conditions
   et vérifie sur une échelle commune les quatre coordonnées de chaque bougie.

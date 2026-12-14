@@ -33,6 +33,39 @@ internal sealed class PatternPreviewEvaluator
     private readonly HashSet<Guid> _active = new();
     private readonly bool _valid;
     private readonly Dictionary<Guid, PatternResult<bool>> _results = new();
+    private int _fixedOffset;
+    private RectanglePrices? _levels;
+    internal long ExpressionCount { get; private set; }
+
+    internal static PatternPreviewEvaluator ForMarket(CandleSequencePreview sequence, PatternPresetLibrary library,
+        Func<int, PriceActionCandle> read) => new(sequence, library, 0, read);
+
+    // The reader is relative to the latest closed bar M. Explicit N references
+    // keep the occurrence's original position, including inside nested presets.
+    internal void BeginClosedBar(int current, int occurrence, RectanglePrices? levels = null)
+    {
+        _available = current + 1;
+        _fixedOffset = current - occurrence;
+        _levels = levels;
+        _cache.Clear();
+        _means.Clear();
+        _results.Clear();
+    }
+
+    internal decimal ReadLevel(RectangleLevel level)
+    {
+        var candle = Candle(Position(_positions[level.CandleId]));
+        return level.Characteristic switch
+        {
+            CandleCharacteristic.High => candle.High,
+            CandleCharacteristic.Low => candle.Low,
+            CandleCharacteristic.Open => candle.Open,
+            CandleCharacteristic.Close => candle.Close,
+            CandleCharacteristic.BodyHigh => Math.Max(candle.Open, candle.Close),
+            CandleCharacteristic.BodyLow => Math.Min(candle.Open, candle.Close),
+            _ => throw new InvalidOperationException("Niveau inconnu.")
+        };
+    }
 
     internal PatternPreviewEvaluator(CandleSequencePreview sequence, PatternPresetLibrary library)
         : this(sequence, library, sequence.Candles.Count, null) { }
@@ -132,12 +165,17 @@ internal sealed class PatternPreviewEvaluator
         else
         {
             // Visit every branch, even when a sibling already determines the Boolean value.
-            var children = rule.Children.Select(Visit).ToArray();
-            if (children.Any(c => c.Value == null))
-                result = children.Where(c => c.Value == null).MinBy(c => c.Missing);
-            else
-                result = new(children.Length == 0 || (rule.UseOr
-                    ? children.Any(c => c.Value == true) : children.All(c => c.Value == true)));
+            bool combined = rule.Children.IsEmpty || !rule.UseOr;
+            PatternResult<bool>? failure = null;
+            foreach (var child in rule.Children)
+            {
+                var part = Visit(child);
+                if (part.Value is bool truth)
+                    combined = rule.UseOr ? combined || truth : combined && truth;
+                else if (failure == null || (failure.Value.Missing && !part.Missing))
+                    failure = part;
+            }
+            result = failure ?? new(combined);
         }
         if (rule.Negated && result.Value is bool value && (rule.Comparison != null || !rule.Children.IsEmpty))
             result = new(!value);
@@ -177,6 +215,7 @@ internal sealed class PatternPreviewEvaluator
 
     internal PatternResult<decimal> Number(PatternTerm term, int position)
     {
+        ExpressionCount++;
         if (!_valid) return new(null, "Séquence OHLC invalide.");
         try { return new(Calculate(term, position)); }
         catch (ArgumentOutOfRangeException e) { return new(null, e.Message, true); }
@@ -199,7 +238,21 @@ internal sealed class PatternPreviewEvaluator
             throw new InvalidOperationException("Expression incomplète ou décalage invalide.");
         decimal Left() => Calculate(term.Left!, position);
         decimal Right() => Calculate(term.Right!, position);
-        int Index() => Position((term.FromN ? 0L : position) + term.Offset);
+        int Index() => Position((long)(term.FromN ? _fixedOffset : position) + term.Offset);
+        if (term.Kind >= RectangleTop && _levels is { } levels)
+        {
+            decimal? value = term.Kind switch
+            {
+                InitialTop => levels.Top,
+                InitialBottom => levels.Bottom,
+                InitialHeight => levels.Top - levels.Bottom,
+                RectangleTop => levels.Upper,
+                RectangleBottom => levels.Lower,
+                RectangleHeight => levels.Upper - levels.Lower,
+                _ => null
+            };
+            return value ?? throw new InvalidOperationException("Niveau ouvert sans prix.");
+        }
         return term.Kind switch
         {
             Open => Candle(Index()).Open,

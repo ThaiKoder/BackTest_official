@@ -134,7 +134,7 @@ conditions fausses, les données manquantes ou les erreurs avec leurs prix OHLC.
 Fermer la fenêtre interrompt l’analyse en cours. Rouvrez-la pour actualiser
 les résultats après une modification du pattern ou du graphique.
 
-### Indicateurs personnalisés (§58) — phase 2 sur 4 (§24)
+### Indicateurs personnalisés (§58) — phases 2 et 3 sur 4 (§24)
 
 **Premiers rectangles.** Dans Pattern Builder, ouvrir **Rectangles** puis
 **+ Nouveau rectangle**. Choisir le côté ou la diagonale puis **Choisir les
@@ -255,45 +255,59 @@ et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendan
    bougies. Contrôler aussi les suppressions de bougies et presets référencés.
    Exclure les occurrences et caches de la sauvegarde.
 
-#### Phase 3 prévue — clôture, calcul et rendu (§4, §§16–18, 23)
+#### Phase 3 — rectangles sur le graphique principal (§4, §§16–18, 23)
 
-**Point critique.** `CaptureClosedHistory` exclut la dernière bougie en
-formation en replay. Hors replay, il marque les entrées du tampon comme closes.
-`EvaluateDisplayedPattern` autorise une lecture partielle. De plus,
-`RebuildIndicatorsFromRing` réinitialise les indicateurs et rejoue jusqu'à la
-dernière bougie affichée, y compris lors d'un déplacement du replay.
-`IGraphIndicator.OnCandle` ne transporte aucun statut de clôture et
-`PriceActionCandle.IsClosed` vaut vrai par défaut. Aucun de ces appels ne
-constitue à lui seul une notification fiable de clôture en flux.
+Dans **Pattern Builder → Rectangles**, valider chaque dessin avec **Ajouter**
+ou **Appliquer**, puis ouvrir **Graphique principal…** et choisir **Afficher /
+actualiser les rectangles appliqués**. Refaire cette opération pour publier
+une modification sur le graphique local. Charger et activer d’autres patterns
+pour les superposer. Le même menu permet de retirer chaque pattern actif.
+L’activation reste locale à la session du graphique. L’enregistrement du
+pattern ne change pas automatiquement les dessins actifs.
 
-1. À la frontière des données du graphique, identifier les entrées historiques
-   finalisées et respecter la coupure du replay. Pour une source évolutive,
-   exiger une confirmation du fournisseur ou le passage observé à la bougie
-   suivante selon son contrat. Sans preuve, garder N en attente. Conserver
-   l'instant de confirmation séparément des dates de dessin. Ne rien créer
-   pendant la formation. Vérifier le contrat de chaque source avant activation.
-2. Amorcer l'historique avec `EvaluateHistory`, puis appeler `EvaluateMarket`
-   une fois par nouvelle clôture et par pattern, avec lecture bornée à N.
-   Seul un résultat vrai sans erreur ni donnée manquante produit des dessins.
-   Dédupliquer par série, unité, position stable dans la source, pattern et
-   représentation. Deux entrées peuvent partager un horodatage et les indices
-   locaux du tampon se décalent. Ne pas utiliser ces valeurs seules.
-3. Conserver les calculs confirmés par occurrence, les échéances en attente
-   par rang et les suivis actifs séparément. Évaluer M après N dans l'ordre,
-   même hors écran. Un arrêt fige la dernière limite finie applicable.
-   En retour arrière, restaurer un état antérieur à la coupure puis rejouer
-   jusqu'à celle-ci. Pour une correction, repartir avant la première dépendance
-   touchée et reconstruire les suivis affectés, y compris ceux ouverts plus tôt.
-   Si le tampon est insuffisant, recharger le contexte ou signaler son absence.
-4. Dans `MainWindow.ApplyGraphIndicators`, raccorder une couche de rendu
-   indépendante du cycle de réinitialisation de Visual Graph. Réutiliser
-   `DrawIndicators`, ses projections temps/prix et le découpage du tracé.
-   Indexer les intervalles visibles, y compris ceux commencés hors champ.
-   Projeter les seules limites ouvertes jusqu'au bord sans tracer de contour
-   fictif ni influencer l'échelle. Mutualiser pinceaux et traits par style,
-   libérer les ressources inutilisées. Aucun calcul de détection dans le rendu.
+Le graphique lit des fichiers historiques finalisés. En replay, la limite
+de lecture exclut les bougies encore en formation, même si leurs OHLC finaux
+sont déjà présents dans le fichier. L’instant de confirmation est la dernière
+nanoseconde du compartiment clôturé. Les coordonnées d’un dessin peuvent
+précéder cet instant. La date de départ ne déclenche jamais sa création.
+Le chemin de calcul accepte uniquement des entrées clôturées. Aucun flux
+temps réel externe n’est raccordé par cette fonctionnalité.
 
-| Événement | Travail à prévoir |
+La session partage l’historique chargé entre les patterns. L’identité d’une
+occurrence associe la série courante, le pattern, la représentation et le rang
+de N dans cette série. Les horodatages égaux restent distincts. La lecture
+commence au début du tampon à l’activation. Les fenêtres contiguës enrichissent
+la série. Un saut hors du contexte disponible ou un changement d’unité
+réinitialise les calculs sur le contexte rechargé. Il n’y a pas de recherche
+de détections avant le premier enregistrement chargé.
+
+Le moteur `PatternPreviewEvaluator` évalue chaque clôture une fois par
+pattern. Les niveaux de prix et hauteurs utilisent le même résolveur que
+l’aperçu avec une lecture de marché bornée à N. Les durées s’ajoutent aux
+dates réelles. Un décalage en bougies attend le rang voulu dans la série.
+Une borne gauche en attente masque le dessin. Une borne droite en attente
+limite le tracé à la dernière clôture disponible. Les bornes ouvertes restent
+distinctes de ces deux cas.
+
+Les règles de suivi ne commencent qu’à M > N. Chaque condition d’invalidation
+agit au plus une fois par occurrence. Un arrêt vers la droite conserve
+l’étendue initiale et coupe le prolongement à la date de M si elle précède
+sa fin. Un arrêt vers la gauche ramène ce côté à sa limite initiale. Un arrêt
+vertical conserve le dernier niveau fini, y compris le niveau initial si le
+prolongement était ouvert. Les styles modifiés sont propres à l’occurrence.
+Le retour arrière restaure les états antérieurs et reconstruit les index de
+suivi. Lors d’une correction, la reprise part de la première différence
+observée, car une condition peut dépendre de toute la suite temporelle.
+
+La couche Avalonia de `CandleChartControl` dessine entre grille et bougies.
+Elle partage le découpage et les projections du graphique. Les intervalles
+sont regroupés par blocs de 64 occurrences. Les blocs modifiés sont remis
+à jour avant la sélection visible. Les brosses et traits sont mutualisés par
+style. Les occurrences retirées restent dans l’historique logique pour le
+retour arrière, sans objet visuel individuel. La mémoire dépend donc de
+l’historique contigu, des occurrences et des changements d’état conservés.
+
+| Événement | Traitement |
 |---|---|
 | Tick sans clôture ou notification répétée | Aucune nouvelle occurrence ni évaluation de suivi |
 | Zoom, déplacement, redimensionnement | Visibilité, projection et découpage |
@@ -302,7 +316,7 @@ constitue à lui seul une notification fiable de clôture en flux.
 | Règle de détection ou preset partagé | Recalcul des seuls consommateurs concernés |
 | Nouvelle clôture | Détection de N, échéances atteintes et suivis actifs |
 
-#### Validation prévue (§§21–22, 25)
+#### Recette et mesures (§§21–22, 25)
 
 En phase 2, vérifier les cas 1–10, 12 et 14 pour leur partie graphique,
 les erreurs du §19, les anciens documents et les interactions Avalonia.

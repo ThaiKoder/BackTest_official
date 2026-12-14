@@ -105,7 +105,7 @@ public sealed partial class CandleChartControl
     {
         _replayState.Activate(visibleThroughTimestampNs);
         UpdatePartialReplayCandle();
-        RebuildIndicatorsFromRing();
+        RebuildIndicatorsFromRing(replayOnly: true);
         InvalidateVisual();
     }
 

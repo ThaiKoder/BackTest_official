@@ -601,6 +601,7 @@ public sealed partial class CandleChartControl
         _uiCandleIndex?.Dispose();
         _uiCandleIndex = new CandleIndex();
         _uiCandleIndex.Load(filePath);
+        _loadedRectangleFile = fileIdx;
 
     }
 
@@ -613,9 +614,11 @@ public sealed partial class CandleChartControl
         }
     }
 
-    private void RebuildIndicatorsFromRing()
+    private void RebuildIndicatorsFromRing(bool replayOnly = false)
     {
+        SyncRectangles(replayOnly);
         ResetIndicators();
+        if (_indicators.Count == 0) return;
 
         int lastDisplayedIndex = GetLastDisplayedCandleIndex();
         for (int i = 0; i <= lastDisplayedIndex; i++)

@@ -1,0 +1,140 @@
+using Avalonia;
+using Avalonia.Media;
+using MarketData.Core;
+using System;
+using System.Collections.Generic;
+
+namespace BacktestApp.Controls;
+
+public sealed partial class CandleChartControl
+{
+    private readonly Dictionary<Guid, PatternDocument> _rectangleDocuments = [];
+    private readonly Dictionary<RectangleStyle, (IBrush? Fill, Pen? Stroke)> _rectangleBrushes = [];
+    private PatternRectangleSession? _rectangleSession;
+    private long _firstRectangleBar;
+    private int _rectangleFile = -1;
+    private long _rectangleFileBase;
+    private int _loadedRectangleFile;
+
+    internal PatternRectangleSession? RectangleSession => _rectangleSession;
+
+    internal PatternRectangleRuntime ApplyRectangles(PatternDocument document)
+    {
+        if (_rectangleSession == null)
+        {
+            ResetRectangleSeries();
+            SyncRectangles(false);
+        }
+        var runtime = _rectangleSession!.Configure(document);
+        _rectangleDocuments[document.Sequence.Id] = document;
+        _rectangleBrushes.Clear();
+        InvalidateVisual();
+        return runtime;
+    }
+
+    internal void RemoveRectangles(Guid id)
+    {
+        _rectangleDocuments.Remove(id);
+        _rectangleSession?.Patterns.Remove(id);
+        if (_rectangleDocuments.Count == 0) _rectangleSession = null;
+        _rectangleBrushes.Clear();
+        InvalidateVisual();
+    }
+
+    private void ResetRectangleSeries()
+    {
+        _rectangleFile = _loadedRectangleFile;
+        _rectangleFileBase = 0;
+        _firstRectangleBar = _ringFirstGlobalIdx;
+        _rectangleSession = new(GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond);
+        foreach (var document in _rectangleDocuments.Values) _rectangleSession.Configure(document);
+    }
+
+    private long _previousFileCount;
+
+    private void SyncRectangles(bool replayOnly)
+    {
+        if (_rectangleSession == null && _rectangleDocuments.Count == 0) return;
+        if (_rectangleSession == null) ResetRectangleSeries();
+        if (_loadedRectangleFile != _rectangleFile)
+        {
+            if (_loadedRectangleFile == _rectangleFile + 1 &&
+                _firstRectangleBar + _rectangleSession!.Count == _rectangleFileBase + _previousFileCount)
+            {
+                _rectangleFileBase += _previousFileCount;
+                _rectangleFile = _loadedRectangleFile;
+            }
+            else ResetRectangleSeries();
+        }
+        _previousFileCount = _uiCandleIndex?.Count ?? 0;
+        long start = _rectangleFileBase + _ringFirstGlobalIdx - _firstRectangleBar;
+        if (start < 0 || start > _rectangleSession!.Count)
+        {
+            // A jump outside the cached contiguous series changes available history.
+            ResetRectangleSeries();
+            start = 0;
+        }
+        int last = GetLastDisplayedCandleIndex();
+        // This provider reads finalized historical files. Replay may cut the last
+        // bucket short, including multiple records with the same start time.
+        while (last >= 0 && IsFormingInReplay(last)) last--;
+        try
+        {
+            _rectangleSession!.Sync((int)start, last + 1, i => ReadMarketCandle(i, true), !replayOnly);
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or OverflowException)
+        {
+            // Do not mix unordered files or retain results from a partial update.
+            ResetRectangleSeries();
+            foreach (var runtime in _rectangleSession!.Patterns.Values) runtime.Metrics.Error = ex.Message;
+        }
+    }
+
+    private (IBrush? Fill, Pen? Stroke) RectangleBrushes(RectangleStyle style)
+    {
+        if (_rectangleBrushes.TryGetValue(style, out var cached)) return cached;
+        var fill = style.ShowFill ? new SolidColorBrush(Color.Parse(style.Fill), style.FillOpacity / 100d) : null;
+        var stroke = style.ShowBorder ? new Pen(
+            new SolidColorBrush(Color.Parse(style.Border), style.BorderOpacity / 100d),
+            (double)style.Thickness, style.Stroke switch
+            {
+                StrokePattern.Dashed => new DashStyle([5, 3], 0),
+                StrokePattern.Dotted => new DashStyle([1, 2], 0),
+                _ => null
+            }) : null;
+        return _rectangleBrushes[style] = (fill, stroke);
+    }
+
+    private void DrawPatternRectangles(DrawingContext context, Rect plot)
+    {
+        if (_rectangleSession is not { Count: > 0 } session) return;
+        long FromX(double x) => (long)(ScreenXToWorldTime(x, plot) * MarketDataFormat.NanosecondsPerSecond);
+        double X(long ns) => WorldTimeToScreenX(TsNsToEpochSeconds(ns), plot);
+        long from = FromX(plot.Left), to = FromX(plot.Right);
+        foreach (var runtime in session.Patterns.Values)
+        foreach (var layer in runtime.Layers.Values)
+        {
+            layer.Visible(from, to, item =>
+            {
+                var state = item.State;
+                var style = state.Override ?? layer.Definition.Options.Style;
+                double margin = 2 + (double)style.Thickness;
+                var time = state.Times;
+                double left = time.Start.Time is long start ? X(start) : plot.Left - margin;
+                double right = time.End.Pending ? X(session.ConfirmedThrough) :
+                    time.End.Time is long end ? X(end) : plot.Right + margin;
+                double top = state.Prices.Upper is decimal high ? PriceToY((double)high, plot) : plot.Top - margin;
+                double bottom = state.Prices.Lower is decimal low ? PriceToY((double)low, plot) : plot.Bottom + margin;
+                if (right <= left || right < plot.Left || left > plot.Right ||
+                    bottom < plot.Top || top > plot.Bottom || top >= bottom) return;
+                var (fill, stroke) = RectangleBrushes(style);
+                double x1 = Math.Max(plot.Left - margin, left);
+                double x2 = Math.Min(plot.Right + margin, right);
+                double y1 = Math.Max(plot.Top - margin, top);
+                double y2 = Math.Min(plot.Bottom + margin, bottom);
+                context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, y2 - y1));
+                runtime.Metrics.Drawn++;
+            });
+        }
+    }
+}

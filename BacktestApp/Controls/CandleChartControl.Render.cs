@@ -106,6 +106,7 @@ public sealed partial class CandleChartControl
         using (ctx.PushClip(plot))
         {
             DrawGrid(ctx, plot);
+            DrawPatternRectangles(ctx, plot);
 
             int lastDisplayedIndex = GetLastDisplayedCandleIndex();
             for (int i = 0; i <= lastDisplayedIndex; i++)

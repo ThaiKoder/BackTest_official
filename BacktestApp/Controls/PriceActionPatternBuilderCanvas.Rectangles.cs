@@ -70,6 +70,48 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         }
     }
 
+    private void MarketRectangles_Click(object? sender, RoutedEventArgs e)
+    {
+        if (MarketChart?.Invoke() is not { } chart)
+        {
+            MarketStatus.Text = "Aucun graphique principal disponible.";
+            return;
+        }
+        var menu = new ContextMenu();
+        var apply = new MenuItem { Header = "Afficher / actualiser les rectangles appliqués", IsEnabled = !_rectangles.IsEmpty };
+        apply.Click += (_, _) =>
+        {
+            try
+            {
+                var runtime = chart.ApplyRectangles(CapturePattern());
+                int count = runtime.Layers.Values.Sum(layer => layer.Items.Count(i => !i.State.Deleted));
+                MarketStatus.Text = $"{runtime.Name} · {count} rectangle(s) · {chart.RectangleSession!.Count} clôtures" +
+                    (runtime.Metrics.Error is { } error ? $" · {error}" : "");
+                ToolTip.SetTip(MarketStatus, MarketStatus.Text);
+            }
+            catch (Exception ex) when (Views.PatternLibraryWindow.IsDocumentError(ex))
+            {
+                MarketStatus.Text = ex.Message;
+            }
+        };
+        menu.Items.Add(apply);
+        if (chart.RectangleSession is { } session)
+            foreach (var (id, runtime) in session.Patterns)
+            {
+                var remove = new MenuItem { Header = $"Retirer · {runtime.Name} · {id.ToString("N")[..6]}" };
+                ToolTip.SetTip(remove, runtime.Metrics.Error ?? $"{runtime.Metrics.Detections} évaluations depuis l’activation");
+                remove.Click += (_, _) =>
+                {
+                    chart.RemoveRectangles(id);
+                    MarketStatus.Text = $"Retiré · {runtime.Name}";
+                    ToolTip.SetTip(MarketStatus, null);
+                };
+                menu.Items.Add(remove);
+            }
+        MarketRectanglesButton.ContextMenu = menu;
+        menu.Open(MarketRectanglesButton);
+    }
+
     private void CloseRectangles_Click(object? sender, RoutedEventArgs e) => CloseRectangleEditor();
 
     private void CloseRectangleEditor()

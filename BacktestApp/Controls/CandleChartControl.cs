@@ -521,6 +521,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
         _uiFileStep = null;
 
         _replayTimeline.Dispose();
+        _rectangleSession = null;
+        _rectangleBrushes.Clear();
 
         ResetNextNavigationState();
         ResetPreviousNavigationState();

@@ -206,6 +206,8 @@ internal sealed record RectangleOptions
 
 internal readonly record struct RectangleBounds(double? Left, double? Right, decimal? Top, decimal? Bottom);
 
+internal readonly record struct RectanglePrices(decimal? Top, decimal? Bottom, decimal? Upper, decimal? Lower);
+
 internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBounds Effective)
 {
     internal const decimal Tick = NqFuturesContract.TickSizeFixed / (decimal)MarketDataFormat.FixedPointScale;
@@ -220,8 +222,24 @@ internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBound
             options.Validate(sequence, library, [item.Id]);
             var (left, right) = item.Horizontal(axis);
             var evaluator = new PatternPreviewEvaluator(sequence, library);
-            decimal? top = options.UsesTop ? options.Top?.Evaluate(evaluator) ?? item.Top.Resolve(sequence) : null;
-            decimal? bottom = options.UsesBottom ? options.Bottom?.Evaluate(evaluator) ?? item.Bottom.Resolve(sequence) : null;
+            var prices = ResolvePrices(item, evaluator, level => level.Resolve(sequence));
+            var (x1, x2) = item.ExtendedHorizontal(axis, left, right);
+            return new(new(left, right, prices.Top, prices.Bottom), new(x1, x2, prices.Upper, prices.Lower));
+        }
+        catch (Exception ex) when (ex is ArithmeticException or InvalidOperationException)
+        {
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
+
+    internal static RectanglePrices ResolvePrices(PatternRectangle item, PatternPreviewEvaluator evaluator,
+        Func<RectangleLevel, decimal> read)
+    {
+        try
+        {
+            var options = item.Options;
+            decimal? top = options.UsesTop ? options.Top?.Evaluate(evaluator) ?? read(item.Top) : null;
+            decimal? bottom = options.UsesBottom ? options.Bottom?.Evaluate(evaluator) ?? read(item.Bottom) : null;
             if (options.Height is >= HeightMode.PriceUp and <= HeightMode.FormulaDown)
             {
                 decimal size = options.Height switch
@@ -235,7 +253,6 @@ internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBound
                 else bottom = top - size;
             }
             if (top <= bottom) throw new InvalidDataException("Le niveau supérieur doit dépasser le niveau inférieur.");
-            var initial = new RectangleBounds(left, right, top, bottom);
             decimal? Extend(decimal? price, RectangleExtension e, int direction)
             {
                 if (e.Mode == ExtensionMode.None) return price;
@@ -250,8 +267,7 @@ internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBound
                 if (size <= 0) throw new InvalidDataException("Prolongement vertical non positif.");
                 return price + direction * size;
             }
-            var (x1, x2) = item.ExtendedHorizontal(axis, left, right);
-            return new(initial, new(x1, x2, Extend(top, options.Up, 1), Extend(bottom, options.Down, -1)));
+            return new(top, bottom, Extend(top, options.Up, 1), Extend(bottom, options.Down, -1));
         }
         catch (Exception ex) when (ex is ArithmeticException or InvalidOperationException)
         {
