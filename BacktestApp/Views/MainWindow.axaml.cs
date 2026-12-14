@@ -23,6 +23,7 @@ namespace BacktestApp.Views
     public partial class MainWindow : Window
     {
         private CandleChartControl? _chart;
+        private readonly PatternDefinitionStore _patterns;
         private readonly string _defaultDataDirectory;
         private readonly string _datasetsRootDirectory;
         private readonly ReplayPlaybackController _replayPlayback;
@@ -104,6 +105,7 @@ namespace BacktestApp.Views
                 Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             _priceActionPersistence = new PriceActionWorkspacePersistence(
                 priceActionStorageDirectory);
+            _patterns = PatternDefinitionStore.Shared(priceActionStorageDirectory);
             InitializeComponent();
             _bottomWorkspace = new DockableBottomPanelController(
                 this,
@@ -177,6 +179,7 @@ namespace BacktestApp.Views
         {
             if (_chart is not null)
             {
+                _chart.PatternIndicators?.Dispose();
                 _chart.RewindModeChanged -= Chart_RewindModeChanged;
                 _chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
                 _chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
@@ -194,6 +197,7 @@ namespace BacktestApp.Views
             ApplyGraphIndicators();
             RefreshRewindButtonState();
             ConfigureChartReplay();
+            ConfigurePatternPicker(new PatternChartIndicators(_chart, _patterns));
             RefreshStrategyResult();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
         }
@@ -204,6 +208,9 @@ namespace BacktestApp.Views
             if (sender is CandleChartControl chart && ReferenceEquals(_chart, chart))
             {
                 _replayPlayback.Pause();
+                PatternIndicatorsButton.Flyout?.Hide();
+                PatternIndicatorsButton.Flyout = null;
+                chart.PatternIndicators?.Dispose();
                 chart.RewindModeChanged -= Chart_RewindModeChanged;
                 chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
                 chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
@@ -916,6 +923,31 @@ namespace BacktestApp.Views
         }
 
 
+        private void ConfigurePatternPicker(PatternChartIndicators indicators)
+        {
+            var flyout = new Flyout();
+            flyout.FlyoutPresenterClasses.Add("indicator-picker");
+            var surface = new Border();
+            surface.Classes.Add("indicator-picker-surface");
+            surface.Child = new PatternIndicatorPicker(_patterns, indicators, document =>
+            {
+                flyout.Hide();
+                var builder = new PriceActionPatternBuilderCanvas
+                {
+                    PatternStorage = _patterns, MarketChart = () => _chart
+                };
+                var editor = new Window
+                {
+                    Title = "Pattern Builder", Width = 1100, Height = 760,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = builder
+                };
+                if (document != null) editor.Opened += (_, _) => builder.OpenDefinition(document);
+                _ = editor.ShowDialog(this);
+            });
+            flyout.Content = surface;
+            PatternIndicatorsButton.Flyout = flyout;
+        }
+
         private void IndicatorMenuButton_Click(object? sender, RoutedEventArgs e)
         {
             var items = new StackPanel
@@ -1079,8 +1111,9 @@ namespace BacktestApp.Views
                 _priceActionConfigurations,
                 () => _priceActionRuntime.Preview,
                 _priceActionPersistence);
-            _priceActionManager.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!
-                .MarketChart = () => _chart;
+            var builder = _priceActionManager.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
+            builder.PatternStorage = _patterns;
+            builder.MarketChart = () => _chart;
             _priceActionManager.WorkspaceSaved += workspace =>
             {
                 _activePriceActionWorkspaceId = workspace.Id;

@@ -15,7 +15,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private string _storedName = "";
     private bool _changed;
 
-    internal PatternDefinitionStore PatternStorage { get; set; } = new();
+    internal PatternDefinitionStore PatternStorage { get; set; } = PatternDefinitionStore.Shared();
 
     private bool HasChanges => _changed || _storedName != (PatternName.Text ?? "").Trim();
 
@@ -68,16 +68,15 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         var dialog = new PatternLibraryWindow(PatternStorage, CapturePattern(), HasChanges)
         {
-            IsPatternActive = id => MarketChart?.Invoke()?.RectangleSession?.Patterns.ContainsKey(id) == true,
-            RemoveActive = id => MarketChart?.Invoke()?.RemoveRectangles(id)
+            IsPatternActive = id => PatternStorage.IsActive(id) ||
+                MarketChart?.Invoke()?.RectangleSession?.Patterns.ContainsKey(id) == true,
+            RemoveActive = id =>
+            {
+                if (MarketChart?.Invoke() is { PatternIndicators: null } chart) chart.RemoveRectangles(id);
+            }
         };
         if (await dialog.ShowDialog<PatternDocument?>(owner) is { } document)
-        {
-            _storedName = document.Name;
-            _undo.Clear();
-            _redo.Clear();
-            RestorePattern(document, switching: true);
-        }
+            OpenDefinition(document);
         else if (dialog.CurrentDeleted)
         {
             MarketStatus.Text = "";
@@ -86,6 +85,14 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             _changed = true;
             UpdatePatternStatus();
         }
+    }
+
+    internal void OpenDefinition(PatternDocument document)
+    {
+        _storedName = document.Name;
+        _undo.Clear();
+        _redo.Clear();
+        RestorePattern(document, switching: true);
     }
 
     private void RestorePattern(PatternDocument document, bool switching)

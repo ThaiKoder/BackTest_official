@@ -97,7 +97,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         {
             try
             {
-                var runtime = chart.ApplyRectangles(PatternStorage.LoadIndicator(_configured.Id));
+                var runtime = chart.PatternIndicators?.Add(_configured.Id) ??
+                    chart.ApplyRectangles(PatternStorage.LoadIndicator(_configured.Id));
                 int count = runtime.Layers.Values.Sum(layer => layer.Items.Count(i => !i.State.Deleted));
                 MarketStatus.Text = $"{runtime.Name} · {count} dessin(s) · {chart.RectangleSession!.Count} clôtures" +
                     (runtime.Metrics.Error is { } error ? $" · {error}" : "");
@@ -116,7 +117,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
                 ToolTip.SetTip(remove, runtime.Metrics.Error ?? $"{runtime.Metrics.Detections} évaluations depuis l’activation");
                 remove.Click += (_, _) =>
                 {
-                    chart.RemoveRectangles(id);
+                    if (chart.PatternIndicators is { } indicators) indicators.Remove(id);
+                    else chart.RemoveRectangles(id);
                     MarketStatus.Text = $"Retiré · {runtime.Name}";
                     ToolTip.SetTip(MarketStatus, null);
                 };

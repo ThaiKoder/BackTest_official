@@ -9,7 +9,7 @@ namespace BacktestApp.Controls;
 
 internal sealed record SavedPatternDefinition(Guid Id, string Name, string Description, string Json, DateTimeOffset UpdatedAtUtc);
 
-internal sealed class PatternDefinitionStore
+internal sealed partial class PatternDefinitionStore
 {
     // Keep the deployed file and field names, without importing activation state.
     private sealed class Library
@@ -52,13 +52,16 @@ internal sealed class PatternDefinitionStore
     }
 
     private void WriteLibrary(Library library)
+        => WriteFile(_path, library);
+
+    private static void WriteFile<T>(string path, T value)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(library, Options));
-            File.Move(temporary, _path, overwrite: true);
+            File.WriteAllText(temporary, JsonSerializer.Serialize(value, Options));
+            File.Move(temporary, path, overwrite: true);
         }
         finally { File.Delete(temporary); }
     }
@@ -85,6 +88,7 @@ internal sealed class PatternDefinitionStore
         if (index < 0) library.Definitions.Add(saved);
         else library.Definitions[index] = saved;
         WriteLibrary(library);
+        Publish(id, saved);
     }
 
     internal bool Delete(Guid id)
@@ -93,6 +97,7 @@ internal sealed class PatternDefinitionStore
         if (library.Definitions.RemoveAll(d => d.Id == id) == 0) return false;
         foreach (var members in library.PatternCategories.Values) members.RemoveAll(member => member == id);
         WriteLibrary(library);
+        Publish(id, null);
         return true;
     }
 

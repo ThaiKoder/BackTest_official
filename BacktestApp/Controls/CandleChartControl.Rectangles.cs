@@ -3,6 +3,7 @@ using Avalonia.Media;
 using MarketData.Core;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace BacktestApp.Controls;
 
@@ -17,6 +18,7 @@ public sealed partial class CandleChartControl
     private int _loadedRectangleFile;
 
     internal PatternRectangleSession? RectangleSession => _rectangleSession;
+    internal PatternChartIndicators? PatternIndicators { get; set; }
 
     internal PatternRectangleRuntime ApplyRectangles(PatternDocument document)
     {
@@ -27,7 +29,7 @@ public sealed partial class CandleChartControl
         }
         var runtime = _rectangleSession!.Configure(document);
         _rectangleDocuments[document.Sequence.Id] = document;
-        _rectangleBrushes.Clear();
+        ReleaseUnusedStyles();
         InvalidateVisual();
         return runtime;
     }
@@ -37,8 +39,22 @@ public sealed partial class CandleChartControl
         _rectangleDocuments.Remove(id);
         _rectangleSession?.Patterns.Remove(id);
         if (_rectangleDocuments.Count == 0) _rectangleSession = null;
-        _rectangleBrushes.Clear();
+        ReleaseUnusedStyles();
         InvalidateVisual();
+    }
+
+    private void ReleaseUnusedStyles()
+    {
+        if (_rectangleBrushes.Count == 0) return;
+        var unused = _rectangleBrushes.Keys.ToHashSet();
+        foreach (var document in _rectangleDocuments.Values)
+        foreach (var drawing in document.Rectangles)
+        {
+            unused.Remove(drawing.Options.Style);
+            foreach (var rule in drawing.Options.Invalidations)
+                if (rule.NewStyle != null) unused.Remove(rule.NewStyle);
+        }
+        foreach (var style in unused) _rectangleBrushes.Remove(style);
     }
 
     private void ResetRectangleSeries()
@@ -111,9 +127,10 @@ public sealed partial class CandleChartControl
         long FromX(double x) => (long)(ScreenXToWorldTime(x, plot) * MarketDataFormat.NanosecondsPerSecond);
         double X(long ns) => WorldTimeToScreenX(TsNsToEpochSeconds(ns), plot);
         long from = FromX(plot.Left), to = FromX(plot.Right);
-        foreach (var runtime in session.Patterns.Values)
-        foreach (var layer in runtime.Layers.Values)
+        foreach (var (id, runtime) in session.Patterns)
         {
+            if (PatternIndicators?.Instances.TryGetValue(id, out var instance) == true && !instance.Visible) continue;
+            foreach (var layer in runtime.Layers.Values)
             layer.Visible(from, to, item =>
             {
                 var state = item.State;

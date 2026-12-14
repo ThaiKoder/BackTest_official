@@ -155,6 +155,16 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `CategoriesSurviveRenameReloadAndCopyWithoutChangingPatternDefinitions`
   parcourt les commandes de classement de **Patterns…**, le renommage, les
   noms invalides, le tri, la duplication, le retrait et la relecture du fichier.
+- §27.19 — `PriceActionCustomIndicatorTests` couvre le sélecteur de la fenêtre
+  principale, la recherche, la création du catalogue, les brouillons, les entrées
+  invalides, les changements sauvegardés et la réouverture (cas 1–7, 13, 17–18).
+  Deux graphiques avec des limites de replay distinctes vérifient les clôtures,
+  les occurrences, le masquage, le retrait, les couches conservées, les changements
+  de style, d’ancrage et de règles et la libération ciblée (cas 8–16 et 19–20).
+  Le test de suppression inclut les fenêtres fermées et les références absentes.
+  Les tests du menu de l’éditeur et du stockage complètent ces parcours.
+  Pour les cas 21–22, inclure les tests historiques et le contrôle des signatures.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionCustomIndicatorTests|FullyQualifiedName~PriceActionPatternStorageTests|FullyQualifiedName~PriceActionMarketRectangleTests|FullyQualifiedName~IndicatorManagementTests|FullyQualifiedName~BackTestApp.Indicators" --logger "console;verbosity=detailed"`.
 - §27.1–7 et §27.17 — `PriceActionPatternStorageTests` vérifie la reprise des fichiers avec
   catégories et anciens champs d’activation. Le contrôle par réflexion porte sur les
   champs et signatures des contrats, sans analyse du corps des méthodes.

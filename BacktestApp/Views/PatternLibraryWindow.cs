@@ -101,8 +101,7 @@ internal sealed class PatternLibraryWindow : Window
         }
     }
 
-    internal static bool IsDocumentError(Exception e) => e is InvalidDataException or IOException or
-        UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException or OverflowException;
+    internal static bool IsDocumentError(Exception e) => PatternDefinitionStore.IsDefinitionError(e);
 
     private void Add(string text, Action action)
     {
@@ -202,7 +201,7 @@ internal sealed class PatternLibraryWindow : Window
                 var entry = Selected();
                 bool active = IsPatternActive?.Invoke(entry.Id) == true;
                 Confirm($"Supprimer définitivement « {entry.Name} » ?" +
-                    (active ? " Ses dessins seront aussi retirés du graphique principal." : ""), () =>
+                    (active ? " Ses dessins seront aussi retirés du graphique principal et de tous les graphiques associés." : ""), () =>
                 {
                     if (_storage.Delete(entry.Id))
                     {

@@ -116,7 +116,8 @@ public sealed class PriceActionPatternStorageTests
             foreach (var argument in type.GetGenericArguments()) Check(argument);
         }
         foreach (var type in new[] { typeof(PatternDefinitionStore), typeof(PatternDocument),
-                     typeof(PatternRectangleSession), typeof(PatternRectangleRuntime), typeof(PatternLibraryWindow) })
+                     typeof(PatternRectangleSession), typeof(PatternRectangleRuntime), typeof(PatternLibraryWindow),
+                     typeof(PatternInstance), typeof(PatternChartIndicators), typeof(PatternIndicatorPicker) })
         {
             foreach (var field in type.GetFields(flags)) Check(field.FieldType);
             foreach (var method in type.GetMethods(flags).Cast<System.Reflection.MethodBase>().Concat(type.GetConstructors(flags)))

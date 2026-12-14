@@ -260,12 +260,10 @@ et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendan
 
 Dans **Pattern Builder → Rectangles et lignes**, valider chaque dessin avec **Ajouter**
 ou **Appliquer**, nommer le pattern et cliquer sur **Enregistrer**.
-Ouvrir **Graphique principal…** et choisir **Afficher / actualiser « nom » (enregistré)**.
-Refaire cette opération après chaque sauvegarde pour publier
-une modification sur le graphique local. Charger et activer d’autres patterns
-pour les superposer. Le même menu permet de retirer chaque pattern actif.
-L’activation reste locale à la session du graphique. L’enregistrement du
-pattern ne change pas automatiquement les dessins actifs.
+Dans la barre du graphique, ouvrir **Patterns**, rechercher le nom et choisir
+**Ajouter**. Dans l’éditeur, **Graphique principal… → Afficher / actualiser**
+reste disponible. Les deux commandes pilotent la même instance. Enregistrer
+actualise les graphiques qui utilisent déjà cette définition.
 
 Le graphique lit des fichiers historiques finalisés. En replay, la limite
 de lecture exclut les bougies encore en formation, même si leurs OHLC finaux
@@ -397,7 +395,7 @@ des paramètres, des conditions et de la bibliothèque de presets (une étape pa
 ouverture modifiée). L'historique reste en mémoire et se vide au changement de
 pattern. Il ne couvre ni les opérations sur disque ni la navigation.
 
-### §27 — Indicateurs autonomes, phases 1 et 2
+### §27 — Indicateurs autonomes, phases 1 à 6
 
 **Parcours actuel.** Un nouveau document est un brouillon. **Ajouter** ou
 **Appliquer** intègre le dessin au document de travail. **Enregistrer** conserve
@@ -406,7 +404,7 @@ chargeable dans **Patterns…**. Le menu du graphique exige un document enregist
 valide et doté d’un dessin. Il relit le fichier même si une modification est
 en cours. L’évaluation ponctuelle et l’historique restent des outils d’essai.
 La suppression d’un pattern actif demande confirmation et retire ses dessins
-du graphique relié à l’éditeur. Un retrait seul conserve la définition.
+de tous les graphiques associés. Un retrait seul conserve la définition.
 
 | Frontière | Fonctionnement observé et décisions |
 |---|---|
@@ -415,20 +413,40 @@ du graphique relié à l’éditeur. Un retrait seul conserve la définition.
 | Définitions | `PatternDocument` reste la source unique des règles, presets et dessins. `PatternDefinitionStore` lit le fichier Patterns existant, conserve les catégories et ignore les anciens champs d’activation. Le nom de fichier et la clé JSON `workspaces` assurent la compatibilité des données. Aucune fabrique ni activation au démarrage dans ce stockage. |
 | Exécution existante | `CandleChartControl.Rectangles` alimente `PatternRectangleSession` en clôtures contiguës et exclut la bougie en formation. `PatternRectangleRuntime` réutilise `PatternPreviewEvaluator`, les résultats de détection et les couches par dessin. Une correction de série ou un saut hors tampon peut imposer une reprise. Le rendu projette les occurrences visibles entre grille et bougies. |
 
-**Suite après validation graphique (§24).** En phase 3, ouvrir depuis la barre
-du graphique un sélecteur avec recherche et sélection multiple, alimenté par les
-définitions valides avec rectangles. En phase 4, résoudre par identifiant, garder
-une session par graphique et isoler les états mutables par instance. Mesurer
-avant de partager des résultats entre graphiques. En phase 5, notifier par
-identifiant les seules instances concernées, persister les références et la
-visibilité puis nettoyer les abonnements au retrait. En phase 6, couvrir les
-22 cas du §27.19 et mesurer les coûts par clôture.
+**Sélecteur.** Le bouton **Patterns** de la barre du graphique ouvre une liste
+filtrable par nom, avec les instances actives en premier. **Créer…** et
+**Modifier** ouvrent le même canevas Pattern Builder dans une fenêtre dédiée.
+**Ajouter** garde le sélecteur ouvert pour superposer plusieurs indicateurs.
+Les définitions valides avec rectangle sont proposées, y compris les documents
+mixtes. Les lignes seules restent accessibles par le menu de l’éditeur. Une
+ligne seule déjà active peut être gérée dans le sélecteur du graphique concerné.
+Les entrées invalides sont comptées et exclues. Le catalogue garde en mémoire
+la validité par identifiant et date de sauvegarde. La recherche travaille sur la
+liste déjà chargée et l’ajout relit le document sauvegardé.
+
+**Instances.** Chaque graphique conserve une instance par définition. La session
+partage les OHLC clôturés entre ses indicateurs. Les résultats entre graphiques
+restent indépendants car la source, la fenêtre chargée, l’unité et la limite du
+replay peuvent différer. **Masquer** suspend le rendu en gardant les calculs à
+jour. **Afficher** reprend le tracé. **Retirer** libère les couches et caches
+propres à l’instance. Les styles encore utilisés sont conservés. Une sauvegarde
+actualise les seules instances concernées. Nom et style conservent les détections,
+les changements de géométrie ou de suivi reconstruisent les couches concernées,
+les conditions modifiées relancent la détection du pattern. Enregistrer sans
+aucun dessin retire les instances devenues inutilisables.
+
+**Restauration.** Les fichiers `Patterns/chart-0.json`, `chart-1.json`, etc.
+contiennent uniquement les identifiants de définition et d’instance et la
+visibilité. La fenêtre principale prend le premier emplacement libre à son
+rattachement. Le premier graphique reprend donc le numéro 0 au redémarrage.
+Il n’existe pas de nom de disposition persistant pour distinguer des fenêtres
+ouvertes dans un autre ordre. Les références absentes sont écartées. Les
+notifications sont partagées dans un même processus et une même bibliothèque.
 
 La fenêtre principale et le contrôle de graphique hébergent encore les deux
 parcours. Le retrait futur du moteur historique nécessitera de détacher ses
-commandes et ses appels de rendu. Le menu actuel de Pattern Builder reste
-transitoire. Il gère une activation par définition dans le graphique raccordé,
-sans restauration des instances ni synchronisation entre fenêtres.
+commandes et ses appels de rendu. Le sélecteur, le stockage et la session des
+patterns ne passent ni par le registre ni par les fabriques historiques.
 
 ### Presets mathématiques du Pattern Builder
 
