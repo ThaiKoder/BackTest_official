@@ -339,6 +339,7 @@
                       Orientation="Horizontal" />
         </StackPanel>
         <StackPanel x:Name="CandleReadoutColumn"
+                    IsVisible="{Binding CandleReadoutText, ElementName=SkiaChart, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                     Orientation="Vertical"
                     HorizontalAlignment="Left"
                     Spacing="1"

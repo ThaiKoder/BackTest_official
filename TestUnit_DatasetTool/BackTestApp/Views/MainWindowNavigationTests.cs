@@ -97,10 +97,25 @@ public sealed class MainWindowNavigationTests
                 .Select(button => button.Content?.ToString()));
 
             StackPanel readout = window.FindControl<StackPanel>("CandleReadoutColumn")!;
+            CandleChartControl chart = window.FindControl<CandleChartControl>("SkiaChart")!;
+            Assert.False(readout.IsVisible);
+
+            Rect plot = chart.Test_GetPlotRect();
+            window.MouseMove(chart.TranslatePoint(plot.Center, window)!.Value, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.NotEmpty(chart.CandleReadoutText);
             Assert.True(readout.IsVisible);
             Assert.Equal(Orientation.Vertical, readout.Orientation);
             Assert.Equal(HorizontalAlignment.Left, readout.HorizontalAlignment);
             Assert.Equal(6, readout.Children.Count);
+
+            Point axis = new(plot.Right + 1, plot.Center.Y);
+            window.MouseMove(chart.TranslatePoint(axis, window)!.Value, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Empty(chart.CandleReadoutText);
+            Assert.False(readout.IsVisible);
             Assert.False(window.FindControl<Border>("SettingsPanel")!.IsVisible);
         }
         finally
