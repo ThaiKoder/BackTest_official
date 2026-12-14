@@ -134,6 +134,114 @@ conditions fausses, les données manquantes ou les erreurs avec leurs prix OHLC.
 Fermer la fenêtre interrompt l’analyse en cours. Rouvrez-la pour actualiser
 les résultats après une modification du pattern ou du graphique.
 
+### Indicateurs personnalisés (§58) — analyse du §24, phase 1 sur 4
+
+**État actuel.** Pattern Builder évalue un pattern et affiche ses résultats
+historiques. Il ne génère pas encore de rectangle sur le graphique principal.
+Le plan ci-dessous concerne le constructeur personnalisé. Les nœuds de dessin
+de Visual Graph restent indépendants.
+
+#### Phase 2 prévue — édition et prévisualisation (§§5–10, 12–15, 19–20)
+
+1. **Modèle et interface (étapes 1–2).** Ajouter au document une collection
+   de représentations identifiées, initialement vide. Dans
+   `PriceActionPatternBuilderCanvas`, proposer une liste avec ajout, édition,
+   suppression et annulation. Chaque rectangle conserve sa propre géométrie,
+   son style et ses règles de suivi. Une édition graphique laisse intacts
+   `Sequence`, les presets et la racine des conditions de détection.
+2. **Ancrages et aperçu (3–6).** En mode sélection, exploiter `ZoneClicked`
+   de `PriceActionCandleSequenceControl` pour identifier la bougie et sa
+   caractéristique, y compris les points superposés. Prévoir aussi une saisie
+   indépendante de X et Y. Convertir côté gauche ou droit, côté horizontal
+   et coins opposés en limites nommées. Afficher les repères dans l'éditeur.
+   Utiliser la séquence résolue par `UpdatePreview` et la même transformation
+   que les bougies. Un changement de couleur ne relance pas
+   `PatternGeometrySolver`. Le résolveur de limites commun à l'aperçu et au
+   marché recevra ses données du contexte correspondant, sans pixels stockés.
+3. **Temps et dimensions (7–11).** Distinguer rang de bougie, instant absolu
+   et durée relative. L'aperçu fournit un axe temporel de simulation explicite
+   pour les dates, car `PatternPreviewEvaluator.Preview` utilise le temps zéro.
+   Une échéance en bougies futures reste en attente jusqu'au rang demandé.
+   Le nœud existant `RectangleFromPointsIndicator` convertit les barres en
+   durée fixe et trie les coins. Ce calcul ne convient ni aux interruptions de
+   séance ni à la validation de limites nommées. Réutiliser `PatternTermEditor`,
+   `PatternRuleWindow`, `PatternPresetLibrary` et `PatternPreviewEvaluator`
+   pour les hauteurs et choix conditionnels ordonnés. Une condition sélectionne
+   une formule. Une borne ouverte ne fournit aucune valeur numérique.
+4. **Style et suivi (12–14).** Séparer fond et contour, prolongements par axe,
+   limites initiales et limites effectives. Étendre le contexte des expressions
+   pour distinguer N fixe, M mobile et niveaux du rectangle. Conserver les
+   groupes logiques existants. Vérifier la compatibilité des actions de
+   suppression, d'arrêt et de changement de style. Signaler une configuration
+   incomplète, invalide ou temporairement incalculable sans inverser les bornes.
+5. **Persistance (15).** `PatternDocument` vérifie strictement la version et
+   les champs JSON. Lire les documents v1 sans dessin avec une liste vide,
+   versionner le nouveau format et conserver `PatternStorage`. Intégrer les
+   définitions à `CapturePattern`, à la restauration et à l'annulation.
+   À la duplication, recréer les identifiants et remapper les références aux
+   bougies. Contrôler aussi les suppressions de bougies et presets référencés.
+   Exclure les occurrences et caches de la sauvegarde.
+
+#### Phase 3 prévue — clôture, calcul et rendu (§4, §§16–18, 23)
+
+**Point critique.** `CaptureClosedHistory` exclut la dernière bougie en
+formation en replay. Hors replay, il marque les entrées du tampon comme closes.
+`EvaluateDisplayedPattern` autorise une lecture partielle. De plus,
+`RebuildIndicatorsFromRing` réinitialise les indicateurs et rejoue jusqu'à la
+dernière bougie affichée, y compris lors d'un déplacement du replay.
+`IGraphIndicator.OnCandle` ne transporte aucun statut de clôture et
+`PriceActionCandle.IsClosed` vaut vrai par défaut. Aucun de ces appels ne
+constitue à lui seul une notification fiable de clôture en flux.
+
+1. À la frontière des données du graphique, identifier les entrées historiques
+   finalisées et respecter la coupure du replay. Pour une source évolutive,
+   exiger une confirmation du fournisseur ou le passage observé à la bougie
+   suivante selon son contrat. Sans preuve, garder N en attente. Conserver
+   l'instant de confirmation séparément des dates de dessin. Ne rien créer
+   pendant la formation. Vérifier le contrat de chaque source avant activation.
+2. Amorcer l'historique avec `EvaluateHistory`, puis appeler `EvaluateMarket`
+   une fois par nouvelle clôture et par pattern, avec lecture bornée à N.
+   Seul un résultat vrai sans erreur ni donnée manquante produit des dessins.
+   Dédupliquer par série, unité, position stable dans la source, pattern et
+   représentation. Deux entrées peuvent partager un horodatage et les indices
+   locaux du tampon se décalent. Ne pas utiliser ces valeurs seules.
+3. Conserver les calculs confirmés par occurrence, les échéances en attente
+   par rang et les suivis actifs séparément. Évaluer M après N dans l'ordre,
+   même hors écran. Un arrêt fige la dernière limite finie applicable.
+   En retour arrière, restaurer un état antérieur à la coupure puis rejouer
+   jusqu'à celle-ci. Pour une correction, repartir avant la première dépendance
+   touchée et reconstruire les suivis affectés, y compris ceux ouverts plus tôt.
+   Si le tampon est insuffisant, recharger le contexte ou signaler son absence.
+4. Dans `MainWindow.ApplyGraphIndicators`, raccorder une couche de rendu
+   indépendante du cycle de réinitialisation de Visual Graph. Réutiliser
+   `DrawIndicators`, ses projections temps/prix et le découpage du tracé.
+   Indexer les intervalles visibles, y compris ceux commencés hors champ.
+   Projeter les seules limites ouvertes jusqu'au bord sans tracer de contour
+   fictif ni influencer l'échelle. Mutualiser pinceaux et traits par style,
+   libérer les ressources inutilisées. Aucun calcul de détection dans le rendu.
+
+| Événement | Travail à prévoir |
+|---|---|
+| Tick sans clôture ou notification répétée | Aucune nouvelle occurrence ni évaluation de suivi |
+| Zoom, déplacement, redimensionnement | Visibilité, projection et découpage |
+| Style seul | Ressources du style concerné et rafraîchissement |
+| Ancrage ou formule graphique | Recalcul des géométries dépendantes et de leur suivi |
+| Règle de détection ou preset partagé | Recalcul des seuls consommateurs concernés |
+| Nouvelle clôture | Détection de N, échéances atteintes et suivis actifs |
+
+#### Validation prévue (§§21–22, 25)
+
+En phase 2, vérifier les cas 1–10, 12 et 14 pour leur partie graphique,
+les erreurs du §19, les anciens documents et les interactions Avalonia.
+En phase 3, comparer historique et replay pas à pas sur les mêmes données,
+inclure les cas 13 et 15–19, les doublons, trous de séance et corrections.
+Comparer avec et sans dessins à 100, 1 000 et 10 000 occurrences. Compter
+évaluations, calculs d'ancrages, expressions, géométries, créations, mises
+à jour, suppressions et suivis. Mesurer séparément ticks, arrivée de bougie,
+clôture, rendu et mémoire sur plusieurs patterns, avec prolongements ouverts,
+objets invalidés et hors champ. Le cas 11 relève de la phase 4 après validation
+des rectangles.
+
 ### Gestion des patterns (§42 à §44)
 
 Saisissez un nom puis cliquez sur **Enregistrer**. Modifier le nom puis
