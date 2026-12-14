@@ -12,7 +12,7 @@ namespace BacktestApp.Controls;
 internal sealed record PatternDocument(int Version, string Name, CandleSequencePreview Sequence,
     PatternPreset[] Presets, PatternRule Conditions, double Zoom, double OffsetX, double OffsetY)
 {
-    internal const int CurrentVersion = 4;
+    internal const int CurrentVersion = 5;
     public RectanglePreviewAxis PreviewAxis { get; init; } = RectanglePreviewAxis.Default;
     public ImmutableArray<PatternRectangle> Rectangles { get; init; } = [];
     private static readonly JsonSerializerOptions Options = new()
@@ -115,6 +115,8 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
             if (rectangle == null || !ids.Add(rectangle.Id))
                 throw new InvalidDataException("Rectangle absent ou identifiant en double.");
             rectangle.Validate(Sequence);
+            if (Version < 5 && rectangle.Options.IsLine)
+                throw new InvalidDataException("Ligne horizontale incompatible avec cette version.");
             if (Version < 3 && (rectangle.LeftTime != null || rectangle.RightTime != null))
                 throw new InvalidDataException("Ancrage temporel incompatible avec cette version.");
             rectangle.Options.Validate(Sequence, library, ids);

@@ -89,7 +89,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         }
         catch (Exception ex) when (ex is System.IO.InvalidDataException or InvalidOperationException)
         {
-            UpdatePatternStatus("Bougie utilisée par un rectangle");
+            UpdatePatternStatus("Bougie utilisée par un dessin");
             return;
         }
         RecordChange(CapturePattern());

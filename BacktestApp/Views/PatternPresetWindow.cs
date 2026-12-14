@@ -117,7 +117,7 @@ internal sealed class PatternPresetWindow : Window
                     ActionButton("Confirmer", () => TryChange(() =>
                     {
                         if (_usedByRectangle?.Invoke(preset.Id) == true)
-                            throw new InvalidOperationException("Preset utilisé par un rectangle.");
+                            throw new InvalidOperationException("Preset utilisé par un dessin.");
                         _library.Remove(preset.Id);
                     }))
                 }

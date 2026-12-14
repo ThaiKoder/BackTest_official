@@ -30,7 +30,7 @@ internal sealed class PatternRectangleRuntime
     internal void Configure(PatternDocument document)
     {
         var library = document.Validate();
-        if (document.Rectangles.IsEmpty) throw new InvalidDataException("Ajoutez et appliquez un rectangle.");
+        if (document.Rectangles.IsEmpty) throw new InvalidDataException("Ajoutez et appliquez une ligne ou un rectangle.");
         Name = string.IsNullOrWhiteSpace(document.Name) ? "Sans nom" : document.Name;
         var presets = document.Presets.ToDictionary(p => p.Id);
         // Only definitions actually reached by an expression can change its value.

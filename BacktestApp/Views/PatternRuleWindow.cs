@@ -24,10 +24,12 @@ internal sealed class PatternRuleWindow : Window
     private readonly TextBlock _error = new() { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
 
     private readonly bool _tracking;
+    private readonly bool _line;
     private readonly bool _geometry;
     internal PatternRuleWindow(PatternPresetLibrary library, CandleSequencePreview sequence,
-        Guid candleId, PatternRule root, bool create, bool tracking = false, bool geometry = false)
+        Guid candleId, PatternRule root, bool create, bool tracking = false, bool geometry = false, bool line = false)
     {
+        _line = line;
         _tracking = tracking;
         _geometry = geometry;
         _library = library;
@@ -35,7 +37,8 @@ internal sealed class PatternRuleWindow : Window
         _preview = new PatternPreviewEvaluator(sequence, library);
         _owner = sequence.Candles.Single(c => c.Id == candleId);
         _root = root;
-        Title = tracking ? "Suivi du rectangle" : geometry ? "Condition géométrique" : "Conditions du pattern";
+        Title = tracking ? (line ? "Suivi de la ligne" : "Suivi du rectangle") :
+            geometry ? "Condition géométrique" : "Conditions du pattern";
         Width = 940;
         Height = 600;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -72,7 +75,9 @@ internal sealed class PatternRuleWindow : Window
     {
         Reset();
         if (_tracking)
-            _body.Children.Add(new TextBlock { Text = "N fixe · M en suivi après clôture · Initial = avant prolongement · Rectangle = niveau effectif" });
+            _body.Children.Add(new TextBlock { Text = _line
+                ? "N fixe · M en suivi après clôture · LinePrice = prix de la ligne"
+                : "N fixe · M en suivi après clôture · Initial = avant prolongement · Rectangle = niveau effectif" });
         else
         {
             var result = _geometry ? _preview.EvaluateCondition(_root) : _preview.Evaluate(_root);
@@ -176,7 +181,7 @@ internal sealed class PatternRuleWindow : Window
     {
         Reset();
         var owner = existing == null ? _owner : _sequence.Candles.Single(c => c.Id == existing.CandleId);
-        var editor = new PatternTermEditor(_library, _tracking);
+        var editor = new PatternTermEditor(_library, _tracking, _line);
         _body.Children.Add(new TextBlock
         {
             Text = _tracking ? "M = bougie de suivi · N = détection · Décalage vers le passé" :

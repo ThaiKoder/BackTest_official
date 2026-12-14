@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace BacktestApp.Views;
 
-internal sealed class PatternTermEditor(PatternPresetLibrary library, bool tracking = false)
+internal sealed class PatternTermEditor(PatternPresetLibrary library, bool tracking = false, bool line = false)
 {
     internal Func<bool, PatternTerm> AddTerm(StackPanel parent, PatternTerm initial, Guid owner, bool period = false)
     {
@@ -17,7 +17,8 @@ internal sealed class PatternTermEditor(PatternPresetLibrary library, bool track
         {
             ItemsSource = period
                 ? new[] { PatternTermKind.Parameter, PatternTermKind.Constant }
-                : Enum.GetValues<PatternTermKind>().Where(k => tracking || k < PatternTermKind.RectangleTop).ToArray(),
+                : Enum.GetValues<PatternTermKind>().Where(k => k < PatternTermKind.RectangleTop ||
+                    tracking && line == (k == PatternTermKind.LinePrice)).ToArray(),
             SelectedItem = initial.Kind, Width = 138
         };
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };

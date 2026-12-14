@@ -123,6 +123,12 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Les tests comparent chaque résultat à une évaluation ponctuelle limitée à la
   même date, modifient une bougie future et vérifient les erreurs, l’annulation,
   la limite du replay et les filtres de la fenêtre d’historique.
+- §58 et phase 4 — `PriceActionHorizontalLineTests` vérifie les clics A et B,
+  le niveau commun, les huit modes de largeur, les dates, les expressions,
+  la sauvegarde mixte, le retour arrière, le changement de couleur et l’arrêt
+  à la clôture. Les mesures sur 100, 1 000 et 10 000 lignes incluent les
+  éléments hors champ et 20 rendus Avalonia en mémoire par volume.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionHorizontalLine --logger "console;verbosity=detailed"`.
 - §58 et phase 3 des rectangles — `PriceActionMarketRectangleTests` couvre
   l’activation, les clôtures, le replay, les décalages en bougies, les dates,
   les corrections, les invalidations indépendantes et la sélection visible.

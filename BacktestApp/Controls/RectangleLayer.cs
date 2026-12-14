@@ -237,7 +237,8 @@ internal sealed class RectangleLayer(PatternRectangle definition, RectangleMetri
                 Override = rule.NewStyle ?? state.Override
             };
             left |= rule.StopX && !state.StoppedLeft && Options.Left.Mode != ExtensionMode.None;
-            right |= rule.StopX && !state.StoppedRight && Options.Right.Mode != ExtensionMode.None;
+            right |= rule.StopX && !state.StoppedRight && (Options.Right.Mode != ExtensionMode.None ||
+                Options.IsLine && Options.Width is WidthMode.OpenRight or WidthMode.OpenBoth);
             up |= rule.StopY && !state.StoppedUp && Options.Up.Mode != ExtensionMode.None;
             down |= rule.StopY && !state.StoppedDown && Options.Down.Mode != ExtensionMode.None;
         }

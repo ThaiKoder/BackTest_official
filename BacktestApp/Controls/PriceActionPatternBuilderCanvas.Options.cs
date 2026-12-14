@@ -77,6 +77,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         WidthModeBox.SelectionChanged += (_, _) =>
         {
             if (_loadingRectangle) return;
+            _pickStep = 0;
             _options = _options with { Width = (WidthMode)WidthModeBox.SelectedIndex };
             GeometryControls();
             DrawRectangles();
@@ -100,6 +101,17 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void GeometryControls()
     {
+        bool line = _options.IsLine;
+        AnchorMode.IsVisible = !line;
+        LineAnchors.IsVisible = line;
+        PickLineLeft.IsEnabled = _options.UsesLeft;
+        PickLineRight.IsEnabled = _options.UsesRight;
+        PickAnchors.IsVisible = !line || _options.Width == WidthMode.Bounds;
+        AnchorInstructions.Text = !line ? "Points à sélectionner sur les bougies" :
+            _options.Width == WidthMode.Bounds ? "A fixe le prix et la gauche. B fixe la droite au même prix." :
+            "Choisissez le prix et la borne de départ. La largeur détermine l’autre borne.";
+        HeightModeBox.IsVisible = HeightLabel.IsVisible = !line;
+        TopCaption.Text = line ? "Prix commun à A et B" : "Niveau supérieur";
         LeftPosition.IsVisible = _options.UsesLeft;
         RightPosition.IsVisible = _options.UsesRight;
         WidthValue.IsVisible = _options.Width is >= WidthMode.BarsRight and <= WidthMode.MinutesLeft;
@@ -107,7 +119,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         TopLevelFields.IsVisible = _options.UsesTop && _options.Top == null;
         BottomLevelFields.IsVisible = _options.UsesBottom && _options.Bottom == null;
         FormulaFields.Children.Clear();
-        if (_options.UsesTop) Formula("Haut", _options.Top, f => _options = _options with { Top = f });
+        if (_options.UsesTop) Formula(line ? "Prix" : "Haut", _options.Top, f => _options = _options with { Top = f });
         if (_options.UsesBottom) Formula("Bas", _options.Bottom, f => _options = _options with { Bottom = f });
         if (_options.Height is HeightMode.FormulaUp or HeightMode.FormulaDown)
             Formula("Hauteur", _options.Size, f => _options = _options with { Size = f }, true);
@@ -121,7 +133,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         var read = new PatternTermEditor(_presets).AddTerm(body, initial ?? new(PatternTermKind.Close), Guid.Empty);
         var dialog = new Window
         {
-            Title = "Expression du rectangle", Width = 840, Height = 490,
+            Title = _options.IsLine ? "Prix de la ligne" : "Expression du rectangle", Width = 840, Height = 490,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new ScrollViewer { Content = body, Margin = new Thickness(14),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto }
@@ -146,7 +158,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return null;
         var editor = new PatternRuleWindow(_presets, Sequence, Sequence.Candles[^1].Id,
-            rule ?? PatternRule.Group([]), rule == null, tracking, true);
+            rule ?? PatternRule.Group([]), rule == null, tracking, true, _options.IsLine);
         return await editor.ShowDialog<PatternRule?>(owner);
     }
 
@@ -194,7 +206,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         }));
     }
 
-    private static void StyleEditor(StackPanel panel, RectangleStyle style, Action<RectangleStyle> changed)
+    private void StyleEditor(StackPanel panel, RectangleStyle style, Action<RectangleStyle> changed)
     {
         panel.Children.Clear();
         void Set(RectangleStyle value) { style = value; changed(value); }
@@ -209,10 +221,13 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             panel.Children.Add(Caption(text));
             panel.Children.Add(Entry(value, set));
         }
-        Toggle("Remplissage", style.ShowFill, b => Set(style with { ShowFill = b }));
-        Field("Couleur du fond · #RRGGBB", style.Fill, s => Set(style with { Fill = s }));
-        Field("Opacité du fond (%)", style.FillOpacity.ToString(), s => Set(style with { FillOpacity = Integer(s) }));
-        Toggle("Bordures", style.ShowBorder, b => Set(style with { ShowBorder = b }));
+        if (!_options.IsLine)
+        {
+            Toggle("Remplissage", style.ShowFill, b => Set(style with { ShowFill = b }));
+            Field("Couleur du fond · #RRGGBB", style.Fill, s => Set(style with { Fill = s }));
+            Field("Opacité du fond (%)", style.FillOpacity.ToString(), s => Set(style with { FillOpacity = Integer(s) }));
+        }
+        Toggle(_options.IsLine ? "Ligne visible" : "Bordures", style.ShowBorder, b => Set(style with { ShowBorder = b }));
         Field("Couleur du trait · #RRGGBB", style.Border, s => Set(style with { Border = s }));
         Field("Opacité du trait (%)", style.BorderOpacity.ToString(), s => Set(style with { BorderOpacity = Integer(s) }));
         Field("Épaisseur", style.Thickness.ToString(), s => Set(style with { Thickness = Amount(s) }));
@@ -225,6 +240,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         ExtensionFields.Children.Clear();
         Extension("Gauche", true, _options.Left, e => _options = _options with { Left = e });
         Extension("Droite", true, _options.Right, e => _options = _options with { Right = e });
+        if (_options.IsLine) return;
         Extension("Haut", false, _options.Up, e => _options = _options with { Up = e });
         Extension("Bas", false, _options.Down, e => _options = _options with { Down = e });
     }
@@ -298,13 +314,13 @@ internal sealed partial class PriceActionPatternBuilderCanvas
                 box.Click += (_, _) => set(box.IsChecked == true);
                 fields.Add(box);
             }
-            Toggle("Supprimer le rectangle", rule.Delete, b => Set(b
+            Toggle(_options.IsLine ? "Supprimer la ligne" : "Supprimer le rectangle", rule.Delete, b => Set(b
                 ? new(rule.Condition, true, false, false, null)
                 : rule with { Delete = false }));
             if (!rule.Delete)
             {
                 Toggle("Arrêter horizontalement", rule.StopX, b => Set(rule with { StopX = b }));
-                Toggle("Arrêter verticalement", rule.StopY, b => Set(rule with { StopY = b }));
+                if (!_options.IsLine) Toggle("Arrêter verticalement", rule.StopY, b => Set(rule with { StopY = b }));
                 Toggle("Changer l’apparence", rule.NewStyle != null, b => Set(rule with { NewStyle = b ? _options.Style : null }));
                 if (rule.NewStyle != null)
                 {

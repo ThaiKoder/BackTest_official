@@ -125,11 +125,21 @@ public sealed partial class CandleChartControl
                     time.End.Time is long end ? X(end) : plot.Right + margin;
                 double top = state.Prices.Upper is decimal high ? PriceToY((double)high, plot) : plot.Top - margin;
                 double bottom = state.Prices.Lower is decimal low ? PriceToY((double)low, plot) : plot.Bottom + margin;
+                bool line = layer.Definition.Options.IsLine;
                 if (right <= left || right < plot.Left || left > plot.Right ||
-                    bottom < plot.Top || top > plot.Bottom || top >= bottom) return;
+                    bottom < plot.Top || top > plot.Bottom || (!line && top >= bottom)) return;
                 var (fill, stroke) = RectangleBrushes(style);
                 double x1 = Math.Max(plot.Left - margin, left);
                 double x2 = Math.Min(plot.Right + margin, right);
+                if (line)
+                {
+                    if (stroke != null)
+                    {
+                        context.DrawLine(stroke, new Point(x1, top), new Point(x2, top));
+                        runtime.Metrics.Drawn++;
+                    }
+                    return;
+                }
                 double y1 = Math.Max(plot.Top - margin, top);
                 double y2 = Math.Min(plot.Bottom + margin, bottom);
                 context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, y2 - y1));

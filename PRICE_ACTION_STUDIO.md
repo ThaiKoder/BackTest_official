@@ -134,9 +134,9 @@ conditions fausses, les données manquantes ou les erreurs avec leurs prix OHLC.
 Fermer la fenêtre interrompt l’analyse en cours. Rouvrez-la pour actualiser
 les résultats après une modification du pattern ou du graphique.
 
-### Indicateurs personnalisés (§58) — phases 2 et 3 sur 4 (§24)
+### Indicateurs personnalisés (§58) — phases 2 à 4 (§24)
 
-**Premiers rectangles.** Dans Pattern Builder, ouvrir **Rectangles** puis
+**Premiers rectangles.** Dans Pattern Builder, ouvrir **Rectangles et lignes** puis
 **+ Nouveau rectangle**. Choisir le côté ou la diagonale puis **Choisir les
 deux points** et cliquer dans l'ordre indiqué. A et B sont les coins haut
 gauche et haut droit, C et D les coins bas gauche et bas droit. Pour un côté
@@ -149,8 +149,9 @@ N sur les deux intervalles précédents, saisir `-2` et `0` puis choisir High et
 Low de N. Les points jaunes indiquent les coins initiaux finis. Cliquer sur **Ajouter** ou
 **Appliquer**, puis **Enregistrer** pour conserver le pattern. Changer de
 sélection ou fermer le panneau abandonne le brouillon. Les rectangles
-appliqués participent à Annuler et Rétablir. Le format v4 accepte les patterns
-v1 sans dessin, les rectangles v2 exprimés en bougies et les dates v3.
+appliqués participent à Annuler et Rétablir. Le format v5 accepte les patterns
+v1 sans dessin, les rectangles v2 exprimés en bougies, les dates v3 et les
+options des rectangles v4.
 
 **Étape 7/15 — ancrages temporels (§6.1 et §10).** Pour chaque côté, choisir
 un nombre signé de bougies depuis N, un décalage entier en minutes depuis N
@@ -257,9 +258,9 @@ et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendan
 
 #### Phase 3 — rectangles sur le graphique principal (§4, §§16–18, 23)
 
-Dans **Pattern Builder → Rectangles**, valider chaque dessin avec **Ajouter**
+Dans **Pattern Builder → Rectangles et lignes**, valider chaque dessin avec **Ajouter**
 ou **Appliquer**, puis ouvrir **Graphique principal…** et choisir **Afficher /
-actualiser les rectangles appliqués**. Refaire cette opération pour publier
+actualiser les dessins appliqués**. Refaire cette opération pour publier
 une modification sur le graphique local. Charger et activer d’autres patterns
 pour les superposer. Le même menu permet de retirer chaque pattern actif.
 L’activation reste locale à la session du graphique. L’enregistrement du
@@ -316,6 +317,31 @@ l’historique contigu, des occurrences et des changements d’état conservés.
 | Règle de détection ou preset partagé | Recalcul des seuls consommateurs concernés |
 | Nouvelle clôture | Détection de N, échéances atteintes et suivis actifs |
 
+#### Phase 4 — lignes horizontales (§§11, 12.2, 13.1, 14 et 15)
+
+Ouvrir **Rectangles et lignes** puis **+ Nouvelle ligne horizontale**.
+Avec la largeur **Deux bornes**, choisir **Choisir les deux points**.
+Cliquer sur une caractéristique de la bougie A pour fixer le prix et la
+position gauche, puis sur la bougie B pour déterminer la droite. Le second
+clic conserve le prix de A. Les boutons **A · Gauche**, **B · Droite** et
+**Prix** permettent ensuite de modifier ces trois valeurs indépendamment.
+Le prix peut aussi provenir d’une expression conditionnelle.
+
+Les huit modes de largeur et les prolongements horizontaux sont communs aux
+deux types de dessin. Une largeur calculée depuis un côté détermine l’autre
+extrémité. Une borne ouverte se prolonge au bord du cadre. Dans **Apparence**,
+régler la visibilité, la couleur, l’opacité, l’épaisseur et le style du trait.
+Une ligne ne propose ni remplissage, ni hauteur, ni prolongement vertical.
+
+Pour le cas 11, sélectionner le High de N − 3 comme A, puis N comme B.
+Choisir un prolongement droit infini. Ajouter une invalidation qui compare
+Close(M) à LinePrice avec l’opérateur supérieur. Désactiver la suppression,
+cocher l’arrêt horizontal et choisir une nouvelle couleur. À la première
+clôture M satisfaisant la règle, seule la ligne concernée change de style
+et s’arrête. L’arrêt est aussi disponible avec la largeur infinie à droite.
+Comme pour un rectangle, valider le dessin puis actualiser le graphique
+principal. Les lignes et les rectangles peuvent coexister dans un pattern.
+
 #### Recette et mesures (§§21–22, 25)
 
 En phase 2, vérifier les cas 1–10, 12 et 14 pour leur partie graphique,
@@ -326,8 +352,8 @@ Comparer avec et sans dessins à 100, 1 000 et 10 000 occurrences. Compter
 évaluations, calculs d'ancrages, expressions, géométries, créations, mises
 à jour, suppressions et suivis. Mesurer séparément ticks, arrivée de bougie,
 clôture, rendu et mémoire sur plusieurs patterns, avec prolongements ouverts,
-objets invalidés et hors champ. Le cas 11 relève de la phase 4 après validation
-des rectangles.
+objets invalidés et hors champ. En phase 4, vérifier la ligne prolongée du
+cas 11 et les configurations mixtes du cas 12.
 
 ### Gestion des patterns (§42 à §44)
 

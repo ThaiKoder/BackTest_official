@@ -8,6 +8,7 @@ using System.Linq;
 
 namespace BacktestApp.Controls;
 
+internal enum PatternDrawingKind { Rectangle, HorizontalLine }
 internal enum WidthMode { Bounds, BarsRight, BarsLeft, MinutesRight, MinutesLeft, OpenRight, OpenLeft, OpenBoth }
 internal enum HeightMode { Levels, PriceUp, PriceDown, TicksUp, TicksDown, FormulaUp, FormulaDown, OpenUp, OpenDown, OpenBoth }
 internal enum ExtensionMode { None, Bars, Minutes, Date, Relative, Open, Until, Price, Ticks, Formula, Conditional }
@@ -52,6 +53,8 @@ internal sealed record RectangleInvalidation(PatternRule Condition, bool Delete,
 
 internal sealed record RectangleOptions
 {
+    public PatternDrawingKind Kind { get; init; }
+    internal bool IsLine => Kind == PatternDrawingKind.HorizontalLine;
     public WidthMode Width { get; init; }
     public int Span { get; init; }
     public HeightMode Height { get; init; }
@@ -69,7 +72,7 @@ internal sealed record RectangleOptions
     internal bool UsesLeft => Width is not (WidthMode.BarsLeft or WidthMode.MinutesLeft or WidthMode.OpenLeft or WidthMode.OpenBoth);
     internal bool UsesRight => Width is not (WidthMode.BarsRight or WidthMode.MinutesRight or WidthMode.OpenRight or WidthMode.OpenBoth);
     internal bool UsesTop => Height is HeightMode.Levels or HeightMode.PriceDown or HeightMode.TicksDown or HeightMode.FormulaDown or HeightMode.OpenDown;
-    internal bool UsesBottom => Height is HeightMode.Levels or HeightMode.PriceUp or HeightMode.TicksUp or HeightMode.FormulaUp or HeightMode.OpenUp;
+    internal bool UsesBottom => !IsLine && Height is (HeightMode.Levels or HeightMode.PriceUp or HeightMode.TicksUp or HeightMode.FormulaUp or HeightMode.OpenUp);
 
     internal IEnumerable<PatternRule> Rules()
     {
@@ -113,10 +116,13 @@ internal sealed record RectangleOptions
 
     internal void Validate(CandleSequencePreview sequence, PatternPresetLibrary library, HashSet<Guid> ids)
     {
-        if (!Enum.IsDefined(Width) || !Enum.IsDefined(Height) || Style == null || Invalidations.IsDefault ||
+        if (!Enum.IsDefined(Kind) || !Enum.IsDefined(Width) || !Enum.IsDefined(Height) || Style == null || Invalidations.IsDefault ||
             Left == null || Right == null || Up == null || Down == null)
             throw new InvalidDataException("Configuration de rectangle incomplète.");
         Style.Validate();
+        if (IsLine && (Height != HeightMode.Levels || Distance != 0 || Bottom != null || Size != null ||
+            Up.Mode != ExtensionMode.None || Down.Mode != ExtensionMode.None))
+            throw new InvalidDataException("Une ligne horizontale possède un seul niveau et aucune extension verticale.");
         if (Width is >= WidthMode.BarsRight and <= WidthMode.MinutesLeft && Span <= 0)
             throw new InvalidDataException("Largeur positive requise.");
         if (Height is >= HeightMode.PriceUp and <= HeightMode.TicksDown &&
@@ -134,6 +140,8 @@ internal sealed record RectangleOptions
             library.ValidateExpressions(null, "", tracking, term);
             foreach (var node in term.Nodes())
             {
+                if (node.Kind >= PatternTermKind.RectangleTop && IsLine != (node.Kind == PatternTermKind.LinePrice))
+                    throw new InvalidDataException("Niveau incompatible avec le type de dessin.");
                 if ((!tracking || node.FromN) && node.Offset > sequence.PreviousCandleCount)
                     throw new InvalidDataException("Décalage hors séquence pour N.");
                 bool unavailable = node.Kind switch
@@ -196,7 +204,7 @@ internal sealed record RectangleOptions
         Extension(Down, false, openBottom);
         foreach (var i in Invalidations)
         {
-            if (i == null || i.Delete == (i.StopX || i.StopY || i.NewStyle != null))
+            if (i == null || (IsLine && i.StopY) || i.Delete == (i.StopX || i.StopY || i.NewStyle != null))
                 throw new InvalidDataException("Choisissez une suppression seule ou des actions compatibles.");
             Rule(i.Condition, true);
             i.NewStyle?.Validate();
@@ -239,6 +247,8 @@ internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBound
         {
             var options = item.Options;
             decimal? top = options.UsesTop ? options.Top?.Evaluate(evaluator) ?? read(item.Top) : null;
+            // Both endpoints share the same resolved price, even for conditional expressions.
+            if (options.IsLine) return new(top, top, top, top);
             decimal? bottom = options.UsesBottom ? options.Bottom?.Evaluate(evaluator) ?? read(item.Bottom) : null;
             if (options.Height is >= HeightMode.PriceUp and <= HeightMode.FormulaDown)
             {

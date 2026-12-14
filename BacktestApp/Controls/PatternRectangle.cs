@@ -121,6 +121,7 @@ internal sealed record PatternRectangle(Guid Id, RectangleAnchors Anchors, int L
     {
         Validate(sequence);
         decimal top = Top.Resolve(sequence);
+        if (Options.IsLine) return (top, top);
         decimal bottom = Bottom.Resolve(sequence);
         if (top <= bottom)
             throw new InvalidDataException("Le niveau supérieur doit dépasser le niveau inférieur.");

@@ -10,7 +10,7 @@ internal enum PatternTermKind
     Open, High, Low, Close, Constant, Parameter, Preset,
     Add, Subtract, Multiply, Divide, Minimum, Maximum, Absolute, Sign, Average,
     Percent, Negate, Group,
-    RectangleTop, RectangleBottom, RectangleHeight, InitialTop, InitialBottom, InitialHeight
+    RectangleTop, RectangleBottom, RectangleHeight, InitialTop, InitialBottom, InitialHeight, LinePrice
 }
 
 internal sealed record PatternTerm(

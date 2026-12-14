@@ -23,7 +23,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private Guid _draftId;
     private RectanglePreviewAxis _previewAxis = RectanglePreviewAxis.Default;
     private const string DateFormat = "yyyy-MM-dd HH:mm";
-    private int SelectedRectangle => RectangleList.SelectedIndex - 1;
+    private const int NewDrawingChoices = 2;
+    private int SelectedRectangle => RectangleList.SelectedIndex - NewDrawingChoices;
+    private Button? _singlePoint;
 
     private void InitializeRectangles()
     {
@@ -78,14 +80,14 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             return;
         }
         var menu = new ContextMenu();
-        var apply = new MenuItem { Header = "Afficher / actualiser les rectangles appliqués", IsEnabled = !_rectangles.IsEmpty };
+        var apply = new MenuItem { Header = "Afficher / actualiser les dessins appliqués", IsEnabled = !_rectangles.IsEmpty };
         apply.Click += (_, _) =>
         {
             try
             {
                 var runtime = chart.ApplyRectangles(CapturePattern());
                 int count = runtime.Layers.Values.Sum(layer => layer.Items.Count(i => !i.State.Deleted));
-                MarketStatus.Text = $"{runtime.Name} · {count} rectangle(s) · {chart.RectangleSession!.Count} clôtures" +
+                MarketStatus.Text = $"{runtime.Name} · {count} dessin(s) · {chart.RectangleSession!.Count} clôtures" +
                     (runtime.Metrics.Error is { } error ? $" · {error}" : "");
                 ToolTip.SetTip(MarketStatus, MarketStatus.Text);
             }
@@ -142,16 +144,17 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void RefreshRectangles(int selected = -1)
     {
-        RectanglesButton.Content = $"Rectangles ({_rectangles.Length})";
+        RectanglesButton.Content = $"Rectangles et lignes ({_rectangles.Length})";
         if (!RectanglePanel.IsVisible)
         {
             DrawRectangles();
             return;
         }
         _loadingRectangle = true;
-        RectangleList.ItemsSource = Enumerable.Range(1, _rectangles.Length)
-            .Select(i => $"Rectangle {i}").Prepend("+ Nouveau rectangle").ToArray();
-        RectangleList.SelectedIndex = selected + 1;
+        RectangleList.ItemsSource = _rectangles.Select((r, i) =>
+            r.Options.IsLine ? $"Ligne horizontale {i + 1}" : $"Rectangle {i + 1}")
+            .Prepend("+ Nouvelle ligne horizontale").Prepend("+ Nouveau rectangle").ToArray();
+        RectangleList.SelectedIndex = selected < 0 ? 0 : selected + NewDrawingChoices;
         TopCandle.ItemsSource = BottomCandle.ItemsSource =
             Sequence.Candles.Reverse().Select(c => c.ReferenceLabel).ToArray();
         LoadRectangle();
@@ -164,12 +167,15 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         _pickStep = 0;
         var item = SelectedRectangle >= 0 ? _rectangles[SelectedRectangle] : null;
         _draftId = item?.Id ?? Guid.NewGuid();
-        AnchorMode.SelectedIndex = (int)(item?.Anchors ?? RectangleAnchors.Left);
+        var options = item?.Options ?? (RectangleList.SelectedIndex == 1
+            ? new RectangleOptions { Kind = PatternDrawingKind.HorizontalLine, Style = new(ShowFill: false) }
+            : new RectangleOptions());
+        AnchorMode.SelectedIndex = (int)(options.IsLine ? RectangleAnchors.Top : item?.Anchors ?? RectangleAnchors.Left);
         AxisOrigin.Text = _previewAxis.Origin.ToString(DateFormat, CultureInfo.InvariantCulture);
         AxisStep.Text = _previewAxis.MinutesPerBar.ToString(CultureInfo.InvariantCulture);
         SetPosition(LeftUnit, LeftBar, item?.LeftTime, item?.Left ?? 0);
         SetPosition(RightUnit, RightBar, item?.RightTime, item?.Right);
-        LoadOptions(item?.Options ?? new());
+        LoadOptions(options);
         TopCandle.SelectedIndex = Sequence.Candles.FirstOrDefault(c => c.Id == item?.Top?.CandleId)?.BarsAgo ?? 0;
         BottomCandle.SelectedIndex = Sequence.Candles.FirstOrDefault(c => c.Id == item?.Bottom?.CandleId)?.BarsAgo ?? 0;
         TopField.SelectedItem = item?.Top.Characteristic ?? CandleCharacteristic.High;
@@ -182,7 +188,15 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void PickAnchors_Click(object? sender, RoutedEventArgs e)
     {
+        _singlePoint = null;
         _pickStep = _pickStep == 0 ? 1 : 0;
+        DrawRectangles();
+    }
+
+    private void PickLinePoint_Click(object? sender, RoutedEventArgs e)
+    {
+        _pickStep = _pickStep != 0 && _singlePoint == sender ? 0 : 1;
+        _singlePoint = sender as Button;
         DrawRectangles();
     }
 
@@ -191,6 +205,24 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         if (_pickStep == 0) return false;
         _loadingRectangle = true;
         bool first = _pickStep == 1;
+        if (_options.IsLine)
+        {
+            bool priceOnly = _singlePoint == PickLinePrice;
+            bool left = _singlePoint == null ? first : _singlePoint == PickLineLeft;
+            if (!priceOnly)
+                SetPosition(left ? LeftUnit : RightUnit, left ? LeftBar : RightBar, null, -point.BarsAgo);
+            if (priceOnly || (_singlePoint == null && first))
+            {
+                _options = _options with { Top = null };
+                TopCandle.SelectedIndex = point.BarsAgo;
+                TopField.SelectedItem = point.SelectedCharacteristic;
+                GeometryControls();
+            }
+            _pickStep = _singlePoint == null && first ? 2 : 0;
+            _loadingRectangle = false;
+            DrawRectangles();
+            return true;
+        }
         var mode = (RectangleAnchors)AnchorMode.SelectedIndex;
         bool fromRight = mode is RectangleAnchors.Right or RectangleAnchors.TopRightBottomLeft;
         bool vertical = mode is RectangleAnchors.Left or RectangleAnchors.Right;
@@ -294,13 +326,16 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             try { DrawRectangle(item, false, axis); }
             catch (InvalidDataException) { invalid++; }
         }
-        ToolTip.SetTip(RectanglesButton, invalid > 0 ? $"{invalid} rectangle(s) sans géométrie valide" : null);
+        ToolTip.SetTip(RectanglesButton, invalid > 0 ? $"{invalid} dessin(s) sans géométrie valide" : null);
         if (!RectanglePanel.IsVisible) return;
         ApplyRectangle.IsEnabled = false;
         PickAnchors.Content = _pickStep == 0 ? "Choisir les deux points" : "Arrêter la sélection";
         if (_pickStep != 0)
         {
             RectangleHint.Text = _pickStep == 1 ? "Cliquez sur le premier point." : "Cliquez sur le second point.";
+            if (_options.IsLine)
+                RectangleHint.Text = _singlePoint != null ? $"Cliquez sur une bougie pour « {_singlePoint.Content} »." :
+                    _pickStep == 1 ? "A · Choisissez la gauche et le prix." : "B · Choisissez la droite.";
             return;
         }
         try
@@ -362,7 +397,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         if (selected)
             RectangleHint.Text = bounds.Left.HasValue && a.X < 0 || bounds.Right.HasValue && d.X > width ||
                 bounds.Top.HasValue && a.Y < 0 || bounds.Bottom.HasValue && d.Y > height
-                ? "Rectangle en partie ou en totalité hors cadre."
+                ? "Dessin en partie ou en totalité hors cadre."
                 : $"Aperçu · {axis.Origin:yyyy-MM-dd HH:mm} UTC · {axis.MinutesPerBar} min · tick {RectangleGeometry.Tick}";
         if (d.X < 0 || a.X > width || d.Y < 0 || a.Y > height) return;
         // The extra stroke width is clipped, so open sides have no artificial border.
@@ -370,21 +405,30 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         double endX = Math.Min(width + margin, d.X);
         double startY = Math.Max(-margin, a.Y);
         double endY = Math.Min(height + margin, d.Y);
-        var shape = new Rectangle
-        {
-            Width = endX - startX, Height = endY - startY,
-            Stroke = style.ShowBorder ? new SolidColorBrush(Color.Parse(style.Border), style.BorderOpacity / 100d) : null,
-            StrokeThickness = (double)style.Thickness,
-            StrokeDashArray = style.Stroke switch
+        double thickness = (double)style.Thickness;
+        Shape shape = item.Options.IsLine
+            ? new Line
             {
-                StrokePattern.Dashed => new Avalonia.Collections.AvaloniaList<double> { 5, 3 },
-                StrokePattern.Dotted => new Avalonia.Collections.AvaloniaList<double> { 1, 2 },
-                _ => null
-            },
-            Fill = style.ShowFill ? new SolidColorBrush(Color.Parse(style.Fill), style.FillOpacity / 100d) : null
+                StartPoint = new Point(0, thickness / 2),
+                EndPoint = new Point(endX - startX, thickness / 2),
+                Height = thickness
+            }
+            : new Rectangle
+            {
+                Height = endY - startY,
+                Fill = style.ShowFill ? new SolidColorBrush(Color.Parse(style.Fill), style.FillOpacity / 100d) : null
+            };
+        shape.Width = endX - startX;
+        shape.Stroke = style.ShowBorder ? new SolidColorBrush(Color.Parse(style.Border), style.BorderOpacity / 100d) : null;
+        shape.StrokeThickness = thickness;
+        shape.StrokeDashArray = style.Stroke switch
+        {
+            StrokePattern.Dashed => new Avalonia.Collections.AvaloniaList<double> { 5, 3 },
+            StrokePattern.Dotted => new Avalonia.Collections.AvaloniaList<double> { 1, 2 },
+            _ => null
         };
         Canvas.SetLeft(shape, startX);
-        Canvas.SetTop(shape, startY);
+        Canvas.SetTop(shape, item.Options.IsLine ? startY - thickness / 2 : startY);
         if (_rectangleLayer == null)
         {
             _rectangleLayer = new Canvas

@@ -78,7 +78,7 @@
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Rectangles" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Text="Rectangles et lignes" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <Button Grid.Column="1" Content="Fermer" Click="CloseRectangles_Click"/>
             </Grid>
             <ComboBox x:Name="RectangleList" HorizontalAlignment="Stretch"/>
@@ -87,9 +87,14 @@
           </StackPanel>
           <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="8" Margin="0,0,10,0">
-            <TextBlock Text="Points à sélectionner sur les bougies" TextWrapping="Wrap"/>
+            <TextBlock x:Name="AnchorInstructions" Text="Points à sélectionner sur les bougies" TextWrapping="Wrap"/>
             <ComboBox x:Name="AnchorMode" HorizontalAlignment="Stretch"/>
             <Button Content="Choisir les deux points" x:Name="PickAnchors" Click="PickAnchors_Click"/>
+            <WrapPanel x:Name="LineAnchors" IsVisible="False">
+              <Button Content="A · Gauche" x:Name="PickLineLeft" Click="PickLinePoint_Click" Margin="0,0,5,0"/>
+              <Button Content="B · Droite" x:Name="PickLineRight" Click="PickLinePoint_Click" Margin="0,0,5,0"/>
+              <Button Content="Prix" x:Name="PickLinePrice" Click="PickLinePoint_Click"/>
+            </WrapPanel>
             <TextBlock Text="Largeur initiale" FontWeight="SemiBold"/>
             <ComboBox x:Name="WidthModeBox" HorizontalAlignment="Stretch"/>
             <TextBox x:Name="WidthValue" Watermark="Largeur entière positive"/>
@@ -112,11 +117,11 @@
                 <TextBlock Text="Axe commun enregistré avec le rectangle." TextWrapping="Wrap" FontSize="12"/>
               </StackPanel>
             </Expander>
-            <TextBlock Text="Hauteur initiale" FontWeight="SemiBold"/>
+            <TextBlock x:Name="HeightLabel" Text="Hauteur initiale" FontWeight="SemiBold"/>
             <ComboBox x:Name="HeightModeBox" HorizontalAlignment="Stretch"/>
             <TextBox x:Name="HeightValue" Watermark="Distance positive"/>
             <StackPanel x:Name="TopLevelFields" Spacing="4">
-            <TextBlock Text="Niveau supérieur"/>
+            <TextBlock x:Name="TopCaption" Text="Niveau supérieur"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <ComboBox x:Name="TopCandle" HorizontalAlignment="Stretch"/>
               <ComboBox Grid.Column="1" x:Name="TopField" HorizontalAlignment="Stretch"/>
@@ -147,7 +152,7 @@
               <Button x:Name="ApplyRectangle" Click="ApplyRectangle_Click" Margin="0,0,8,4"/>
               <Button Content="Supprimer" x:Name="RemoveRectangle" Click="RemoveRectangle_Click"/>
             </WrapPanel>
-            <TextBlock Text="Appliquez le brouillon avant de changer de rectangle ou de fermer le panneau."
+            <TextBlock Text="Appliquez le brouillon avant de changer de dessin ou de fermer le panneau."
                        TextWrapping="Wrap" FontSize="12" Foreground="#ACBDCF"/>
           </StackPanel>
         </Grid>

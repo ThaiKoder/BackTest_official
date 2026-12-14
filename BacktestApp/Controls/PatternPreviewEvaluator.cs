@@ -246,7 +246,7 @@ internal sealed class PatternPreviewEvaluator
                 InitialTop => levels.Top,
                 InitialBottom => levels.Bottom,
                 InitialHeight => levels.Top - levels.Bottom,
-                RectangleTop => levels.Upper,
+                RectangleTop or LinePrice => levels.Upper,
                 RectangleBottom => levels.Lower,
                 RectangleHeight => levels.Upper - levels.Lower,
                 _ => null
