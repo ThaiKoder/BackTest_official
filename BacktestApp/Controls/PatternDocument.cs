@@ -12,7 +12,8 @@ namespace BacktestApp.Controls;
 internal sealed record PatternDocument(int Version, string Name, CandleSequencePreview Sequence,
     PatternPreset[] Presets, PatternRule Conditions, double Zoom, double OffsetX, double OffsetY)
 {
-    internal const int CurrentVersion = 1;
+    internal const int CurrentVersion = 2;
+    public ImmutableArray<PatternRectangle> Rectangles { get; init; } = [];
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -39,7 +40,11 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
             Id = Guid.NewGuid(),
             Candles = Sequence.Candles.Select(c => c with { Id = ids[c.Id] }).ToArray()
         };
-        return this with { Name = name, Conditions = root, Sequence = Link(sequence, root) };
+        return this with
+        {
+            Name = name, Conditions = root, Sequence = Link(sequence, root),
+            Rectangles = Rectangles.Select(r => r.Duplicate(ids)).ToImmutableArray()
+        };
     }
 
     internal static CandleSequencePreview Link(CandleSequencePreview sequence, PatternRule root)
@@ -75,7 +80,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
 
     internal PatternPresetLibrary Validate()
     {
-        if (Version != CurrentVersion)
+        if (Version is not (1 or CurrentVersion) || (Version == 1 && !Rectangles.IsEmpty))
             throw new InvalidDataException($"Version du pattern non prise en charge ({Version}).");
         if (Sequence?.Candles == null || Sequence.Candles.Any(c => c == null || !Enum.IsDefined(c.Direction)) ||
             !Sequence.IsValid || Sequence.Candles.DistinctBy(c => c.Id).Count() != Sequence.Candles.Count ||
@@ -101,6 +106,12 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
             foreach (var child in rule.Children) Visit(child);
         }
         Visit(Conditions);
+        foreach (var rectangle in Rectangles)
+        {
+            if (rectangle == null || !ids.Add(rectangle.Id))
+                throw new InvalidDataException("Rectangle absent ou identifiant en double.");
+            rectangle.Validate(Sequence);
+        }
         var linked = Link(Sequence, Conditions);
         foreach (var (candle, expected) in Sequence.Candles.Zip(linked.Candles))
             if (!(candle.FilterReferences ?? []).SequenceEqual(expected.FilterReferences!))

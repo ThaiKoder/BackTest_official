@@ -134,14 +134,30 @@ conditions fausses, les données manquantes ou les erreurs avec leurs prix OHLC.
 Fermer la fenêtre interrompt l’analyse en cours. Rouvrez-la pour actualiser
 les résultats après une modification du pattern ou du graphique.
 
-### Indicateurs personnalisés (§58) — analyse du §24, phase 1 sur 4
+### Indicateurs personnalisés (§58) — phase 2 sur 4 (§24)
 
-**État actuel.** Pattern Builder évalue un pattern et affiche ses résultats
-historiques. Il ne génère pas encore de rectangle sur le graphique principal.
-Le plan ci-dessous concerne le constructeur personnalisé. Les nœuds de dessin
-de Visual Graph restent indépendants.
+**Premiers rectangles.** Dans Pattern Builder, ouvrir **Rectangles** puis
+**+ Nouveau rectangle**. Choisir le côté ou la diagonale puis **Choisir les
+deux points** et cliquer dans l'ordre indiqué. A et B sont les coins haut
+gauche et haut droit, C et D les coins bas gauche et bas droit. Pour un côté
+vertical, compléter la position du côté opposé. Pour un côté horizontal,
+le premier clic fixe le niveau commun et le second fixe la position droite.
+Régler séparément le niveau opposé.
 
-#### Phase 2 prévue — édition et prévisualisation (§§5–10, 12–15, 19–20)
+Les positions sont signées en bougies depuis N. Pour encadrer la hauteur de
+N sur les deux intervalles précédents, saisir `-2` et `0` puis choisir High et
+Low de N. Le brouillon apparaît en jaune. Cliquer sur **Ajouter** ou
+**Appliquer**, puis **Enregistrer** pour conserver le pattern. Changer de
+sélection ou fermer le panneau abandonne le brouillon. Les rectangles
+appliqués participent à Annuler et Rétablir. Le format v2 conserve leurs
+identifiants et accepte la lecture des patterns v1 sans dessin.
+
+L'aperçu utilise les prix résolus. Une inversion des niveaux masque le
+rectangle concerné et se corrige dans son éditeur. Les dates, hauteurs
+calculées, styles personnalisés, extensions et invalidations restent à venir.
+Le graphique principal et les nœuds de Visual Graph restent indépendants.
+
+#### Plan de la phase 2 — édition et prévisualisation (§§5–10, 12–15, 19–20)
 
 1. **Modèle et interface (étapes 1–2).** Ajouter au document une collection
    de représentations identifiées, initialement vide. Dans

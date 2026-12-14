@@ -42,7 +42,7 @@
                   Margin="0,0,8,0"
                   Click="ConditionsButton_Click" />
           <Button Grid.Column="5"
-                  Content="Center candle"
+                  x:Name="CenterButton" Content="Center candle"
                   Click="CenterButton_Click" />
         </Grid>
       </StackPanel>
@@ -54,6 +54,7 @@
             BorderThickness="1"
             CornerRadius="4"
             ClipToBounds="True">
+      <Grid ColumnDefinitions="*,Auto">
       <ScrollViewer x:Name="PatternScroll"
                     HorizontalScrollBarVisibility="Auto"
                     VerticalScrollBarVisibility="Auto">
@@ -72,6 +73,44 @@
                                                      Canvas.Top="250" />
         </Canvas>
       </ScrollViewer>
+      <Border Grid.Column="1" x:Name="RectanglePanel" IsVisible="False" Width="286"
+              Background="#151D2A" Padding="12">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Rectangles" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Content="Fermer" Click="CloseRectangles_Click"/>
+            </Grid>
+            <ComboBox x:Name="RectangleList" HorizontalAlignment="Stretch"/>
+            <TextBlock Text="Points à sélectionner sur les bougies" TextWrapping="Wrap"/>
+            <ComboBox x:Name="AnchorMode" HorizontalAlignment="Stretch"/>
+            <Button Content="Choisir les deux points" x:Name="PickAnchors" Click="PickAnchors_Click"/>
+            <TextBlock Text="Positions en bougies depuis N (0)" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <TextBox x:Name="LeftBar" Watermark="Gauche" AutomationProperties.Name="X gauche"/>
+              <TextBox Grid.Column="1" x:Name="RightBar" Watermark="Droite" AutomationProperties.Name="X droite"/>
+            </Grid>
+            <TextBlock Text="Niveau supérieur"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <ComboBox x:Name="TopCandle" HorizontalAlignment="Stretch"/>
+              <ComboBox Grid.Column="1" x:Name="TopField" HorizontalAlignment="Stretch"/>
+            </Grid>
+            <TextBlock Text="Niveau inférieur"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <ComboBox x:Name="BottomCandle" HorizontalAlignment="Stretch"/>
+              <ComboBox Grid.Column="1" x:Name="BottomField" HorizontalAlignment="Stretch"/>
+            </Grid>
+            <TextBlock x:Name="RectangleHint" TextWrapping="Wrap" Foreground="#A1D9FF"/>
+            <WrapPanel>
+              <Button x:Name="ApplyRectangle" Click="ApplyRectangle_Click" Margin="0,0,8,4"/>
+              <Button Content="Supprimer" x:Name="RemoveRectangle" Click="RemoveRectangle_Click"/>
+            </WrapPanel>
+            <TextBlock Text="Appliquez le brouillon avant de changer de rectangle ou de fermer le panneau."
+                       TextWrapping="Wrap" FontSize="12" Foreground="#ACBDCF"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      </Grid>
     </Border>
     <StackPanel Grid.Row="2" Margin="8,6,8,2" Spacing="4">
       <Grid ColumnDefinitions="*,Auto">
@@ -79,12 +118,13 @@
         <TextBlock x:Name="PatternMessage" Grid.Column="1" Margin="8,0,0,0"
                    MaxWidth="260" TextTrimming="CharacterEllipsis" />
       </Grid>
-      <Grid ColumnDefinitions="Auto,Auto,*">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*">
         <Button x:Name="EvaluateMarketButton" Content="Évaluer sur le graphique"
                 Click="EvaluateMarket_Click" ToolTip.Tip="Tester le pattern sur la dernière bougie affichée du graphique principal" />
         <Button Grid.Column="1" x:Name="PatternHistoryButton" Content="Historique…" Margin="6,0,0,0"
                 Click="PatternHistory_Click" ToolTip.Tip="Tester le pattern sur les bougies clôturées chargées" />
-        <TextBlock x:Name="MarketStatus" Grid.Column="2" Margin="8,0,0,0"
+        <Button Grid.Column="2" x:Name="RectanglesButton" Click="Rectangles_Click" Margin="6,0,0,0"/>
+        <TextBlock x:Name="MarketStatus" Grid.Column="3" Margin="8,0,0,0"
                    VerticalAlignment="Center" TextWrapping="Wrap" />
       </Grid>
     </StackPanel>

@@ -171,6 +171,13 @@ internal sealed class PriceActionCandleSequenceControl : Control
             .ToArray();
     }
 
+    internal Point ProjectLevel(int offsetFromN, decimal price)
+    {
+        var scale = CandlePreviewPriceScale.FromCandles(_sequence.Candles);
+        return new Point(_geometries[^1].CenterX + offsetFromN * CandleSpacing,
+            scale.PriceToY(price, PlotTop, PlotHeight));
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);

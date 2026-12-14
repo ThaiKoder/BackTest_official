@@ -30,6 +30,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     public PriceActionPatternBuilderCanvas()
     {
         InitializeComponent();
+        InitializeRectangles();
         PatternName.TextChanged += (_, _) => UpdatePatternStatus();
         CurrentCandle.IsInteractionEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
@@ -37,6 +38,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.AddConditionMenu(id => OpenConditions(id, true));
         CurrentCandle.ZoneClicked += (_, selection) =>
         {
+            if (PickRectangleAnchor(selection)) return;
             ZoomText.Text = $"{_zoom:P0} · {selection.MarketReference} = {selection.PreviewValue}";
             ZoneClicked?.Invoke(Sequence.Id, selection);
         };
@@ -73,6 +75,12 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         }
         if (count == _configured.PreviousCandleCount) return;
         var resized = _configured.Resize(count);
+        if (_rectangles.Any(r => !resized.Candles.Any(c => c.Id == r.Top.CandleId) ||
+                                 !resized.Candles.Any(c => c.Id == r.Bottom.CandleId)))
+        {
+            UpdatePatternStatus("Bougie utilisée par un rectangle");
+            return;
+        }
         RecordChange(CapturePattern());
         _configured = resized;
         UpdatePreview();
@@ -158,6 +166,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         MarketStatus.Text = "";
         var result = PatternGeometrySolver.Solve(_configured, _presets);
         CurrentCandle.Sequence = result.Sequence;
+        UpdateRectanglePreview();
         PreviewStatus.Text = $"Prévisualisation · {result.Message}" +
             (_presets.Conditions.Children.IsEmpty ? " · directions seules" : "");
         // Keep exact subpixel changes inspectable without altering the shared scale.
