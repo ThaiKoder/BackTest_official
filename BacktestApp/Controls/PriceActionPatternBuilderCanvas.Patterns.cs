@@ -22,7 +22,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     internal PatternDocument CapturePattern() => new(PatternDocument.CurrentVersion,
         (PatternName.Text ?? "").Trim(), _configured, _presets.Items.ToArray(), _presets.Conditions,
-        _zoom, PatternScroll.Offset.X, PatternScroll.Offset.Y) { Rectangles = _rectangles };
+        _zoom, PatternScroll.Offset.X, PatternScroll.Offset.Y)
+        { Rectangles = _rectangles, PreviewAxis = _previewAxis };
 
     private void UpdatePatternStatus(string? error = null)
     {
@@ -82,6 +83,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         _presets = document.Validate();
         _configured = document.Sequence;
         _rectangles = document.Rectangles;
+        _previewAxis = document.PreviewAxis;
         CloseRectangleEditor();
         _changed = !switching;
         if (switching) PatternName.Text = document.Name;

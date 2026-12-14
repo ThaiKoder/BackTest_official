@@ -85,11 +85,25 @@
             <TextBlock Text="Points à sélectionner sur les bougies" TextWrapping="Wrap"/>
             <ComboBox x:Name="AnchorMode" HorizontalAlignment="Stretch"/>
             <Button Content="Choisir les deux points" x:Name="PickAnchors" Click="PickAnchors_Click"/>
-            <TextBlock Text="Positions en bougies depuis N (0)" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <TextBox x:Name="LeftBar" Watermark="Gauche" AutomationProperties.Name="X gauche"/>
-              <TextBox Grid.Column="1" x:Name="RightBar" Watermark="Droite" AutomationProperties.Name="X droite"/>
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+              <TextBlock Text="Gauche" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="LeftUnit" HorizontalAlignment="Stretch"/>
+              <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="LeftBar" AutomationProperties.Name="X gauche"/>
             </Grid>
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+              <TextBlock Text="Droite" VerticalAlignment="Center"/>
+              <ComboBox Grid.Column="1" x:Name="RightUnit" HorizontalAlignment="Stretch"/>
+              <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="RightBar" AutomationProperties.Name="X droite"/>
+            </Grid>
+            <Expander Header="Axe simulé du pattern" x:Name="AxisSettings" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Date de N en UTC"/>
+                <TextBox x:Name="AxisOrigin" Watermark="AAAA-MM-JJ HH:mm"/>
+                <TextBlock Text="Minutes par bougie simulée"/>
+                <TextBox x:Name="AxisStep"/>
+                <TextBlock Text="Axe commun enregistré avec le rectangle." TextWrapping="Wrap" FontSize="12"/>
+              </StackPanel>
+            </Expander>
             <TextBlock Text="Niveau supérieur"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <ComboBox x:Name="TopCandle" HorizontalAlignment="Stretch"/>

@@ -149,11 +149,26 @@ N sur les deux intervalles précédents, saisir `-2` et `0` puis choisir High et
 Low de N. Le brouillon apparaît en jaune. Cliquer sur **Ajouter** ou
 **Appliquer**, puis **Enregistrer** pour conserver le pattern. Changer de
 sélection ou fermer le panneau abandonne le brouillon. Les rectangles
-appliqués participent à Annuler et Rétablir. Le format v2 conserve leurs
-identifiants et accepte la lecture des patterns v1 sans dessin.
+appliqués participent à Annuler et Rétablir. Le format v3 accepte les patterns
+v1 sans dessin et les rectangles v2 exprimés en bougies.
+
+**Étape 7/15 — ancrages temporels (§6.1 et §10).** Pour chaque côté, choisir
+un nombre signé de bougies depuis N, un décalage entier en minutes depuis N
+ou une date UTC au format `AAAA-MM-JJ HH:mm`. Les niveaux de prix restent
+indépendants de ces choix. Un clic sur une bougie pendant la sélection
+graphique redéfinit la borne X correspondante en bougies.
+
+Dans **Axe simulé du pattern**, régler la date UTC de N et le pas en minutes.
+Par défaut, N vaut `2000-01-01 12:00` et le pas vaut 15 minutes. L’axe est
+commun aux rectangles et validé avec **Ajouter** ou **Appliquer**. Pour le
+cas 6, choisir les minutes des deux côtés et saisir `-30` et `60` avec
+High de N − 2 et Low de N − 1. Le rectangle couvre six intervalles simulés
+au pas de 15 minutes et trois au pas de 30 minutes. Une borne en bougies
+conserve sa position quand le pas change. Aucun prix futur n’est lu.
+L’axe sert uniquement à l’aperçu, sans conversion des rangs en dates de marché.
 
 L'aperçu utilise les prix résolus. Une inversion des niveaux masque le
-rectangle concerné et se corrige dans son éditeur. Les dates, hauteurs
+rectangle concerné et se corrige dans son éditeur. Les hauteurs
 calculées, styles personnalisés, extensions et invalidations restent à venir.
 Le graphique principal et les nœuds de Visual Graph restent indépendants.
 
