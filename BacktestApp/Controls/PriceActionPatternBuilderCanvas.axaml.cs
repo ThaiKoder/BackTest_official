@@ -52,7 +52,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         if (TopLevel.GetTopLevel(this) is Window owner)
         {
             var before = CapturePattern();
-            await new PatternPresetWindow(_presets, Sequence).ShowDialog(owner);
+            var drawings = _rectangles.Select(r => r.Options);
+            if (RectanglePanel.IsVisible) drawings = drawings.Append(_options);
+            var referenced = drawings.SelectMany(r => r.Terms()).SelectMany(t => t.Nodes())
+                .Where(t => t.Reference.HasValue).Select(t => t.Reference!.Value).ToHashSet();
+            await new PatternPresetWindow(_presets, Sequence, referenced.Contains).ShowDialog(owner);
             if (!before.Presets.SequenceEqual(_presets.Items)) RecordChange(before);
             UpdatePreview();
         }
@@ -75,8 +79,15 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         }
         if (count == _configured.PreviousCandleCount) return;
         var resized = _configured.Resize(count);
-        if (_rectangles.Any(r => !resized.Candles.Any(c => c.Id == r.Top.CandleId) ||
-                                 !resized.Candles.Any(c => c.Id == r.Bottom.CandleId)))
+        try
+        {
+            foreach (var r in _rectangles)
+            {
+                r.Validate(resized);
+                r.Options.Validate(resized, _presets, [r.Id]);
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or InvalidOperationException)
         {
             UpdatePatternStatus("Bougie utilisée par un rectangle");
             return;
@@ -248,6 +259,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     {
         PatternCanvas.RenderTransform = new ScaleTransform(_zoom, _zoom);
         PatternCanvas.RenderTransformOrigin = RelativePoint.TopLeft;
+        if (_rectangleLayer != null) DrawRectangles();
         ShowNavigationHint();
     }
 

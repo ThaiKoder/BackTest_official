@@ -12,7 +12,7 @@ namespace BacktestApp.Controls;
 internal sealed record PatternDocument(int Version, string Name, CandleSequencePreview Sequence,
     PatternPreset[] Presets, PatternRule Conditions, double Zoom, double OffsetX, double OffsetY)
 {
-    internal const int CurrentVersion = 3;
+    internal const int CurrentVersion = 4;
     public RectanglePreviewAxis PreviewAxis { get; init; } = RectanglePreviewAxis.Default;
     public ImmutableArray<PatternRectangle> Rectangles { get; init; } = [];
     private static readonly JsonSerializerOptions Options = new()
@@ -44,7 +44,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         return this with
         {
             Name = name, Conditions = root, Sequence = Link(sequence, root),
-            Rectangles = Rectangles.Select(r => r.Duplicate(ids)).ToImmutableArray()
+            Rectangles = Rectangles.Select(r => r.Duplicate(ids) with { Options = r.Options.Duplicate(Copy) }).ToImmutableArray()
         };
     }
 
@@ -81,7 +81,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
 
     internal PatternPresetLibrary Validate()
     {
-        if (Version is not (1 or 2 or CurrentVersion) || (Version == 1 && !Rectangles.IsEmpty))
+        if (Version is < 1 or > CurrentVersion || (Version == 1 && !Rectangles.IsEmpty))
             throw new InvalidDataException($"Version du pattern non prise en charge ({Version}).");
         if (PreviewAxis == null || (Version < 3 && PreviewAxis != RectanglePreviewAxis.Default))
             throw new InvalidDataException("Axe temporel absent ou incompatible.");
@@ -117,7 +117,9 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
             rectangle.Validate(Sequence);
             if (Version < 3 && (rectangle.LeftTime != null || rectangle.RightTime != null))
                 throw new InvalidDataException("Ancrage temporel incompatible avec cette version.");
-            rectangle.PreviewBounds(PreviewAxis);
+            rectangle.Options.Validate(Sequence, library, ids);
+            var (left, right) = rectangle.Horizontal(PreviewAxis);
+            rectangle.ExtendedHorizontal(PreviewAxis, left, right);
         }
         var linked = Link(Sequence, Conditions);
         foreach (var (candle, expected) in Sequence.Candles.Zip(linked.Candles))

@@ -23,15 +23,19 @@ internal sealed class PatternRuleWindow : Window
     private readonly WrapPanel _actions = new();
     private readonly TextBlock _error = new() { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
 
+    private readonly bool _tracking;
+    private readonly bool _geometry;
     internal PatternRuleWindow(PatternPresetLibrary library, CandleSequencePreview sequence,
-        Guid candleId, PatternRule root, bool create)
+        Guid candleId, PatternRule root, bool create, bool tracking = false, bool geometry = false)
     {
+        _tracking = tracking;
+        _geometry = geometry;
         _library = library;
         _sequence = sequence;
         _preview = new PatternPreviewEvaluator(sequence, library);
         _owner = sequence.Candles.Single(c => c.Id == candleId);
         _root = root;
-        Title = "Conditions du pattern";
+        Title = tracking ? "Suivi du rectangle" : geometry ? "Condition géométrique" : "Conditions du pattern";
         Width = 940;
         Height = 600;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -67,8 +71,13 @@ internal sealed class PatternRuleWindow : Window
     private void Browse()
     {
         Reset();
-        var result = _preview.Evaluate(_root);
-        _body.Children.Add(new TextBlock { Text = $"Prévisualisation · {result.Label}", FontWeight = FontWeight.SemiBold });
+        if (_tracking)
+            _body.Children.Add(new TextBlock { Text = "N fixe · M en suivi après clôture · Initial = avant prolongement · Rectangle = niveau effectif" });
+        else
+        {
+            var result = _geometry ? _preview.EvaluateCondition(_root) : _preview.Evaluate(_root);
+            _body.Children.Add(new TextBlock { Text = $"Prévisualisation · {result.Label}", FontWeight = FontWeight.SemiBold });
+        }
         _body.Children.Add(new TextBlock
         {
             Text = "Cochez deux éléments ou plus du même niveau pour les regrouper. NOT inverse le résultat."
@@ -94,7 +103,7 @@ internal sealed class PatternRuleWindow : Window
         row.Children.Add(not);
         row.Children.Add(new TextBlock
         {
-            Text = _preview.ResultFor(rule.Id).Label,
+            Text = _tracking ? "Suivi" : _preview.ResultFor(rule.Id).Label,
             VerticalAlignment = VerticalAlignment.Center, MaxWidth = 210, TextWrapping = TextWrapping.Wrap
         });
         if (rule.Comparison is { } comparison)
@@ -102,7 +111,8 @@ internal sealed class PatternRuleWindow : Window
             var owner = _sequence.Candles.Single(c => c.Id == comparison.CandleId);
             row.Children.Add(new TextBlock
             {
-                Text = $"{owner.ReferenceLabel} · {comparison.Describe(_library)}",
+                Text = _tracking ? comparison.Describe(_library).Replace("entrée", "M") :
+                    $"{owner.ReferenceLabel} · {comparison.Describe(_library)}",
                 VerticalAlignment = VerticalAlignment.Center, MaxWidth = 480, TextWrapping = TextWrapping.Wrap
             });
             row.Children.Add(ButtonFor("Modifier", () => Edit(rule, comparison)));
@@ -166,10 +176,11 @@ internal sealed class PatternRuleWindow : Window
     {
         Reset();
         var owner = existing == null ? _owner : _sequence.Candles.Single(c => c.Id == existing.CandleId);
-        var editor = new PatternTermEditor(_library);
+        var editor = new PatternTermEditor(_library, _tracking);
         _body.Children.Add(new TextBlock
         {
-            Text = $"Entrée = {owner.ReferenceLabel} · N = bougie courante · Décalage vers le passé"
+            Text = _tracking ? "M = bougie de suivi · N = détection · Décalage vers le passé" :
+                $"Entrée = {owner.ReferenceLabel} · N = bougie courante · Décalage vers le passé"
         });
         _body.Children.Add(new TextBlock { Text = "Expression gauche" });
         var left = editor.AddTerm(_body, existing?.Left ?? new(PatternTermKind.Close), Guid.Empty);
@@ -197,8 +208,9 @@ internal sealed class PatternRuleWindow : Window
                     Equals(op.SelectedItem, "≈") ? tolerance.Value ?? -1 : 0);
                 if (comparison.Tolerance < 0)
                     throw new InvalidOperationException("Indiquez une tolérance positive ou nulle.");
-                _library.ValidateTerms(null, "", comparison.Left, comparison.Right);
-                if (comparison.RequiredHistory(_sequence) > _sequence.PreviousCandleCount)
+                _library.ValidateExpressions(null, "", _tracking, comparison.Left, comparison.Right);
+                if (_tracking ? comparison.Terms().Any(t => t.FromN && t.Offset > _sequence.PreviousCandleCount)
+                    : comparison.RequiredHistory(_sequence) > _sequence.PreviousCandleCount)
                     throw new InvalidOperationException("Référence hors séquence. Ajoutez les bougies nécessaires sur N.");
                 Change(existing == null
                     ? target with { Children = target.Children.Add(new PatternRule(Guid.NewGuid(), comparison, [])) }

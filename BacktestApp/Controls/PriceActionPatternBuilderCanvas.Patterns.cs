@@ -47,6 +47,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         try
         {
             var document = CapturePattern();
+            foreach (var rectangle in document.Rectangles)
+                GeometryFor(rectangle, document.PreviewAxis);
             document.Save(PatternStorage);
             _storedName = document.Name;
             _changed = false;

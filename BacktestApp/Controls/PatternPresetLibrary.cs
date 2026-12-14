@@ -9,7 +9,8 @@ internal enum PatternTermKind
 {
     Open, High, Low, Close, Constant, Parameter, Preset,
     Add, Subtract, Multiply, Divide, Minimum, Maximum, Absolute, Sign, Average,
-    Percent, Negate, Group
+    Percent, Negate, Group,
+    RectangleTop, RectangleBottom, RectangleHeight, InitialTop, InitialBottom, InitialHeight
 }
 
 internal sealed record PatternTerm(
@@ -57,6 +58,7 @@ internal sealed record PatternTerm(
             Negate => $"−({left})",
             Group => $"({left})",
             Parameter => $"{ParameterName} [{Value}]",
+            >= RectangleTop => Kind.ToString(),
             Add => $"({left} + {right})",
             Subtract => $"({left} − {right})",
             Multiply => $"({left} × {right})",
@@ -114,6 +116,9 @@ internal sealed class PatternPresetLibrary
     }
 
     internal void ValidateTerms(Guid? owner, string name, params PatternTerm[] roots)
+        => ValidateExpressions(owner, name, false, roots);
+
+    internal void ValidateExpressions(Guid? owner, string name, bool tracking, params PatternTerm[] roots)
     {
         var visited = new HashSet<Guid>();
         void CheckReference(Guid id)
@@ -131,6 +136,8 @@ internal sealed class PatternPresetLibrary
         foreach (var term in roots.SelectMany(root => root.Nodes()))
         {
             int arity = PatternTerm.Arity(term.Kind);
+            if (term.Kind >= RectangleTop && (!tracking || term.Offset != 0 || term.FromN))
+                throw new InvalidOperationException("Niveau du rectangle réservé au suivi.");
             if (!Enum.IsDefined(term.Kind) || (term.Kind == Preset) != term.Reference.HasValue ||
                 (term.Left != null) != (arity > 0) || (term.Right != null) != (arity == 2) || term.Offset < 0)
                 throw new InvalidOperationException("Expression incomplète ou décalage invalide.");

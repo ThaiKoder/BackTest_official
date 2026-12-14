@@ -57,6 +57,41 @@ internal sealed record PatternRectangle(Guid Id, RectangleAnchors Anchors, int L
 {
     public RectangleTime? LeftTime { get; init; }
     public RectangleTime? RightTime { get; init; }
+    public RectangleOptions Options { get; init; } = new();
+
+    internal (double? Left, double? Right) Horizontal(RectanglePreviewAxis axis)
+    {
+        axis.Validate();
+        double? left = Options.UsesLeft ? LeftTime?.PreviewPosition(axis) ?? Left : null;
+        double? right = Options.UsesRight ? RightTime?.PreviewPosition(axis) ?? Right : null;
+        double span = Options.Width is WidthMode.MinutesLeft or WidthMode.MinutesRight
+            ? (double)Options.Span / axis.MinutesPerBar : Options.Span;
+        if (Options.Width is WidthMode.BarsLeft or WidthMode.MinutesLeft) left = right - span;
+        if (Options.Width is WidthMode.BarsRight or WidthMode.MinutesRight) right = left + span;
+        if (left >= right) throw new InvalidDataException("La borne gauche doit précéder la droite.");
+        return (left, right);
+    }
+
+    internal (double? Left, double? Right) ExtendedHorizontal(RectanglePreviewAxis axis, double? left, double? right)
+    {
+        double? Extend(double? x, RectangleExtension e, int direction)
+        {
+            double? result = e.Mode switch
+            {
+                ExtensionMode.None => x,
+                ExtensionMode.Open or ExtensionMode.Until => null,
+                ExtensionMode.Bars => x + direction * (double)e.Amount,
+                ExtensionMode.Minutes => x + direction * (double)e.Amount / axis.MinutesPerBar,
+                ExtensionMode.Relative => new RectangleTime(null, (int)e.Amount).PreviewPosition(axis),
+                ExtensionMode.Date => new RectangleTime(e.Date, null).PreviewPosition(axis),
+                _ => throw new InvalidDataException("Prolongement temporel inconnu.")
+            };
+            if (e.Mode != ExtensionMode.None && (result - x) * direction <= 0)
+                throw new InvalidDataException("La date de prolongement doit dépasser la borne initiale.");
+            return result;
+        }
+        return (Extend(left, Options.Left, -1), Extend(right, Options.Right, 1));
+    }
 
     internal (double Left, double Right) PreviewBounds(RectanglePreviewAxis axis)
     {
@@ -70,16 +105,16 @@ internal sealed record PatternRectangle(Guid Id, RectangleAnchors Anchors, int L
 
     internal void Validate(CandleSequencePreview sequence)
     {
-        if (Id == Guid.Empty || !Enum.IsDefined(Anchors) || Top == null || Bottom == null)
+        if (Id == Guid.Empty || !Enum.IsDefined(Anchors) || Options == null || Top == null || Bottom == null)
             throw new InvalidDataException("Définition du rectangle incomplète.");
         LeftTime?.Validate(Left);
         RightTime?.Validate(Right);
-        if ((LeftTime == null && RightTime == null && Left >= Right) ||
+        if (Options.Width == WidthMode.Bounds && ((LeftTime == null && RightTime == null && Left >= Right) ||
             LeftTime?.AbsoluteUtc >= RightTime?.AbsoluteUtc ||
-            LeftTime?.MinutesFromN >= RightTime?.MinutesFromN)
+            LeftTime?.MinutesFromN >= RightTime?.MinutesFromN))
             throw new InvalidDataException("La borne gauche doit précéder la droite.");
-        Top.Resolve(sequence);
-        Bottom.Resolve(sequence);
+        if (Options.UsesTop && Options.Top == null) Top.Resolve(sequence);
+        if (Options.UsesBottom && Options.Bottom == null) Bottom.Resolve(sequence);
     }
 
     internal (decimal Top, decimal Bottom) Resolve(CandleSequencePreview sequence)
@@ -95,7 +130,7 @@ internal sealed record PatternRectangle(Guid Id, RectangleAnchors Anchors, int L
     internal PatternRectangle Duplicate(IReadOnlyDictionary<Guid, Guid> ids) => this with
     {
         Id = Guid.NewGuid(),
-        Top = Top with { CandleId = ids[Top.CandleId] },
-        Bottom = Bottom with { CandleId = ids[Bottom.CandleId] }
+        Top = Options.UsesTop && Options.Top == null ? Top with { CandleId = ids[Top.CandleId] } : Top,
+        Bottom = Options.UsesBottom && Options.Bottom == null ? Bottom with { CandleId = ids[Bottom.CandleId] } : Bottom
     };
 }

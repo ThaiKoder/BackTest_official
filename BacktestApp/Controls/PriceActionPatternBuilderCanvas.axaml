@@ -73,24 +73,30 @@
                                                      Canvas.Top="250" />
         </Canvas>
       </ScrollViewer>
-      <Border Grid.Column="1" x:Name="RectanglePanel" IsVisible="False" Width="286"
+      <Border Grid.Column="1" x:Name="RectanglePanel" IsVisible="False" Width="310"
               Background="#151D2A" Padding="12">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="8">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+          <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Rectangles" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <Button Grid.Column="1" Content="Fermer" Click="CloseRectangles_Click"/>
             </Grid>
             <ComboBox x:Name="RectangleList" HorizontalAlignment="Stretch"/>
+          </StackPanel>
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" Margin="0,0,10,0">
             <TextBlock Text="Points à sélectionner sur les bougies" TextWrapping="Wrap"/>
             <ComboBox x:Name="AnchorMode" HorizontalAlignment="Stretch"/>
             <Button Content="Choisir les deux points" x:Name="PickAnchors" Click="PickAnchors_Click"/>
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+            <TextBlock Text="Largeur initiale" FontWeight="SemiBold"/>
+            <ComboBox x:Name="WidthModeBox" HorizontalAlignment="Stretch"/>
+            <TextBox x:Name="WidthValue" Watermark="Largeur entière positive"/>
+            <Grid x:Name="LeftPosition" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
               <TextBlock Text="Gauche" VerticalAlignment="Center"/>
               <ComboBox Grid.Column="1" x:Name="LeftUnit" HorizontalAlignment="Stretch"/>
               <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="LeftBar" AutomationProperties.Name="X gauche"/>
             </Grid>
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+            <Grid x:Name="RightPosition" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
               <TextBlock Text="Droite" VerticalAlignment="Center"/>
               <ComboBox Grid.Column="1" x:Name="RightUnit" HorizontalAlignment="Stretch"/>
               <TextBox Grid.Row="1" Grid.ColumnSpan="2" x:Name="RightBar" AutomationProperties.Name="X droite"/>
@@ -104,16 +110,36 @@
                 <TextBlock Text="Axe commun enregistré avec le rectangle." TextWrapping="Wrap" FontSize="12"/>
               </StackPanel>
             </Expander>
+            <TextBlock Text="Hauteur initiale" FontWeight="SemiBold"/>
+            <ComboBox x:Name="HeightModeBox" HorizontalAlignment="Stretch"/>
+            <TextBox x:Name="HeightValue" Watermark="Distance positive"/>
+            <StackPanel x:Name="TopLevelFields" Spacing="4">
             <TextBlock Text="Niveau supérieur"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <ComboBox x:Name="TopCandle" HorizontalAlignment="Stretch"/>
               <ComboBox Grid.Column="1" x:Name="TopField" HorizontalAlignment="Stretch"/>
             </Grid>
+            </StackPanel>
+            <StackPanel x:Name="BottomLevelFields" Spacing="4">
             <TextBlock Text="Niveau inférieur"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <ComboBox x:Name="BottomCandle" HorizontalAlignment="Stretch"/>
               <ComboBox Grid.Column="1" x:Name="BottomField" HorizontalAlignment="Stretch"/>
             </Grid>
+            </StackPanel>
+            <StackPanel x:Name="FormulaFields" Spacing="5"/>
+            <Expander Header="Apparence" HorizontalAlignment="Stretch">
+              <StackPanel x:Name="StyleFields" Spacing="5"/>
+            </Expander>
+            <Expander Header="Prolongements" HorizontalAlignment="Stretch">
+              <StackPanel x:Name="ExtensionFields" Spacing="5"/>
+            </Expander>
+            <Expander Header="Invalidation" HorizontalAlignment="Stretch">
+              <StackPanel x:Name="InvalidationFields" Spacing="5"/>
+            </Expander>
+          </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Spacing="5">
             <TextBlock x:Name="RectangleHint" TextWrapping="Wrap" Foreground="#A1D9FF"/>
             <WrapPanel>
               <Button x:Name="ApplyRectangle" Click="ApplyRectangle_Click" Margin="0,0,8,4"/>
@@ -122,7 +148,7 @@
             <TextBlock Text="Appliquez le brouillon avant de changer de rectangle ou de fermer le panneau."
                        TextWrapping="Wrap" FontSize="12" Foreground="#ACBDCF"/>
           </StackPanel>
-        </ScrollViewer>
+        </Grid>
       </Border>
       </Grid>
     </Border>

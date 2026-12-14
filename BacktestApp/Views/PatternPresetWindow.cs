@@ -16,8 +16,11 @@ internal sealed class PatternPresetWindow : Window
     private readonly CandleSequencePreview _sequence;
     private TextBlock _error = null!;
 
-    internal PatternPresetWindow(PatternPresetLibrary library, CandleSequencePreview sequence)
+    private readonly Func<Guid, bool>? _usedByRectangle;
+    internal PatternPresetWindow(PatternPresetLibrary library, CandleSequencePreview sequence,
+        Func<Guid, bool>? usedByRectangle = null)
     {
+        _usedByRectangle = usedByRectangle;
         _library = library;
         _sequence = sequence;
         Title = "Presets mathématiques";
@@ -111,7 +114,12 @@ internal sealed class PatternPresetWindow : Window
                 Children =
                 {
                     ActionButton("Annuler", () => Browse(preset.Id)),
-                    ActionButton("Confirmer", () => TryChange(() => _library.Remove(preset.Id)))
+                    ActionButton("Confirmer", () => TryChange(() =>
+                    {
+                        if (_usedByRectangle?.Invoke(preset.Id) == true)
+                            throw new InvalidOperationException("Preset utilisé par un rectangle.");
+                        _library.Remove(preset.Id);
+                    }))
                 }
             });
     }

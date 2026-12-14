@@ -146,11 +146,11 @@ Régler séparément le niveau opposé.
 
 Les positions sont signées en bougies depuis N. Pour encadrer la hauteur de
 N sur les deux intervalles précédents, saisir `-2` et `0` puis choisir High et
-Low de N. Le brouillon apparaît en jaune. Cliquer sur **Ajouter** ou
+Low de N. Les points jaunes indiquent les coins initiaux finis. Cliquer sur **Ajouter** ou
 **Appliquer**, puis **Enregistrer** pour conserver le pattern. Changer de
 sélection ou fermer le panneau abandonne le brouillon. Les rectangles
-appliqués participent à Annuler et Rétablir. Le format v3 accepte les patterns
-v1 sans dessin et les rectangles v2 exprimés en bougies.
+appliqués participent à Annuler et Rétablir. Le format v4 accepte les patterns
+v1 sans dessin, les rectangles v2 exprimés en bougies et les dates v3.
 
 **Étape 7/15 — ancrages temporels (§6.1 et §10).** Pour chaque côté, choisir
 un nombre signé de bougies depuis N, un décalage entier en minutes depuis N
@@ -167,10 +167,52 @@ au pas de 15 minutes et trois au pas de 30 minutes. Une borne en bougies
 conserve sa position quand le pas change. Aucun prix futur n’est lu.
 L’axe sert uniquement à l’aperçu, sans conversion des rangs en dates de marché.
 
-L'aperçu utilise les prix résolus. Une inversion des niveaux masque le
-rectangle concerné et se corrige dans son éditeur. Les hauteurs
-calculées, styles personnalisés, extensions et invalidations restent à venir.
-Le graphique principal et les nœuds de Visual Graph restent indépendants.
+#### Étapes 8 à 15 — configuration graphique (§8.3, §§10, 12–15, 19–20)
+
+**Largeur et hauteur.** Dans **Largeur initiale**, garder les deux bornes
+indépendantes ou partir d’un côté et choisir un nombre entier positif de
+bougies ou de minutes. La flèche indique le sens de construction. Dans
+**Hauteur initiale**, choisir deux niveaux ou une distance en prix, ticks
+entiers ou expression, vers le haut depuis le bas ou inversement. L’aperçu
+utilise le tick NQ de l’application (0,25). Les niveaux finis peuvent
+eux-mêmes utiliser une expression.
+
+**Conditions.** Choisir **Hauteur · Expression…**, définir la valeur par
+défaut puis ajouter des cas. Le premier groupe vrai, de haut en bas,
+sélectionne sa formule. Pour le cas 7, partir du Low de N, choisir une
+hauteur vers le haut, utiliser Range × 50 % par défaut et Body × 2 si
+Close > Open. L’éditeur utilise les presets du pattern. La condition
+géométrique ne modifie ni les bougies ni la détection. Les erreurs de
+calcul et les bornes inversées bloquent l’application du brouillon.
+
+**Infini et apparence.** Les côtés ouverts sont explicites, sans niveau
+numérique ni trait au bord du cadre. La projection les découpe au rendu.
+Dans **Apparence**, régler séparément visibilité, couleur `#RRGGBB` et
+opacité de 0 à 100 % du fond et du contour, puis épaisseur et style du
+trait. Le cache de l’aperçu par identifiant réutilise la géométrie lors
+d’un changement de style ou de zoom. Une nouvelle séquence résolue vide
+ce cache.
+
+**Prolongements.** Régler séparément gauche, droite, haut et bas. Les
+durées partent de la borne initiale, les dates relatives partent de N.
+Pour le cas 10, choisir 20 bougies à droite et 10 ticks en haut. Les points
+d’ancrage restent à leur place. Un prolongement conditionnel vertical
+demande aussi une expression de distance. L’aperçu montre le prolongement
+actif avant son arrêt.
+
+**Invalidation.** Ajouter une ou plusieurs conditions. N représente la
+détection et M une clôture ultérieure. Les termes InitialTop, InitialBottom
+et InitialHeight décrivent les niveaux initiaux. RectangleTop,
+RectangleBottom et RectangleHeight décrivent les limites effectives.
+Une limite ouverte ne peut pas servir de prix. Choisir la suppression seule
+ou combiner les arrêts par axe avec une nouvelle apparence. Le panneau
+configure ces actions sans simuler les futures bougies M.
+
+**Persistance.** L’enregistrement conserve les définitions et exclut le
+cache. La duplication remappe les bougies et les règles. Retirer les
+références d’un rectangle avant de supprimer ses presets ou ses bougies.
+La confirmation à la clôture, le suivi chronologique, le graphique principal
+et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendant.
 
 #### Plan de la phase 2 — édition et prévisualisation (§§5–10, 12–15, 19–20)
 

@@ -116,6 +116,12 @@ internal sealed class PatternPreviewEvaluator
         return new(result.Value.Value && directions);
     }
 
+    internal PatternResult<bool> EvaluateCondition(PatternRule rule)
+    {
+        _results.Clear();
+        return Visit(rule);
+    }
+
     private PatternResult<bool> Visit(PatternRule rule)
     {
         PatternResult<bool> result;

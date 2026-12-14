@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace BacktestApp.Views;
 
-internal sealed class PatternTermEditor(PatternPresetLibrary library)
+internal sealed class PatternTermEditor(PatternPresetLibrary library, bool tracking = false)
 {
     internal Func<bool, PatternTerm> AddTerm(StackPanel parent, PatternTerm initial, Guid owner, bool period = false)
     {
@@ -17,7 +17,7 @@ internal sealed class PatternTermEditor(PatternPresetLibrary library)
         {
             ItemsSource = period
                 ? new[] { PatternTermKind.Parameter, PatternTermKind.Constant }
-                : Enum.GetValues<PatternTermKind>(),
+                : Enum.GetValues<PatternTermKind>().Where(k => tracking || k < PatternTermKind.RectangleTop).ToArray(),
             SelectedItem = initial.Kind, Width = 138
         };
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -29,7 +29,7 @@ internal sealed class PatternTermEditor(PatternPresetLibrary library)
         var children = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
         parent.Children.Add(children);
 
-        var anchor = new ComboBox { ItemsSource = new[] { "Entrée", "N" }, SelectedIndex = initial.FromN ? 1 : 0 };
+        var anchor = new ComboBox { ItemsSource = new[] { tracking ? "M" : "Entrée", "N" }, SelectedIndex = initial.FromN ? 1 : 0 };
         var offset = new NumericUpDown { Minimum = 0, Maximum = int.MaxValue, Value = initial.Offset, Width = 110 };
         var parameter = new TextBox { Text = initial.ParameterName, Watermark = "Paramètre", Width = 140 };
         var value = new NumericUpDown { Value = initial.Value, Width = 145 };
@@ -77,6 +77,7 @@ internal sealed class PatternTermEditor(PatternPresetLibrary library)
         return validate =>
         {
             var selected = (PatternTermKind)kind.SelectedItem!;
+            if (selected >= PatternTermKind.RectangleTop) return new PatternTerm(selected);
             if (selected is PatternTermKind.Constant or PatternTermKind.Parameter or PatternTermKind.Percent)
             {
                 if (validate && value.Value == null)
