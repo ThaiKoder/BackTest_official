@@ -206,21 +206,19 @@ public sealed class PriceActionWorkspaceTests
                 item => item.Id == "composite.preset");
             Assert.DoesNotContain(
                 manager.Test_VisibleCatalogEntries,
-                item => item.Id is
-                    "candle.pin_bar.bullish.standard.v1" or
-                    "candle.pin_bar.bearish.standard.v1" or
-                    "reaction.sr_flip.standard.v1");
-            Assert.Contains(manager.Test_Catalog, item => item.Id == "pattern.double.bearish.v1");
-            Assert.True(manager.Test_Catalog.Count > 100);
+                item => item.Id == "reaction.sr_flip.standard.v1");
+            Assert.DoesNotContain(manager.Test_Catalog, item => item.Kind == PriceActionCatalogItemKind.CompositePreset &&
+                (item.Id.StartsWith("candle.", StringComparison.Ordinal) ||
+                 item.Id.StartsWith("pattern.", StringComparison.Ordinal)));
+            Assert.Equal(PriceActionIndicatorCatalog.CreateDefault().Identifiers.Count() + 40, manager.Test_Catalog.Count);
             Assert.Contains(
                 PriceActionCatalogFamily.CandleSelection,
                 manager.Test_VisibleCatalogFamilies);
             Assert.Contains(
                 PriceActionCatalogFamily.Drawing,
                 manager.Test_VisibleCatalogFamilies);
-            Assert.Contains(
-                PriceActionCatalogFamily.Patterns,
-                manager.Test_VisibleCatalogFamilies);
+            Assert.Equal(Enum.GetValues<PriceActionCatalogFamily>().Order(),
+                manager.Test_VisibleCatalogFamilies.Order());
             PriceActionCatalogEntry rectangle = manager.Test_Catalog.Single(item =>
                 item.Id == "drawing.rectangle_from_points");
             Assert.Equal(PriceActionCatalogFamily.Drawing, rectangle.Family);
@@ -246,29 +244,29 @@ public sealed class PriceActionWorkspaceTests
         {
             manager.Show();
             Dispatcher.UIThread.RunJobs();
-            manager.Test_SelectCatalogEntry("candle.doji.standard.v1");
+            manager.Test_SelectCatalogEntry("regime.compression.standard.v1");
             Dispatcher.UIThread.RunJobs();
-            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Opening Doji";
+            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Opening Compression";
             manager.FindControl<Button>("AddConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
             PriceActionWorkspaceConfiguration configuration = Assert.Single(store.Items);
-            Assert.Equal("candle.doji.standard.v1", configuration.CatalogId);
-            Assert.Equal("Opening Doji", configuration.Name);
+            Assert.Equal("regime.compression.standard.v1", configuration.CatalogId);
+            Assert.Equal("Opening Compression", configuration.Name);
             Assert.True(configuration.CalculationEnabled);
-            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Renamed Doji";
+            manager.FindControl<TextBox>("NodeNameBox")!.Text = "Renamed Compression";
             manager.FindControl<CheckBox>("DisplayVisibleCheck")!.IsChecked = false;
             manager.FindControl<Button>("UpdateConfigurationButton")!.RaiseEvent(
                 new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
             configuration = Assert.Single(store.Items);
-            Assert.Equal("Renamed Doji", configuration.Name);
+            Assert.Equal("Renamed Compression", configuration.Name);
             Assert.False(configuration.Display.IsVisible);
             Assert.True(configuration.CalculationEnabled);
             Assert.Equal(
-                "Renamed Doji",
+                "Renamed Compression",
                 manager.FindControl<ComboBox>("SourceNodeCombo")!
                     .ItemsSource!.Cast<object>().Single().ToString());
             manager.FindControl<Button>("RemoveConfigurationButton")!.RaiseEvent(
@@ -295,7 +293,7 @@ public sealed class PriceActionWorkspaceTests
     public void Hiding_Display_Does_Not_Disable_Calculation()
     {
         PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
-            .Single(item => item.Id == "candle.doji.standard.v1");
+            .Single(item => item.Id == "regime.compression.standard.v1");
         var store = new PriceActionConfigurationStore();
         IReadOnlyDictionary<string, object?> parameters = entry.Parameters.ToDictionary(
             item => item.Key,
@@ -328,7 +326,7 @@ public sealed class PriceActionWorkspaceTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
             PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
-                .Single(item => item.Id == "candle.doji.standard.v1");
+                .Single(item => item.Id == "regime.compression.standard.v1");
             IReadOnlyDictionary<string, object?> parameters = entry.Parameters.ToDictionary(
                 item => item.Key,
                 item => item.DefaultValue,
@@ -339,21 +337,21 @@ public sealed class PriceActionWorkspaceTests
                     entry, parameters, entry.DefaultDisplay);
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Contains("Doji", window.AttachedChart!.Test_ActiveIndicatorNames);
+            Assert.Contains("Compression", window.AttachedChart!.Test_ActiveIndicatorNames);
             window.Test_PriceActionConfigurations.Update(configuration with
             {
-                Name = "Opening Doji"
+                Name = "Opening Compression"
             });
             Dispatcher.UIThread.RunJobs();
-            Assert.DoesNotContain("Doji", window.AttachedChart.Test_ActiveIndicatorNames);
-            Assert.Contains("Opening Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.DoesNotContain("Compression", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.Contains("Opening Compression", window.AttachedChart.Test_ActiveIndicatorNames);
             window.Test_PriceActionConfigurations.SetDisplayVisibility(
                 configuration.Id, false);
             Dispatcher.UIThread.RunJobs();
-            Assert.Contains("Opening Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.Contains("Opening Compression", window.AttachedChart.Test_ActiveIndicatorNames);
             window.Test_PriceActionConfigurations.Remove(configuration.Id);
             Dispatcher.UIThread.RunJobs();
-            Assert.DoesNotContain("Opening Doji", window.AttachedChart.Test_ActiveIndicatorNames);
+            Assert.DoesNotContain("Opening Compression", window.AttachedChart.Test_ActiveIndicatorNames);
         }
         finally
         {
@@ -403,14 +401,14 @@ public sealed class PriceActionWorkspaceTests
         Assert.Equal(13, Enum.GetValues<IndicatorDisplayKind>().Length);
         var configuration = new IndicatorDisplayConfiguration(
             IndicatorDisplayKind.Composite,
-            "pattern.value",
+            CompositeOutputKeys.Match,
             "#FFFFFF",
             0.5,
             2,
             true,
             IndicatorLineStyle.Dashed,
             9,
-            "Pattern",
+            "Composite",
             IndicatorLabelPosition.Above,
             ExtendRight: true,
             ShowHistory: false,

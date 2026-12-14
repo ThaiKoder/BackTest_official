@@ -465,15 +465,15 @@ instances chevauchantes, événements facultatifs, répétitions, consécutivit�
 distance minimale, délai et expiration, priorité simultanée, déduplication,
 identifiants reproductibles, reset, horodatages non antidatés et intégration au
 catalogue et au graphe.
-La phase composites vérifie l'exhaustivité des cinq familles et de plus de cent
-presets, leur version/documentation, la symétrie partagée, les seuils modifiables
+La phase composites vérifie les trois familles et leurs 40 presets, leur version/documentation, la symétrie partagée, les seuils modifiables
 et bornés, l'absence de valeur implicite pour une métrique manquante, l'ordre des
 événements, les définitions multiples par concept, le registre extensible et
 l'indicateur générique.
 Le catalogue visible est aussi contrôlé par signature fonctionnelle complète :
 deux presets ne peuvent plus exposer simultanément les mêmes critères,
-paramètres, séquence, version et biais. Les anciens alias redondants restent
-présents dans le catalogue interne afin de valider les documents sauvegardés.
+paramètres, séquence, version et biais. L’alias de retest reste disponible pour la relecture.
+Les tests de persistance vérifient qu’un composant retiré ne bloque pas les
+autres graphes et que les documents enregistrés restent intacts.
 La phase affichage vérifie la position du bouton Price Action à côté du bouton
 Indicateurs, l'ouverture singleton d'une fenêtre redimensionnable, la présence
 des catalogues atomique et composite, les treize types de rendu, l'ajout, la

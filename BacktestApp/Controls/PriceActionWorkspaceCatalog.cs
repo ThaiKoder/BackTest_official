@@ -17,8 +17,7 @@ internal enum PriceActionCatalogFamily
     CandleSelection,
     Mathematics,
     Drawing,
-    Patterns,
-    Structure,
+    Structure = 5,
     Interactions
 }
 
@@ -47,13 +46,6 @@ internal sealed record PriceActionCatalogEntry(
 
 internal static class PriceActionWorkspaceCatalog
 {
-    private static readonly HashSet<string> LegacyAliasIds = new(StringComparer.Ordinal)
-    {
-        "candle.pin_bar.bullish.standard.v1",
-        "candle.pin_bar.bearish.standard.v1",
-        "reaction.sr_flip.standard.v1"
-    };
-
     private static readonly Lazy<IReadOnlyList<PriceActionCatalogEntry>> DefaultCatalog =
         new(BuildDefault, isThreadSafe: true);
 
@@ -118,7 +110,7 @@ internal static class PriceActionWorkspaceCatalog
                     Text: preset.Concept,
                     Position: StructureLabelPosition(preset),
                     ShowInvalidated: false),
-                !LegacyAliasIds.Contains(preset.Id))));
+                preset.Id != "reaction.sr_flip.standard.v1")));
         return entries;
     }
 
@@ -157,18 +149,18 @@ internal static class PriceActionWorkspaceCatalog
                 PriceActionCatalogFamily.Structure,
             IndicatorCategory.Interaction or IndicatorCategory.Sequence =>
                 PriceActionCatalogFamily.Interactions,
-            _ => PriceActionCatalogFamily.Patterns
+            IndicatorCategory.Composite => PriceActionCatalogFamily.Mathematics,
+            _ => throw new ArgumentOutOfRangeException(nameof(descriptor))
         };
     }
 
     private static PriceActionCatalogFamily FamilyFor(CompositePresetCategory category) =>
         category switch
         {
-            CompositePresetCategory.Candlestick or CompositePresetCategory.ChartPattern =>
-                PriceActionCatalogFamily.Patterns,
             CompositePresetCategory.MarketStructure => PriceActionCatalogFamily.Structure,
             CompositePresetCategory.LevelReaction => PriceActionCatalogFamily.Interactions,
-            _ => PriceActionCatalogFamily.Mathematics
+            CompositePresetCategory.MovementRegime => PriceActionCatalogFamily.Mathematics,
+            _ => throw new ArgumentOutOfRangeException(nameof(category))
         };
 
     private static IndicatorDisplayConfiguration DefaultDisplay(IndicatorDescriptor descriptor)
@@ -221,7 +213,7 @@ internal static class PriceActionWorkspaceCatalog
             IndicatorDisplayKind.Point => [IndicatorValueType.Pivot, IndicatorValueType.Point],
             IndicatorDisplayKind.Marker => [IndicatorValueType.Event, IndicatorValueType.Point],
             IndicatorDisplayKind.Composite =>
-                [IndicatorValueType.Pattern, IndicatorValueType.Sequence, IndicatorValueType.Boolean],
+                [IndicatorValueType.Sequence, IndicatorValueType.Boolean],
             _ => [IndicatorValueType.Number, IndicatorValueType.Boolean]
         };
         return preferred.Select(type => descriptor.Outputs.FirstOrDefault(output =>

@@ -613,7 +613,6 @@ internal sealed partial class PriceActionManagerWindow : Window
         PriceActionCatalogFamily.CandleSelection => "CANDLE SELECTION & HISTORY",
         PriceActionCatalogFamily.Mathematics => "MATH & TRANSFORMS",
         PriceActionCatalogFamily.Drawing => "DRAWING & GEOMETRY",
-        PriceActionCatalogFamily.Patterns => "PATTERNS",
         PriceActionCatalogFamily.Structure => "MARKET STRUCTURE",
         PriceActionCatalogFamily.Interactions => "INTERACTIONS & SEQUENCES",
         _ => family.ToString().ToUpperInvariant()

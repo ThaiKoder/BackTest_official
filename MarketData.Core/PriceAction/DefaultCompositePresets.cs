@@ -9,8 +9,6 @@ public static class DefaultCompositePresets
         var registry = new CompositePresetRegistry();
         RegisterMarketStructure(registry);
         RegisterMovements(registry);
-        RegisterCandlesticks(registry);
-        RegisterChartPatterns(registry);
         RegisterLevelReactions(registry);
         return registry;
     }
@@ -111,157 +109,6 @@ public static class DefaultCompositePresets
             [AtMost(MovementOutputKeys.Acceleration, "maximum_acceleration")]);
     }
 
-    private static void RegisterCandlesticks(CompositePresetRegistry registry)
-    {
-        AddMetric(registry, "candle.doji.standard.v1", "Doji", CompositeBias.Neutral,
-            "Body ratio does not exceed the configurable doji ceiling.",
-            [Parameter("maximum_body_ratio", 0.1m, 0, 1)],
-            [AtMost(CandleMetricKeys.BodyRatio, "maximum_body_ratio")]);
-        AddMetric(registry, "candle.doji.long_legged.v1", "Doji", CompositeBias.Neutral,
-            "Small body with both wick ratios above configurable minima.",
-            [Parameter("maximum_body_ratio", 0.1m, 0, 1), Parameter("minimum_wick_ratio", 0.35m, 0, 1)],
-            [AtMost(CandleMetricKeys.BodyRatio, "maximum_body_ratio"),
-             AtLeast(CandleMetricKeys.UpperWickRatio, "minimum_wick_ratio"),
-             AtLeast(CandleMetricKeys.LowerWickRatio, "minimum_wick_ratio")]);
-        AddWickBodyPair(registry, "hammer", "Hammer", lowerWick: true,
-            CompositeBias.Bullish, "Long lower wick and compact body after bearish context.",
-            "long_lower_wick");
-        AddWickBodyPair(registry, "hanging_man", "Hanging Man", lowerWick: true,
-            CompositeBias.Bearish, "Hammer geometry after bullish context.",
-            "long_lower_wick");
-        AddWickBodyPair(registry, "inverted_hammer", "Inverted Hammer", lowerWick: false,
-            CompositeBias.Bullish, "Long upper wick and compact body after bearish context.",
-            "long_upper_wick");
-        AddWickBodyPair(registry, "shooting_star", "Shooting Star", lowerWick: false,
-            CompositeBias.Bearish, "Inverted-hammer geometry after bullish context.",
-            "long_upper_wick");
-        AddAlias(
-            registry,
-            "candle.pin_bar.bullish.standard.v1",
-            "Pin Bar",
-            "candle.hammer.standard.v1",
-            "Dominant lower rejection wick.",
-            "pin_bar");
-        AddAlias(
-            registry,
-            "candle.pin_bar.bearish.standard.v1",
-            "Pin Bar",
-            "candle.shooting_star.standard.v1",
-            "Dominant upper rejection wick.",
-            "pin_bar");
-        AddMetric(registry, "candle.marubozu.standard.v1", "Marubozu", CompositeBias.Neutral,
-            "Body ratio is high and both wick ratios stay below their ceiling.",
-            [Parameter("minimum_body_ratio", 0.9m, 0, 1), Parameter("maximum_wick_ratio", 0.05m, 0, 1)],
-            [AtLeast(CandleMetricKeys.BodyRatio, "minimum_body_ratio"),
-             AtMost(CandleMetricKeys.UpperWickRatio, "maximum_wick_ratio"),
-             AtMost(CandleMetricKeys.LowerWickRatio, "maximum_wick_ratio")]);
-        AddMetric(registry, "candle.spinning_top.standard.v1", "Spinning Top", CompositeBias.Neutral,
-            "Small body and two material wicks.",
-            [Parameter("maximum_body_ratio", 0.3m, 0, 1), Parameter("minimum_wick_ratio", 0.2m, 0, 1)],
-            [AtMost(CandleMetricKeys.BodyRatio, "maximum_body_ratio"),
-             AtLeast(CandleMetricKeys.UpperWickRatio, "minimum_wick_ratio"),
-             AtLeast(CandleMetricKeys.LowerWickRatio, "minimum_wick_ratio")]);
-
-        string[] neutral = ["Inside Bar", "Outside Bar"];
-        foreach (string concept in neutral)
-        {
-            AddNamedEvent(registry, concept, CompositeBias.Neutral, $"candle.{Slug(concept)}");
-        }
-
-        (string Family, string Bullish, string Bearish)[] directional =
-        [
-            ("Engulfing", "Bullish Engulfing", "Bearish Engulfing"),
-            ("Harami", "Bullish Harami", "Bearish Harami"),
-            ("Harami Cross", "Bullish Harami Cross", "Bearish Harami Cross"),
-            ("Tweezer", "Tweezer Bottom", "Tweezer Top"),
-            ("Morning Evening Star", "Morning Star", "Evening Star"),
-            ("Three Soldiers Crows", "Three White Soldiers", "Three Black Crows"),
-            ("Piercing Dark Cloud", "Piercing Line", "Dark Cloud Cover"),
-            ("Three Inside", "Three Inside Up", "Three Inside Down"),
-            ("Three Outside", "Three Outside Up", "Three Outside Down"),
-            ("Three Methods", "Rising Three Methods", "Falling Three Methods"),
-            ("Abandoned Baby", "Bullish Abandoned Baby", "Bearish Abandoned Baby"),
-            ("Kicker", "Bullish Kicker", "Bearish Kicker"),
-            ("Fakey", "Bullish Fakey", "Bearish Fakey"),
-            ("Railway Tracks", "Bullish Railway Tracks", "Bearish Railway Tracks")
-        ];
-        foreach ((string family, string bullish, string bearish) in directional)
-        {
-            string slug = Slug(family);
-            AddNamedSymmetricEventPair(
-                registry,
-                $"candle.{slug}",
-                bullish,
-                bearish,
-                CompositePresetCategory.Candlestick,
-                [$"candle.{slug}.bullish"],
-                [$"candle.{slug}.bearish"],
-                "Configured multi-candle interval, direction and gap relations are satisfied.");
-        }
-    }
-
-    private static void RegisterChartPatterns(CompositePresetRegistry registry)
-    {
-        (string Family, string Bullish, string Bearish)[] symmetric =
-        [
-            ("Double", "Double Bottom", "Double Top"),
-            ("Triple", "Triple Bottom", "Triple Top"),
-            ("Head and Shoulders", "Inverse Head and Shoulders", "Head and Shoulders"),
-            ("Rounding", "Rounding Bottom", "Rounding Top"),
-            ("Cup and Handle", "Cup and Handle", "Inverse Cup and Handle"),
-            ("V Reversal", "V Bottom", "V Top"),
-            ("Adam and Eve", "Adam and Eve Bottom", "Adam and Eve Top")
-        ];
-        foreach ((string family, string bullish, string bearish) in symmetric)
-        {
-            string slug = Slug(family);
-            AddNamedSymmetricEventPair(
-                registry,
-                $"pattern.{slug}",
-                bullish,
-                bearish,
-                CompositePresetCategory.ChartPattern,
-                [$"pattern.{slug}.formation.bullish", "pattern.confirm.bullish"],
-                [$"pattern.{slug}.formation.bearish", "pattern.confirm.bearish"],
-                "Pivot/curve similarity forms the shape, then an interaction confirms it.");
-        }
-
-        (string Family, string Bullish, string Bearish)[] directional =
-        [
-            ("Triangle", "Ascending Triangle", "Descending Triangle"),
-            ("Channel", "Bullish Channel", "Bearish Channel"),
-            ("Wedge", "Falling Wedge", "Rising Wedge"),
-            ("Flag", "Bull Flag", "Bear Flag"),
-            ("Pennant", "Bull Pennant", "Bear Pennant")
-        ];
-        foreach ((string family, string bullish, string bearish) in directional)
-        {
-            string slug = Slug(family);
-            AddNamedSymmetricEventPair(
-                registry,
-                $"pattern.{slug}",
-                bullish,
-                bearish,
-                CompositePresetCategory.ChartPattern,
-                [$"geometry.{slug}.bullish", "pattern.confirm.bullish"],
-                [$"geometry.{slug}.bearish", "pattern.confirm.bearish"],
-                "Pivot-derived boundaries satisfy directional geometry before confirmation.");
-        }
-
-        string[] neutral = ["Symmetrical Triangle", "Rectangle", "Diamond", "Broadening Formation"];
-        foreach (string concept in neutral)
-        {
-            AddEvent(
-                registry,
-                $"pattern.{Slug(concept)}.standard.v1",
-                concept,
-                CompositePresetCategory.ChartPattern,
-                CompositeBias.Neutral,
-                [$"geometry.{Slug(concept)}", "pattern.confirm"],
-                "Pivot-derived boundaries satisfy the configured geometry before confirmation.");
-        }
-    }
-
     private static void RegisterLevelReactions(CompositePresetRegistry registry)
     {
         AddEvent(registry, "reaction.breakout.standard.v1", "Breakout",
@@ -321,38 +168,12 @@ public static class DefaultCompositePresets
             "Price crosses a completed opening-range boundary.");
     }
 
-    private static void AddWickBodyPair(
-        CompositePresetRegistry registry,
-        string id,
-        string concept,
-        bool lowerWick,
-        CompositeBias bias,
-        string documentation,
-        string? symmetryFamily = null)
-    {
-        CompositeParameterDefinition minWick = Parameter("minimum_wick_ratio", 0.6m, 0, 1);
-        CompositeParameterDefinition maxBody = Parameter("maximum_body_ratio", 0.35m, 0, 1);
-        AddMetric(
-            registry,
-            $"candle.{id}.standard.v1",
-            concept,
-            bias,
-            documentation,
-            [minWick, maxBody],
-            [AtLeast(
-                 lowerWick ? CandleMetricKeys.LowerWickRatio : CandleMetricKeys.UpperWickRatio,
-                 minWick.Key),
-             AtMost(CandleMetricKeys.BodyRatio, maxBody.Key)],
-            symmetryFamily ?? id);
-    }
-
     private static void AddAlias(
         CompositePresetRegistry registry,
         string id,
         string concept,
         string canonicalId,
-        string documentation,
-        string? symmetryFamily = null)
+        string documentation)
     {
         CompositePreset canonical = registry.Get(canonicalId);
         registry.Register(canonical with
@@ -360,23 +181,9 @@ public static class DefaultCompositePresets
             Id = id,
             Concept = concept,
             Description = $"Compatibility alias for {canonical.Concept}.",
-            CriteriaDocumentation = documentation,
-            SymmetryFamily = symmetryFamily ?? canonical.SymmetryFamily
+            CriteriaDocumentation = documentation
         });
     }
-
-    private static void AddNamedEvent(
-        CompositePresetRegistry registry,
-        string concept,
-        CompositeBias bias,
-        string eventKind) => AddEvent(
-            registry,
-            $"candle.{Slug(concept)}.standard.v1",
-            concept,
-            CompositePresetCategory.Candlestick,
-            bias,
-            [eventKind],
-            "The configured candle interval relations emit the named event.");
 
     private static void AddSymmetricEventPair(
         CompositePresetRegistry registry,
@@ -451,21 +258,16 @@ public static class DefaultCompositePresets
         CompositeBias bias,
         string documentation,
         IReadOnlyList<CompositeParameterDefinition> parameters,
-        IReadOnlyList<CompositeCriterion> criteria,
-        string? symmetryFamily = null) => registry.Register(new CompositePreset(
+        IReadOnlyList<CompositeCriterion> criteria) => registry.Register(new CompositePreset(
             id,
             concept,
-            concept is "Doji" or "Hammer" or "Hanging Man" or "Inverted Hammer" or
-                "Shooting Star" or "Pin Bar" or "Marubozu" or "Spinning Top"
-                ? CompositePresetCategory.Candlestick
-                : CompositePresetCategory.MovementRegime,
+            CompositePresetCategory.MovementRegime,
             bias,
             Version1,
             $"Composable {concept} preset.",
             documentation,
             criteria,
-            parameters,
-            SymmetryFamily: symmetryFamily));
+            parameters));
 
     private static CompositeCriterion AtLeast(string source, string parameter) =>
         new(source, CompositeComparison.GreaterOrEqual, parameter);
@@ -478,9 +280,4 @@ public static class DefaultCompositePresets
         decimal value,
         decimal? minimum = null,
         decimal? maximum = null) => new(key, value, minimum, maximum);
-
-    private static string Slug(string value) => string.Join(
-        "_",
-        value.ToLowerInvariant()
-            .Split([' ', '/', '-'], StringSplitOptions.RemoveEmptyEntries));
 }

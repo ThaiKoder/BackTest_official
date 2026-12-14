@@ -14,6 +14,7 @@ public sealed class CompositePresetTests
             "structure.lh.standard.v1", "structure.ll.standard.v1",
             "structure.trend.bullish.v1", "structure.trend.bearish.v1",
             "structure.range.standard.v1", "structure.break.bullish.v1",
+            "structure.break.bearish.v1", "structure.reversal.bullish.v1",
             "structure.reversal.bearish.v1", "structure.major.standard.v1",
             "structure.minor.standard.v1",
             "movement.impulse.standard.v1", "movement.correction.standard.v1",
@@ -22,28 +23,9 @@ public sealed class CompositePresetTests
             "regime.expansion.standard.v1", "regime.consolidation.standard.v1",
             "movement.exhaustion.standard.v1", "movement.overextension.standard.v1",
             "movement.acceleration.standard.v1", "movement.deceleration.standard.v1",
-            "candle.doji.standard.v1", "candle.hammer.standard.v1",
-            "candle.hanging_man.standard.v1", "candle.inverted_hammer.standard.v1",
-            "candle.shooting_star.standard.v1", "candle.pin_bar.bullish.standard.v1",
-            "candle.marubozu.standard.v1", "candle.spinning_top.standard.v1",
-            "candle.inside_bar.standard.v1", "candle.outside_bar.standard.v1",
-            "candle.engulfing.bullish.v1", "candle.harami.bearish.v1",
-            "candle.harami_cross.bullish.v1", "candle.tweezer.bearish.v1",
-            "candle.morning_evening_star.bullish.v1",
-            "candle.three_soldiers_crows.bearish.v1",
-            "candle.piercing_dark_cloud.bullish.v1", "candle.three_inside.bearish.v1",
-            "candle.three_outside.bullish.v1", "candle.three_methods.bearish.v1",
-            "candle.abandoned_baby.bullish.v1", "candle.kicker.bearish.v1",
-            "candle.fakey.bullish.v1", "candle.railway_tracks.bearish.v1",
-            "pattern.double.bullish.v1", "pattern.triple.bearish.v1",
-            "pattern.head_and_shoulders.bullish.v1", "pattern.triangle.bearish.v1",
-            "pattern.channel.bullish.v1", "pattern.rectangle.standard.v1",
-            "pattern.wedge.bearish.v1", "pattern.flag.bullish.v1",
-            "pattern.pennant.bearish.v1", "pattern.diamond.standard.v1",
-            "pattern.broadening_formation.standard.v1", "pattern.rounding.bullish.v1",
-            "pattern.cup_and_handle.bearish.v1", "pattern.v_reversal.bullish.v1",
-            "pattern.adam_and_eve.bearish.v1",
             "reaction.breakout.standard.v1", "reaction.breakdown.standard.v1",
+            "reaction.breakout.conservative.v1", "reaction.fakeout.bearish.v1",
+            "reaction.sfp.bullish.v1", "reaction.opening_range_break.bearish.v1",
             "reaction.fakeout.bullish.v1", "reaction.retest.standard.v1",
             "reaction.sfp.bearish.v1", "reaction.bull_trap.standard.v1",
             "reaction.bear_trap.standard.v1", "reaction.rejection.standard.v1",
@@ -51,7 +33,7 @@ public sealed class CompositePresetTests
             "reaction.opening_range_break.bullish.v1"
         ];
 
-        Assert.True(registry.Presets.Count >= 100);
+        Assert.Equal(requiredIds.Order(), registry.Presets.Select(preset => preset.Id).Order());
         Assert.All(requiredIds, id => Assert.Equal(id, registry.Get(id).Id));
         Assert.Equal(Enum.GetValues<CompositePresetCategory>().Length,
             registry.Presets.Select(item => item.Category).Distinct().Count());
@@ -76,40 +58,34 @@ public sealed class CompositePresetTests
     public void Symmetric_Variants_Share_Family_And_Component_Shape()
     {
         CompositePresetRegistry registry = DefaultCompositePresets.Create();
-        CompositePreset hammer = registry.Get("candle.hammer.standard.v1");
-        CompositePreset hangingMan = registry.Get("candle.hanging_man.standard.v1");
-        CompositePreset doubleBottom = registry.Get("pattern.double.bullish.v1");
-        CompositePreset doubleTop = registry.Get("pattern.double.bearish.v1");
+        CompositePreset bullish = registry.Get("structure.break.bullish.v1");
+        CompositePreset bearish = registry.Get("structure.break.bearish.v1");
 
-        Assert.Equal(hammer.SymmetryFamily, hangingMan.SymmetryFamily);
-        Assert.Equal(
-            hammer.Criteria.Select(item => item.SourceKey),
-            hangingMan.Criteria.Select(item => item.SourceKey));
-        Assert.Equal(doubleBottom.SymmetryFamily, doubleTop.SymmetryFamily);
-        Assert.Equal(CompositeBias.Bullish, doubleBottom.Bias);
-        Assert.Equal(CompositeBias.Bearish, doubleTop.Bias);
-        Assert.Equal(doubleBottom.Sequence!.Steps.Count, doubleTop.Sequence!.Steps.Count);
+        Assert.Equal(bullish.SymmetryFamily, bearish.SymmetryFamily);
+        Assert.Equal(CompositeBias.Bullish, bullish.Bias);
+        Assert.Equal(CompositeBias.Bearish, bearish.Bias);
+        Assert.Equal(bullish.Sequence!.Steps.Count, bearish.Sequence!.Steps.Count);
     }
 
     [Fact]
     public void Thresholds_Are_Overrideable_And_Bounded()
     {
-        CompositePreset doji = DefaultCompositePresets.Create()
-            .Get("candle.doji.standard.v1");
+        CompositePreset compression = DefaultCompositePresets.Create()
+            .Get("regime.compression.standard.v1");
         var observation = Observation(
-            new Dictionary<string, decimal> { [CandleMetricKeys.BodyRatio] = 0.05m });
+            new Dictionary<string, decimal> { [VolatilityOutputKeys.RelativeRange] = 0.05m });
 
-        Assert.True(CompositePresetEvaluator.Evaluate(doji, observation));
+        Assert.True(CompositePresetEvaluator.Evaluate(compression, observation));
         Assert.False(CompositePresetEvaluator.Evaluate(
-            doji,
+            compression,
             observation,
-            new Dictionary<string, decimal> { ["maximum_body_ratio"] = 0.01m }));
+            new Dictionary<string, decimal> { ["maximum_relative_range"] = 0.01m }));
         Assert.Throws<ArgumentOutOfRangeException>(() => CompositePresetEvaluator.Evaluate(
-            doji,
+            compression,
             observation,
-            new Dictionary<string, decimal> { ["maximum_body_ratio"] = 2m }));
+            new Dictionary<string, decimal> { ["maximum_relative_range"] = -1m }));
         Assert.Throws<ArgumentException>(() => CompositePresetEvaluator.Evaluate(
-            doji,
+            compression,
             observation,
             new Dictionary<string, decimal> { ["unknown"] = 1m }));
     }
@@ -159,7 +135,6 @@ public sealed class CompositePresetTests
     {
         CompositePresetRegistry registry = DefaultCompositePresets.Create();
 
-        Assert.True(registry.FindByConcept("Doji").Count >= 2);
         Assert.True(registry.FindByConcept("Breakout").Count >= 2);
     }
 
@@ -168,10 +143,10 @@ public sealed class CompositePresetTests
     {
         var indicator = new CompositePresetIndicator();
         indicator.Initialize(Initialization(
-            "candle.doji.standard.v1",
-            new Dictionary<string, decimal> { ["maximum_body_ratio"] = 0.05m }));
+            "regime.compression.standard.v1",
+            new Dictionary<string, decimal> { ["maximum_relative_range"] = 0.95m }));
         var context = Observation(
-            new Dictionary<string, decimal> { [CandleMetricKeys.BodyRatio] = 0.04m });
+            new Dictionary<string, decimal> { [VolatilityOutputKeys.RelativeRange] = 0.9m });
 
         IndicatorResult result = indicator.Update(new IndicatorUpdateContext(
             10,

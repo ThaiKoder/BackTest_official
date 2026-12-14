@@ -4,9 +4,7 @@ public enum CompositePresetCategory : byte
 {
     MarketStructure,
     MovementRegime,
-    Candlestick,
-    ChartPattern,
-    LevelReaction
+    LevelReaction = 4
 }
 
 public enum CompositeBias : sbyte

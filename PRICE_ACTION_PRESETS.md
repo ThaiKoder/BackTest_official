@@ -56,45 +56,6 @@ suivi. Choisir une autre sortie permet par exemple de tracer `gap.fill_ratio`,
 | `movement.overextension.standard.v1` | Extension ≥ 1,5 fois la référence. |
 | `movement.acceleration/deceleration.standard.v1` | Accélération ≥ 0 ou ≤ 0. |
 
-## Chandeliers
-
-| Preset(s) | Critère |
-|---|---|
-| `candle.doji.standard.v1` | Ratio de corps ≤ 0,10. |
-| `candle.doji.long_legged.v1` | Corps ≤ 0,10 ; mèches haute et basse ≥ 0,35. |
-| `candle.hammer`, `hanging_man`, `inverted_hammer`, `shooting_star` | Mèche de rejet ≥ 0,60 et corps ≤ 0,35 ; le biais distingue les variantes qui partagent une géométrie. Les anciens identifiants `pin_bar.*.standard.v1`, fonctionnellement équivalents, restent lisibles mais ne sont plus proposés dans le catalogue. |
-| `candle.marubozu.standard.v1` | Corps ≥ 0,90 ; chaque mèche ≤ 0,05. |
-| `candle.spinning_top.standard.v1` | Corps ≤ 0,30 ; chaque mèche ≥ 0,20. |
-| `candle.inside_bar/outside_bar.standard.v1` | Événement produit par les relations génériques d'intervalles. |
-| `candle.engulfing.*`, `harami.*`, `harami_cross.*`, `tweezer.*` | Relations de corps/amplitudes et direction configurées, avec variantes haussière et baissière. |
-| `candle.morning_evening_star.*`, `three_soldiers_crows.*`, `piercing_dark_cloud.*` | Séquence multi-bougies directionnelle correspondante. |
-| `candle.three_inside.*`, `three_outside.*`, `three_methods.*` | Suite ordonnée des relations d'englobement, de correction et de confirmation. |
-| `candle.abandoned_baby.*`, `kicker.*`, `fakey.*`, `railway_tracks.*` | Relations de gap, direction, intervalle et confirmation propres au preset. |
-
-Les concepts exposés portent des noms directionnels explicites : `Morning Star`
-et `Evening Star`, `Tweezer Bottom` et `Tweezer Top`, `Three White Soldiers` et
-`Three Black Crows`, `Piercing Line` et `Dark Cloud Cover`, ainsi que les
-variantes Up/Down, Rising/Falling et Bullish/Bearish demandées.
-
-## Figures chartistes
-
-| Preset(s) | Critère |
-|---|---|
-| `pattern.double.*`, `triple.*` | Formation par pivots similaires → franchissement de confirmation. |
-| `pattern.head_and_shoulders.*` | Trois sommets/creux avec tête dominante et épaules similaires → cassure de ligne de cou. |
-| `pattern.triangle.*`, `channel.*`, `wedge.*` | Frontières issues des pivots et relations géométriques directionnelles → confirmation. |
-| `pattern.rectangle.standard.v1` | Bornes approximativement parallèles et stables → confirmation. |
-| `pattern.flag.*`, `pennant.*` | Impulsion → canal/triangle correctif → reprise. |
-| `pattern.diamond.standard.v1`, `broadening_formation.standard.v1` | Élargissement/contraction des frontières → confirmation. |
-| `pattern.rounding.*` | Courbure quadratique, sommet/creux dans le domaine et erreur acceptable → confirmation. |
-| `pattern.cup_and_handle.*` | Courbe arrondie → correction d'anse → franchissement. |
-| `pattern.v_reversal.*`, `adam_and_eve.*` | Mouvements opposés et géométrie/similarité des creux ou sommets → confirmation. |
-
-Les variantes comprennent notamment `Double Top/Bottom`, `Triple Top/Bottom`,
-`Head and Shoulders` et son inverse, `Rounding Top/Bottom`, `Cup and Handle` et
-son inverse, `V Top/Bottom`, `Adam and Eve Top/Bottom`, triangles ascendant,
-descendant et symétrique, canaux, biseaux, drapeaux et fanions directionnels.
-
 ## Réactions aux niveaux
 
 | Preset(s) | Critère ordonné |
@@ -115,7 +76,7 @@ descendant et symétrique, canaux, biseaux, drapeaux et fanions directionnels.
 ## Extension et personnalisation
 
 `CompositePresetRegistry.Register` accepte d'autres définitions versionnées.
-Un même `Concept` peut donc posséder plusieurs presets, comme `Doji` standard et
-long-legged ou `Breakout` standard et conservateur. Un preset est un enregistrement
+Un même `Concept` peut donc posséder plusieurs presets, comme les variantes
+standard et conservatrice de `Breakout`. Un preset est un enregistrement
 immuable modifiable avec `with`; son évaluation reçoit séparément les valeurs de
 paramètres utilisateur, sans modifier le catalogue partagé.

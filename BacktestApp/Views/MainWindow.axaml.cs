@@ -998,9 +998,16 @@ namespace BacktestApp.Views
                 toggle.Classes.Add("indicator-choice");
                 toggle.Click += (_, _) =>
                 {
-                    SetSavedPriceActionWorkspaceSelected(
-                        workspace,
-                        toggle.IsChecked == true);
+                    try
+                    {
+                        SetSavedPriceActionWorkspaceSelected(workspace, toggle.IsChecked == true);
+                    }
+                    catch (System.Text.Json.JsonException error)
+                    {
+                        toggle.IsChecked = false;
+                        toggle.Content = $"{workspace.Name} (incompatible)";
+                        ToolTip.SetTip(toggle, error.Message);
+                    }
                 };
                 var delete = new Button
                 {
@@ -1298,7 +1305,15 @@ namespace BacktestApp.Views
                 if (workspace is not null &&
                     _selectedPriceActionWorkspaceIds.Contains(workspace.Id))
                 {
-                    ImportPriceActionWorkspace(workspace);
+                    try
+                    {
+                        ImportPriceActionWorkspace(workspace);
+                    }
+                    catch (System.Text.Json.JsonException error)
+                    {
+                        _selectedPriceActionWorkspaceIds.Remove(workspace.Id);
+                        DebugMessage.Write($"Price Action workspace '{workspace.Name}' skipped: {error.Message}");
+                    }
                 }
                 SynchronizeActiveSavedPriceActionGraphs();
             }
@@ -1340,14 +1355,16 @@ namespace BacktestApp.Views
             SavedPriceActionWorkspace workspace,
             bool isSelected)
         {
+            // Validate before persisting a selection that may reference a retired component.
+            var graph = isSelected && _activePriceActionWorkspaceId != workspace.Id
+                ? PriceActionWorkspaceGraph.Create(workspace) : null;
             _priceActionPersistence.SetActive(workspace.Id, isSelected);
             if (isSelected)
             {
                 _selectedPriceActionWorkspaceIds.Add(workspace.Id);
-                if (_activePriceActionWorkspaceId != workspace.Id)
+                if (graph is not null)
                 {
-                    _activeSavedPriceActionGraphs[workspace.Id] =
-                        PriceActionWorkspaceGraph.Create(workspace);
+                    _activeSavedPriceActionGraphs[workspace.Id] = graph;
                 }
             }
             else
@@ -1401,14 +1418,20 @@ namespace BacktestApp.Views
             IReadOnlyDictionary<Guid, SavedPriceActionWorkspace> saved =
                 _priceActionPersistence.LoadAll().ToDictionary(item => item.Id);
             _activeSavedPriceActionGraphs.Clear();
-            foreach (Guid id in _selectedPriceActionWorkspaceIds)
+            foreach (Guid id in _selectedPriceActionWorkspaceIds.ToArray())
             {
                 if (id != _activePriceActionWorkspaceId &&
                     saved.TryGetValue(id, out SavedPriceActionWorkspace? workspace))
                 {
-                    _activeSavedPriceActionGraphs.Add(
-                        id,
-                        PriceActionWorkspaceGraph.Create(workspace));
+                    try
+                    {
+                        _activeSavedPriceActionGraphs.Add(id, PriceActionWorkspaceGraph.Create(workspace));
+                    }
+                    catch (System.Text.Json.JsonException error)
+                    {
+                        _selectedPriceActionWorkspaceIds.Remove(id);
+                        DebugMessage.Write($"Price Action workspace '{workspace.Name}' skipped: {error.Message}");
+                    }
                 }
             }
         }

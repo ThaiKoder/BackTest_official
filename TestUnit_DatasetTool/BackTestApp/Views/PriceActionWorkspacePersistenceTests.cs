@@ -202,6 +202,43 @@ public sealed class PriceActionWorkspacePersistenceTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RetiredComponentDoesNotBlockOtherGraphsOrRewriteSavedDocuments(bool retiredAtStartup)
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
+        string directory = Path.Combine(data.DirectoryPath, "price-action-library");
+        var persistence = new PriceActionWorkspacePersistence(directory);
+        var valid = SaveWorkspace(persistence, CreateStore(), "Active");
+        var original = SaveWorkspace(persistence, CreateStore(), "Legacy");
+        var legacy = persistence.Save(original.Id, original.Name, original.Description,
+            original.Json.Replace("regime.compression.standard.v1", "pattern.retired.v1"));
+        if (!retiredAtStartup) persistence.SelectStartup(valid.Id);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, null, directory);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(valid.Id, Assert.Single(window.Test_SelectedPriceActionWorkspaceIds));
+            Assert.Equal("Active", Assert.Single(window.FindControl<ActiveIndicatorListControl>(
+                "ChartActiveIndicators")!.Test_ItemNames));
+            Assert.Equal(legacy, persistence.LoadAll().Single(item => item.Id == legacy.Id));
+            persistence.SetActive(legacy.Id, false);
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                window.Test_SetSavedPriceActionWorkspaceSelected(legacy.Id, true));
+            Assert.Equal(valid.Id, Assert.Single(persistence.LoadActive()).Id);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
     [AvaloniaFact]
     public void Multiple_Saved_Workspaces_Can_Be_Selected_And_Restored_Together()
     {
@@ -270,7 +307,7 @@ public sealed class PriceActionWorkspacePersistenceTests
     private static PriceActionConfigurationStore CreateStore()
     {
         PriceActionCatalogEntry entry = PriceActionWorkspaceCatalog.CreateDefault()
-            .Single(item => item.Id == "candle.doji.standard.v1");
+            .Single(item => item.Id == "regime.compression.standard.v1");
         var store = new PriceActionConfigurationStore();
         store.Add(
             entry,

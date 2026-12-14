@@ -498,12 +498,6 @@ internal sealed class PriceActionWorkspaceRuntime : IGraphIndicator
                         instance.Id);
                 }
                 break;
-            case PricePattern pattern:
-                yield return Item(configuration,
-                    pattern.Sequence.Events.Select(item => Point(EventPoint(item, currentClose))).ToArray(),
-                    pattern.State,
-                    text ?? pattern.DefinitionId);
-                break;
             case TimeSeries series:
                 PriceActionRenderPoint[] points = series.TimestampsNanoseconds
                     .Zip(series.Values)

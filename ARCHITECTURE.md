@@ -55,7 +55,7 @@ indépendants d'Avalonia :
 | `PricePivot`, `PriceSegment` | `DomainValues.cs` | Porter respectivement un extremum avec confirmation et un mouvement entre deux points. |
 | `PriceLevel`, `PriceZone` | `DomainValues.cs` | Décrire une cible horizontale ponctuelle ou bornée avec identité, début et fin temporelle facultative. |
 | `PriceLine`, `PriceCurve` | `DomainValues.cs` | Décrire les primitives géométriques évaluables sans objet graphique. |
-| `PriceActionEvent`, `EventSequence`, `PricePattern` | `DomainValues.cs` | Conserver formation, détection, confirmation, invalidation et références des détections atomiques puis composées. |
+| `PriceActionEvent`, `EventSequence` | `DomainValues.cs` | Conserver formation, détection, confirmation, invalidation et références des détections atomiques puis composées. |
 | `IndicatorCategory`, `IndicatorPortDefinition`, `IndicatorDescriptor` | `IndicatorContracts.cs` | Décrire de manière immuable l'identité, les ports, paramètres, dépendances et besoins historiques d'un indicateur. |
 | `IndicatorInitializationContext`, `IndicatorUpdateContext`, `IndicatorResult` | `IndicatorContracts.cs` | Séparer le contexte stable, l'entrée d'un pas et ses sorties horodatées. |
 | `IPriceActionIndicator` | `IndicatorContracts.cs` | Imposer initialisation, historique, mise à jour incrémentale et reset sans rendu. |
@@ -128,7 +128,7 @@ indépendants d'Avalonia :
 | `CompositePresetCategory`, `CompositeBias`, `CompositeComparison` | `CompositePresets.cs` | Déclarer catégorie, symétrie directionnelle et opérateurs communs aux presets sans logique spécialisée par figure. |
 | `CompositeParameterDefinition`, `CompositeCriterion`, `CompositeObservation`, `CompositePreset` | `CompositePresets.cs` | Porter seuils bornés, critères atomiques, contexte partagé et définition versionnée/documentée. |
 | `CompositePresetEvaluator`, `CompositePresetRegistry` | `CompositePresets.cs` | Résoudre les paramètres utilisateur, réutiliser comparaisons/séquences et enregistrer plusieurs définitions par concept. |
-| `DefaultCompositePresets` | `DefaultCompositePresets.cs` | Construire le catalogue de structure, régimes, chandeliers, figures et réactions avec fabriques symétriques partagées. |
+| `DefaultCompositePresets` | `DefaultCompositePresets.cs` | Construire le catalogue de structure, régimes et réactions avec fabriques symétriques partagées. |
 | `CompositeOutputKeys`, `CompositePresetIndicator` | `CompositePresetIndicator.cs` | Évaluer un preset choisi sur un contexte typé et publier correspondance, biais, version et nombre de critères. |
 | `NumericBuilderOperation`, `ComparisonBuilderOperation`, `LogicalBuilderOperation` | `BuilderOperatorIndicators.cs` | Déclarer les seules opérations que le constructeur peut exécuter, sans interpréter de code utilisateur. |
 | `NumericBuilderOperatorIndicator`, `ComparisonBuilderOperatorIndicator`, `LogicalBuilderOperatorIndicator` | `BuilderOperatorIndicators.cs` | Exposer calculs, comparaisons et groupes logiques comme nœuds fortement typés du graphe. |
@@ -143,7 +143,7 @@ indépendants d'Avalonia :
 | `UnaryNumericOperation`, `RollingNumericOperation`, `NumericConstantIndicator`, `UnaryNumericBuilderIndicator`, `NumericLagIndicator`, `RollingNumericWindowIndicator` | `BuilderWindowIndicators.cs` | Fournir constantes, transformations, valeurs précédentes, séries et agrégations glissantes nécessaires aux formules personnalisées. |
 | `PointFromNumberIndicator`, `SegmentFromPointsIndicator`, `RectangleFromPointsIndicator`, `ConditionalRectangleFromPointsIndicator` | `BuilderDrawingIndicators.cs` | Convertir un calcul en point et construire segments ou rectangles typés, éventuellement filtrés par une condition booléenne connectée. |
 | `PriceActionCatalogItemKind`, `PriceActionParameterMetadata`, `PriceActionCatalogEntry` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Unifier les métadonnées éditables des indicateurs atomiques et presets composites dans la fenêtre. |
-| `PriceActionCatalogFamily` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Regrouper le catalogue du Studio par intention : données, sélection, mathématiques, dessin, patterns, structure et interactions. |
+| `PriceActionCatalogFamily` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Regrouper le catalogue du Studio par intention : données, sélection, mathématiques, dessin, structure et interactions. |
 | `PriceActionWorkspaceCatalog` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Construire le catalogue UI depuis les registres métier, sans recopier manuellement leurs entrées. |
 | `PriceActionNodeVisual` | `BacktestApp/Controls/PriceActionWorkspaceCatalog.cs` | Conserver la position, la largeur, l'état réduit et l'ordre d'affichage d'un nœud du canvas visuel. |
 | `PriceActionNodeCanvas` | `BacktestApp/Controls/PriceActionNodeCanvas.axaml(.cs)` | Afficher et manipuler les nœuds, ports humains et connexions typées tout en déléguant calcul et validation au graphe Price Action existant. |

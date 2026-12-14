@@ -9,14 +9,15 @@
   unaires, comparaisons, logique et fenêtres glissantes.
 - **Drawing & Geometry** : conversion nombre → point, niveaux, lignes, segments,
   rectangles, régressions et courbes.
-- **Patterns / Market Structure / Interactions** : détections et presets métier.
+- **Market Structure / Interactions** pour la structure de marché et les réactions aux niveaux.
 
 Les connexions sont typées : `Number` ne se connecte qu'à `Number`, `Point` à
 `Point`, etc. Un nœud peut calculer sans être visible en décochant `Visible`.
-Le catalogue visible exclut les alias fonctionnellement identiques et l'entrée
-générique `Composite preset`, puisque chaque preset concret est directement
-disponible. Ces identifiants restent enregistrés pour relire les espaces de
-travail existants sans migration destructive.
+Visual Graph conserve les composants génériques et les presets de structure,
+de mouvement et de réaction. Le moteur générique et l’alias de retest sont masqués.
+Les configurations de chandeliers et de figures se construisent dans Pattern Builder.
+Un ancien graphe qui référence un composant retiré reste enregistré, mais ne
+peut plus être activé. Au démarrage, les autres graphes compatibles restent actifs.
 
 ## Éditeur visuel
 

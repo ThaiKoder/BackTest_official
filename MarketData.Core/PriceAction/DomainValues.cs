@@ -18,8 +18,7 @@ public enum IndicatorValueType : byte
     Event,
     Sequence,
     SequenceState,
-    CompositeContext,
-    Pattern
+    CompositeContext
 }
 
 public enum PriceDirection : sbyte
@@ -118,12 +117,6 @@ public sealed record PriceActionEvent(
 public sealed record EventSequence(
     Guid Id,
     IReadOnlyList<PriceActionEvent> Events,
-    ConfirmationState State);
-
-public sealed record PricePattern(
-    Guid Id,
-    string DefinitionId,
-    EventSequence Sequence,
     ConfirmationState State);
 
 public readonly record struct IndicatorValue(

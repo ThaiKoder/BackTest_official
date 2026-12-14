@@ -149,7 +149,7 @@ comparaisons et les séquences existantes : aucun texte utilisateur n'est exécu
 
 Le catalogue du Studio est présenté par familles fonctionnelles plutôt que dans
 une liste plate : données/bougies, sélection/historique, mathématiques,
-dessin/géométrie, patterns, structure et interactions. `CurrentCandleIndicator`
+dessin/géométrie, structure et interactions. `CurrentCandleIndicator`
 expose OHLCV sous forme numérique ainsi que quatre `PricePoint` dessinables.
 `HistoricalCandleSelectorIndicator` sélectionne par nombre de barres, date UTC ou
 extrême sur une fenêtre ; `MatchingCandleSelectorIndicator` mémorise les bougies
