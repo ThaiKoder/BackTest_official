@@ -1,62 +1,11 @@
-# Price Action Studio — compositions personnalisées
-
-## Familles du catalogue
-
-- **Market Data & Candles** : bougie courante, OHLCV et métriques atomiques.
-- **Candle Selection & History** : bougie située N barres avant, à une date UTC,
-  extrême d'une fenêtre ou dernière bougie respectant une condition connectée.
-- **Math & Transforms** : constantes, valeur précédente, opérations binaires et
-  unaires, comparaisons, logique et fenêtres glissantes.
-- **Drawing & Geometry** : conversion nombre → point, niveaux, lignes, segments,
-  rectangles, régressions et courbes.
-- **Market Structure / Interactions** pour la structure de marché et les réactions aux niveaux.
-
-Les connexions sont typées : `Number` ne se connecte qu'à `Number`, `Point` à
-`Point`, etc. Un nœud peut calculer sans être visible en décochant `Visible`.
-Visual Graph conserve les composants génériques et les presets de structure,
-de mouvement et de réaction. Le moteur générique et l’alias de retest sont masqués.
-Les configurations de chandeliers et de figures se construisent dans Pattern Builder.
-Un ancien graphe qui référence un composant retiré reste enregistré, mais ne
-peut plus être activé. Au démarrage, les autres graphes compatibles restent actifs.
-
-## Éditeur visuel
-
-L'onglet **Visual graph** représente chaque configuration par une carte. Un
-glisser-déposer ou un double-clic sur un composant du catalogue l'ajoute au canvas. Pour
-connecter deux cartes, cliquer d'abord sur un port de sortie à droite, puis sur
-un port d'entrée à gauche. Les noms techniques sont traduits : `left` devient
-**Value A**, `right` devient **Value B** et `condition` devient **Draw if**.
-
-Le bandeau permet de zoomer, dupliquer ou supprimer une sélection et annuler ou
-rétablir les actions du canvas. `Ctrl` + clic sélectionne plusieurs cartes. La
-carte Candle expose directement Open, High, Low, Close et leurs points ; les
-cartes Rectangle et Line montrent leur géométrie et leurs extrémités connectables.
-Les entrées encore obligatoires sont signalées en rouge. Une comparaison affiche
-sa phrase complète, par exemple `Low of Current > High of Candle -2`. Le nom d'une
-carte est directement éditable dans son en-tête ; `Ctrl` + molette règle le zoom
-et les raccourcis `Ctrl+Z`, `Ctrl+Y` et `Suppr` pilotent le canvas.
-
-La sortie indiquée dans le pied de chaque carte utilise le même adaptateur que
-la liste des indicateurs : toute modification du canvas reconstruit donc le
-runtime existant et met à jour le graphique sans moteur de calcul parallèle.
-
-Sur une carte Candle, les quatre points violets sont placés directement aux
-niveaux H, C, O et L de la mèche ou du corps. Un seul clic sur un niveau suffit :
-le Studio choisit automatiquement sa sortie numérique pour un calcul, ou sa
-sortie Point pour un dessin. La courbe part ensuite de la hauteur OHLC concernée.
-
-Le comparateur est présenté comme une ligne compacte : ses deux extrémités
-reçoivent les valeurs et le symbole placé au-dessus (`>`, `≥`, `<`, `≤`, `=`,
-`≠` ou `≈`) est modifiable directement. Sa sortie booléenne reste connectable à
-une condition logique ou à **Draw if**. L'onglet **Properties** et le panneau
-**Typed Connections** restent disponibles pour toutes les opérations manuelles,
-les sorties avancées et la suppression explicite d'une connexion.
+# Price Action Studio — Pattern Builder
 
 ## Pattern Builder — première bougie
 
-L'onglet **PATTERN BUILDER** possède sa propre surface graphique, sans axe ni
-quadrillage. Elle dispose de son propre déplacement et de son propre niveau de
-zoom ; ces valeurs ne modifient pas la navigation de **VISUAL GRAPH**.
+Le bouton Price Action Studio, à droite du bouton Indicateurs du graphique,
+ouvre directement **Pattern Builder**. Un deuxième clic réactive la fenêtre.
+La surface de travail sans axe ni quadrillage possède son propre déplacement
+et son propre zoom, indépendants du graphique principal.
 
 À sa création, cet espace affiche uniquement la bougie courante `N`, avec
 `X = 0`. Il réutilise le rendu OHLC de prévisualisation et son domaine initial
@@ -212,49 +161,7 @@ configure ces actions sans simuler les futures bougies M.
 **Persistance.** L’enregistrement conserve les définitions et exclut le
 cache. La duplication remappe les bougies et les règles. Retirer les
 références d’un rectangle avant de supprimer ses presets ou ses bougies.
-La confirmation à la clôture, le suivi chronologique, le graphique principal
-et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendant.
-
-#### Plan de la phase 2 — édition et prévisualisation (§§5–10, 12–15, 19–20)
-
-1. **Modèle et interface (étapes 1–2).** Ajouter au document une collection
-   de représentations identifiées, initialement vide. Dans
-   `PriceActionPatternBuilderCanvas`, proposer une liste avec ajout, édition,
-   suppression et annulation. Chaque rectangle conserve sa propre géométrie,
-   son style et ses règles de suivi. Une édition graphique laisse intacts
-   `Sequence`, les presets et la racine des conditions de détection.
-2. **Ancrages et aperçu (3–6).** En mode sélection, exploiter `ZoneClicked`
-   de `PriceActionCandleSequenceControl` pour identifier la bougie et sa
-   caractéristique, y compris les points superposés. Prévoir aussi une saisie
-   indépendante de X et Y. Convertir côté gauche ou droit, côté horizontal
-   et coins opposés en limites nommées. Afficher les repères dans l'éditeur.
-   Utiliser la séquence résolue par `UpdatePreview` et la même transformation
-   que les bougies. Un changement de couleur ne relance pas
-   `PatternGeometrySolver`. Le résolveur de limites commun à l'aperçu et au
-   marché recevra ses données du contexte correspondant, sans pixels stockés.
-3. **Temps et dimensions (7–11).** Distinguer rang de bougie, instant absolu
-   et durée relative. L'aperçu fournit un axe temporel de simulation explicite
-   pour les dates, car `PatternPreviewEvaluator.Preview` utilise le temps zéro.
-   Une échéance en bougies futures reste en attente jusqu'au rang demandé.
-   Le nœud existant `RectangleFromPointsIndicator` convertit les barres en
-   durée fixe et trie les coins. Ce calcul ne convient ni aux interruptions de
-   séance ni à la validation de limites nommées. Réutiliser `PatternTermEditor`,
-   `PatternRuleWindow`, `PatternPresetLibrary` et `PatternPreviewEvaluator`
-   pour les hauteurs et choix conditionnels ordonnés. Une condition sélectionne
-   une formule. Une borne ouverte ne fournit aucune valeur numérique.
-4. **Style et suivi (12–14).** Séparer fond et contour, prolongements par axe,
-   limites initiales et limites effectives. Étendre le contexte des expressions
-   pour distinguer N fixe, M mobile et niveaux du rectangle. Conserver les
-   groupes logiques existants. Vérifier la compatibilité des actions de
-   suppression, d'arrêt et de changement de style. Signaler une configuration
-   incomplète, invalide ou temporairement incalculable sans inverser les bornes.
-5. **Persistance (15).** `PatternDocument` vérifie strictement la version et
-   les champs JSON. Lire les documents v1 sans dessin avec une liste vide,
-   versionner le nouveau format et conserver `PatternStorage`. Intégrer les
-   définitions à `CapturePattern`, à la restauration et à l'annulation.
-   À la duplication, recréer les identifiants et remapper les références aux
-   bougies. Contrôler aussi les suppressions de bougies et presets référencés.
-   Exclure les occurrences et caches de la sauvegarde.
+La confirmation et le suivi des occurrences sont décrits ci-dessous.
 
 #### Phase 3 — rectangles sur le graphique principal (§4, §§16–18, 23)
 
@@ -384,7 +291,7 @@ l’original. Le classement est enregistré immédiatement dans le champ faculta
 
 L'enregistrement est manuel. Le fichier local
 `%LOCALAPPDATA%\BacktestApp\PriceActionStudio\Patterns\price-action-workspaces.json`
-est distinct de la bibliothèque du graphe. Le document v1 conserve le nom,
+contient les définitions et les catégories. Le document v1 conserve le nom,
 les identifiants, les prix configurés, les directions, les conditions,
 les définitions de presets, le zoom et la position. La prévisualisation est
 recalculée à partir des prix configurés. Un document non reconnu ou une
@@ -408,7 +315,7 @@ de tous les graphiques associés. Un retrait seul conserve la définition.
 
 | Frontière | Fonctionnement observé et décisions |
 |---|---|
-| Ancien système | Les choix de `ChartIndicatorCatalog` et des espaces Visual Graph conservent leurs fabriques, leur panneau ou `SetGraphIndicators`. L’adaptateur `PriceActionGraphIndicatorAdapter` et le registre du graphe sont propres à ce parcours. Les sélections des espaces sont relues au démarrage par `PriceActionWorkspacePersistence`. Décocher retire du graphique, la corbeille supprime la sauvegarde Visual Graph. |
+| Graphique principal | `ChartIndicatorCatalog` et les indicateurs standards restent extérieurs au Studio. Les outils de stratégie et le CVD conservent leurs propres mécanismes. |
 | Composants communs | Dans `MainWindow`, `PopulateIndicatorMenu` réunit les sources dans un menu Avalonia. `ActiveIndicatorListControl` présente les noms et transmet les demandes de retrait. Les clés préfixées par `pattern:` sont dirigées vers `PatternChartIndicators`. Les projections, OHLC, limites du replay et le découpage du tracé restent communs. |
 | Définitions | `PatternDocument` reste la source unique des règles, presets et dessins. `PatternDefinitionStore` lit le fichier Patterns existant, conserve les catégories et ignore les anciens champs d’activation. Le nom de fichier et la clé JSON `workspaces` assurent la compatibilité des données. Aucune fabrique ni activation au démarrage dans ce stockage. |
 | Exécution existante | `CandleChartControl.Rectangles` alimente `PatternRectangleSession` en clôtures contiguës et exclut la bougie en formation. `PatternRectangleRuntime` réutilise `PatternPreviewEvaluator`, les résultats de détection et les couches par dessin. Une correction de série ou un saut hors tampon peut imposer une reprise. Le rendu projette les occurrences visibles entre grille et bougies. |
@@ -445,10 +352,10 @@ Il n’existe pas de nom de disposition persistant pour distinguer des fenêtres
 ouvertes dans un autre ordre. Les références absentes sont écartées. Les
 notifications sont partagées dans un même processus et une même bibliothèque.
 
-La fenêtre principale et le contrôle de graphique hébergent encore les deux
-parcours. Le retrait futur du moteur historique nécessitera de détacher ses
-commandes et ses appels de rendu. Le sélecteur, le stockage et la session des
-patterns ne passent ni par le registre ni par les fabriques historiques.
+Le bouton Indicateurs partage la présentation de la liste et les commandes de
+retrait. Les patterns utilisent leur propre catalogue, leurs instances et leurs
+couches graphiques. Voir [la feuille de route](PRICE_ACTION_ROADMAP.md) pour
+les limites de l’intégration actuelle.
 
 ### Presets mathématiques du Pattern Builder
 
@@ -465,8 +372,7 @@ paramètre `period` de 14 bougies, modifiable dans la formule.
 Une définition utilisée est protégée contre la suppression. Les modèles
 supprimés peuvent être rétablis depuis la barre supérieure. Si une dépendance
 manque, rétablissez-la en premier. Enregistrez le pattern pour conserver
-les changements. La fiche du preset affiche sa valeur sur N
-sans modifier le graphe existant.
+les changements. La fiche du preset affiche sa valeur sur N.
 
 ### Comparaisons et filtres du Pattern Builder
 
@@ -546,162 +452,3 @@ pour lire les valeurs et ΔY des huit dernières bougies modifiées ou filtrées
 - **Résolution non prise en charge** indique notamment un produit de deux
   expressions variables. Une formule déjà satisfaite reste utilisable.
   La résolution dépend de la bibliothèque native Microsoft.Z3.
-
-## Séquence de bougies conditionnelles — phase graphique 1
-
-Le composant **Conditional candle sequence** complète les cartes Candle
-existantes sans les remplacer. Son paramètre `previousCandleCount` règle le
-nombre de bougies historiques ; la carte affiche donc `N - X` à gauche jusqu'à
-`N` à droite. Les identifiants et `BarsAgo` des bougies conservées restent
-stables lorsqu'on agrandit ou réduit la plage. La phase graphique borne `X` de
-0 à 20 et refuse une réduction qui supprimerait une bougie déjà référencée par
-un filtre.
-
-Toutes les bougies partagent une transformation prix-vers-Y fondée initialement
-sur le domaine 0–100 et étendue lorsque les OHLC de prévisualisation le
-dépassent. Le mode **Both** est bleu et n'impose aucune direction ; **Bullish**
-et **Bearish** utilisent les couleurs haussière et baissière du graphique. Leur
-position verticale est une convention de prévisualisation déterministe, jamais
-une comparaison implicite ni une condition de marché.
-
-Le survol des extrémités High/Low affiche un cercle, tandis que le survol d'un
-bord du corps épaissit ce bord. Un clic produit une référence structurée telle
-que `High(N - 3)` ; il ne crée encore ni connexion ni filtre. Un clic droit sur
-la bougie ouvre **Paramètres**, qui permet de modifier la direction et les OHLC.
-Les filtres mathématiques, la résolution de contraintes et l'évaluation sur les
-données réelles restent explicitement réservés aux phases suivantes.
-
-Le document de workspace est au schéma 3. Il persiste la séquence, ses identités,
-ses références temporelles et ses OHLC, tout en relisant les schémas 1 et 2.
-Les états de survol et les coordonnées calculées ne sont pas sérialisés.
-
-## Presets mathématiques — fondation de phase 2
-
-Le composant **Named mathematical preset** reçoit une expression numérique déjà
-construite dans le graphe et publie sa valeur sous un nom stable. Les nœuds en
-aval réutilisent sa sortie `Result`; le Studio ne parse aucun texte et ne crée
-pas une seconde hiérarchie d'opérateurs. Renommer le nœud ne casse donc pas ses
-connexions, qui restent fondées sur son identifiant.
-
-**Selected candle metrics** accepte en entrée une bougie explicitement
-sélectionnée. Une même caractéristique peut ainsi être calculée sur `N`, `N - 1`
-ou toute autre bougie fournie par les sélecteurs existants, puis exposée comme
-preset nommé. **Candle metrics** reste sans entrée et calcule la bougie courante,
-ce qui permet au moteur de mutualiser les nœuds strictement identiques.
-
-L'onglet **MATH PRESETS** liste ces sorties nommées. Il permet de créer,
-sélectionner, renommer via **Properties**, dupliquer et supprimer un preset. La
-duplication conserve sa connexion d'expression ; une suppression est refusée
-tant qu'un autre nœud consomme encore le résultat du preset.
-
-Le sélecteur **Add editable common preset** instancie `Range`, `Body`,
-`BodyHigh`, `BodyLow`, les mèches, milieux, pourcentages, ratios, positions et
-`Direction`. Chacune de ces 17 définitions est un graphe ordinaire construit depuis
-Open, High, Low et Close : tous ses opérateurs et constantes restent visibles et
-modifiables dans **Visual Graph**. Une division par zéro produit une valeur
-invalide explicite et ne substitue jamais silencieusement zéro.
-
-Six modèles historiques complètent la liste : `AverageBody`, `AverageRange`,
-`RelativeBodySize`, `RelativeRangeSize`, `TrueRange` et `ATR`. Les moyennes et
-l'ATR utilisent une fenêtre glissante de 14 bougies par défaut ; le paramètre
-`lookback` du nœud correspondant reste modifiable dans **Properties**. Le calcul
-de True Range utilise exclusivement la clôture précédente, sans donnée future.
-
-L'opérateur numérique unaire prend aussi en charge `Sign` et `Percentage` :
-`Percentage(30)` produit le ratio `0,30`, sans le confondre avec un modulo. Le
-composant **Logical NOT** nie une condition unique. Une condition invalide reste
-une erreur et n'est jamais transformée silencieusement en `true`.
-
-L'onglet **FILTERS** gère les conditions booléennes nommées. Un filtre reçoit
-n'importe quel résultat `Boolean` construit avec les comparaisons typées et les
-nœuds AND, OR, XOR ou NOT. La topologie du graphe conserve les groupes et leur
-priorité ; les comparaisons peuvent relier des expressions de la même bougie ou
-de bougies historiques différentes. Un filtre peut être renommé, dupliqué,
-réutilisé et supprimé seulement lorsqu'aucun nœud ne dépend de sa sortie.
-
-## Rectangle basé sur les bougies précédentes
-
-1. Ajouter **Select candle from history**, choisir `BarsAgo` et le décalage.
-2. Ajouter **Current candle OHLC**.
-3. Ajouter **Rectangle from points**.
-4. Relier, par exemple, `candle.low_point` de la bougie historique à `first`.
-5. Relier `candle.high_point` de la bougie courante à `second`.
-6. Choisir la sortie `rectangle`, le rendu `Zone` et éventuellement
-   `extendBars`, la couleur, l'opacité ou la longueur d'affichage.
-
-Pour une date, choisir `AtOrBeforeUtc` et saisir `timestampUtc` au format ISO 8601,
-par exemple `2026-12-07T14:30:00Z`.
-
-## Bougie répondant à un critère
-
-1. Relier les sorties OHLC à des opérateurs numériques et comparaisons.
-2. Combiner plusieurs comparaisons avec **Logical operator** si nécessaire.
-3. Relier le booléen final à `condition` de **Select candle by condition**.
-4. Utiliser ses sorties OHLC ou ses points dans les calculs et dessins suivants.
-
-## FVG trois bougies dessiné seulement quand le critère est vrai
-
-Un FVG haussier existe lorsque le plus bas de la bougie courante est strictement
-supérieur au plus haut de la bougie située deux barres auparavant. La bougie du
-milieu est donc comprise implicitement entre les deux bougies comparées.
-
-### FVG haussier
-
-1. Ajouter **Current candle OHLC** et le nommer `Current`.
-2. Ajouter **Select candle from history**, le nommer `Candle -2`, choisir le mode
-   `BarsAgo` et saisir `2` dans `barsAgo`.
-3. Ajouter **Comparison operator**, le nommer `Bullish FVG condition` et choisir
-   l'opération `GreaterThan`.
-4. Ajouter **Rectangle when condition is true**, le nommer `Bullish FVG zone` et
-   régler `extendBars` sur la longueur voulue, par exemple `50`.
-5. Dans **Typed Connections**, créer exactement ces connexions :
-
-   - `Current / candle.low` → `Bullish FVG condition / left` ;
-   - `Candle -2 / candle.high` → `Bullish FVG condition / right` ;
-   - `Bullish FVG condition / result` → `Bullish FVG zone / condition` ;
-   - `Candle -2 / candle.high_point` → `Bullish FVG zone / first` ;
-   - `Current / candle.low_point` → `Bullish FVG zone / second`.
-
-6. Sur `Bullish FVG zone`, sélectionner la sortie `rectangle`, le rendu `Zone`,
-   puis choisir la couleur, l'opacité et la limite d'historique.
-7. Désactiver seulement `Visible` sur les trois nœuds de calcul si leurs sorties
-   ne doivent pas apparaître. Laisser `Calculation` activé sur tous les nœuds.
-
-### FVG baissier
-
-Dupliquer la comparaison et le rectangle, choisir `LessThan`, puis connecter :
-
-- `Current / candle.high` → comparaison `/ left` ;
-- `Candle -2 / candle.low` → comparaison `/ right` ;
-- comparaison `/ result` → rectangle `/ condition` ;
-- `Current / candle.high_point` → rectangle `/ first` ;
-- `Candle -2 / candle.low_point` → rectangle `/ second`.
-
-Utiliser deux rectangles conditionnels distincts permet de donner une couleur
-différente aux FVG haussiers et baissiers. Enregistrer ensuite la composition avec
-**Save as new** pour la retrouver dans la liste des indicateurs.
-
-## RSI construit avec les primitives
-
-1. `Current candle OHLC.candle.close` → **Previous numeric value** (`barsAgo = 1`).
-2. Soustraire la clôture précédente à la clôture courante avec **Numeric operator**.
-3. Envoyer le delta vers deux **Unary numeric operator** : `PositivePart` pour les
-   gains et `NegativePart` pour les pertes.
-4. Envoyer chacun vers **Rolling numeric window**, opération `Average`, lookback 14.
-5. Calculer `RS = moyenne_gains / moyenne_pertes` avec **Numeric operator**.
-6. Avec **Number constant** et les opérateurs, calculer
-   `RSI = 100 - 100 / (1 + RS)`.
-7. Afficher la sortie finale comme `NumericSeries` ou la réutiliser dans une
-   comparaison, un label ou un autre calcul.
-
-Une petite constante positive peut être ajoutée au dénominateur pour définir le
-comportement lorsque la moyenne des pertes vaut zéro.
-
-## Stochastic RSI
-
-1. Réutiliser la sortie RSI.
-2. La connecter à deux **Rolling numeric window** de même lookback : `Minimum` et
-   `Maximum`.
-3. Composer `(RSI - min) / (max - min) × 100` avec les opérateurs numériques.
-4. Ajouter ensuite une fenêtre `Average` pour obtenir une ligne de signal si
-   nécessaire.

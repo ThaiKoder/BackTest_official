@@ -41,10 +41,9 @@ public sealed class PriceActionPatternStorageTests
     public void RestartPreservesLinkedGraphPresetIdentityAndConfiguredPrices()
     {
         using var data = new TemporaryBinaryDataset();
-        var workspaces = new PriceActionWorkspacePersistence(data.DirectoryPath);
         var original = Example();
         original.Save(new PatternDefinitionStore(data.DirectoryPath));
-        Assert.Empty(workspaces.LoadAll());
+        Assert.False(File.Exists(Path.Combine(data.DirectoryPath, "price-action-workspaces.json")));
         var storage = new PatternDefinitionStore(data.DirectoryPath);
         var loaded = PatternDocument.Load(Assert.Single(storage.LoadAll()));
         Assert.Equal(original.Sequence.Id, loaded.Sequence.Id);

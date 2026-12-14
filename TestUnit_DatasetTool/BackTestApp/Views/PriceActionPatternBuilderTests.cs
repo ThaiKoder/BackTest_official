@@ -17,17 +17,13 @@ public sealed class PriceActionPatternBuilderTests
     [AvaloniaFact]
     public void PatternBuilderOpensWithOneCurrentBothCandle()
     {
-        var manager = new PriceActionManagerWindow(new PriceActionConfigurationStore());
+        var manager = new PriceActionManagerWindow();
         try
         {
             manager.Show();
             Dispatcher.UIThread.RunJobs();
 
-            TabControl tabs = manager.FindControl<TabControl>("StudioCenterTabs")!;
-            TabItem patternTab = tabs.Items.OfType<TabItem>()
-                .Single(item => Equals(item.Header, "PATTERN BUILDER"));
-            Assert.Same(patternTab, tabs.SelectedItem);
-
+            Assert.IsType<PriceActionPatternBuilderCanvas>(manager.Content);
             PriceActionPatternBuilderCanvas builder = manager
                 .FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
             CandleSequencePreview sequence = builder.Sequence;
@@ -108,7 +104,7 @@ public sealed class PriceActionPatternBuilderTests
     [AvaloniaFact]
     public void CurrentCandleMenuConfiguresHistoricalCandlesAndPreservesStableReferences()
     {
-        var manager = new PriceActionManagerWindow(new PriceActionConfigurationStore());
+        var manager = new PriceActionManagerWindow();
         try
         {
             manager.Show();
@@ -266,7 +262,7 @@ public sealed class PriceActionPatternBuilderTests
     [AvaloniaFact]
     public void SettingsApplyTheSelectedDirectionToTheTargetCandle()
     {
-        var manager = new PriceActionManagerWindow(new PriceActionConfigurationStore());
+        var manager = new PriceActionManagerWindow();
         try
         {
             manager.Show();

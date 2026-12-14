@@ -78,17 +78,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   reset.
 - `SilverBulletIfvgTargetIndicatorTests` : sweep, premier IFVG, retour dans la
   zone, target, priorité du stop-loss, sweep ambigu et reset.
-- `PriceActionCandleSequenceTests` : présence du nouveau preset sans retrait des
-  cartes Candle, géométrie OHLC commune, résolution des zones interactives,
-  charge utile `N - X` et identifiant d'instance, contrôle spécialisé, quatre
-  zones de survol, menu contextuel multi-bougies, fenêtre Apply/Cancel,
-  déplacement/zoom, vrai éditeur de `previousCandleCount`, Undo/Redo et refus
-  d'une réduction référencée. L'éditeur accepte aussi les valeurs supérieures à
-  l'ancienne borne de 20. Les tests couvrent l'attachement d'un filtre booléen
-  réutilisable à une bougie et le refus de supprimer cette dépendance. Ils
-  couvrent aussi le round-trip du schéma 3, les
-  migrations 1/2, la sauvegarde locale puis réouverture et le rejet d'OHLC ou
-  d'identifiants invalides.
+- `PriceActionStudioTests` vérifie la position du bouton et l’ouverture unique
+  de la fenêtre redimensionnable directement sur le canevas relié au graphique.
+- `PriceActionCandleSequenceTests` vérifie les quatre cibles OHLC, leurs coordonnées,
+  les annotations, le survol, les clics, les valeurs superposées et les actions
+  Appliquer et Annuler de la fenêtre des paramètres.
 - `PatternPresetLibraryTests` vérifie les 23 définitions du Pattern Builder,
   les dépendances, les périodes et le parcours Avalonia de création, copie,
   suppression et réouverture avec références temporelles mixtes.
@@ -145,8 +139,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `PriceActionReferenceTests` couvre le §45 avec les douze exemples des §60 à §71.
   Le test applique les expressions au Pattern Builder, réévalue les conditions
   et vérifie sur une échelle commune les quatre coordonnées de chaque bougie.
-  Le §68 utilise une tolérance de 0,2. Un autre test parcourt les cinq onglets
-  et vérifie l’indépendance des deux zooms et la conservation de la vue.
+  Le §68 utilise une tolérance de 0,2. Le redimensionnement de la fenêtre doit
+  conserver le zoom, la position et la séquence du pattern.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionReferenceTests`.
   Pour la recette manuelle, construire le Hammer puis l’Inside Bar dans
   **Conditions**, enregistrer, rouvrir et vérifier les proportions. Ajouter
@@ -172,12 +166,12 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `PriceActionMarketRectangleTests` vérifie le refus du brouillon, l’activation
   de la version enregistrée, le retrait, l’annulation et la suppression confirmée.
 - `PriceActionPatternStorageTests` vérifie la sauvegarde et la relecture depuis
-  un dossier temporaire, la séparation du graphe, les presets renommés,
+  un dossier temporaire, l’isolation de la bibliothèque de patterns, les presets renommés,
   les références, les versions inconnues et les erreurs de chargement.
   Les parcours Avalonia couvrent aussi les commandes de bibliothèque,
   l'annulation, le rétablissement, la vue et le recalcul depuis les OHLC configurés.
-- `PriceActionPatternBuilderTests` : présence et sélection initiale du nouvel
-  onglet, unique bougie `N` avec `X = 0` en mode Both, véritable géométrie OHLC
+- `PriceActionPatternBuilderTests` vérifie l’accès direct au canevas,
+  une seule bougie `N` avec `X = 0` en mode Both, la géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,
   menu contextuel de `N`, validation de `X`, création de `N - X` et conservation
   des identifiants et références temporelles lors des redimensionnements. Ils
@@ -191,9 +185,6 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Le test Avalonia `SettingsValidateApplyAndCancelForTheClickedCandle` vérifie
   le ciblage de N et N - 1, le rejet de prix incohérents, l'application,
   l'annulation et le clic droit hors bougie dans le Pattern Builder.
-- `PriceActionBuilderPhaseTests` couvre aussi la bibliothèque de presets
-  mathématiques nommés : création, renommage, duplication de la connexion
-  d'expression et refus de suppression tant qu'un consommateur existe.
 
 ### MarketData.Core — prévisualisation Price Action
 
@@ -201,16 +192,6 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   identifiants stables au redimensionnement, reflow déterministe des directions,
   refus de retirer une bougie référencée, retour en Both, extension du domaine
   commun et résolution BodyHigh/BodyLow.
-- `BuilderOperatorIndicatorTests` et `CandleMetricsIndicatorTests` vérifient le
-  passthrough numérique nommé et le composant dédié appliquant les métriques à
-  une bougie explicitement sélectionnée, sans modifier la bougie du contexte ni
-  empêcher la mutualisation des métriques courantes. Ils couvrent
-  aussi `Sign`, la conversion `30 % → 0,30`, NOT unaire et la propagation des
-  erreurs booléennes. Les 23 modèles mathématiques OHLC communs ou historiques
-  sont validés comme graphes complets et leur calcul est contrôlé sur des
-  bougies connues, y compris les moyennes, tailles relatives, True Range et ATR.
-  Les filtres booléens nommés couvrent aussi le passthrough strict, la
-  duplication de leur condition et la protection des dépendances.
 - `LiquidityLevelsIndicatorTests` : niveaux journaliers, rotations de swings,
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,
@@ -458,108 +439,14 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 Le socle Price Action se valide de façon ciblée avec :
 
 ```powershell
-dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction"
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~CandleChartNavigationTests"
 ```
 
-Ces tests couvrent les opérateurs, les conversions utilisant le tick de
-l'instrument, les combinaisons temporelles entre bougies, la validation des
-paramètres, le registre, le typage du graphe, les cycles, la mutualisation,
-l'équivalence des chemins historique et incrémental, les 16 métriques OHLC et
-les relations d'intervalles. La phase pivots ajoute extrema avec offset,
-confirmation retardée, politiques de plateaux, seuils de retournement, identité
-stable, invariance par préfixe, relations HH/HL/LH/LL et compositions de sommets
-ou creux similaires. La phase mouvements vérifie déplacement, durée,
-vitesse/accélération cohérentes, chemin de clôtures, efficacité, sens du
-retracement, extension, chevauchement, similarité et sorties optionnelles. La
-phase volatilité couvre exclusion/inclusion de la valeur courante, true range
-avec gap, unités, lissages, dispersion nulle, reproductibilité après reset et
-composition compression/expansion.
-La phase temporelle vérifie périodes fixes et précédentes, rétention historique,
-sessions overnight, jours fériés, clôtures anticipées, indicateurs composables et
-journées locales de 23/25 heures lors des transitions DST américaines.
-Le socle niveaux/zones vérifie les sources de génération, les identifiants
-stables, les quatre méthodes de centre, l'ancienneté, la largeur anti-chaînage,
-les métriques spatiales, les comptes issus des interactions et l'indisponibilité
-explicite de ces comptes lorsqu'aucun historique n'est fourni.
-La phase géométrique couvre grandes valeurs de timestamps, régressions exactes,
-contacts/violations, parallélisme, convergence, intersections, ordre des canaux,
-quadratiques, sommet/courbure, symétries et invariance de forme après changement
-d'échelle et rééchantillonnage.
-La phase interactions couvre le contrat commun aux niveaux, zones, droites et
-courbes, l'unicité des transitions, contacts configurables, mèches et clôtures,
-profondeur minimale différée, rejets bornés dans le temps, persistance, retour,
-réintégration, confirmation provisoire, durées, excursions et composition avec
-les métriques de niveaux.
-La phase gaps vérifie la distinction ouverture/amplitude, les deux directions,
-les bornes propres à chaque définition, les identifiants stables, le seuil
-minimal, la persistance simultanée, le remplissage monotone et borné, la durée de
-comblement, l'absence de remplissage inféré hors zone et l'équivalence entre
-calcul historique et mises à jour incrémentales.
-La phase séquences couvre étapes ordonnées et nommées, références accessibles,
-instances chevauchantes, événements facultatifs, répétitions, consécutivité,
-distance minimale, délai et expiration, priorité simultanée, déduplication,
-identifiants reproductibles, reset, horodatages non antidatés et intégration au
-catalogue et au graphe.
-La phase composites vérifie les trois familles et leurs 40 presets, leur version/documentation, la symétrie partagée, les seuils modifiables
-et bornés, l'absence de valeur implicite pour une métrique manquante, l'ordre des
-événements, les définitions multiples par concept, le registre extensible et
-l'indicateur générique.
-Le catalogue visible est aussi contrôlé par signature fonctionnelle complète :
-deux presets ne peuvent plus exposer simultanément les mêmes critères,
-paramètres, séquence, version et biais. L’alias de retest reste disponible pour la relecture.
-Les tests de persistance vérifient qu’un composant retiré ne bloque pas les
-autres graphes et que les documents enregistrés restent intacts.
-La phase affichage vérifie la position du bouton Price Action à côté du bouton
-Indicateurs, l'ouverture singleton d'une fenêtre redimensionnable, la présence
-des catalogues atomique et composite, les treize types de rendu, l'ajout, la
-modification et la suppression de configurations, l'édition JSON structurée,
-la synchronisation avec les adaptateurs du graphique, les filtres d'état et
-l'indépendance entre visibilité et calcul. Les tests de navigation et de gestion
-des indicateurs existants sont relancés avec ces scénarios.
-La phase constructeur vérifie le catalogue des opérateurs sûrs, leur composition
-typée, la division par zéro explicite, le rejet des types incompatibles et des
-cycles, le round-trip JSON de schéma 1, le refus d'un composant non enregistré,
-les commandes de nœuds/connexions/duplication/preview du studio et la publication
-réelle d'un label HH après deux sommets confirmés sur une série synthétique.
-Les primitives avancées vérifient OHLC et points historiques, sélection par date
-UTC ou condition mathématique, rectangle entre deux coins, formule RSI composée
-et fenêtres min/max nécessaires au Stoch RSI.
-Un graphe FVG trois bougies relie explicitement OHLC, comparaison et rectangle
-conditionnel, puis vérifie qu'aucune zone n'est publiée quand le critère est faux.
-Les tests du Studio vérifient aussi la restauration de la géométrie visuelle,
-la migration du schéma 1, le déplacement avec annulation et les libellés de ports
-humains. Une réouverture en culture française avec positions décimales et
-connexion protège le parsing invariant des courbes. L'opérateur de comparaison
-couvre notamment le choix `NotEqual`.
-Le même parcours vérifie les quatre ancres Candle, leur résolution automatique
-en Number ou Point et la modification du symbole du comparateur compact.
-Un test UI saisit aussi `previousSessions` (`Int32`) et `reversalAmount`
-(`Decimal`) afin de garantir que l'éditeur numérique conserve le type déclaré.
-Il vérifie également les libellés explicites `Session name` et `Chart label`.
-Le renommage d'un nœud est contrôlé dans la liste du graphe, les sélecteurs de
-connexions et l'adaptateur déjà attaché au graphique.
-La persistance du studio vérifie l'ajout, la mise à jour, la restauration au
-démarrage, le reset non destructif et la suppression depuis la bibliothèque des
-indicateurs. Le catalogue historique vérifie aussi l'absence des cinq anciennes
-entrées de sessions.
-Elle vérifie également le renommage immédiat dans la liste active et l'action
-`Save as new`, qui conserve deux combinaisons possédant des identifiants distincts
-tout en sélectionnant la plus récente pour le prochain démarrage.
-Un scénario charge aussi deux combinaisons Price Action simultanément, vérifie
-leurs deux entrées actives, en désactive une et contrôle que cette sélection
-multiple est conservée dans la bibliothèque.
-La compilation XAML garantit que ces choix utilisent le style terminal des
-`ToggleButton` sans exposer de contrôle `CheckBox`.
-Elle valide aussi les styles du présentateur, de la surface, des sections et de
-l'action de suppression du panneau flottant.
-La réadaptation de l'affichage vérifie le choix du port rendu, les sorties
-`session.zone` et `gap.zone`, la fin temporelle, la longueur en barres, l'identité
-stable sans rectangles superposés et la validation de la limite historique.
-La phase performances traite 20 000 bougies incrémentalement sous un seuil de
-dix secondes, conserve seulement 64 objets configurés et borne la fenêtre du
-détecteur de pivots après 50 000 bougies. La phase backtesting rejoue une série
-HH à l'identique après reset, puis confirme qu'une correction supprimant le
-HH retire aussi son ancien rendu.
+Les tests couvrent la surface et les interactions, le solveur, les calculs
+mathématiques et logiques, la bibliothèque, le menu commun, le replay et la
+détection sur données clôturées. Pour mesurer les coûts par clôture et par
+rendu, utiliser le filtre `FullyQualifiedName~ClosedBarCostsAndRenderCounters`
+avec `--logger "console;verbosity=detailed"`.
 
 Depuis la racine :
 
@@ -585,13 +472,10 @@ dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --collect:"XPlat Code Co
 un objectif numérique : une assertion métier forte vaut mieux que plusieurs
 tests superficiels.
 
-## État de référence du 12 décembre 2026
+## État de référence
 
-- 552 réussis, 0 échoué, 0 ignoré.
-- Durée observée : environ quatorze secondes hors compilation.
-- Les pourcentages de couverture précédents ne sont plus publiés ici tant qu'un
-  nouveau rapport Cobertura n'a pas été généré après l'ajout de l'import JSON et
-  de la gestion dynamique des caches.
+Les décomptes de tests dépendent de la révision. Utiliser le bilan de la
+commande complète ci-dessus pour distinguer réussites, échecs et tests ignorés.
 
 ## Lacunes prioritaires
 

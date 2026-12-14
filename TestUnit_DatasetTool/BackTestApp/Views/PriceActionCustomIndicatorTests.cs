@@ -130,10 +130,12 @@ public sealed class PriceActionCustomIndicatorTests
             Assert.Equal(12, runtime.Metrics.Detections);
             editor.Close();
             window.Close();
+            Assert.False(File.Exists(Path.Combine(root, "price-action-workspaces.json")));
             Assert.False(store.IsActive(id));
             window = new MainWindow(data.DirectoryPath, null, root);
             window.Show();
             Dispatcher.UIThread.RunJobs();
+            Assert.False(File.Exists(Path.Combine(root, "price-action-workspaces.json")));
             Assert.Equal("Pivot", window.AttachedChart!.RectangleSession!.Patterns[id].Name);
             Assert.Empty(window.Test_ActiveIndicatorKeys);
             button = window.FindControl<Button>("IndicatorMenuButton")!;

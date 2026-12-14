@@ -18,13 +18,13 @@ internal sealed class CandlePreviewSettingsWindow : Window
     private readonly NumericUpDown _close;
     private readonly TextBlock _error;
 
-    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle, bool patternBuilder = false)
+    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle)
     {
         ArgumentNullException.ThrowIfNull(candle);
         _original = candle;
         Title = $"Paramètres · {candle.ReferenceLabel}";
         Width = 360;
-        Height = 410;
+        Height = 540;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
@@ -43,7 +43,6 @@ internal sealed class CandlePreviewSettingsWindow : Window
             Foreground = Avalonia.Media.Brushes.IndianRed,
             TextWrapping = Avalonia.Media.TextWrapping.Wrap
         };
-
         var fields = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
         fields.Children.Add(new TextBlock
         {
@@ -57,26 +56,13 @@ internal sealed class CandlePreviewSettingsWindow : Window
         fields.Children.Add(Field("Low", _low));
         fields.Children.Add(Field("Close", _close));
         fields.Children.Add(_error);
-        if (patternBuilder)
+        fields.Children.Add(ConditionActions);
+        fields.Children.Add(new TextBlock
         {
-            Height = 540;
-            fields.Children.Add(ConditionActions);
-            fields.Children.Add(new TextBlock
-            {
-                Text = "Les prix servent à la prévisualisation. La direction ajuste automatiquement Open et Close.",
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Opacity = 0.75
-            });
-        }
-        else
-        {
-            fields.Children.Add(new TextBlock
-            {
-                Text = "Les filtres mathématiques seront ajoutés dans une phase ultérieure.",
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Opacity = 0.65
-            });
-        }
+            Text = "Les prix servent à la prévisualisation. La direction ajuste automatiquement Open et Close.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Opacity = 0.75
+        });
 
         var buttons = new StackPanel
         {
@@ -91,7 +77,11 @@ internal sealed class CandlePreviewSettingsWindow : Window
         buttons.Children.Add(cancel);
         buttons.Children.Add(apply);
         fields.Children.Add(buttons);
-        Content = fields;
+        Content = new ScrollViewer
+        {
+            Content = fields,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+        };
     }
 
     internal CandlePreviewConfiguration? Test_CreateResult() => CreateResult();

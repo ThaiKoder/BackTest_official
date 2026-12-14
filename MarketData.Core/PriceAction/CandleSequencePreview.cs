@@ -82,7 +82,6 @@ public sealed record CandleSequencePreview(
     IReadOnlyList<CandlePreviewConfiguration> Candles)
 {
     public const int DefaultPreviousCandleCount = 5;
-    public const int MaximumPreviousCandleCount = 20;
     public const decimal InitialOpen = 45m;
     public const decimal InitialHigh = 70m;
     public const decimal InitialLow = 30m;
@@ -91,12 +90,12 @@ public sealed record CandleSequencePreview(
 
     public bool IsValid =>
         Id != Guid.Empty &&
-        PreviousCandleCount is >= 0 and <= MaximumPreviousCandleCount &&
-        Candles.Count == PreviousCandleCount + 1 &&
+        PreviousCandleCount >= 0 &&
+        Candles.Count == (long)PreviousCandleCount + 1 &&
         Candles.All(candle => candle.IsValid) &&
         Candles.Select(candle => candle.Id).Distinct().Count() == Candles.Count &&
         Candles.Select(candle => candle.BarsAgo).Order().SequenceEqual(
-            Enumerable.Range(0, PreviousCandleCount + 1));
+            BarsAgoRange(PreviousCandleCount));
 
     public static CandleSequencePreview Create(int previousCandleCount = DefaultPreviousCandleCount)
     {
@@ -104,7 +103,7 @@ public sealed record CandleSequencePreview(
         return new CandleSequencePreview(
             Guid.NewGuid(),
             previousCandleCount,
-            Enumerable.Range(0, previousCandleCount + 1)
+            BarsAgoRange(previousCandleCount)
                 .Select(CreateCandle)
                 .OrderByDescending(candle => candle.BarsAgo)
                 .ToArray());
@@ -122,7 +121,7 @@ public sealed record CandleSequencePreview(
                 $"Cannot remove {referencedRemoval.ReferenceLabel} because it is referenced by a filter.");
         }
         var existing = Candles.ToDictionary(candle => candle.BarsAgo);
-        CandlePreviewConfiguration[] resized = Enumerable.Range(0, previousCandleCount + 1)
+        CandlePreviewConfiguration[] resized = BarsAgoRange(previousCandleCount)
             .Select(barsAgo => existing.TryGetValue(barsAgo, out CandlePreviewConfiguration? candle)
                 ? candle
                 : CreateCandle(barsAgo))
@@ -227,11 +226,14 @@ public sealed record CandleSequencePreview(
 
     private static void ValidateCount(int count)
     {
-        if (count is < 0 or > MaximumPreviousCandleCount)
+        if (count < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(count));
         }
     }
+
+    private static IEnumerable<int> BarsAgoRange(int previousCandleCount) =>
+        Enumerable.Range(0, previousCandleCount).Append(previousCandleCount);
 }
 
 public readonly record struct CandlePreviewPriceScale(decimal Minimum, decimal Maximum)
@@ -268,7 +270,7 @@ public readonly record struct CandlePreviewPriceScale(decimal Minimum, decimal M
 }
 
 public sealed record CandleZoneSelection(
-    string PresetId,
+    Guid PresetId,
     Guid CandleId,
     int BarsAgo,
     string CandleReference,

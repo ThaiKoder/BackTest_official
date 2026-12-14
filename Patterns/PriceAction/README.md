@@ -6,7 +6,7 @@ La bibliothèque contient **118 patterns éditables**, 304 bougies configurées 
 
 Dans **Pattern Builder → Patterns…**, sélectionnez une catégorie ou triez par nombre de bougies. Choisissez une ligne puis **Charger**. Pour expérimenter, **Dupliquer** crée une copie indépendante. Les seuils restent modifiables dans **Conditions**.
 
-Le fichier du dépôt contient uniquement les configurations de cette livraison. Le stockage utilisateur se trouve dans `%LOCALAPPDATA%\BacktestApp\PriceActionStudio\Patterns\price-action-workspaces.json`. Sur une installation vierge, le fichier du dépôt peut être copié à cet emplacement lorsque l’application est fermée. Sur une installation existante, préservez les entrées, identifiants, catégories, sélections et paramètres de démarrage. Un remplacement intégral effacerait les configurations personnelles.
+Le fichier du dépôt contient uniquement les configurations de cette livraison. Le stockage utilisateur se trouve dans `%LOCALAPPDATA%\BacktestApp\PriceActionStudio\Patterns\price-action-workspaces.json`. Sur une installation vierge, le fichier du dépôt peut être copié à cet emplacement lorsque l’application est fermée. Sur une installation existante, préservez les entrées, identifiants, catégories et fichiers chart-*.json propres aux graphiques. Un remplacement intégral effacerait les configurations personnelles.
 
 ## Résultats de validation · §§108–112
 

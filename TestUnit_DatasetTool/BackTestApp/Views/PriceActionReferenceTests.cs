@@ -15,45 +15,24 @@ namespace DatasetToolTest.BackTestApp.Views;
 public sealed class PriceActionReferenceTests
 {
     [AvaloniaFact]
-    public void SwitchingStudioTabsKeepsGraphAndPatternNavigationIndependent()
+    public void ResizingStudioPreservesPatternNavigation()
     {
-        var manager = new PriceActionManagerWindow(new PriceActionConfigurationStore());
+        var manager = new PriceActionManagerWindow();
         try
         {
             manager.Show();
             Dispatcher.UIThread.RunJobs();
-            var builder = manager.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
-            var graph = manager.FindControl<PriceActionNodeCanvas>("VisualNodeCanvas")!;
-            var tabs = manager.FindControl<TabControl>("StudioCenterTabs")!;
-            void Select(string name)
-            {
-                tabs.SelectedItem = manager.FindControl<TabItem>(name)!;
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(Assert.IsAssignableFrom<Control>(tabs.SelectedContent).IsEffectivelyVisible);
-            }
-
+            var builder = Assert.IsType<PriceActionPatternBuilderCanvas>(manager.Content);
             builder.Test_SetPreviousCandleCount(5);
             builder.Test_SetNavigation(1.5, new Vector(150, 100));
             Dispatcher.UIThread.RunJobs();
             var sequence = builder.Sequence;
-            Select("VisualGraphTab");
-            var zoom = graph.FindControl<TextBlock>("ZoomText")!;
-            string? before = zoom.Text;
-            graph.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, "+"))
-                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            manager.Width = 1050;
+            manager.Height = 650;
             Dispatcher.UIThread.RunJobs();
-            Assert.NotEqual(before, zoom.Text);
-            string? after = zoom.Text;
-            Select("PropertiesTab");
-            Select("MathPresetsTab");
-            Select("FiltersTab");
-            Select("PatternBuilderTab");
             Assert.Same(sequence, builder.Sequence);
             Assert.Equal(1.5, builder.Test_Zoom);
             Assert.Equal(new Vector(150, 100), builder.Test_Offset);
-            builder.Test_SetNavigation(1, default);
-            Select("VisualGraphTab");
-            Assert.Equal(after, zoom.Text);
         }
         finally { manager.Close(); }
     }

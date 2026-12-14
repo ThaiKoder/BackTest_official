@@ -32,7 +32,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         InitializeComponent();
         InitializeRectangles();
         PatternName.TextChanged += (_, _) => UpdatePatternStatus();
-        CurrentCandle.IsInteractionEnabled = true;
         CurrentCandle.IsPreviousCandleCountMenuEnabled = true;
         CurrentCandle.SettingsRequested += CurrentCandle_SettingsRequested;
         CurrentCandle.AddConditionMenu(id => OpenConditions(id, true));
@@ -204,7 +203,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         }
 
         CandlePreviewConfiguration candle = ConfiguredCandle(candleId);
-        var dialog = new CandlePreviewSettingsWindow(candle, patternBuilder: true);
+        var dialog = new CandlePreviewSettingsWindow(candle);
         var draft = _presets.Conditions;
         void AddAction(string label, bool create)
         {
@@ -222,7 +221,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         AddAction("Conditions du pattern", false);
         if (await dialog.ShowDialog<CandlePreviewConfiguration?>(owner) is { } updated)
         {
-            ApplySettings(updated with { FilterReferences = candle.FilterReferences }, draft);
+            ApplySettings(updated, draft);
         }
     }
 

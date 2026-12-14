@@ -106,10 +106,6 @@
       <Setter Property="Margin" Value="4,7,4,6" />
       <Setter Property="Background" Value="{DynamicResource Color.Background}" />
     </Style>
-    <Style Selector="Button.indicator-delete:pointerover">
-      <Setter Property="Background" Value="{DynamicResource Color.Negative.Surface}" />
-      <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />
-    </Style>
     <Style Selector="Button.timeframe-quick">
       <Setter Property="MinWidth" Value="34" />
       <Setter Property="Height" Value="32" />

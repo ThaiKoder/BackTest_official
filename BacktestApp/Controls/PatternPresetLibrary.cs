@@ -5,6 +5,34 @@ using static BacktestApp.Controls.PatternTermKind;
 
 namespace BacktestApp.Controls;
 
+// The names are part of the stable preset IDs stored in pattern documents.
+internal enum CommonMathematicalPreset
+{
+    Range,
+    Body,
+    BodyHigh,
+    BodyLow,
+    UpperWick,
+    LowerWick,
+    Midpoint,
+    BodyMidpoint,
+    TotalWicks,
+    BodyPercentage,
+    UpperWickPercentage,
+    LowerWickPercentage,
+    UpperWickToBodyRatio,
+    LowerWickToBodyRatio,
+    ClosePosition,
+    OpenPosition,
+    Direction,
+    AverageBody,
+    AverageRange,
+    RelativeBodySize,
+    RelativeRangeSize,
+    TrueRange,
+    ATR
+}
+
 internal enum PatternTermKind
 {
     Open, High, Low, Close, Constant, Parameter, Preset,

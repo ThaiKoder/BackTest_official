@@ -18,7 +18,6 @@ internal sealed class PriceActionCandleSequenceControl : Control
     private const double PlotTop = 26;
     internal const double PlotHeight = 116;
     private const double AnnotationMargin = 6;
-    private const string PresetId = "source.candle.sequence";
 
     private readonly List<CandleGeometry> _geometries = [];
     private readonly MenuItem _previousCandleCountMenuItem;
@@ -27,24 +26,13 @@ internal sealed class PriceActionCandleSequenceControl : Control
     private Guid? _contextCandleId;
     private CandleSequencePreview _sequence = CandleSequencePreview.Create();
     private bool _isPreviousCandleCountMenuEnabled;
-    private bool _isSettingsMenuEnabled = true;
 
-    internal bool IsInteractionEnabled { get; set; } = true;
     internal bool IsPreviousCandleCountMenuEnabled
     {
         get => _isPreviousCandleCountMenuEnabled;
         set
         {
             _isPreviousCandleCountMenuEnabled = value;
-            UpdateContextMenuItems();
-        }
-    }
-    internal bool IsSettingsMenuEnabled
-    {
-        get => _isSettingsMenuEnabled;
-        set
-        {
-            _isSettingsMenuEnabled = value;
             UpdateContextMenuItems();
         }
     }
@@ -65,11 +53,11 @@ internal sealed class PriceActionCandleSequenceControl : Control
             }
             _sequence = value;
             Width = Math.Max(220, 32 + value.Candles.Count * CandleSpacing);
+            Height = 178;
             _hovered = null;
             _contextCandleId = null;
             Cursor = new Cursor(StandardCursorType.Arrow);
             RebuildGeometry();
-            Height = 178;
             InvalidateVisual();
         }
     }
@@ -84,13 +72,22 @@ internal sealed class PriceActionCandleSequenceControl : Control
             item.BodyTopY,
             item.BodyBottomY)).ToArray();
     internal CandleInteractionZone? Test_HoveredZone => _hovered?.Zone;
-    internal IReadOnlyList<(Guid CandleId, string Label, bool IsAbove)> Test_Annotations =>
+    internal IReadOnlyList<(
+        Guid CandleId,
+        string Label,
+        bool IsAbove,
+        double AnnotationY,
+        double WickY)> Test_Annotations =>
         _geometries
             .Where(item => item.Candle.IsExplicitlyModified)
             .Select(item => (
                 item.Candle.Id,
                 item.Candle.ReferenceLabel,
-                item.Candle.Direction == CandleDirectionConstraint.Bearish))
+                item.Candle.Direction == CandleDirectionConstraint.Bearish,
+                AnnotationY(item),
+                item.Candle.Direction == CandleDirectionConstraint.Bearish
+                    ? item.HighY
+                    : item.LowY))
             .ToArray();
 
     internal void Test_RebuildGeometry() => RebuildGeometry();
@@ -160,15 +157,9 @@ internal sealed class PriceActionCandleSequenceControl : Control
             return;
         }
 
-        ContextMenu.ItemsSource = new[]
-            {
-                _previousCandleCountMenuItem,
-                _settingsMenuItem
-            }
-            .Where(item => item == _previousCandleCountMenuItem
-                ? IsPreviousCandleCountMenuEnabled
-                : IsSettingsMenuEnabled)
-            .ToArray();
+        ContextMenu.ItemsSource = IsPreviousCandleCountMenuEnabled
+            ? new[] { _previousCandleCountMenuItem, _settingsMenuItem }
+            : new[] { _settingsMenuItem };
     }
 
     internal Point ProjectLevel(double offsetFromN, decimal price)
@@ -290,12 +281,15 @@ internal sealed class PriceActionCandleSequenceControl : Control
                 new Typeface("Inter"),
                 10,
                 new SolidColorBrush(ChartPalette.Text));
-            double y = geometry.Candle.Direction == CandleDirectionConstraint.Bearish
-                ? geometry.HighY - AnnotationMargin - text.Height
-                : geometry.LowY + AnnotationMargin;
+            double y = AnnotationY(geometry, text.Height);
             context.DrawText(text, new Point(geometry.CenterX - text.Width / 2, y));
         }
     }
+
+    private static double AnnotationY(CandleGeometry geometry, double textHeight = 10) =>
+        geometry.Candle.Direction == CandleDirectionConstraint.Bearish
+            ? geometry.HighY - AnnotationMargin - textHeight
+            : geometry.LowY + AnnotationMargin;
 
     private static Color ColorFor(CandleDirectionConstraint direction) => direction switch
     {
@@ -307,10 +301,6 @@ internal sealed class PriceActionCandleSequenceControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!IsInteractionEnabled)
-        {
-            return;
-        }
         HitTarget? next = FindTarget(e.GetPosition(this));
         if (next?.Zone != _hovered?.Zone ||
             next?.Geometry.Candle.Id != _hovered?.Geometry.Candle.Id)
@@ -335,10 +325,6 @@ internal sealed class PriceActionCandleSequenceControl : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!IsInteractionEnabled)
-        {
-            return;
-        }
         PointerPoint point = e.GetCurrentPoint(this);
         HitTarget? target = FindTarget(point.Position);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
@@ -349,13 +335,8 @@ internal sealed class PriceActionCandleSequenceControl : Control
             {
                 _previousCandleCountMenuItem.IsVisible =
                     IsPreviousCandleCountMenuEnabled && candle?.Candle.BarsAgo == 0;
-                _settingsMenuItem.IsVisible = IsSettingsMenuEnabled;
-                if (_previousCandleCountMenuItem.IsVisible ||
-                    _settingsMenuItem.IsVisible)
-                {
-                    ContextMenu?.Open(this);
-                    e.Handled = true;
-                }
+                ContextMenu?.Open(this);
+                e.Handled = true;
             }
             return;
         }
@@ -436,7 +417,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
             .ToArray();
         string reference = target.Geometry.Candle.ReferenceLabel;
         return new CandleZoneSelection(
-            PresetId,
+            _sequence.Id,
             target.Geometry.Candle.Id,
             target.Geometry.Candle.BarsAgo,
             reference,

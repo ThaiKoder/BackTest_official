@@ -1,233 +1,23 @@
 # Conventions de développement
 
-## Moteur Price Action
+## Price Action Studio
 
-Le socle de calcul indépendant de l'interface réside dans
-`MarketData.Core/PriceAction`. Un indicateur y expose un `IndicatorDescriptor`,
-des ports typés, des paramètres validés et les deux chemins historique et
-incrémental de `IPriceActionIndicator`. `IndicatorGraph` est l'unique endroit qui
-relie les ports, ordonne les dépendances et mutualise les signatures strictement
-identiques. Les nouveaux calculs ne doivent pas dépendre d'Avalonia ; un
-adaptateur de rendu sera ajouté lors de la phase d'intégration graphique.
+Le bouton du graphique ouvre directement `PriceActionPatternBuilderCanvas` dans
+`PriceActionManagerWindow`. Réutiliser ce canevas depuis le menu Indicateurs.
+Conserver séparément les prix configurés, l’aperçu résolu et les OHLC de marché.
+`PriceActionCandle` et les modèles de séquence sont indépendants du rendu.
 
-Les distances de prix passent par `MeasurementConverter` avec le tick size de
-l'instrument. Une opération mathématique indéfinie, notamment une division par
-zéro ou un z-score sans dispersion, retourne une valeur nullable au lieu de
-fabriquer zéro. Les événements conservent séparément formation, détection et
-confirmation afin de ne jamais antidater un signal exploitable.
+Les noms de `CommonMathematicalPreset` servent au calcul des identifiants stables.
+Ne pas les modifier lors de la traduction des libellés. Les règles et les dessins
+référencent les bougies par identifiant. Contrôler les versions et les références
+avec `PatternDocument` avant tout chargement. Le répertoire local
+`BacktestApp/PriceActionStudio/Patterns` conserve séparément la bibliothèque et
+les fichiers de références par graphique. Le sélecteur commun rapproche les
+commandes à l’écran, chaque moteur garde sa propre exécution.
 
-Les pivots utilisent `PriceDirection.Up` pour un sommet et
-`PriceDirection.Down` pour un creux. `LocalPivotDetector` n'émet un résultat
-confirmé qu'à la réception effective des barres droites requises ; son timestamp
-de formation reste celui de l'extremum et son timestamp de confirmation celui de
-la barre courante. Sur un plateau, `Reject` n'émet rien, `First` choisit la
-première occurrence et `Last` la dernière. `ReversalPivotDetector` partage les
-règles de seuil entre ZigZag et Directional Change et conserve séparément le
-dernier extremum provisoire. La force d'un pivot est soit sa prominence brute,
-soit sa prominence par barre : aucune pondération cachée n'est appliquée.
-
-`PriceMovement.FromCloses` construit le chemin uniquement avec les clôtures
-successives. `MovementAnalysis` exige que ce chemin commence et finisse sur les
-points exacts du segment ; il ne déduit jamais l'ordre High/Low intrabougie. Les
-vitesses et accélérations déclarent leur unité temporelle commune. Un
-retracement peut exiger une direction opposée à son mouvement de référence et
-retourne alors une valeur indéfinie plutôt qu'un ratio trompeur.
-
-`VolatilityCalculator` conserve au maximum le lookback configuré. Par défaut,
-la bougie évaluée n'entre pas dans sa propre référence historique. Les ranges
-peuvent être exprimés en points, ticks réels de l'instrument ou pourcentage de
-la clôture correspondante. Le lissage optionnel porte uniquement sur la série
-de référence utilisée par `relative_range`; moyenne, médiane et statistiques
-brutes restent observables séparément. Un z-score sans dispersion ou une
-variation relative après une range nulle reste explicitement indéfini.
-
-Les agrégations temporelles de `MarketData.Core` utilisent des timestamps UTC
-nanoseconde et projettent uniquement leurs frontières dans le fuseau configuré.
-`PeriodAggregator` ne publie une période dans `PreviousPeriods` qu'après
-l'observation d'une bougie appartenant à la période suivante. `SessionAggregator`
-accepte les sessions traversant minuit et conserve la date locale de début comme
-date de trading. `IMarketCalendar` décide des fermetures et horaires écourtés ;
-aucun jour férié n'est supposé sans calendrier injecté. Aux changements d'heure,
-une heure locale inexistante avance jusqu'au premier instant valide et une heure
-ambiguë choisit les bornes qui couvrent toute la session répétée.
-
-`TolerancePriceClustering` trie les prix puis accepte un nouveau point seulement
-s'il respecte à la fois la tolérance au centre courant et la largeur maximale du
-groupe. Cette double contrainte empêche le chaînage de proche en proche de créer
-une zone arbitrairement large. Les identifiants de niveaux et zones sont dérivés
-de leur source, timestamp et prix afin qu'un replay identique reste
-reproductible. Les compteurs de contacts, franchissements et rejets sont dérivés
-de la séquence d'événements génériques lorsqu'elle est fournie ; sans historique,
-les sorties concernées restent explicitement invalides.
-
-`PriceLine` conserve une origine et une échelle X : sa pente s'applique à
-`(x - OriginX) / XScale`. Les lignes temporelles utilisent les secondes depuis
-une origine proche, jamais le timestamp nanoseconde absolu dans une régression.
-Les coefficients de `PriceCurve` quadratique s'appliquent à un X normalisé entre
-`DomainStart` et `DomainEnd`. Une figure arrondie doit combiner signe de courbure,
-position du sommet, durée du domaine et erreur d'ajustement. La similarité de
-forme normalise prix et temps puis rééchantillonne linéairement ; les abscisses
-dupliquées sont rejetées et DTW reste une extension future explicite.
-
-Les interactions utilisent `IPriceInteractionTarget` pour évaluer au timestamp
-courant une plage provenant d'un niveau, d'une zone, d'une droite ou d'une
-courbe. Un contact et un franchissement sont des transitions : rester dans la
-tolérance ou au-delà ne réémet pas l'événement. Les contacts consécutifs ne sont
-comptés que sur configuration explicite. Profondeur, distance, direction,
-clôtures, durées et confirmation sont des paramètres ; aucun seuil métier n'est
-codé en dur. Les événements conservent formation, détection et confirmation, et
-la confirmation explicite les laisse provisoires.
-
-Un gap d'ouverture compare exclusivement l'ouverture courante à la clôture
-précédente ; un gap d'amplitude compare le plus bas courant au plus haut
-précédent, ou l'inverse. Les deux objets restent distincts lorsqu'ils coexistent.
-Le suivi conserve leurs bornes initiales et mesure la pénétration maximale
-observée par `Low` pour un gap haussier ou `High` pour un gap baissier. Le ratio
-est monotone et borné entre 0 et 100 %. Il décrit cette pénétration constatée,
-pas une preuve que chaque prix intermédiaire a été négocié. La zone publiée peut
-être reliée directement au moteur générique d'interactions.
-
-Une définition de séquence nomme chaque étape et conserve séparément toutes ses
-références : une étape ultérieure accède donc à l'événement exact capturé, sans
-recherche ambiguë dans un historique global. Facultativité, répétitions,
-consécutivité, distance minimale et délai maximal sont portés par l'étape. Les
-conditions de confirmation, invalidation et expiration appartiennent à la
-définition, avec un ordre terminal contenant chaque issue exactement une fois.
-Une transition prend toujours le timestamp de détection qui l'a rendue
-observable ; elle n'est jamais antidatée au timestamp théorique ou de formation.
-Les événements déjà traités sont dédupliqués par identifiant et `Reset` efface à
-la fois instances, historique de déduplication et horloge interne.
-
-Les concepts composites sont des données versionnées (`CompositePreset`) : ils
-référencent les sorties atomiques et événements existants, sans recalculer
-bougies, pivots, mouvements, géométrie ou interactions. Les seuils sont des
-paramètres nommés, bornés et surchargeables. Les suites événementielles passent
-par `PriceSequenceEngine`, donc leur ordre et leurs répétitions restent
-significatifs. Une famille de symétrie construit les variantes haussière et
-baissière avec la même structure ; le sens ne justifie pas une implémentation
-dupliquée. Les critères et valeurs par défaut du catalogue sont documentés dans
-`PRICE_ACTION_PRESETS.md`.
-
-La phase d'affichage reste strictement séparée du calcul. Le bouton Price Action
-ouvre `PriceActionManagerWindow`, dont le catalogue est dérivé des registres
-métier. Masquer `IndicatorDisplayConfiguration.IsVisible` ne modifie jamais
-`CalculationEnabled`. Les paramètres primitifs utilisent des éditeurs typés ;
-les objets et collections restent manipulables sous forme de JSON validé, sans
-exécution de code. `PriceActionGraphIndicatorAdapter.OnCandle` ne calcule rien :
-il rend uniquement des éléments publiés et supporte lignes, courbes, zones,
-points, marqueurs, labels, histogrammes, séries, couleurs, arrière-plans,
-segments et figures composées. Les états provisoire, confirmé et invalidé sont
-filtrés séparément.
-
-Chaque configuration possède un nom de nœud éditable, distinct de son type de
-composant. Ce nom est conservé dans le JSON et sert dans `GRAPH NODES`, les
-connexions typées et la liste des indicateurs actifs. Le paramètre `Session name`
-reste un paramètre métier de `session.metrics` porté par les résultats calculés.
-Le champ d'affichage `Chart label` surcharge seulement le texte dessiné pour les
-labels et marqueurs ; vide, il laisse le texte calculé ou le nom du nœud servir
-de repli.
-
-La sortie rendue est choisie explicitement parmi les ports du nœud. Les
-catégories session et gap présélectionnent respectivement `session.zone` et
-`gap.zone`. Une zone porte une identité et une fin facultative : le runtime
-remplace sa version précédente pendant qu'elle évolue au lieu d'empiler un
-rectangle par bougie. `LengthBars` peut limiter son extension horizontale et
-`HistoryLimit` borne le nombre d'objets conservés. Les extensions gauche/droite
-s'appliquent aussi aux rectangles.
-
-La lecture d'un `NumericUpDown` doit retourner exactement le type CLR annoncé
-par `IndicatorParameterDefinition`. Convertir séparément `Int16`, `Int32`,
-`Int64`, `Single`, `Double` et `Decimal` évite que la promotion numérique d'une
-expression conditionnelle transforme silencieusement les entiers en `Decimal`.
-
-Le constructeur Price Action représente chaque configuration active comme un
-nœud. Les listes de ports proviennent des `IndicatorDescriptor` et une liaison
-n'est acceptée que si les types source et cible sont identiques. Une entrée ne
-possède qu'une source et `PriceActionWorkspaceValidator` rejette toute dépendance
-circulaire. Les groupes imbriqués utilisent les nœuds logiques AND/OR/XOR, les
-comparaisons et les séquences existantes : aucun texte utilisateur n'est exécuté.
-
-Le catalogue du Studio est présenté par familles fonctionnelles plutôt que dans
-une liste plate : données/bougies, sélection/historique, mathématiques,
-dessin/géométrie, structure et interactions. `CurrentCandleIndicator`
-expose OHLCV sous forme numérique ainsi que quatre `PricePoint` dessinables.
-`HistoricalCandleSelectorIndicator` sélectionne par nombre de barres, date UTC ou
-extrême sur une fenêtre ; `MatchingCandleSelectorIndicator` mémorise les bougies
-pour lesquelles une condition booléenne connectée est vraie.
-Les entrées strictement équivalentes sont conservées uniquement comme alias de
-compatibilité : elles restent résolubles lors du chargement d'un document mais
-ne sont pas proposées dans le catalogue visible. Un test compare critères,
-paramètres, séquence, version et biais de tous les presets visibles.
-
-Les constantes, lags, opérateurs unaires et fenêtres numériques glissantes
-permettent de composer des formules sans code exécuté. Une fenêtre publie à la
-fois son agrégat et sa `TimeSeries`, réutilisable par les régressions. Un nombre
-peut devenir un point, puis alimenter niveau, ligne, segment, zone ou rectangle.
-`ConditionalRectangleFromPointsIndicator` ne publie sa zone que si son entrée
-booléenne est vraie ; les rectangles déjà publiés restent dans l'historique selon
-la limite d'affichage. Cette porte conditionnelle permet notamment d'assembler un
-FVG trois bougies sans dessiner sur les bougies qui ne respectent pas les critères.
-Les recettes de composition sont détaillées dans `PRICE_ACTION_STUDIO.md`.
-
-Le document Price Action de schéma 2 conserve également la géométrie des nœuds
-du canvas. L'import accepte encore le schéma 1 et lui attribue automatiquement
-une disposition initiale, sans modifier les identifiants ni les connexions métier.
-Le contrôle `PriceActionNodeCanvas` ne recalcule aucun indicateur : ses actions
-mettent à jour `PriceActionConfigurationStore`, qui reste la source unique du
-runtime, de la validation, de la sauvegarde et du rendu sur le graphique.
-Ses ancres Candle regroupent visuellement les variantes Number et Point d'un
-même niveau OHLC, puis choisissent la clé métier compatible au moment du raccord.
-Le comparateur compact ne remplace pas le nœud moteur : il en édite simplement
-le paramètre d'opération et conserve ainsi la compatibilité JSON et runtime.
-
-`PriceActionWorkspaceRuntime` est placé avant les adaptateurs dans la liste
-`IGraphIndicator`. Il transforme les bougies fixed-point en bougies métier,
-exécute `IndicatorGraph`, collecte métriques et événements, puis publie les
-sorties. Les presets de structure mutualisent un détecteur de pivots local si
-aucun nœud pivot explicite n'est présent. Deux sommets ou creux confirmés sont
-comparés avec le tick réel et produisent `pivot.hh`, `pivot.hl`, `pivot.lh` ou
-`pivot.ll` au timestamp de formation du pivot ; la confirmation reste acquise
-uniquement sur la barre courante, sans look-ahead.
-
-Le JSON du studio utilise le schéma `1`. L'import résout chaque `catalogId`
-contre les registres connus et désérialise chaque paramètre avec le type annoncé
-par le catalogue. Le document conserve identifiant, nom, description, nœuds,
-connexions, références, quatre familles de conditions, sorties et affichage. Une
-version inconnue, un composant non enregistré ou une référence orpheline est
-refusé ; ni `eval`, ni réflexion vers un type fourni par le JSON ne sont utilisés.
-
-Le bouton `Save` du studio enregistre durablement le document dans la
-bibliothèque locale `%LocalAppData%/BacktestApp/PriceActionStudio` et le choisit
-comme configuration de démarrage. Les documents sauvegardés apparaissent dans le
-menu `Indicateurs`, où ils peuvent être activés ou supprimés. `Reset` vide le
-studio et retire la sélection de démarrage sans effacer la bibliothèque ; la
-suppression explicite dans le menu efface, elle, le document choisi. Les cinq
-anciennes entrées de sessions statiques ne sont plus exposées dans le catalogue
-historique, les composants Price Action assurant désormais leur configuration.
-Le champ `Indicator name` modifie immédiatement le nom affiché dans la liste
-active. `Save` met à jour l'entrée courante tandis que `Save as new` attribue un
-nouvel identifiant au même graphe : plusieurs combinaisons nommées peuvent donc
-coexister dans la bibliothèque sans que l'enregistrement suivant écrase le
-précédent.
-Le menu `Indicateurs` utilise des lignes sélectionnables sans case visible : un
-fond, un texte et une bordure d'accent indiquent l'état actif selon la charte du
-terminal. Les indicateurs standards et plusieurs combinaisons Price Action
-peuvent être activés ou désactivés sans fermer le menu. Chaque combinaison active
-possède son propre `PriceActionWorkspaceGraph`, donc ses nœuds, son runtime et ses
-adaptateurs ne remplacent pas ceux des autres. La sélection multiple est persistée
-et restaurée
-au démarrage. La croix de la liste active désactive seulement l'indicateur ; la
-poubelle du menu supprime explicitement la sauvegarde Price Action.
-Le `FlyoutPresenter` et sa surface interne utilisent également les ressources du
-terminal : fond élevé, bordure sombre, rayon commun, en-tête avec icône, titres
-de section, séparateurs, scroll borné et état destructif de la poubelle.
-
-Le chemin critique incrémental indexe les connexions entrantes par nœud et les
-configurations par identifiant. Le catalogue UI est construit une seule fois.
-`LocalPivotDetector` conserve exactement sa fenêtre gauche/droite, l'historique
-d'événements du runtime est plafonné et chaque sortie respecte sa limite
-d'affichage. Une correction de données passe par `Reset` puis rejeu du préfixe :
-aucun ancien signal ou objet graphique ne survit à cette reconstruction.
+Voir [le guide du Studio](PRICE_ACTION_STUDIO.md) pour les interactions,
+les unités de temps, la confirmation en replay et les caches. Toute modification
+du solveur doit préserver les cas de référence et le rendu sur une échelle commune.
 
 ## État actuel
 
@@ -430,7 +220,8 @@ de conserver des différences révisables.
   l'ouverture du ticket d'ordre afin de ne pas rogner ses actions, puis restaure
   exactement sa hauteur à la fermeture du ticket.
 - Le bouton Lucide `ChartNoAxesCombined`, placé après Buy/Sell, ouvre le catalogue
-  central `ChartIndicatorCatalog`. Aucun indicateur n'est actif au démarrage :
+  des indicateurs standards et la section Pattern Builder. Les instances de
+  patterns enregistrées sont restaurées. Pour les indicateurs standards,
   les overlays ne sont instanciés qu'au clic et le CVD ne charge aucune donnée
   tant qu'il n'est pas sélectionné. Les indicateurs actifs du graphique sont
   listés sous OHLCV; ceux à panneau sont listés dans leur panneau. Les deux listes
