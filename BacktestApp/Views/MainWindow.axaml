@@ -320,7 +320,6 @@
                   Classes="terminal-icon"
                   Width="30"
                   Height="28"
-                  Click="IndicatorMenuButton_Click"
                   ToolTip.Tip="Add an indicator"
                   AutomationProperties.Name="Open indicator list">
             <lucide:Lucide Icon="ChartNoAxesCombined"
@@ -340,10 +339,6 @@
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
                            StrokeThickness="1.5" />
           </Button>
-          <Button x:Name="PatternIndicatorsButton" Classes="terminal-action" Height="28"
-                  Content="Patterns"
-                  ToolTip.Tip="Indicateurs personnalisés de Pattern Builder"
-                  AutomationProperties.Name="Indicateurs personnalisés de Pattern Builder" />
           <StackPanel x:Name="TimeframeQuickButtons"
                       Orientation="Horizontal" />
         </StackPanel>

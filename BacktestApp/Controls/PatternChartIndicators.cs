@@ -96,6 +96,7 @@ internal sealed class PatternChartIndicators : IDisposable
             Remove(id);
             Error = ex.Message;
         }
+        Changed?.Invoke();
     }
 
     public void Dispose()

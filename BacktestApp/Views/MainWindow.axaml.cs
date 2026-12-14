@@ -137,6 +137,11 @@ namespace BacktestApp.Views
             ChartIndicatorPanel.HeaderPointerPressed += (_, e) =>
                 _chartIndicatorWorkspace.BeginFloatingMove(e);
             ChartActiveIndicators.RemoveRequested += RemoveIndicator;
+            var indicatorMenu = new Flyout();
+            indicatorMenu.FlyoutPresenterClasses.Add("indicator-picker");
+            indicatorMenu.Opening += (_, _) => PopulateIndicatorMenu(indicatorMenu);
+            indicatorMenu.Closed += (_, _) => indicatorMenu.Content = null;
+            IndicatorMenuButton.Flyout = indicatorMenu;
             PanelActiveIndicators.RemoveRequested += RemoveIndicator;
             _chartIndicatorWorkspace.SetAvailable(false);
             _replayPlayback = new ReplayPlaybackController(
@@ -197,7 +202,9 @@ namespace BacktestApp.Views
             ApplyGraphIndicators();
             RefreshRewindButtonState();
             ConfigureChartReplay();
-            ConfigurePatternPicker(new PatternChartIndicators(_chart, _patterns));
+            var patterns = new PatternChartIndicators(_chart, _patterns);
+            patterns.Changed += RefreshActiveIndicatorViews;
+            RefreshActiveIndicatorViews();
             RefreshStrategyResult();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
         }
@@ -208,8 +215,7 @@ namespace BacktestApp.Views
             if (sender is CandleChartControl chart && ReferenceEquals(_chart, chart))
             {
                 _replayPlayback.Pause();
-                PatternIndicatorsButton.Flyout?.Hide();
-                PatternIndicatorsButton.Flyout = null;
+                IndicatorMenuButton.Flyout?.Hide();
                 chart.PatternIndicators?.Dispose();
                 chart.RewindModeChanged -= Chart_RewindModeChanged;
                 chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
@@ -923,40 +929,29 @@ namespace BacktestApp.Views
         }
 
 
-        private void ConfigurePatternPicker(PatternChartIndicators indicators)
+        private void OpenPatternEditor(PatternDocument? document)
         {
-            var flyout = new Flyout();
-            flyout.FlyoutPresenterClasses.Add("indicator-picker");
-            var surface = new Border();
-            surface.Classes.Add("indicator-picker-surface");
-            surface.Child = new PatternIndicatorPicker(_patterns, indicators, document =>
+            IndicatorMenuButton.Flyout?.Hide();
+            var builder = new PriceActionPatternBuilderCanvas
             {
-                flyout.Hide();
-                var builder = new PriceActionPatternBuilderCanvas
-                {
-                    PatternStorage = _patterns, MarketChart = () => _chart
-                };
-                var editor = new Window
-                {
-                    Title = "Pattern Builder", Width = 1100, Height = 760,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = builder
-                };
-                if (document != null) editor.Opened += (_, _) => builder.OpenDefinition(document);
-                _ = editor.ShowDialog(this);
-            });
-            flyout.Content = surface;
-            PatternIndicatorsButton.Flyout = flyout;
+                PatternStorage = _patterns, MarketChart = () => _chart
+            };
+            var editor = new Window
+            {
+                Title = "Pattern Builder", Width = 1100, Height = 760,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = builder
+            };
+            if (document != null) editor.Opened += (_, _) => builder.OpenDefinition(document);
+            _ = editor.ShowDialog(this);
         }
 
-        private void IndicatorMenuButton_Click(object? sender, RoutedEventArgs e)
+        private void PopulateIndicatorMenu(Flyout flyout)
         {
             var items = new StackPanel
             {
                 Spacing = 2,
                 MinWidth = 250
             };
-            var flyout = new Flyout();
-            flyout.FlyoutPresenterClasses.Add("indicator-picker");
             var header = new StackPanel
             {
                 Orientation = Avalonia.Layout.Orientation.Horizontal,
@@ -1002,6 +997,14 @@ namespace BacktestApp.Views
                     }
                 };
                 items.Children.Add(toggle);
+            }
+
+            if (_chart?.PatternIndicators is { } patterns)
+            {
+                var separator = new Border();
+                separator.Classes.Add("indicator-picker-separator");
+                items.Children.Add(separator);
+                items.Children.Add(new PatternIndicatorPicker(_patterns, patterns, OpenPatternEditor));
             }
 
             IReadOnlyList<SavedPriceActionWorkspace> savedWorkspaces =
@@ -1091,7 +1094,6 @@ namespace BacktestApp.Views
             };
             surface.Classes.Add("indicator-picker-surface");
             flyout.Content = surface;
-            flyout.ShowAt(IndicatorMenuButton);
         }
 
 
@@ -1159,6 +1161,12 @@ namespace BacktestApp.Views
 
         private void RemoveIndicator(string key)
         {
+            if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
+                Guid.TryParse(key.AsSpan("pattern:".Length), out var patternId))
+            {
+                _chart?.PatternIndicators?.Remove(patternId);
+                return;
+            }
             if (string.Equals(key, "price-action-draft", StringComparison.Ordinal))
             {
                 _activePriceActionWorkspaceId = null;
@@ -1295,6 +1303,14 @@ namespace BacktestApp.Views
             chartItems = chartItems.Concat(_activeSavedPriceActionGraphs.Values
                 .OrderBy(graph => graph.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(graph => (PriceActionIndicatorKey(graph.Id), graph.Name)));
+            if (_chart?.RectangleSession is { } session && _chart.PatternIndicators is { } patterns)
+            {
+                chartItems = chartItems.Concat(session.Patterns
+                    .Where(pair => patterns.Instances.ContainsKey(pair.Key))
+                    .OrderBy(pair => pair.Value.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(pair => ($"pattern:{pair.Key}", patterns.Instances[pair.Key].Visible
+                        ? pair.Value.Name : $"{pair.Value.Name} (masqué)")));
+            }
             ChartActiveIndicators.SetItems(chartItems);
             PanelActiveIndicators.SetItems(ChartIndicatorCatalog.Definitions
                 .Where(definition =>

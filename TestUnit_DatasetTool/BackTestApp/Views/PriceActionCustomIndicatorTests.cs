@@ -56,7 +56,9 @@ public sealed class PriceActionCustomIndicatorTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
             var chart = window.AttachedChart!;
-            var button = window.FindControl<Button>("PatternIndicatorsButton")!;
+            var button = window.FindControl<Button>("IndicatorMenuButton")!;
+            Assert.Null(window.FindControl<Button>("PatternIndicatorsButton"));
+            var active = window.FindControl<ActiveIndicatorListControl>("ChartActiveIndicators")!;
             var point = button.TranslatePoint(new Point(8, 8), window)!.Value;
             window.MouseMove(point, RawInputModifiers.None);
             window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
@@ -64,10 +66,29 @@ public sealed class PriceActionCustomIndicatorTests
             Dispatcher.UIThread.RunJobs();
             var menu = Assert.IsType<Flyout>(button.Flyout);
             Assert.True(menu.IsOpen);
-            var picker = Assert.IsType<PatternIndicatorPicker>(Assert.IsType<Border>(menu.Content).Child);
+            PatternIndicatorPicker Section() => Assert.Single(Assert.IsType<Border>(menu.Content)
+                .GetLogicalDescendants().OfType<PatternIndicatorPicker>());
+            var picker = Section();
+            Assert.Contains(Assert.IsType<Border>(menu.Content).GetLogicalDescendants().OfType<ToggleButton>(),
+                toggle => Equals(toggle.Content, "FVG"));
             Grid[] Rows() => picker.GetLogicalDescendants().OfType<Grid>().Where(row => row.Tag is Guid).ToArray();
             void Press(Guid id, string label) => Click(Rows().Single(row => Equals(row.Tag, id))
-                .Children.OfType<Button>().Single(b => Equals(b.Content, label)));
+                .Children.OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == label));
+            void Toggle(Guid key, bool selected)
+            {
+                ToggleButton Choice() => Rows().Single(row => Equals(row.Tag, key))
+                    .Children.OfType<ToggleButton>().Single();
+                var toggle = Choice();
+                Assert.Equal(!selected, toggle.IsChecked);
+                toggle.BringIntoView();
+                Dispatcher.UIThread.RunJobs();
+                var location = toggle.TranslatePoint(new Point(14, 14), window)!.Value;
+                window.MouseMove(location, RawInputModifiers.None);
+                window.MouseDown(location, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(location, MouseButton.Left, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(selected, Choice().IsChecked);
+            }
             Assert.Empty(Rows());
             draft.Save(store);
             other.Save(store);
@@ -77,19 +98,22 @@ public sealed class PriceActionCustomIndicatorTests
             Dispatcher.UIThread.RunJobs();
             var id = draft.Sequence.Id;
             Assert.Equal(id, Assert.Single(Rows()).Tag);
-            Press(id, "Ajouter");
+            Toggle(id, true);
             search.Text = "";
             Dispatcher.UIThread.RunJobs();
-            Press(other.Sequence.Id, "Ajouter");
+            Toggle(other.Sequence.Id, true);
+            Assert.Equal(["Résistance", "Support"], active.Test_ItemNames);
             Assert.Equal(2, chart.PatternIndicators!.Instances.Count);
             var runtime = chart.RectangleSession!.Patterns[id];
             Assert.Equal(12, runtime.Metrics.Detections);
             Assert.Equal(12, runtime.Layers.Values.Single().Items.Count);
             Press(id, "Masquer");
+            Assert.Contains("Support (masqué)", active.Test_ItemNames);
             Assert.False(chart.PatternIndicators.Instances[id].Visible);
             Press(id, "Afficher");
             Assert.True(chart.PatternIndicators.Instances[id].Visible);
-            Press(other.Sequence.Id, "Retirer");
+            Toggle(other.Sequence.Id, false);
+            Assert.Equal("Support", Assert.Single(active.Test_ItemNames));
             Assert.Single(chart.PatternIndicators.Instances);
             Assert.Equal(2, store.Catalog(out int invalid).Count);
             Assert.Equal(1, invalid);
@@ -102,6 +126,7 @@ public sealed class PriceActionCustomIndicatorTests
             Assert.Equal("Support", runtime.Name);
             Click(builder.FindControl<Button>("SavePatternButton")!);
             Assert.Equal("Pivot", runtime.Name);
+            Assert.Equal("Pivot", Assert.Single(active.Test_ItemNames));
             Assert.Equal(12, runtime.Metrics.Detections);
             editor.Close();
             window.Close();
@@ -111,11 +136,11 @@ public sealed class PriceActionCustomIndicatorTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("Pivot", window.AttachedChart!.RectangleSession!.Patterns[id].Name);
             Assert.Empty(window.Test_ActiveIndicatorKeys);
-            button = window.FindControl<Button>("PatternIndicatorsButton")!;
+            button = window.FindControl<Button>("IndicatorMenuButton")!;
             menu = Assert.IsType<Flyout>(button.Flyout);
             menu.ShowAt(button);
             Dispatcher.UIThread.RunJobs();
-            picker = Assert.IsType<PatternIndicatorPicker>(Assert.IsType<Border>(menu.Content).Child);
+            picker = Section();
             Click(picker.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, "Créer…")));
             editor = window.OwnedWindows.Single(w => w.Content is PriceActionPatternBuilderCanvas);
             builder = Assert.IsType<PriceActionPatternBuilderCanvas>(editor.Content);
@@ -128,9 +153,16 @@ public sealed class PriceActionCustomIndicatorTests
             editor.Close();
             menu.ShowAt(button);
             Dispatcher.UIThread.RunJobs();
+            picker = Section();
             Assert.Equal(3, Rows().Length);
-            Press(builder.Sequence.Id, "Ajouter");
+            Toggle(builder.Sequence.Id, true);
             Assert.Equal(2, window.AttachedChart.PatternIndicators!.Instances.Count);
+            menu.Hide();
+            active = window.FindControl<ActiveIndicatorListControl>("ChartActiveIndicators")!;
+            Click(active.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Tag, $"pattern:{id}")));
+            Assert.Equal("Ouverture", Assert.Single(active.Test_ItemNames));
+            Assert.False(window.AttachedChart.PatternIndicators.Instances.ContainsKey(id));
+            Assert.Equal("Pivot", store.LoadIndicator(id).Name);
         }
         finally
         {

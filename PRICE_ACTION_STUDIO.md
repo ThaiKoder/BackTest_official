@@ -260,8 +260,8 @@ et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendan
 
 Dans **Pattern Builder → Rectangles et lignes**, valider chaque dessin avec **Ajouter**
 ou **Appliquer**, nommer le pattern et cliquer sur **Enregistrer**.
-Dans la barre du graphique, ouvrir **Patterns**, rechercher le nom et choisir
-**Ajouter**. Dans l’éditeur, **Graphique principal… → Afficher / actualiser**
+Dans la barre du graphique, ouvrir **Indicateurs** à gauche de Price Action Studio
+et cliquer sur le nom dans **Pattern Builder**. Dans l’éditeur, **Graphique principal… → Afficher / actualiser**
 reste disponible. Les deux commandes pilotent la même instance. Enregistrer
 actualise les graphiques qui utilisent déjà cette définition.
 
@@ -408,15 +408,17 @@ de tous les graphiques associés. Un retrait seul conserve la définition.
 
 | Frontière | Fonctionnement observé et décisions |
 |---|---|
-| Ancien système | Dans `MainWindow`, `IndicatorMenuButton_Click` construit un menu de cases à cocher, sans recherche, à partir de `ChartIndicatorCatalog` et des espaces Visual Graph. Les clés actives commandent les fabriques, le panneau ou `SetGraphIndicators`. L’adaptateur `PriceActionGraphIndicatorAdapter` et le registre du graphe sont propres à ce parcours. Les sélections des espaces sont relues au démarrage par `PriceActionWorkspacePersistence`. Décocher retire du graphique, la corbeille supprime la sauvegarde. |
-| Composants communs | Le panneau Avalonia, le style du menu, les projections prix/temps, les OHLC, les limites du replay et le découpage du tracé sont réutilisables. `ActiveIndicatorListControl` présente des noms et des clés avec retrait. Son branchement dans la fenêtre est spécifique aux anciennes clés. |
+| Ancien système | Les choix de `ChartIndicatorCatalog` et des espaces Visual Graph conservent leurs fabriques, leur panneau ou `SetGraphIndicators`. L’adaptateur `PriceActionGraphIndicatorAdapter` et le registre du graphe sont propres à ce parcours. Les sélections des espaces sont relues au démarrage par `PriceActionWorkspacePersistence`. Décocher retire du graphique, la corbeille supprime la sauvegarde Visual Graph. |
+| Composants communs | Dans `MainWindow`, `PopulateIndicatorMenu` réunit les sources dans un menu Avalonia. `ActiveIndicatorListControl` présente les noms et transmet les demandes de retrait. Les clés préfixées par `pattern:` sont dirigées vers `PatternChartIndicators`. Les projections, OHLC, limites du replay et le découpage du tracé restent communs. |
 | Définitions | `PatternDocument` reste la source unique des règles, presets et dessins. `PatternDefinitionStore` lit le fichier Patterns existant, conserve les catégories et ignore les anciens champs d’activation. Le nom de fichier et la clé JSON `workspaces` assurent la compatibilité des données. Aucune fabrique ni activation au démarrage dans ce stockage. |
 | Exécution existante | `CandleChartControl.Rectangles` alimente `PatternRectangleSession` en clôtures contiguës et exclut la bougie en formation. `PatternRectangleRuntime` réutilise `PatternPreviewEvaluator`, les résultats de détection et les couches par dessin. Une correction de série ou un saut hors tampon peut imposer une reprise. Le rendu projette les occurrences visibles entre grille et bougies. |
 
-**Sélecteur.** Le bouton **Patterns** de la barre du graphique ouvre une liste
-filtrable par nom, avec les instances actives en premier. **Créer…** et
-**Modifier** ouvrent le même canevas Pattern Builder dans une fenêtre dédiée.
-**Ajouter** garde le sélecteur ouvert pour superposer plusieurs indicateurs.
+**Sélecteur.** Dans **Indicateurs**, la section **Pattern Builder** permet de
+filtrer les patterns par nom. Cliquer sur un nom active le pattern et met son
+nom en surbrillance. Cliquer à nouveau ou utiliser la croix dans la liste des
+indicateurs actifs du graphique retire cette instance. Le menu reste ouvert
+pour sélectionner plusieurs noms. L’œil masque ou réaffiche le tracé.
+**Créer…** et le crayon ouvrent le canevas Pattern Builder.
 Les définitions valides avec rectangle sont proposées, y compris les documents
 mixtes. Les lignes seules restent accessibles par le menu de l’éditeur. Une
 ligne seule déjà active peut être gérée dans le sélecteur du graphique concerné.
@@ -428,7 +430,7 @@ liste déjà chargée et l’ajout relit le document sauvegardé.
 partage les OHLC clôturés entre ses indicateurs. Les résultats entre graphiques
 restent indépendants car la source, la fenêtre chargée, l’unité et la limite du
 replay peuvent différer. **Masquer** suspend le rendu en gardant les calculs à
-jour. **Afficher** reprend le tracé. **Retirer** libère les couches et caches
+jour. **Afficher** reprend le tracé. Le retrait libère les couches et caches
 propres à l’instance. Les styles encore utilisés sont conservés. Une sauvegarde
 actualise les seules instances concernées. Nom et style conservent les détections,
 les changements de géométrie ou de suivi reconstruisent les couches concernées,

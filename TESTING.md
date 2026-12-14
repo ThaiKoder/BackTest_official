@@ -155,8 +155,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `CategoriesSurviveRenameReloadAndCopyWithoutChangingPatternDefinitions`
   parcourt les commandes de classement de **Patterns…**, le renommage, les
   noms invalides, le tri, la duplication, le retrait et la relecture du fichier.
-- §27.19 — `PriceActionCustomIndicatorTests` couvre le sélecteur de la fenêtre
-  principale, la recherche, la création du catalogue, les brouillons, les entrées
+- §27.19 — `PriceActionCustomIndicatorTests` couvre le menu commun **Indicateurs**,
+  la sélection et la désélection par nom, le retrait par la croix sur le graphique,
+  la recherche, la création du catalogue, les brouillons, les entrées
   invalides, les changements sauvegardés et la réouverture (cas 1–7, 13, 17–18).
   Deux graphiques avec des limites de replay distinctes vérifient les clôtures,
   les occurrences, le masquage, le retrait, les couches conservées, les changements

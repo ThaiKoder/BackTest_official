@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Automation;
 using Avalonia.Media;
 using BacktestApp.Controls;
+using LucideAvalonia;
+using LucideAvalonia.Enum;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +14,7 @@ namespace BacktestApp.Views;
 
 internal sealed class PatternIndicatorPicker : StackPanel
 {
-    private readonly TextBox _search = new() { Watermark = "Rechercher un indicateur…" };
+    private readonly TextBox _search = new() { Watermark = "Rechercher un pattern…" };
     private readonly StackPanel _rows = new() { Spacing = 4 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly PatternDefinitionStore _store;
@@ -26,18 +29,18 @@ internal sealed class PatternIndicatorPicker : StackPanel
         _store = store;
         _chart = chart;
         _edit = edit;
-        Width = 390;
-        Spacing = 7;
+        Width = 304;
+        Spacing = 4;
         var header = new Grid { ColumnDefinitions = new("*,Auto") };
-        var title = new TextBlock { Text = "INDICATEURS · PATTERN BUILDER",
+        var title = new TextBlock { Text = "PATTERN BUILDER", Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-        title.Classes.Add("indicator-picker-title");
+        title.Classes.Add("indicator-picker-section");
         header.Children.Add(title);
         header.Children.Add(Command("Créer…", 1, () => _edit(null)));
         Children.Add(header);
         Children.Add(_search);
-        Children.Add(new ScrollViewer { MaxHeight = 340, Content = _rows,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        Children.Add(_rows);
+        _status.Classes.Add("indicator-picker-section");
         Children.Add(_status);
         _search.TextChanged += (_, _) => RenderRows();
         AttachedToVisualTree += (_, _) =>
@@ -53,9 +56,20 @@ internal sealed class PatternIndicatorPicker : StackPanel
         };
     }
 
-    private Button Command(string text, int column, Action action)
+    private Button Command(string text, int column, Action action, LucideIconNames? icon = null)
     {
         var button = new Button { Content = text, MinHeight = 28, Padding = new Thickness(7, 3) };
+        if (icon.HasValue)
+        {
+            button.Content = new Lucide
+            {
+                Icon = icon.Value, Width = 14, Height = 14, StrokeThickness = 1.5,
+                StrokeBrush = new SolidColorBrush(ChartPalette.Text)
+            };
+            button.Classes.Add("terminal-icon");
+            AutomationProperties.SetName(button, text);
+            ToolTip.SetTip(button, text);
+        }
         Grid.SetColumn(button, column);
         button.Click += (_, _) =>
         {
@@ -84,27 +98,37 @@ internal sealed class PatternIndicatorPicker : StackPanel
     {
         _rows.Children.Clear();
         var query = _search.Text?.Trim() ?? "";
-        foreach (var (id, name) in _catalog.Where(item => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                     .OrderByDescending(item => _chart.Instances.ContainsKey(item.Id)))
+        foreach (var (id, name) in _catalog.Where(item => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
         {
-            var row = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto"), ColumnSpacing = 4, Tag = id };
-            var label = new TextBlock { Text = name, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis };
-            ToolTip.SetTip(label, name);
-            row.Children.Add(label);
-            if (_chart.Instances.TryGetValue(id, out var item))
+            var row = new Grid { ColumnDefinitions = new("*,Auto,Auto"), Tag = id };
+            var active = _chart.Instances.TryGetValue(id, out var item);
+            var toggle = new ToggleButton
             {
-                label.FontWeight = FontWeight.SemiBold;
-                row.Children.Add(Command(item.Visible ? "Masquer" : "Afficher", 1,
-                    () => _chart.SetVisible(id, !item.Visible)));
-                row.Children.Add(Command("Retirer", 3, () =>
+                Content = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis },
+                IsChecked = active,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+            };
+            AutomationProperties.SetName(toggle, name);
+            toggle.Classes.Add("indicator-choice");
+            ToolTip.SetTip(toggle, name);
+            toggle.Click += (_, _) =>
+            {
+                try
                 {
-                    _chart.Remove(id);
-                    Reload();
-                }));
-            }
-            else row.Children.Add(Command("Ajouter", 1, () => _chart.Add(id)));
-            row.Children.Add(Command("Modifier", 2, () => _edit(_store.LoadIndicator(id))));
+                    if (toggle.IsChecked == true) _chart.Add(id);
+                    else _chart.Remove(id);
+                }
+                catch (Exception ex) when (PatternDefinitionStore.IsDefinitionError(ex))
+                {
+                    toggle.IsChecked = _chart.Instances.ContainsKey(id);
+                    _status.Text = ex.Message;
+                }
+            };
+            row.Children.Add(toggle);
+            if (item != null)
+                row.Children.Add(Command(item.Visible ? "Masquer" : "Afficher", 1,
+                    () => _chart.SetVisible(id, !item.Visible), item.Visible ? LucideIconNames.Eye : LucideIconNames.EyeOff));
+            row.Children.Add(Command("Modifier", 2, () => _edit(_store.LoadIndicator(id)), LucideIconNames.Pencil));
             _rows.Children.Add(row);
         }
         _status.Text = _chart.Error ?? (_rows.Children.Count == 0
