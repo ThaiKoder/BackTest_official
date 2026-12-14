@@ -320,10 +320,16 @@ l’historique contigu, des occurrences et des changements d’état conservés.
 #### Phase 4 — lignes horizontales (§§11, 12.2, 13.1, 14 et 15)
 
 Ouvrir **Rectangles et lignes** puis **+ Nouvelle ligne horizontale**.
-Avec la largeur **Deux bornes**, choisir **Choisir les deux points**.
+Cliquer directement sur un point doré de la bougie (High, Low ou bord du
+corps). Le panneau affiche la bougie et permet de départager les caractéristiques
+superposées. **Ancrer A** ou **Ancrer B** fixe la borne correspondante et le
+prix commun. Seules les bornes libres sont proposées selon la largeur.
+**Prix seul** conserve les deux coordonnées temporelles.
+
+Avec la largeur **Deux bornes**, on peut aussi utiliser **Choisir les deux points**.
 Cliquer sur une caractéristique de la bougie A pour fixer le prix et la
 position gauche, puis sur la bougie B pour déterminer la droite. Le second
-clic conserve le prix de A. Les boutons **A · Gauche**, **B · Droite** et
+clic conserve le prix de A. Les boutons **X de A**, **X de B** et
 **Prix** permettent ensuite de modifier ces trois valeurs indépendamment.
 Le prix peut aussi provenir d’une expression conditionnelle.
 

@@ -178,6 +178,17 @@ internal sealed class PriceActionCandleSequenceControl : Control
             scale.PriceToY(price, PlotTop, PlotHeight));
     }
 
+    private bool _showAnchors;
+    private CandleZoneSelection? _anchor;
+
+    internal void ShowAnchorTargets(bool visible, CandleZoneSelection? anchor)
+    {
+        if (_showAnchors == visible && _anchor == anchor) return;
+        _showAnchors = visible;
+        _anchor = anchor;
+        InvalidateVisual();
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -227,7 +238,24 @@ internal sealed class PriceActionCandleSequenceControl : Control
             context.DrawRectangle(brush, normalPen, geometry.Body);
         }
 
-        if (_hovered is { } hovered && hovered.Geometry.Candle.Id == geometry.Candle.Id)
+        if (_showAnchors)
+        {
+            void Target(CandleInteractionZone zone, double y)
+            {
+                bool selected = _anchor?.CandleId == geometry.Candle.Id &&
+                    _anchor.EquivalentCandidates.Contains(geometry.Candle.Resolve(zone));
+                bool hot = _hovered?.Geometry == geometry && _hovered.Zone == zone;
+                double radius = selected ? 5 : hot ? 4 : 3;
+                context.DrawEllipse(selected ? Brushes.Gold : hot ? Brushes.White : Brushes.MidnightBlue,
+                    new Pen(selected ? Brushes.MidnightBlue : Brushes.Gold, 1.5),
+                    new Point(geometry.CenterX, y), radius, radius);
+            }
+            Target(CandleInteractionZone.High, geometry.HighY);
+            Target(CandleInteractionZone.Low, geometry.LowY);
+            Target(CandleInteractionZone.BodyTop, geometry.BodyTopY);
+            Target(CandleInteractionZone.BodyBottom, geometry.BodyBottomY);
+        }
+        else if (_hovered is { } hovered && hovered.Geometry.Candle.Id == geometry.Candle.Id)
         {
             if (hovered.Zone is CandleInteractionZone.High or CandleInteractionZone.Low)
             {

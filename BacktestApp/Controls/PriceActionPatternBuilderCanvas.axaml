@@ -82,6 +82,17 @@
               <Button Grid.Column="1" Content="Fermer" Click="CloseRectangles_Click"/>
             </Grid>
             <ComboBox x:Name="RectangleList" HorizontalAlignment="Stretch"/>
+            <StackPanel x:Name="AnchorChoice" IsVisible="False" Spacing="4">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <TextBlock x:Name="AnchorReference" VerticalAlignment="Center" Foreground="Gold"/>
+                <ComboBox x:Name="AnchorField" Grid.Column="1" HorizontalAlignment="Stretch"/>
+              </Grid>
+              <WrapPanel>
+                <Button x:Name="AnchorA" Content="Ancrer A" Click="AnchorChoice_Click" Margin="0,0,4,0"/>
+                <Button x:Name="AnchorB" Content="Ancrer B" Click="AnchorChoice_Click" Margin="0,0,4,0"/>
+                <Button x:Name="AnchorPrice" Content="Prix seul" Click="AnchorChoice_Click"/>
+              </WrapPanel>
+            </StackPanel>
             <Button Content="Graphique principal…" x:Name="MarketRectanglesButton"
                     Click="MarketRectangles_Click" HorizontalAlignment="Stretch" />
           </StackPanel>
@@ -91,8 +102,8 @@
             <ComboBox x:Name="AnchorMode" HorizontalAlignment="Stretch"/>
             <Button Content="Choisir les deux points" x:Name="PickAnchors" Click="PickAnchors_Click"/>
             <WrapPanel x:Name="LineAnchors" IsVisible="False">
-              <Button Content="A · Gauche" x:Name="PickLineLeft" Click="PickLinePoint_Click" Margin="0,0,5,0"/>
-              <Button Content="B · Droite" x:Name="PickLineRight" Click="PickLinePoint_Click" Margin="0,0,5,0"/>
+              <Button Content="X de A" x:Name="PickLineLeft" Click="PickLinePoint_Click" Margin="0,0,5,0"/>
+              <Button Content="X de B" x:Name="PickLineRight" Click="PickLinePoint_Click" Margin="0,0,5,0"/>
               <Button Content="Prix" x:Name="PickLinePrice" Click="PickLinePoint_Click"/>
             </WrapPanel>
             <TextBlock Text="Largeur initiale" FontWeight="SemiBold"/>

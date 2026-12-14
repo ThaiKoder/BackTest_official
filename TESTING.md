@@ -124,6 +124,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   même date, modifient une bougie future et vérifient les erreurs, l’annulation,
   la limite du replay et les filtres de la fenêtre d’historique.
 - §58 et phase 4 — `PriceActionHorizontalLineTests` vérifie les clics A et B,
+  la sélection directe sur les deux bords du corps, le changement de prix seul,
+  le rappel du premier ancrage pendant le choix du second,
   le niveau commun, les huit modes de largeur, les dates, les expressions,
   la sauvegarde mixte, le retour arrière, le changement de couleur et l’arrêt
   à la clôture. Les mesures sur 100, 1 000 et 10 000 lignes incluent les

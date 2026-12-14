@@ -26,6 +26,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private const int NewDrawingChoices = 2;
     private int SelectedRectangle => RectangleList.SelectedIndex - NewDrawingChoices;
     private Button? _singlePoint;
+    private CandleZoneSelection? _pendingAnchor;
+    private CandleZoneSelection? _firstAnchor;
 
     private void InitializeRectangles()
     {
@@ -126,6 +128,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void UpdateRectanglePreview()
     {
+        _pendingAnchor = null;
+        _pickStep = 0;
         _geometry.Clear();
         if (!RectanglePanel.IsVisible)
         {
@@ -162,6 +166,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void LoadRectangle()
     {
+        _pendingAnchor = null;
         _loadingRectangle = true;
         if (!_rectangles.Any(r => r.Id == _draftId)) _geometry.Remove(_draftId);
         _pickStep = 0;
@@ -200,24 +205,48 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         DrawRectangles();
     }
 
+    private void AnchorChoice_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_pendingAnchor is not { } point || AnchorField.SelectedItem is not CandleCharacteristic field) return;
+        _pendingAnchor = null;
+        _loadingRectangle = true;
+        SetLineAnchor(point.BarsAgo, field, sender == AnchorPrice ? null : sender == AnchorA, true);
+        _loadingRectangle = false;
+        DrawRectangles();
+    }
+
+    private void SetLineAnchor(int barsAgo, CandleCharacteristic field, bool? left, bool setPrice)
+    {
+        if (left is bool useLeft)
+            SetPosition(useLeft ? LeftUnit : RightUnit, useLeft ? LeftBar : RightBar, null, -barsAgo);
+        if (!setPrice) return;
+        _options = _options with { Top = null };
+        TopCandle.SelectedIndex = barsAgo;
+        TopField.SelectedItem = field;
+        GeometryControls();
+    }
+
     private bool PickRectangleAnchor(CandleZoneSelection point)
     {
-        if (_pickStep == 0) return false;
+        if (_pickStep == 0)
+        {
+            if (!RectanglePanel.IsVisible || !_options.IsLine) return false;
+            _pendingAnchor = point;
+            AnchorReference.Text = point.CandleReference;
+            AnchorField.ItemsSource = point.EquivalentCandidates;
+            AnchorField.SelectedItem = point.SelectedCharacteristic;
+            DrawRectangles();
+            return true;
+        }
         _loadingRectangle = true;
         bool first = _pickStep == 1;
+        if (first) _firstAnchor = point;
         if (_options.IsLine)
         {
             bool priceOnly = _singlePoint == PickLinePrice;
             bool left = _singlePoint == null ? first : _singlePoint == PickLineLeft;
-            if (!priceOnly)
-                SetPosition(left ? LeftUnit : RightUnit, left ? LeftBar : RightBar, null, -point.BarsAgo);
-            if (priceOnly || (_singlePoint == null && first))
-            {
-                _options = _options with { Top = null };
-                TopCandle.SelectedIndex = point.BarsAgo;
-                TopField.SelectedItem = point.SelectedCharacteristic;
-                GeometryControls();
-            }
+            SetLineAnchor(point.BarsAgo, point.SelectedCharacteristic, priceOnly ? null : left,
+                priceOnly || (_singlePoint == null && first));
             _pickStep = _singlePoint == null && first ? 2 : 0;
             _loadingRectangle = false;
             DrawRectangles();
@@ -306,6 +335,13 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private void DrawRectangles()
     {
         if (_loadingRectangle) return;
+        if (_pickStep != 2) _firstAnchor = null;
+        if (_pickStep != 0 || !RectanglePanel.IsVisible) _pendingAnchor = null;
+        AnchorChoice.IsVisible = _pendingAnchor != null;
+        AnchorA.IsVisible = _options.UsesLeft;
+        AnchorB.IsVisible = _options.UsesRight;
+        CurrentCandle.ShowAnchorTargets(RectanglePanel.IsVisible && (_options.IsLine || _pickStep != 0),
+            _pendingAnchor ?? _firstAnchor);
         _rectangleLayer?.Children.Clear();
         if (_rectangles.IsEmpty && !RectanglePanel.IsVisible && _rectangleLayer != null)
         {
@@ -335,7 +371,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             RectangleHint.Text = _pickStep == 1 ? "Cliquez sur le premier point." : "Cliquez sur le second point.";
             if (_options.IsLine)
                 RectangleHint.Text = _singlePoint != null ? $"Cliquez sur une bougie pour « {_singlePoint.Content} »." :
-                    _pickStep == 1 ? "A · Choisissez la gauche et le prix." : "B · Choisissez la droite.";
+                    _pickStep == 1 ? "A · Choisissez la gauche et le prix." :
+                    $"A · {_firstAnchor?.MarketReference} — Choisissez B à droite.";
             return;
         }
         try

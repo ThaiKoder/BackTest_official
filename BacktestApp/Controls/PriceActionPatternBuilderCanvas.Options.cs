@@ -108,8 +108,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         PickLineRight.IsEnabled = _options.UsesRight;
         PickAnchors.IsVisible = !line || _options.Width == WidthMode.Bounds;
         AnchorInstructions.Text = !line ? "Points à sélectionner sur les bougies" :
-            _options.Width == WidthMode.Bounds ? "A fixe le prix et la gauche. B fixe la droite au même prix." :
-            "Choisissez le prix et la borne de départ. La largeur détermine l’autre borne.";
+            "Cliquez sur un point doré pour choisir l’ancrage ou le prix seul. " +
+            (_options.Width == WidthMode.Bounds ? "En deux clics, A fixe le prix et B garde ce prix." :
+            "La largeur détermine l’autre borne.");
         HeightModeBox.IsVisible = HeightLabel.IsVisible = !line;
         TopCaption.Text = line ? "Prix commun à A et B" : "Niveau supérieur";
         LeftPosition.IsVisible = _options.UsesLeft;
