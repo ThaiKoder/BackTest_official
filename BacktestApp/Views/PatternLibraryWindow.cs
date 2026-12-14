@@ -12,14 +12,16 @@ namespace BacktestApp.Views;
 
 internal sealed class PatternLibraryWindow : Window
 {
-    private readonly PriceActionWorkspacePersistence _storage;
+    private readonly PatternDefinitionStore _storage;
     private readonly PatternDocument _current;
     private readonly bool _dirty;
+    internal Func<Guid, bool>? IsPatternActive { get; init; }
+    internal Action<Guid>? RemoveActive { get; init; }
     private readonly ListBox _list = new();
     private readonly WrapPanel _actions = new();
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap };
-    private SavedPriceActionWorkspace[] _entries = [];
-    private SavedPriceActionWorkspace[] _all = [];
+    private SavedPatternDefinition[] _entries = [];
+    private SavedPatternDefinition[] _all = [];
     private Dictionary<string, List<Guid>> _categories = [];
     private readonly ComboBox _filter = new() { MinWidth = 180 };
     private readonly ComboBox _target = new() { MinWidth = 180 };
@@ -30,7 +32,7 @@ internal sealed class PatternLibraryWindow : Window
 
     internal bool CurrentDeleted { get; private set; }
 
-    internal PatternLibraryWindow(PriceActionWorkspacePersistence storage, PatternDocument current, bool dirty)
+    internal PatternLibraryWindow(PatternDefinitionStore storage, PatternDocument current, bool dirty)
     {
         _storage = storage;
         _current = current;
@@ -198,9 +200,15 @@ internal sealed class PatternLibraryWindow : Window
             Add("Supprimer", () =>
             {
                 var entry = Selected();
-                Confirm($"Supprimer définitivement « {entry.Name} » ?", () =>
+                bool active = IsPatternActive?.Invoke(entry.Id) == true;
+                Confirm($"Supprimer définitivement « {entry.Name} » ?" +
+                    (active ? " Ses dessins seront aussi retirés du graphique principal." : ""), () =>
                 {
-                    if (_storage.Delete(entry.Id) && entry.Id == _current.Sequence.Id) CurrentDeleted = true;
+                    if (_storage.Delete(entry.Id))
+                    {
+                        if (active) RemoveActive?.Invoke(entry.Id);
+                        if (entry.Id == _current.Sequence.Id) CurrentDeleted = true;
+                    }
                     Refresh();
                 });
             });
@@ -208,7 +216,7 @@ internal sealed class PatternLibraryWindow : Window
         Add("Fermer", Close);
     }
 
-    private SavedPriceActionWorkspace Selected() => _list.SelectedIndex >= 0
+    private SavedPatternDefinition Selected() => _list.SelectedIndex >= 0
         ? _entries[_list.SelectedIndex] : throw new InvalidOperationException("Sélectionnez un pattern.");
 
     private void Switch(Func<PatternDocument> next)

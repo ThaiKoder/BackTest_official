@@ -259,8 +259,9 @@ et les mesures de charge relèvent de la phase 3. Visual Graph reste indépendan
 #### Phase 3 — rectangles sur le graphique principal (§4, §§16–18, 23)
 
 Dans **Pattern Builder → Rectangles et lignes**, valider chaque dessin avec **Ajouter**
-ou **Appliquer**, puis ouvrir **Graphique principal…** et choisir **Afficher /
-actualiser les dessins appliqués**. Refaire cette opération pour publier
+ou **Appliquer**, nommer le pattern et cliquer sur **Enregistrer**.
+Ouvrir **Graphique principal…** et choisir **Afficher / actualiser « nom » (enregistré)**.
+Refaire cette opération après chaque sauvegarde pour publier
 une modification sur le graphique local. Charger et activer d’autres patterns
 pour les superposer. Le même menu permet de retirer chaque pattern actif.
 L’activation reste locale à la session du graphique. L’enregistrement du
@@ -395,6 +396,39 @@ référence rompue bloque le chargement et laisse la surface actuelle intacte.
 des paramètres, des conditions et de la bibliothèque de presets (une étape par
 ouverture modifiée). L'historique reste en mémoire et se vide au changement de
 pattern. Il ne couvre ni les opérations sur disque ni la navigation.
+
+### §27 — Indicateurs autonomes, phases 1 et 2
+
+**Parcours actuel.** Un nouveau document est un brouillon. **Ajouter** ou
+**Appliquer** intègre le dessin au document de travail. **Enregistrer** conserve
+le document sous son identifiant de séquence. Un pattern sans dessin reste
+chargeable dans **Patterns…**. Le menu du graphique exige un document enregistré,
+valide et doté d’un dessin. Il relit le fichier même si une modification est
+en cours. L’évaluation ponctuelle et l’historique restent des outils d’essai.
+La suppression d’un pattern actif demande confirmation et retire ses dessins
+du graphique relié à l’éditeur. Un retrait seul conserve la définition.
+
+| Frontière | Fonctionnement observé et décisions |
+|---|---|
+| Ancien système | Dans `MainWindow`, `IndicatorMenuButton_Click` construit un menu de cases à cocher, sans recherche, à partir de `ChartIndicatorCatalog` et des espaces Visual Graph. Les clés actives commandent les fabriques, le panneau ou `SetGraphIndicators`. L’adaptateur `PriceActionGraphIndicatorAdapter` et le registre du graphe sont propres à ce parcours. Les sélections des espaces sont relues au démarrage par `PriceActionWorkspacePersistence`. Décocher retire du graphique, la corbeille supprime la sauvegarde. |
+| Composants communs | Le panneau Avalonia, le style du menu, les projections prix/temps, les OHLC, les limites du replay et le découpage du tracé sont réutilisables. `ActiveIndicatorListControl` présente des noms et des clés avec retrait. Son branchement dans la fenêtre est spécifique aux anciennes clés. |
+| Définitions | `PatternDocument` reste la source unique des règles, presets et dessins. `PatternDefinitionStore` lit le fichier Patterns existant, conserve les catégories et ignore les anciens champs d’activation. Le nom de fichier et la clé JSON `workspaces` assurent la compatibilité des données. Aucune fabrique ni activation au démarrage dans ce stockage. |
+| Exécution existante | `CandleChartControl.Rectangles` alimente `PatternRectangleSession` en clôtures contiguës et exclut la bougie en formation. `PatternRectangleRuntime` réutilise `PatternPreviewEvaluator`, les résultats de détection et les couches par dessin. Une correction de série ou un saut hors tampon peut imposer une reprise. Le rendu projette les occurrences visibles entre grille et bougies. |
+
+**Suite après validation graphique (§24).** En phase 3, ouvrir depuis la barre
+du graphique un sélecteur avec recherche et sélection multiple, alimenté par les
+définitions valides avec rectangles. En phase 4, résoudre par identifiant, garder
+une session par graphique et isoler les états mutables par instance. Mesurer
+avant de partager des résultats entre graphiques. En phase 5, notifier par
+identifiant les seules instances concernées, persister les références et la
+visibilité puis nettoyer les abonnements au retrait. En phase 6, couvrir les
+22 cas du §27.19 et mesurer les coûts par clôture.
+
+La fenêtre principale et le contrôle de graphique hébergent encore les deux
+parcours. Le retrait futur du moteur historique nécessitera de détacher ses
+commandes et ses appels de rendu. Le menu actuel de Pattern Builder reste
+transitoire. Il gère une activation par définition dans le graphique raccordé,
+sans restauration des instances ni synchronisation entre fenêtres.
 
 ### Presets mathématiques du Pattern Builder
 

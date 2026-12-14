@@ -57,7 +57,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         };
     }
 
-    internal static PatternDocument Load(SavedPriceActionWorkspace entry)
+    internal static PatternDocument Load(SavedPatternDefinition entry)
     {
         var doc = JsonSerializer.Deserialize<PatternDocument>(entry.Json, Options);
         if (doc == null || doc.Sequence?.Id != entry.Id || doc.Name != entry.Name || string.IsNullOrWhiteSpace(doc.Name))
@@ -66,7 +66,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         return doc;
     }
 
-    internal void Save(PriceActionWorkspacePersistence storage)
+    internal void Save(PatternDefinitionStore storage)
     {
         if (string.IsNullOrWhiteSpace(Name) || Name != Name.Trim())
             throw new InvalidDataException("Donnez un nom au pattern.");

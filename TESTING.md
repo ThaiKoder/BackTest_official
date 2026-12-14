@@ -155,6 +155,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `CategoriesSurviveRenameReloadAndCopyWithoutChangingPatternDefinitions`
   parcourt les commandes de classement de **Patterns…**, le renommage, les
   noms invalides, le tri, la duplication, le retrait et la relecture du fichier.
+- §27.1–7 et §27.17 — `PriceActionPatternStorageTests` vérifie la reprise des fichiers avec
+  catégories et anciens champs d’activation. Le contrôle par réflexion porte sur les
+  champs et signatures des contrats, sans analyse du corps des méthodes.
+  `PriceActionMarketRectangleTests` vérifie le refus du brouillon, l’activation
+  de la version enregistrée, le retrait, l’annulation et la suppression confirmée.
 - `PriceActionPatternStorageTests` vérifie la sauvegarde et la relecture depuis
   un dossier temporaire, la séparation du graphe, les presets renommés,
   les références, les versions inconnues et les erreurs de chargement.

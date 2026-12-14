@@ -34,43 +34,6 @@ internal sealed class PriceActionWorkspacePersistence
         _libraryPath = Path.Combine(_directory, LibraryFileName);
     }
 
-    internal PriceActionWorkspacePersistence ForPatterns() => new(Path.Combine(_directory, "Patterns"));
-
-    internal Dictionary<string, List<Guid>> LoadPatternCategories() => ReadLibrary().PatternCategories ?? [];
-
-    internal void SavePatternCategory(string name, string? previous = null)
-    {
-        name = name.Trim();
-        if (name.Length == 0 || name.Equals("Toutes les catégories", StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("Sans catégorie", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Choisissez un nom de catégorie non vide et non réservé.");
-        var library = ReadLibrary();
-        var categories = library.PatternCategories ??= [];
-        if (categories.Keys.Any(key => key != previous && key.Equals(name, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("Cette catégorie existe déjà.");
-        List<Guid> members = [];
-        if (previous != null)
-        {
-            if (!categories.Remove(previous, out var existing))
-                throw new InvalidOperationException("Catégorie introuvable.");
-            members = existing;
-        }
-        categories.Add(name, members);
-        WriteLibrary(library);
-    }
-
-    internal void ClassifyPattern(Guid id, string? category)
-    {
-        var library = ReadLibrary();
-        var categories = library.PatternCategories ??= [];
-        if (!library.Workspaces.Any(entry => entry.Id == id) ||
-            (category != null && !categories.ContainsKey(category)))
-            throw new InvalidOperationException("Pattern ou catégorie introuvable.");
-        foreach (var members in categories.Values) members.RemoveAll(member => member == id);
-        if (category != null) categories[category].Add(id);
-        WriteLibrary(library);
-    }
-
     internal IReadOnlyList<SavedPriceActionWorkspace> LoadAll() =>
         ReadLibrary().Workspaces
             .OrderBy(workspace => workspace.Name, StringComparer.OrdinalIgnoreCase)
@@ -143,8 +106,6 @@ internal sealed class PriceActionWorkspacePersistence
             return false;
         }
         library.ActiveWorkspaceIds.RemoveAll(activeId => activeId == id);
-        if (library.PatternCategories != null)
-            foreach (var members in library.PatternCategories.Values) members.RemoveAll(member => member == id);
         if (library.StartupWorkspaceId == id)
         {
             Guid fallback = library.ActiveWorkspaceIds.LastOrDefault();
@@ -233,14 +194,6 @@ internal sealed class PriceActionWorkspacePersistence
                 $"Unsupported Price Action library schema {library.SchemaVersion}.");
         }
         library.Workspaces ??= [];
-        if (library.PatternCategories is { } categories)
-        {
-            var members = new HashSet<Guid>();
-            if (categories.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || pair.Value == null ||
-                pair.Value.Any(id => !members.Add(id))) ||
-                categories.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != categories.Count)
-                throw new InvalidDataException("Catégories de patterns invalides ou dupliquées.");
-        }
         library.ActiveWorkspaceIds ??= [];
         return library;
     }
@@ -281,8 +234,5 @@ internal sealed class PriceActionWorkspacePersistence
         public Guid? StartupWorkspaceId { get; set; }
         public List<SavedPriceActionWorkspace> Workspaces { get; set; }
         public List<Guid> ActiveWorkspaceIds { get; set; }
-
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        public Dictionary<string, List<Guid>>? PatternCategories { get; set; }
     }
 }

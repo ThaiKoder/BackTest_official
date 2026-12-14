@@ -17,7 +17,7 @@ public sealed class PriceActionRectangleTests
     public void IndependentTimesPreviewAndPersistWithoutMovingThePriceAnchors()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var builder = new PriceActionPatternBuilderCanvas { PatternStorage = storage };
         var window = new Window { Content = builder, Width = 1100, Height = 820 };
         T Find<T>(string name) where T : Control => builder.FindControl<T>(name)!;
@@ -84,7 +84,7 @@ public sealed class PriceActionRectangleTests
     public void V2BarPositionsStayIndependentOfSimulatedTime()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var doc = PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = "Ancien" };
         var id = doc.Sequence.Candles.Single().Id;
         var item = new PatternRectangle(Guid.NewGuid(), RectangleAnchors.Left, -3, 10,
@@ -109,7 +109,7 @@ public sealed class PriceActionRectangleTests
     public void StoragePreservesIndependentDrawingsAndRemapsCandleIds()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var original = PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = "Essai" };
         var id = original.Sequence.Candles.Single().Id;
         var drawing = new PatternRectangle(Guid.NewGuid(), RectangleAnchors.Left, 0, 3,

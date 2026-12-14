@@ -123,7 +123,7 @@ public sealed class PriceActionHorizontalLineTests(ITestOutputHelper output)
         using var data = new TemporaryBinaryDataset();
         var builder = new PriceActionPatternBuilderCanvas
         {
-            PatternStorage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns()
+            PatternStorage = new PatternDefinitionStore(data.DirectoryPath)
         };
         var window = new Window { Content = builder, Width = 1200, Height = 840 };
         T Find<T>(string name) where T : Control => builder.FindControl<T>(name)!;

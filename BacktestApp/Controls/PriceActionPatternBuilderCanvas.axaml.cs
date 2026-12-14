@@ -45,6 +45,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         CurrentCandle.PreviousCandleCountRequested += CurrentCandle_PreviousCandleCountRequested;
         UpdatePreview();
         UpdateZoom();
+        UpdatePatternStatus();
     }
 
     private async void PatternPresetsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

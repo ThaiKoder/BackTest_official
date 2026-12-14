@@ -43,9 +43,9 @@ public sealed class PriceActionPatternStorageTests
         using var data = new TemporaryBinaryDataset();
         var workspaces = new PriceActionWorkspacePersistence(data.DirectoryPath);
         var original = Example();
-        original.Save(workspaces.ForPatterns());
+        original.Save(new PatternDefinitionStore(data.DirectoryPath));
         Assert.Empty(workspaces.LoadAll());
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var loaded = PatternDocument.Load(Assert.Single(storage.LoadAll()));
         Assert.Equal(original.Sequence.Id, loaded.Sequence.Id);
         Assert.Equal(original.Sequence.Candles.Select(c => c.Id), loaded.Sequence.Candles.Select(c => c.Id));
@@ -73,10 +73,65 @@ public sealed class PriceActionPatternStorageTests
     }
 
     [Fact]
+    public void ExistingPatternFileKeepsItsDefinitionsAndCategoriesWithoutLegacyActivation()
+    {
+        using var data = new TemporaryBinaryDataset();
+        var original = Example();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
+        original.Save(storage);
+        var id = original.Sequence.Id;
+        var path = Path.Combine(data.DirectoryPath, "Patterns", "price-action-workspaces.json");
+        var file = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        file["startupWorkspaceId"] = id;
+        file["activeWorkspaceIds"] = new JsonArray(JsonValue.Create(id));
+        file["patternCategories"] = new JsonObject { ["Test"] = new JsonArray(JsonValue.Create(id)) };
+        File.WriteAllText(path, file.ToJsonString());
+
+        var reopened = new PatternDefinitionStore(data.DirectoryPath);
+        Assert.Throws<InvalidDataException>(() => reopened.LoadIndicator(id));
+        var saved = PatternDocument.Load(Assert.Single(reopened.LoadAll()));
+        (saved with { Name = "Renommé" }).Save(reopened);
+        Assert.Equal(id, Assert.Single(reopened.LoadAll()).Id);
+        Assert.Equal(id, Assert.Single(reopened.LoadPatternCategories()["Test"]));
+        var updated = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.False(updated.ContainsKey("startupWorkspaceId"));
+        Assert.False(updated.ContainsKey("activeWorkspaceIds"));
+        Assert.True(reopened.Delete(id));
+        Assert.Empty(reopened.LoadPatternCategories()["Test"]);
+    }
+
+    [Fact]
+    public void DefinitionAndExecutionContractsExcludeLegacyIndicators()
+    {
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.DeclaredOnly |
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+        string[] excluded = ["PriceActionWorkspacePersistence", "SavedPriceActionWorkspace",
+            "IGraphIndicator", "ChartIndicatorCatalog", "IndicatorRegistry", "IPriceActionIndicator"];
+        void Check(Type type)
+        {
+            Assert.DoesNotContain(type.Name, excluded);
+            if (type.HasElementType) Check(type.GetElementType()!);
+            Assert.NotEqual("BacktestApp.Indicators", type.Namespace);
+            foreach (var argument in type.GetGenericArguments()) Check(argument);
+        }
+        foreach (var type in new[] { typeof(PatternDefinitionStore), typeof(PatternDocument),
+                     typeof(PatternRectangleSession), typeof(PatternRectangleRuntime), typeof(PatternLibraryWindow) })
+        {
+            foreach (var field in type.GetFields(flags)) Check(field.FieldType);
+            foreach (var method in type.GetMethods(flags).Cast<System.Reflection.MethodBase>().Concat(type.GetConstructors(flags)))
+            {
+                if (method is System.Reflection.MethodInfo info) Check(info.ReturnType);
+                foreach (var parameter in method.GetParameters()) Check(parameter.ParameterType);
+            }
+        }
+    }
+
+    [Fact]
     public void InvalidDocumentsAreRejectedAndNeverSilentlyReplaced()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var original = Example();
         original.Save(storage);
         var entry = Assert.Single(storage.LoadAll());
@@ -99,7 +154,7 @@ public sealed class PriceActionPatternStorageTests
     public void ReopeningRestoresTheReferenceBeforeSolvingAndRejectsBrokenReferences()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var builder = new PriceActionPatternBuilderCanvas { PatternStorage = storage };
         var window = new Window { Width = 900, Height = 600, Content = builder };
         void Click(Button b)
@@ -146,7 +201,7 @@ public sealed class PriceActionPatternStorageTests
     public void CategoriesSurviveRenameReloadAndCopyWithoutChangingPatternDefinitions()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var current = Example() with { Name = "A" };
         current.Save(storage);
         var single = PatternDocument.New(current.Presets) with { Name = "B" };
@@ -181,7 +236,7 @@ public sealed class PriceActionPatternStorageTests
             Assert.Equal(2, list.ItemCount);
             Press("Supprimer");
             Press("Confirmer");
-            var reopened = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+            var reopened = new PatternDefinitionStore(data.DirectoryPath);
             Assert.Equal(current.Sequence.Id, Assert.Single(reopened.LoadPatternCategories()["Reprise"]));
             filter.SelectedItem = "Toutes les catégories";
             Find<CheckBox>().Single().IsChecked = true;
@@ -196,7 +251,7 @@ public sealed class PriceActionPatternStorageTests
     public void ToolbarSavesRenamesSwitchesDuplicatesAndDeletesInOneCanvas()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var builder = new PriceActionPatternBuilderCanvas { PatternStorage = storage };
         var window = new Window { Width = 900, Height = 600, Content = builder };
         static void Click(Button b)

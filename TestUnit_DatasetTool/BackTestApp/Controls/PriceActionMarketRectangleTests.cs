@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using BacktestApp.Controls;
@@ -26,7 +27,11 @@ public sealed class PriceActionMarketRectangleTests(ITestOutputHelper output)
         using var chart = new CandleChartControl();
         chart.Test_SetDataDirectory(data.DirectoryPath);
         chart.Test_InitializeFilesAndCandlesMode();
-        var builder = new PriceActionPatternBuilderCanvas { MarketChart = () => chart };
+        var builder = new PriceActionPatternBuilderCanvas
+        {
+            MarketChart = () => chart,
+            PatternStorage = new PatternDefinitionStore(data.DirectoryPath)
+        };
         var window = new Window { Content = builder, Width = 1100, Height = 750 };
         Button Find(string name) => builder.FindControl<Button>(name)!;
         void Click(string name)
@@ -52,12 +57,46 @@ public sealed class PriceActionMarketRectangleTests(ITestOutputHelper output)
             Click("RectanglesButton");
             builder.FindControl<ComboBox>("WidthModeBox")!.SelectedIndex = (int)WidthMode.OpenRight;
             Click("ApplyRectangle");
+            Click("MarketRectanglesButton");
+            var menu = Find("MarketRectanglesButton").ContextMenu!;
+            Assert.False(Assert.IsType<MenuItem>(menu.Items[0]).IsEnabled);
+            menu.Close();
+            Assert.Null(chart.RectangleSession);
+            var name = builder.FindControl<TextBox>("PatternName")!;
+            name.Text = "Rectangle";
+            Click("SavePatternButton");
+            Assert.True(string.IsNullOrEmpty(builder.FindControl<TextBlock>("MarketStatus")!.Text));
+            Assert.Null(chart.RectangleSession);
+            name.Text = "Brouillon";
             Choose(0);
             Assert.Equal(8, chart.RectangleSession!.Count);
+            Assert.Equal("Rectangle", Assert.Single(chart.RectangleSession.Patterns).Value.Name);
+            Click("SavePatternButton");
             Choose(0);
+            Assert.Equal("Brouillon", Assert.Single(chart.RectangleSession.Patterns).Value.Name);
             Assert.Equal(8, Assert.Single(chart.RectangleSession.Patterns).Value.Metrics.Detections);
             Choose(1);
             Assert.Null(chart.RectangleSession);
+            Assert.Single(builder.PatternStorage.LoadAll());
+            Choose(0);
+            Click("PatternsButton");
+            var dialog = Assert.Single(window.OwnedWindows);
+            void Press(string label)
+            {
+                dialog.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, label))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+            }
+            Press("Supprimer");
+            Assert.Contains(dialog.GetLogicalDescendants().OfType<TextBlock>(),
+                block => block.Text?.Contains("retirés du graphique") == true);
+            Press("Annuler");
+            Assert.NotNull(chart.RectangleSession);
+            Press("Supprimer");
+            Press("Confirmer");
+            Assert.Null(chart.RectangleSession);
+            Assert.Empty(builder.PatternStorage.LoadAll());
+            Press("Fermer");
         }
         finally { window.Close(); }
     }

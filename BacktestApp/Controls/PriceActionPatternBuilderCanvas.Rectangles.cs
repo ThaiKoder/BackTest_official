@@ -82,12 +82,22 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             return;
         }
         var menu = new ContextMenu();
-        var apply = new MenuItem { Header = "Afficher / actualiser les dessins appliqués", IsEnabled = !_rectangles.IsEmpty };
+        var apply = new MenuItem { Header = "Afficher / actualiser la version enregistrée" };
+        try
+        {
+            var saved = PatternStorage.LoadIndicator(_configured.Id);
+            apply.Header = $"Afficher / actualiser « {saved.Name} » (enregistré)";
+        }
+        catch (Exception ex) when (Views.PatternLibraryWindow.IsDocumentError(ex))
+        {
+            apply.IsEnabled = false;
+            apply.Header = ex.Message;
+        }
         apply.Click += (_, _) =>
         {
             try
             {
-                var runtime = chart.ApplyRectangles(CapturePattern());
+                var runtime = chart.ApplyRectangles(PatternStorage.LoadIndicator(_configured.Id));
                 int count = runtime.Layers.Values.Sum(layer => layer.Items.Count(i => !i.State.Deleted));
                 MarketStatus.Text = $"{runtime.Name} · {count} dessin(s) · {chart.RectangleSession!.Count} clôtures" +
                     (runtime.Metrics.Error is { } error ? $" · {error}" : "");

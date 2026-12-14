@@ -15,8 +15,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private string _storedName = "";
     private bool _changed;
 
-    internal PriceActionWorkspacePersistence PatternStorage { get; set; } =
-        new PriceActionWorkspacePersistence().ForPatterns();
+    internal PatternDefinitionStore PatternStorage { get; set; } = new();
 
     private bool HasChanges => _changed || _storedName != (PatternName.Text ?? "").Trim();
 
@@ -29,8 +28,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     {
         UndoPatternButton.IsEnabled = _undo.Count > 0;
         RedoPatternButton.IsEnabled = _redo.Count > 0;
-        PatternMessage.Text = error ?? (HasChanges ? "Modifications non enregistrées" :
-            _storedName.Length > 0 ? "Pattern enregistré" : "");
+        PatternMessage.Text = error ?? (_storedName.Length == 0 ? "Brouillon · non enregistré" :
+            HasChanges ? "Modifications non enregistrées" :
+            _rectangles.IsEmpty ? "Pattern enregistré · sans dessin" : "Indicateur enregistré");
         ToolTip.SetTip(PatternMessage, PatternMessage.Text);
     }
 
@@ -50,6 +50,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             foreach (var rectangle in document.Rectangles)
                 GeometryFor(rectangle, document.PreviewAxis);
             document.Save(PatternStorage);
+            MarketStatus.Text = "";
+            ToolTip.SetTip(MarketStatus, null);
             _storedName = document.Name;
             _changed = false;
             PatternName.Text = document.Name;
@@ -64,7 +66,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private async void Patterns_Click(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new PatternLibraryWindow(PatternStorage, CapturePattern(), HasChanges);
+        var dialog = new PatternLibraryWindow(PatternStorage, CapturePattern(), HasChanges)
+        {
+            IsPatternActive = id => MarketChart?.Invoke()?.RectangleSession?.Patterns.ContainsKey(id) == true,
+            RemoveActive = id => MarketChart?.Invoke()?.RemoveRectangles(id)
+        };
         if (await dialog.ShowDialog<PatternDocument?>(owner) is { } document)
         {
             _storedName = document.Name;
@@ -74,6 +80,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         }
         else if (dialog.CurrentDeleted)
         {
+            MarketStatus.Text = "";
+            ToolTip.SetTip(MarketStatus, null);
             _storedName = "";
             _changed = true;
             UpdatePatternStatus();

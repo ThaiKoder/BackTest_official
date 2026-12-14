@@ -124,7 +124,7 @@ public sealed class PriceActionRectangleOptionsTests
     public void TrackingRulesAndStylesSurviveStorageAndDuplication()
     {
         using var data = new TemporaryBinaryDataset();
-        var storage = new PriceActionWorkspacePersistence(data.DirectoryPath).ForPatterns();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
         var follow = Compare(new(Close), "<", new(High, FromN: true, Offset: 2));
         var options = new RectangleOptions
         {
