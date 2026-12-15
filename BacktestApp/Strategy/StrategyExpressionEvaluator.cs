@@ -39,14 +39,14 @@ internal sealed class StrategyExpressionEvaluator
     /// N other than its open price or open time is refused.
     /// </summary>
     internal static void Check(StrategyCondition condition, PatternPresetLibrary presets,
-        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose)
+        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose, StrategyReferenceScope? scope = null)
     {
-        if (condition.Comparison is { } comparison) Check(comparison, presets, mode);
-        else foreach (var child in condition.Children) Check(child, presets, mode);
+        if (condition.Comparison is { } comparison) Check(comparison, presets, mode, scope);
+        else foreach (var child in condition.Children) Check(child, presets, mode, scope);
     }
 
     internal static void Check(StrategyComparison comparison, PatternPresetLibrary presets,
-        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose)
+        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose, StrategyReferenceScope? scope = null)
     {
         if (!StrategyComparison.Operators.Contains(comparison.Operator))
             throw new InvalidOperationException($"Opérateur inconnu : {comparison.Operator}.");
@@ -55,9 +55,37 @@ internal sealed class StrategyExpressionEvaluator
         if (left.Kind != right.Kind)
             throw new InvalidOperationException($"Comparaison impossible entre {left} et {right}.");
         StrategyType.MergeZones(left.Zone, right.Zone);
-        if (mode == StrategyEvaluationMode.OnBarOpen)
-            foreach (var node in comparison.Left.Nodes().Concat(comparison.Right.Nodes()))
-                if (UnavailableAtOpen(node, presets) is string reason) throw new InvalidOperationException(reason);
+        foreach (var node in comparison.Left.Nodes().Concat(comparison.Right.Nodes()))
+        {
+            if (mode == StrategyEvaluationMode.OnBarOpen && UnavailableAtOpen(node, presets) is string reason)
+                throw new InvalidOperationException(reason);
+            if (scope != null) CheckReference(node, scope);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a node refers to a saved pattern, to one of its drawings with
+    /// the right shape, and only to a step placed before. Nothing is replaced silently.
+    /// </summary>
+    internal static void CheckReference(StrategyTerm node, StrategyReferenceScope scope)
+    {
+        if (node.Occurrence is not { } reference) return;
+        if (reference.Selector == StrategyOccurrenceSelector.Step)
+        {
+            var step = scope.EarlierSteps.FirstOrDefault(s => s.Id == reference.StepId) ??
+                throw new InvalidOperationException("Référence à une étape supprimée ou placée après cette condition.");
+            if (node.Kind != StepValidatedAt && step.PatternId != reference.PatternId)
+                throw new InvalidOperationException($"L'étape {step.Name} ne retient pas ce pattern.");
+        }
+        if (node.Kind == StepValidatedAt) return;
+        if (!scope.Patterns.TryGetValue(reference.PatternId, out var pattern))
+            throw new InvalidOperationException("Pattern référencé introuvable : il a été supprimé ou n'est plus enregistré.");
+        if (node.DrawingId is not Guid drawingId) return;
+        var drawing = pattern.Rectangles.FirstOrDefault(d => d.Id == drawingId) ??
+            throw new InvalidOperationException($"Dessin introuvable dans le pattern {pattern.Name}.");
+        bool lineOnly = node.Kind == LinePriceAt || node.Field >= StrategyObjectField.Price1;
+        if (lineOnly && !drawing.Options.IsLine)
+            throw new InvalidOperationException($"{(node.Kind == LinePriceAt ? "PriceAt" : node.Field)} concerne une ligne, pas un rectangle.");
     }
 
     /// <summary>Why a node cannot be evaluated when N has just opened, or null if it can.</summary>
@@ -106,6 +134,17 @@ internal sealed class StrategyExpressionEvaluator
                 return new(Timestamp);
             case TickSize or TickValue or PointValue: return new(Number);
             case ObjectField: return new(ObjectFieldType(term));
+            case OccurrencePrice:
+                CheckOccurrence(term);
+                if (term.DrawingId != null || term.Price == null)
+                    throw new InvalidOperationException("Choisissez l'expression de prix de l'occurrence.");
+                presets.ValidateTerms(null, "Stratégie", term.Price);
+                return new(Number);
+            case StepValidatedAt:
+                if (term.Occurrence is not { Selector: StrategyOccurrenceSelector.Step } step || step.StepId == Guid.Empty ||
+                    step.PatternId != Guid.Empty || step.Back != 0)
+                    throw new InvalidOperationException("Choisissez l'étape.");
+                return new(Timestamp);
             case LinePriceAt:
             {
                 if (term.Field != StrategyObjectField.BarTime || !Enum.IsDefined(term.Extension))
@@ -309,6 +348,22 @@ internal sealed class StrategyExpressionEvaluator
             }
             case ObjectField: return ReadObject(term);
             case LinePriceAt: return LinePrice(term);
+            case OccurrencePrice:
+            {
+                var occurrence = AvailableOccurrence(term);
+                var price = _context.PriceAtRank(term.Price!, occurrence.Rank);
+                if (price.Value is decimal value) return StrategyValue.OfNumber(value);
+                throw price.Missing ? new UnavailableException(price.Error ?? "Prix indisponible.")
+                    : new InvalidOperationException(price.Error ?? "Prix invalide.");
+            }
+            case StepValidatedAt:
+            {
+                var stepId = term.Occurrence!.StepId;
+                if (!_context.Steps.TryGetValue(stepId, out var binding) ||
+                    binding.ValidatedAtNanoseconds > _context.CurrentTimeNanoseconds)
+                    throw new UnavailableException("Étape pas encore validée.");
+                return StrategyValue.OfTimestamp(binding.ValidatedAtNanoseconds);
+            }
             case TickSize:
                 return _context.Instrument.HasValidTickSize ? StrategyValue.OfNumber(_context.Instrument.TickSize)
                     : throw new InvalidOperationException("Taille de tick invalide.");
@@ -338,9 +393,17 @@ internal sealed class StrategyExpressionEvaluator
 
     private StrategyOccurrence ResolveOccurrence(StrategyOccurrenceReference reference)
     {
+        if (reference.Selector == StrategyOccurrenceSelector.Step)
+        {
+            if (!_context.Steps.TryGetValue(reference.StepId, out var binding) ||
+                binding.ValidatedAtNanoseconds > _context.CurrentTimeNanoseconds)
+                throw new UnavailableException("Étape pas encore validée.");
+            var retained = binding.Occurrence ?? throw new InvalidOperationException("Cette étape n'a retenu aucune occurrence.");
+            if (retained.PatternId != reference.PatternId)
+                throw new InvalidOperationException("L'étape a retenu un autre pattern.");
+            return retained;
+        }
         var source = _context.Occurrences ?? throw new InvalidOperationException("Aucune source d'occurrences.");
-        if (reference.Selector != StrategyOccurrenceSelector.Latest)
-            throw new UnavailableException("Référence d'étape non résolue.");
         return source.Latest(reference.PatternId, reference.Back, _context.CurrentTimeNanoseconds) ??
             throw new UnavailableException(reference.Back == 0
                 ? "Aucune occurrence disponible." : $"Moins de {reference.Back + 1} occurrences disponibles.");
@@ -357,7 +420,10 @@ internal sealed class StrategyExpressionEvaluator
     private StrategyObjectSnapshot Drawing(StrategyTerm term, StrategyOccurrence occurrence)
     {
         var drawingId = term.DrawingId!.Value;
-        var snapshot = (term.Live ? _context.Occurrences!.Live(occurrence.Key, drawingId) : occurrence.Object(drawingId)) ??
+        var snapshot = (term.Live
+                ? (_context.Occurrences ?? throw new InvalidOperationException("Aucune source d'occurrences."))
+                    .Live(occurrence.Key, drawingId)
+                : occurrence.Object(drawingId)) ??
             throw new UnavailableException("Ce dessin n'existe pas pour cette occurrence.");
         if (term.Live && snapshot.State.Deleted) throw new UnavailableException("Dessin supprimé par une invalidation.");
         return snapshot;

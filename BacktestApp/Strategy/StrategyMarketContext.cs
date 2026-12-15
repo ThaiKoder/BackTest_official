@@ -1,6 +1,7 @@
 using BacktestApp.Controls;
 using MarketData.Core.PriceAction;
 using System;
+using System.Collections.Generic;
 
 namespace BacktestApp.Strategy;
 
@@ -41,6 +42,17 @@ internal sealed class StrategyMarketContext
 
     /// <summary>Occurrences of the patterns used by the strategy, with their drawings.</summary>
     internal IStrategyOccurrenceSource? Occurrences { get; set; }
+
+    private readonly Dictionary<Guid, StrategyStepBinding> _steps = [];
+
+    /// <summary>Steps already validated in the current attempt.</summary>
+    internal IReadOnlyDictionary<Guid, StrategyStepBinding> Steps => _steps;
+
+    internal void Bind(StrategyStepBinding binding) => _steps[binding.StepId] = binding;
+
+    internal void Unbind(Guid stepId) => _steps.Remove(stepId);
+
+    internal void ClearSteps() => _steps.Clear();
 
     /// <summary>Number of readable bars, N included (N − (BarCount − 1) is the oldest).</summary>
     internal int BarCount { get; private set; }
@@ -89,6 +101,20 @@ internal sealed class StrategyMarketContext
         _read = read;
         // Clears the price caches: values are only reused within one instant.
         Prices.BeginClosedBar(count - 1, count - 1);
+    }
+
+    /// <summary>
+    /// Evaluates a price expression with N = the bar of rank <paramref name="rank"/>
+    /// (index in this series): N − x and anchored references stay attached to that
+    /// bar whatever the current bar is.
+    /// </summary>
+    internal PatternResult<decimal> PriceAtRank(PatternTerm term, int rank)
+    {
+        int current = BarCount - 1;
+        if (rank < 0 || rank > current) return new(null, "Bougie de l'occurrence hors de la série.");
+        Prices.BeginClosedBar(current, rank);
+        try { return Prices.Number(term, current - rank); }
+        finally { Prices.BeginClosedBar(current, current); }
     }
 
     internal PriceActionCandle? Bar(int barsAgo) => barsAgo >= 0 && barsAgo < BarCount ? _read(barsAgo) : null;

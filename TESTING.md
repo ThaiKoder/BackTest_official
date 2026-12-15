@@ -485,6 +485,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   pattern : caractéristiques, `PriceAt` borné ou prolongé, clôture et ouverture
   au-dessus ou en dessous, franchissements du corps, mèche au-dessus, franchissement
   entre deux clôtures, distance, refus d'un rectangle et typage.
+  `StrategyReferenceTests` vérifie qu'une étape garde son occurrence quand une plus
+  récente apparaît, l'état capturé à la validation face à l'état actuel, les prix
+  attachés à la bougie de l'occurrence, l'instant de validation, les liaisons
+  absentes, futures ou incohérentes, le recul du flux identique à un flux recalculé
+  et le diagnostic des références (pattern, dessin, forme, ordre des étapes).
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~BackTestApp.Strategy`.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et

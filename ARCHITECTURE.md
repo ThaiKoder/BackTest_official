@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions, temps, modes d'évaluation et objets (phases 2 à 5)
+### Strategy Builder — expressions, temps, modes d'évaluation, objets et références (phases 2 à 6)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -225,6 +225,16 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   franchissements se construisent avec Open/Close et `PriceAt(OpenTime/CloseTime)`,
   entre deux clôtures successives au plus : sans données intrabougie, aucun instant
   exact de franchissement n'est déduit ;
+- références stables (phase 6) : une étape validée laisse un `StrategyStepBinding`
+  (instant de validation, occurrence retenue avec ses dessins capturés). Une étape
+  suivante lit **cette** occurrence (`Step`) même quand une occurrence plus récente
+  existe (`Latest`) ; `AtOccurrence` évalue une expression de prix avec N = la bougie
+  de l'occurrence (N − x lui reste attaché) ; `StepValidatedAt` donne l'instant de
+  validation. Une étape non validée ou validée après l'instant courant est
+  indisponible. Un `StrategyReferenceScope` signale explicitement, avant exécution,
+  un pattern supprimé, un dessin absent, un champ de ligne appliqué à un rectangle
+  et une référence à une étape supprimée, placée après ou qui ne retient pas ce
+  pattern ; rien n'est remplacé silencieusement ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -245,6 +255,7 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyObjectShape`, `StrategyObjectField`, `StrategyOccurrenceSelector`, `StrategyOccurrenceReference` | `BacktestApp/Strategy/StrategyObjects.cs` | Désigner une caractéristique d'occurrence ou de dessin (prix, temps, durée, hauteur en ticks…) et l'occurrence visée par identifiant stable, jamais par indice graphique. |
 | `StrategyObjectSnapshot`, `StrategyOccurrence`, `IStrategyOccurrenceSource` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver une détection (clé, rang dans la série de la stratégie, disponibilité) et l'état copié de chacun de ses dessins ; fournir l'occurrence la plus récente disponible et l'état actuel d'un dessin. |
 | `StrategyLineExtension`, `StrategyLineGeometry` | `BacktestApp/Strategy/StrategyObjects.cs` | Prix d'une ligne à un instant `P1 + (P2 − P1) × (t − T1) / (T2 − T1)` en coordonnées métier, pente, extrêmes ; prolongement uniquement s'il est explicite ; aucune valeur pour une ligne verticale. Géométrie générale prête pour les lignes inclinées futures. |
+| `StrategyStepBinding`, `StrategyStepInfo`, `StrategyReferenceScope` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver ce qu'une étape validée laisse aux suivantes (instant, occurrence capturée) et décrire les patterns et étapes antérieures qu'une condition peut référencer, pour diagnostiquer toute référence manquante ou hors ordre. |
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 

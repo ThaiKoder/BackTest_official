@@ -1,5 +1,6 @@
 using BacktestApp.Controls;
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 
 namespace BacktestApp.Strategy;
@@ -32,7 +33,7 @@ internal enum StrategyOccurrenceSelector
 {
     /// <summary>The <c>Back</c>-th most recent occurrence known at the evaluation instant (0 = latest).</summary>
     Latest,
-    /// <summary>The occurrence retained by an earlier step of the attempt (resolved in phase 6).</summary>
+    /// <summary>The occurrence retained by an earlier step of the attempt.</summary>
     Step
 }
 
@@ -142,3 +143,22 @@ internal readonly record struct StrategyLineGeometry(long? Time1, decimal Price1
         return Price1 + (Price2 - Price1) * ((decimal)(time - t1) / (t2 - t1));
     }
 }
+
+/// <summary>
+/// What a validated step leaves to the following steps of the attempt: the
+/// instant of its validation and, when it was validated by a pattern, the
+/// occurrence it retained, with drawings captured at that instant. A newer
+/// occurrence of the same pattern never replaces it.
+/// </summary>
+internal sealed record StrategyStepBinding(Guid StepId, long ValidatedAtNanoseconds, StrategyOccurrence? Occurrence = null);
+
+/// <summary>A step as seen by the reference checker: identifier, name and the pattern it retains, if any.</summary>
+internal sealed record StrategyStepInfo(Guid Id, string Name, Guid? PatternId);
+
+/// <summary>
+/// What a condition may refer to: the saved patterns (with their drawings) and
+/// the steps placed before it. Used to report every missing or out-of-order
+/// reference explicitly instead of replacing it silently.
+/// </summary>
+internal sealed record StrategyReferenceScope(IReadOnlyDictionary<Guid, PatternDocument> Patterns,
+    IReadOnlyList<StrategyStepInfo> EarlierSteps);

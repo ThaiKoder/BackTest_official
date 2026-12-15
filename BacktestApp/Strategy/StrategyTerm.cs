@@ -21,7 +21,11 @@ internal enum StrategyTermKind
     // Characteristic of a pattern occurrence or of one of its drawings.
     ObjectField,
     // Price of a pattern line at an instant (operand: the instant).
-    LinePriceAt
+    LinePriceAt,
+    // Price expression evaluated with N = the N of a referenced occurrence (N − x stays attached to it).
+    OccurrencePrice,
+    // Instant at which an earlier step of the attempt was validated.
+    StepValidatedAt
 }
 
 /// <summary>
@@ -91,6 +95,12 @@ internal sealed record StrategyTerm(
     internal static StrategyTerm LineAt(StrategyOccurrenceReference occurrence, Guid lineId, StrategyTerm instant,
         bool live = false, StrategyLineExtension extension = StrategyLineExtension.None) =>
         new(StrategyTermKind.LinePriceAt, instant, Occurrence: occurrence, DrawingId: lineId, Live: live, Extension: extension);
+    internal static StrategyTerm AtOccurrence(StrategyOccurrenceReference occurrence, PatternTerm price) =>
+        new(StrategyTermKind.OccurrencePrice, Occurrence: occurrence, Price: price);
+    internal static StrategyTerm StepTime(Guid stepId) =>
+        new(StrategyTermKind.StepValidatedAt, Occurrence: new(Guid.Empty, StrategyOccurrenceSelector.Step, StepId: stepId));
+    internal static StrategyOccurrenceReference FromStep(Guid stepId, Guid patternId) =>
+        new(patternId, StrategyOccurrenceSelector.Step, StepId: stepId);
     internal static StrategyTerm OccurrenceField(StrategyOccurrenceReference occurrence, StrategyObjectField field) =>
         new(StrategyTermKind.ObjectField, Occurrence: occurrence, Field: field);
 
@@ -126,6 +136,8 @@ internal sealed record StrategyTerm(
             StrategyTermKind.DayOfWeekConstant => Day?.ToString() ?? "?",
             StrategyTermKind.Price => Price?.Describe(resolvePreset) ?? "?",
             StrategyTermKind.ObjectField => DescribeObject(Name, Field.ToString()),
+            StrategyTermKind.OccurrencePrice => DescribeObject(Name, Price?.Describe(resolvePreset) ?? "?"),
+            StrategyTermKind.StepValidatedAt => $"Step[{(Occurrence is { } step ? Name(step.StepId) : "?")}].ValidatedAt",
             StrategyTermKind.LinePriceAt => DescribeObject(Name, $"PriceAt({left})") +
                 (Extension == StrategyLineExtension.None ? "" : $" [prolongement {Extension}]"),
             StrategyTermKind.CurrentTime => "CurrentTime",
