@@ -39,6 +39,9 @@ internal sealed class StrategyMarketContext
     internal PatternPreviewEvaluator Prices { get; }
     internal long CurrentTimeNanoseconds { get; private set; }
 
+    /// <summary>Occurrences of the patterns used by the strategy, with their drawings.</summary>
+    internal IStrategyOccurrenceSource? Occurrences { get; set; }
+
     /// <summary>Number of readable bars, N included (N − (BarCount − 1) is the oldest).</summary>
     internal int BarCount { get; private set; }
 

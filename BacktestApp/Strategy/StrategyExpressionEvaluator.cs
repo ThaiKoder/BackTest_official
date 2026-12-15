@@ -105,6 +105,7 @@ internal sealed class StrategyExpressionEvaluator
                 if (term.Offset < 0) throw new InvalidOperationException("Décalage de bougie négatif.");
                 return new(Timestamp);
             case TickSize or TickValue or PointValue: return new(Number);
+            case ObjectField: return new(ObjectFieldType(term));
         }
 
         var left = TypeOf(term.Left!, presets);
@@ -148,6 +149,28 @@ internal sealed class StrategyExpressionEvaluator
             throw new InvalidOperationException($"Opération {term.Kind} impossible entre {left} et {right}.");
         // An instant or a duration is absolute; only calendar values keep their zone.
         return new(kind, kind is Timestamp or Duration ? null : merged);
+    }
+
+    private static StrategyValueKind ObjectFieldType(StrategyTerm term)
+    {
+        if (term.Occurrence is not { } occurrence || occurrence.PatternId == Guid.Empty)
+            throw new InvalidOperationException("Choisissez le pattern de l'objet.");
+        if (!Enum.IsDefined(occurrence.Selector) || occurrence.Back < 0 ||
+            (occurrence.Selector == StrategyOccurrenceSelector.Step) == (occurrence.StepId == Guid.Empty))
+            throw new InvalidOperationException("Référence d'occurrence invalide.");
+        if (!Enum.IsDefined(term.Field)) throw new InvalidOperationException("Caractéristique inconnue.");
+        bool occurrenceLevel = term.Field is StrategyObjectField.BarTime or StrategyObjectField.DetectedAt;
+        if (occurrenceLevel != (term.DrawingId == null))
+            throw new InvalidOperationException(occurrenceLevel
+                ? $"{term.Field} concerne l'occurrence, pas un dessin."
+                : $"{term.Field} : choisissez le rectangle ou la ligne de l'occurrence.");
+        return term.Field switch
+        {
+            StrategyObjectField.BarTime or StrategyObjectField.DetectedAt or StrategyObjectField.Start or
+                StrategyObjectField.End or StrategyObjectField.MidTime => Timestamp,
+            StrategyObjectField.Duration => Duration,
+            _ => Number
+        };
     }
 
     private static string RequireZone(StrategyTerm term)
@@ -265,6 +288,7 @@ internal sealed class StrategyExpressionEvaluator
                     throw new UnavailableException("La bougie N n'est pas encore clôturée.");
                 return StrategyValue.OfTimestamp(term.Kind == OpenTime ? bar.TimestampNanoseconds : _context.CloseTimeOf(bar));
             }
+            case ObjectField: return ReadObject(term);
             case TickSize:
                 return _context.Instrument.HasValidTickSize ? StrategyValue.OfNumber(_context.Instrument.TickSize)
                     : throw new InvalidOperationException("Taille de tick invalide.");
@@ -288,6 +312,63 @@ internal sealed class StrategyExpressionEvaluator
             };
         }
         return Combine(term.Kind, left, Calculate(term.Right!));
+    }
+
+    // ─────────────────────────── Pattern objects ────────────────────────────
+
+    private StrategyOccurrence ResolveOccurrence(StrategyOccurrenceReference reference)
+    {
+        var source = _context.Occurrences ?? throw new InvalidOperationException("Aucune source d'occurrences.");
+        if (reference.Selector != StrategyOccurrenceSelector.Latest)
+            throw new UnavailableException("Référence d'étape non résolue.");
+        return source.Latest(reference.PatternId, reference.Back, _context.CurrentTimeNanoseconds) ??
+            throw new UnavailableException(reference.Back == 0
+                ? "Aucune occurrence disponible." : $"Moins de {reference.Back + 1} occurrences disponibles.");
+    }
+
+    private StrategyValue ReadObject(StrategyTerm term)
+    {
+        var occurrence = ResolveOccurrence(term.Occurrence!);
+        if (occurrence.AvailableAtNanoseconds > _context.CurrentTimeNanoseconds)
+            throw new UnavailableException("Occurrence pas encore disponible.");
+        switch (term.Field)
+        {
+            case StrategyObjectField.BarTime: return StrategyValue.OfTimestamp(occurrence.Key.BarTimestampNanoseconds);
+            case StrategyObjectField.DetectedAt: return StrategyValue.OfTimestamp(occurrence.AvailableAtNanoseconds);
+        }
+        var drawingId = term.DrawingId!.Value;
+        var snapshot = (term.Live ? _context.Occurrences!.Live(occurrence.Key, drawingId) : occurrence.Object(drawingId)) ??
+            throw new UnavailableException("Ce dessin n'existe pas pour cette occurrence.");
+        var state = snapshot.State;
+        if (term.Live && state.Deleted) throw new UnavailableException("Dessin supprimé par une invalidation.");
+
+        decimal Price(decimal? value, string side) => value ??
+            throw new UnavailableException($"Limite {side} ouverte : aucun prix.");
+        long Time(RectangleMoment moment, string side) => moment.Pending
+            ? throw new UnavailableException($"Limite {side} pas encore connue.")
+            : moment.Time ?? throw new UnavailableException($"Limite {side} ouverte : aucune date.");
+        decimal Top() => Price(state.Prices.Upper, "haute");
+        decimal Bottom() => Price(state.Prices.Lower, "basse");
+        long Start() => Time(state.Times.Start, "gauche");
+        long End() => Time(state.Times.End, "droite");
+
+        return term.Field switch
+        {
+            StrategyObjectField.Top => StrategyValue.OfNumber(Top()),
+            StrategyObjectField.Bottom => StrategyValue.OfNumber(Bottom()),
+            StrategyObjectField.InitialTop => StrategyValue.OfNumber(Price(state.Prices.Top, "haute initiale")),
+            StrategyObjectField.InitialBottom => StrategyValue.OfNumber(Price(state.Prices.Bottom, "basse initiale")),
+            StrategyObjectField.Midpoint => StrategyValue.OfNumber((Top() + Bottom()) / 2),
+            StrategyObjectField.Height => StrategyValue.OfNumber(Top() - Bottom()),
+            StrategyObjectField.HeightTicks => _context.Instrument.HasValidTickSize
+                ? StrategyValue.OfNumber((Top() - Bottom()) / _context.Instrument.TickSize)
+                : throw new InvalidOperationException("Taille de tick invalide."),
+            StrategyObjectField.Start => StrategyValue.OfTimestamp(Start()),
+            StrategyObjectField.End => StrategyValue.OfTimestamp(End()),
+            StrategyObjectField.Duration => StrategyValue.OfDuration(checked(End() - Start())),
+            StrategyObjectField.MidTime => StrategyValue.OfTimestamp(checked(Start() + (End() - Start()) / 2)),
+            _ => throw new InvalidOperationException("Caractéristique inconnue.")
+        };
     }
 
     private bool AvailableAtOpen(PatternTerm expression)

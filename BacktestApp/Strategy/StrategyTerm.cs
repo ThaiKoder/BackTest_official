@@ -17,7 +17,9 @@ internal enum StrategyTermKind
     // Calendar readings of an instant, always in an explicit zone.
     HourOf, MinuteOf, SecondOf, DayOf, DayOfWeekOf, DateOf, TimeOfDayOf,
     // Operations.
-    Absolute, Negate, Add, Subtract, Multiply, Divide, Minimum, Maximum
+    Absolute, Negate, Add, Subtract, Multiply, Divide, Minimum, Maximum,
+    // Characteristic of a pattern occurrence or of one of its drawings.
+    ObjectField
 }
 
 /// <summary>
@@ -26,7 +28,11 @@ internal enum StrategyTermKind
 /// Price Action Studio <see cref="PatternTerm"/> (OHLC, presets, N − x, parameters).
 /// Field use by kind: <see cref="Number"/> for constants, <see cref="Nanoseconds"/>
 /// for UTC instants, durations and times of day, <see cref="Date"/>, <see cref="Day"/>,
-/// <see cref="Offset"/> (N − x) for candle times, <see cref="Zone"/> for calendar kinds.
+/// <see cref="Offset"/> (N − x) for candle times, <see cref="Zone"/> for calendar kinds,
+/// <see cref="Occurrence"/>, <see cref="DrawingId"/>, <see cref="Field"/> and
+/// <see cref="Live"/> for pattern objects. <see cref="Live"/> reads the drawing's
+/// current state (later extensions included); otherwise the state captured with
+/// the occurrence is used.
 /// </summary>
 internal sealed record StrategyTerm(
     StrategyTermKind Kind,
@@ -38,12 +44,19 @@ internal sealed record StrategyTerm(
     int Offset = 0,
     PatternTerm? Price = null,
     DateOnly? Date = null,
-    DayOfWeek? Day = null)
+    DayOfWeek? Day = null,
+    StrategyOccurrenceReference? Occurrence = null,
+    Guid? DrawingId = null,
+    StrategyObjectField Field = StrategyObjectField.BarTime,
+    bool Live = false)
 {
     internal static int Arity(StrategyTermKind kind) => kind switch
     {
-        >= StrategyTermKind.HourOf and <= StrategyTermKind.Negate => 1,
-        >= StrategyTermKind.Add => 2,
+        StrategyTermKind.HourOf or StrategyTermKind.MinuteOf or StrategyTermKind.SecondOf or StrategyTermKind.DayOf or
+        StrategyTermKind.DayOfWeekOf or StrategyTermKind.DateOf or StrategyTermKind.TimeOfDayOf or
+        StrategyTermKind.Absolute or StrategyTermKind.Negate => 1,
+        StrategyTermKind.Add or StrategyTermKind.Subtract or StrategyTermKind.Multiply or StrategyTermKind.Divide or
+        StrategyTermKind.Minimum or StrategyTermKind.Maximum => 2,
         _ => 0
     };
 
@@ -70,6 +83,10 @@ internal sealed record StrategyTerm(
             : throw new ArgumentOutOfRangeException(nameof(reading));
     internal static StrategyTerm Unary(StrategyTermKind kind, StrategyTerm operand) => new(kind, operand);
     internal static StrategyTerm Binary(StrategyTermKind kind, StrategyTerm left, StrategyTerm right) => new(kind, left, right);
+    internal static StrategyTerm Object(StrategyOccurrenceReference occurrence, Guid drawingId, StrategyObjectField field,
+        bool live = false) => new(StrategyTermKind.ObjectField, Occurrence: occurrence, DrawingId: drawingId, Field: field, Live: live);
+    internal static StrategyTerm OccurrenceField(StrategyOccurrenceReference occurrence, StrategyObjectField field) =>
+        new(StrategyTermKind.ObjectField, Occurrence: occurrence, Field: field);
 
     internal IEnumerable<StrategyTerm> Nodes()
     {
@@ -78,9 +95,17 @@ internal sealed record StrategyTerm(
         if (Right != null) foreach (var node in Right.Nodes()) yield return node;
     }
 
-    /// <summary>Readable form; every calendar node shows its zone, e.g. <c>Hour(CurrentTime) [America/New_York]</c>.</summary>
+    /// <summary>
+    /// Readable form; every calendar node shows its zone, e.g. <c>Hour(CurrentTime) [America/New_York]</c>.
+    /// <paramref name="resolvePreset"/> names presets, patterns, drawings and steps; an unknown identifier is abbreviated.
+    /// </summary>
     internal string Describe(Func<Guid, string> resolvePreset)
     {
+        string Name(Guid id)
+        {
+            try { return resolvePreset(id); }
+            catch (KeyNotFoundException) { return id.ToString("N")[..8]; }
+        }
         string zone = Zone == null ? "" : $" [{Zone}]";
         string bar = Offset == 0 ? "N" : $"N − {Offset}";
         string? left = Left?.Describe(resolvePreset);
@@ -94,6 +119,7 @@ internal sealed record StrategyTerm(
             StrategyTermKind.DateConstant => Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + zone,
             StrategyTermKind.DayOfWeekConstant => Day?.ToString() ?? "?",
             StrategyTermKind.Price => Price?.Describe(resolvePreset) ?? "?",
+            StrategyTermKind.ObjectField => DescribeObject(Name),
             StrategyTermKind.CurrentTime => "CurrentTime",
             StrategyTermKind.OpenTime or StrategyTermKind.CloseTime => $"{Kind}({bar})",
             StrategyTermKind.TickSize or StrategyTermKind.TickValue or StrategyTermKind.PointValue => Kind.ToString(),
@@ -106,6 +132,17 @@ internal sealed record StrategyTerm(
             StrategyTermKind.Divide => $"({left} / {right})",
             _ => $"{Kind}({left}, {right})"
         };
+    }
+
+    private string DescribeObject(Func<Guid, string> name)
+    {
+        if (Occurrence is not { } occurrence) return "?";
+        string source = occurrence.Selector == StrategyOccurrenceSelector.Step
+            ? $"Step[{name(occurrence.StepId)}].{name(occurrence.PatternId)}"
+            : occurrence.Back == 0 ? $"{name(occurrence.PatternId)}.Latest" : $"{name(occurrence.PatternId)}.Latest(−{occurrence.Back})";
+        string drawing = DrawingId is Guid id ? $".{name(id)}" : "";
+        string state = DrawingId == null ? "" : Live ? " (actuel)" : " (capturé)";
+        return $"{source}{drawing}.{Field}{state}";
     }
 }
 

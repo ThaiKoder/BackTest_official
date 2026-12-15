@@ -473,6 +473,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   sans dessin, déterministe, avec rang des horodatages égaux, refus à l'ouverture,
   état déjà vrai au démarrage, réarmement d'un état sur deux séances, événement ni
   rétroactif ni réutilisé, recul du registre d'événements et blocs de conditions.
+  `StrategyRectangleTests` utilise de vrais rectangles produits par le moteur de
+  Price Action Studio : caractéristiques, deux dessins d'une occurrence, conditions
+  sur l'axe des prix (intérieur, extérieur, bougie entière, intersection, au-dessus,
+  en dessous), sur l'axe du temps (avant, pendant, après, durées, intervalles des
+  bougies), combinaison des axes, états capturé et actuel, borne ouverte ou en
+  attente, absence d'occurrence, ancienne occurrence lisible malgré une limite
+  d'affichage et validation des références.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~BackTestApp.Strategy`.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et

@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions typées, temps et modes d'évaluation (phases 2 et 3)
+### Strategy Builder — expressions, temps, modes d'évaluation et objets (phases 2 à 4)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -209,6 +209,14 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   personnalisées sont des blocs du Strategy Builder ;
 - un événement se consomme une fois et jamais avant l'activation de l'étape (même
   instant permis pour la cascade) ; un état se réarme quand il redevient faux ;
+- rectangles (phase 4) : haut, bas (effectifs, tels que dessinés), haut et bas
+  initiaux, milieu, hauteur en prix et en ticks, début, fin, durée, milieu temporel
+  (les quatre coins sont les couples début/fin × haut/bas), instant de N et de
+  disponibilité. Les bornes sont les ouvertures des bougies d'ancrage. Une borne
+  ouverte ou encore en attente est indisponible. L'état **capturé** est celui de la
+  détection ; l'état **actuel** inclut les prolongements et invalidations ultérieurs.
+  Les conditions intérieur/extérieur, au-dessus/en dessous, avant/pendant/après se
+  construisent avec les opérateurs génériques ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -226,6 +234,9 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategySignalKind`, `StrategyStateLatch` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Distinguer événement et état ; réarmer un état sur front (retour à faux), sans réarmement par une donnée indisponible. |
 | `StrategyEventKey`, `StrategyEvent`, `StrategyEventLedger` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Identifier une détection de façon déterministe, interdire sa réutilisation et toute validation rétroactive, oublier les consommations postérieures lors d'un recul du Replay. |
 | `StrategyConditionBlock` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Bloc de conditions nommé et réutilisable créé par l'utilisateur (par exemple une fenêtre horaire), avec son mode d'évaluation. |
+| `StrategyObjectShape`, `StrategyObjectField`, `StrategyOccurrenceSelector`, `StrategyOccurrenceReference` | `BacktestApp/Strategy/StrategyObjects.cs` | Désigner une caractéristique d'occurrence ou de dessin (prix, temps, durée, hauteur en ticks…) et l'occurrence visée par identifiant stable, jamais par indice graphique. |
+| `StrategyObjectSnapshot`, `StrategyOccurrence`, `IStrategyOccurrenceSource` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver une détection (clé, rang dans la série de la stratégie, disponibilité) et l'état copié de chacun de ses dessins ; fournir l'occurrence la plus récente disponible et l'état actuel d'un dessin. |
+| `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 
 ### Types existants enregistrés
