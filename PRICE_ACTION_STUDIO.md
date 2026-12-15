@@ -10,8 +10,13 @@ et son propre zoom, indépendants du graphique principal.
 À sa création, cet espace affiche uniquement la bougie courante `N`, avec
 `X = 0`. Il réutilise le rendu OHLC de prévisualisation et son domaine initial
 0–100 : le corps et les deux mèches proviennent donc bien des quatre valeurs
-Open, High, Low et Close. La bougie est initialisée en mode **Both**, avec la
-couleur bleue du thème.
+Open, High, Low et Close. La bougie est initialisée en mode **Both**.
+
+Les bougies sont dessinées comme sur le graphique principal, sur le même fond
+`Color.Background` : mèche de 1 px et corps plein d'au moins 2 px, en vert
+(`Palette.Positive`) lorsque `Close >= Open` et en rouge (`Palette.Negative`)
+sinon. La couleur suit donc les prix de prévisualisation, quel que soit le mode
+de direction.
 
 Un clic droit sur `N` propose **Nombre de bougies précédentes…**. La valeur
 entière `X >= 0` ajoute `N - X` à gauche jusqu'à `N - 1`, ou retire les bougies
@@ -19,10 +24,9 @@ historiques excédentaires. Les bougies conservées gardent leur identifiant et
 leur `BarsAgo` ; `N` reste obligatoire et à droite. Cette action n'est pas
 proposée sur les bougies historiques.
 
-La direction se règle dans **Paramètres**. Le mode **Both** conserve la
-couleur bleue et n'impose aucune direction réelle. **Bullish** impose
-`Close > Open` et utilise la couleur positive du graphique ; **Bearish** impose
-`Close < Open` et utilise sa couleur négative. En l'absence de géométrie
+La direction se règle dans **Paramètres**. Le mode **Both** n'impose aucune
+direction réelle : la bougie prend la couleur de ses prix. **Bullish** impose
+`Close > Open`, donc le vert ; **Bearish** impose `Close < Open`, donc le rouge. En l'absence de géométrie
 explicitement configurée, chaque changement recalcule les positions depuis
 l'ancre historique la plus ancienne avec un pas constant, sans accumuler les
 décalages au fil des modifications. Une bougie suivante en mode Both s'aligne

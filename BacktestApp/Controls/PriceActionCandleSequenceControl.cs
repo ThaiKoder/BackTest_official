@@ -18,6 +18,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
     private const double PlotTop = 26;
     internal const double PlotHeight = 116;
     private const double AnnotationMargin = 6;
+    private const double MinimumBodyHeight = 2;
 
     private readonly List<CandleGeometry> _geometries = [];
     private readonly MenuItem _previousCandleCountMenuItem;
@@ -94,7 +95,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
 
     internal CandleZoneSelection? Test_Hit(double x, double y) =>
         FindTarget(new Point(x, y)) is { } hit ? CreateSelection(hit) : null;
-    internal static Color Test_Color(CandleDirectionConstraint direction) => ColorFor(direction);
+    internal static Color Test_Color(CandlePreviewConfiguration candle) => ColorFor(candle);
 
     public PriceActionCandleSequenceControl()
     {
@@ -214,20 +215,19 @@ internal sealed class PriceActionCandleSequenceControl : Control
 
     private void DrawCandle(DrawingContext context, CandleGeometry geometry)
     {
-        Color color = ColorFor(geometry.Candle.Direction);
-        var brush = new SolidColorBrush(ChartPalette.WithAlpha(100, color));
-        var normalPen = new Pen(new SolidColorBrush(color), 1.5);
-        context.DrawLine(normalPen,
+        // Same drawing as the main chart (CandleChartControl.Render): 1 px wick and a
+        // solid body of at least 2 px, green or red from the candle's own open/close.
+        Color color = ColorFor(geometry.Candle);
+        var brush = new SolidColorBrush(color);
+        context.DrawLine(new Pen(brush, 1),
             new Point(geometry.CenterX, geometry.HighY),
             new Point(geometry.CenterX, geometry.LowY));
-        if (geometry.Body.Height == 0)
-        {
-            context.DrawLine(normalPen, geometry.Body.TopLeft, geometry.Body.TopRight);
-        }
-        else
-        {
-            context.DrawRectangle(brush, normalPen, geometry.Body);
-        }
+        double bodyHeight = Math.Max(MinimumBodyHeight, geometry.Body.Height);
+        context.FillRectangle(brush, new Rect(
+            geometry.Body.X,
+            geometry.Body.Center.Y - bodyHeight / 2,
+            geometry.Body.Width,
+            bodyHeight));
 
         if (_showAnchors)
         {
@@ -291,12 +291,9 @@ internal sealed class PriceActionCandleSequenceControl : Control
             ? geometry.HighY - AnnotationMargin - textHeight
             : geometry.LowY + AnnotationMargin;
 
-    private static Color ColorFor(CandleDirectionConstraint direction) => direction switch
-    {
-        CandleDirectionConstraint.Bullish => ChartPalette.Positive,
-        CandleDirectionConstraint.Bearish => ChartPalette.Negative,
-        _ => ChartPalette.Accent
-    };
+    // Same rule as the main chart: a candle closing at or above its open is positive.
+    private static Color ColorFor(CandlePreviewConfiguration candle) =>
+        candle.Close >= candle.Open ? ChartPalette.Positive : ChartPalette.Negative;
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {

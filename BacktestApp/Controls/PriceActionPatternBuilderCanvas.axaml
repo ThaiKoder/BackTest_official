@@ -49,10 +49,8 @@
     </Border>
 
     <Border Grid.Row="1"
-            Background="#0B0F16"
-            BorderBrush="#263244"
-            BorderThickness="1"
-            CornerRadius="4"
+            Background="{DynamicResource Color.Background}"
+            CornerRadius="{StaticResource Radius.Control}"
             ClipToBounds="True">
       <Grid ColumnDefinitions="*,Auto">
       <ScrollViewer x:Name="PatternScroll"
@@ -61,7 +59,7 @@
         <Canvas x:Name="PatternCanvas"
                 Width="1800"
                 Height="1200"
-                Background="#0B0F16"
+                Background="{DynamicResource Color.Background}"
                 Cursor="SizeAll"
                 PointerPressed="PatternCanvas_PointerPressed"
                 PointerMoved="PatternCanvas_PointerMoved"
@@ -74,7 +72,7 @@
         </Canvas>
       </ScrollViewer>
       <Border Grid.Column="1" x:Name="RectanglePanel" IsVisible="False" Width="310"
-              Background="#151D2A" Padding="12">
+              Background="{DynamicResource Color.Surface.Elevated}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto">

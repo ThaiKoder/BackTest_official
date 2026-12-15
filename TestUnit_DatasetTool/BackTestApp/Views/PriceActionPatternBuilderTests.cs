@@ -34,8 +34,9 @@ public sealed class PriceActionPatternBuilderTests
             Assert.Equal("N", candle.ReferenceLabel);
             Assert.Equal(CandleDirectionConstraint.Both, candle.Direction);
             Assert.False(candle.IsExplicitlyModified);
-            Assert.Equal(ChartPalette.Accent,
-                PriceActionCandleSequenceControl.Test_Color(candle.Direction));
+            Assert.Equal(candle.Close >= candle.Open ? ChartPalette.Positive : ChartPalette.Negative,
+                PriceActionCandleSequenceControl.Test_Color(candle));
+            Assert.NotEqual(ChartPalette.Accent, PriceActionCandleSequenceControl.Test_Color(candle));
         }
         finally
         {
@@ -216,7 +217,7 @@ public sealed class PriceActionPatternBuilderTests
             Center(bullish) - Center(oldest));
         Assert.Equal(Center(bullish), Center(current));
         Assert.Equal(ChartPalette.Positive,
-            PriceActionCandleSequenceControl.Test_Color(bullish.Direction));
+            PriceActionCandleSequenceControl.Test_Color(bullish));
         candleControl.Test_RebuildGeometry();
         CandlePreviewGeometrySnapshot oldestGeometry = candleControl.Test_Geometries
             .Single(geometry => geometry.BarsAgo == 2);
@@ -239,7 +240,7 @@ public sealed class PriceActionPatternBuilderTests
             Center(bearish) - Center(oldest));
         Assert.Equal(Center(bearish), Center(current));
         Assert.Equal(ChartPalette.Negative,
-            PriceActionCandleSequenceControl.Test_Color(bearish.Direction));
+            PriceActionCandleSequenceControl.Test_Color(bearish));
         candleControl.Test_RebuildGeometry();
         middleGeometry = candleControl.Test_Geometries.Single(geometry => geometry.BarsAgo == 1);
         currentGeometry = candleControl.Test_Geometries.Single(geometry => geometry.BarsAgo == 0);
@@ -253,8 +254,8 @@ public sealed class PriceActionPatternBuilderTests
         current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
         Assert.Equal(Center(oldest), Center(restored));
         Assert.Equal(Center(restored), Center(current));
-        Assert.Equal(ChartPalette.Accent,
-            PriceActionCandleSequenceControl.Test_Color(restored.Direction));
+        Assert.Equal(restored.Close >= restored.Open ? ChartPalette.Positive : ChartPalette.Negative,
+            PriceActionCandleSequenceControl.Test_Color(restored));
         candleControl.Test_RebuildGeometry();
         Assert.Empty(candleControl.Test_Annotations);
     }
