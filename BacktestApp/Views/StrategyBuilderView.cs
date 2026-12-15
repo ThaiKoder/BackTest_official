@@ -368,7 +368,7 @@ internal sealed class StrategyBuilderView : UserControl
             _body.Children.Add(StepCard(steps[i], i, diagnostics.Where(d => d.StepId == steps[i].Id).ToArray()));
             _body.Children.Add(new TextBlock { Text = "↓", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center });
         }
-        _body.Children.Add(Card(Muted("Exécution de la position (paramétrage à une phase ultérieure)")));
+        _body.Children.Add(PositionCard());
         _body.Children.Add(ButtonFor("+ Ajouter une étape", () => EditStep(StrategyStep.New($"Étape {steps.Length + 1}"), true),
             "AddStepButton"));
     }
@@ -428,6 +428,122 @@ internal sealed class StrategyBuilderView : UserControl
         ShowFlow();
         SetStatus(dependents.Length == 0 ? $"Étape supprimée : {step.Name}."
             : $"Étape supprimée : {step.Name}. Références devenues invalides dans : {string.Join(", ", dependents)}.");
+    }
+
+    // ───────────── position ─────────────
+
+    private string DescribeTerm(StrategyTerm term)
+    {
+        var scope = new StrategyEditorScope(_presets, _patterns, _current!.Steps.Select(s => s.Info).ToArray());
+        return term.Describe(scope.Name);
+    }
+
+    private Control PositionCard()
+    {
+        var panel = new StackPanel { Spacing = 3 };
+        panel.Children.Add(new TextBlock { Text = "Exécution de la position", FontWeight = FontWeight.SemiBold });
+        if (_current!.Position is { } plan)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = $"{(plan.Direction == StrategyDirection.Long ? "Achat" : "Vente")} · quantité {plan.Quantity} · " +
+                    (plan.Entry == StrategyEntryKind.Limit ? $"limite {DescribeTerm(plan.EntryPrice!)}" : "au marché à l'ouverture suivante")
+            });
+            panel.Children.Add(new TextBlock { Text = $"SL : {DescribeTerm(plan.StopLoss)}", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock
+            {
+                Text = plan.TakeProfit is { } tp ? $"TP : {DescribeTerm(tp)}" : $"TP : {plan.RiskReward} × risque (RR)",
+                TextWrapping = TextWrapping.Wrap
+            });
+            if (plan.MinimumRiskReward is decimal minimum) panel.Children.Add(Muted($"RR minimum : {minimum}"));
+            if (plan.LimitExpiryBars is int expiry) panel.Children.Add(Muted($"Expiration de l'ordre limite : {expiry} bougie(s)"));
+        }
+        else panel.Children.Add(Muted("Aucune position : la tentative se termine quand toutes les étapes sont validées."));
+        var buttons = new WrapPanel { Children = { ButtonFor("Configurer la position", EditPosition, "EditPositionButton") } };
+        if (_current.Position != null)
+            buttons.Children.Add(ButtonFor("Retirer la position", () => { Change(_current! with { Position = null }); ShowFlow(); },
+                "RemovePositionButton"));
+        panel.Children.Add(buttons);
+        return Card(panel, "PositionCard");
+    }
+
+    private void EditPosition()
+    {
+        if (_current == null) return;
+        _step = StrategyStep.New("Position"); // Blocks the strategy switch while editing.
+        var plan = _current.Position ?? new StrategyPositionPlan(StrategyDirection.Long, StrategyEntryKind.MarketNextOpen, null,
+            StrategyTerm.Of(new PatternTerm(PatternTermKind.Low)), null, RiskReward: 2);
+        var scope = new StrategyEditorScope(_presets, _patterns, _current.Steps.Select(s => s.Info).ToArray());
+        var editor = new StrategyTermEditor(scope);
+        _body.Children.Clear();
+        _body.Children.Add(SectionTitle("POSITION"));
+        _body.Children.Add(Muted("Prix calculés à la validation de la dernière étape, alignés sur le tick. Aucun ordre n'agit avant la bougie suivante."));
+        var direction = new ComboBox { Name = "PositionDirectionInput", ItemsSource = new[] { "Achat (long)", "Vente (short)" },
+            SelectedIndex = plan.Direction == StrategyDirection.Short ? 1 : 0 };
+        var entry = new ComboBox { Name = "PositionEntryInput", ItemsSource = new[] { "Au marché, ouverture suivante", "Ordre limite" },
+            SelectedIndex = plan.Entry == StrategyEntryKind.Limit ? 1 : 0 };
+        var quantity = new NumericUpDown { Name = "PositionQuantityInput", Minimum = 1, Maximum = 10_000, Value = plan.Quantity, Width = 120 };
+        _body.Children.Add(Row("Direction", direction));
+        _body.Children.Add(Row("Entrée", entry));
+        _body.Children.Add(Row("Quantité (contrats)", quantity));
+        var limitPanel = new StackPanel { IsVisible = entry.SelectedIndex == 1 };
+        limitPanel.Children.Add(new TextBlock { Text = "Prix limite" });
+        var limit = editor.AddTerm(limitPanel, plan.EntryPrice ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Close)));
+        var expiry = new NumericUpDown { Minimum = 0, Maximum = 100_000, Value = plan.LimitExpiryBars ?? 0, Width = 120 };
+        limitPanel.Children.Add(Row("Expiration en bougies (0 = aucune)", expiry));
+        entry.SelectionChanged += (_, _) => limitPanel.IsVisible = entry.SelectedIndex == 1;
+        _body.Children.Add(limitPanel);
+        _body.Children.Add(new TextBlock { Text = "Stop loss" });
+        var stop = editor.AddTerm(_body, plan.StopLoss);
+        var targetMode = new ComboBox { ItemsSource = new[] { "Multiple du risque (RR)", "Expression" },
+            SelectedIndex = plan.TakeProfit != null ? 1 : 0 };
+        var rr = new NumericUpDown { Minimum = 0, Maximum = 1000, Value = plan.RiskReward ?? 2, Width = 120, Increment = 0.5m };
+        var targetPanel = new StackPanel { IsVisible = targetMode.SelectedIndex == 1 };
+        var target = editor.AddTerm(targetPanel, plan.TakeProfit ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.High)));
+        targetMode.SelectionChanged += (_, _) =>
+        {
+            targetPanel.IsVisible = targetMode.SelectedIndex == 1;
+            rr.IsVisible = targetMode.SelectedIndex == 0;
+        };
+        rr.IsVisible = targetMode.SelectedIndex == 0;
+        _body.Children.Add(Row("Take profit", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { targetMode, rr } }));
+        _body.Children.Add(targetPanel);
+        var minimum = new NumericUpDown { Minimum = 0, Maximum = 1000, Value = plan.MinimumRiskReward ?? 0, Width = 120, Increment = 0.5m };
+        _body.Children.Add(Row("RR minimum (0 = aucun)", minimum));
+        var error = new TextBlock { Name = "PositionError", Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
+        _body.Children.Add(error);
+        _body.Children.Add(new WrapPanel
+        {
+            Children =
+            {
+                ButtonFor("Annuler", () => { _step = null; ShowFlow(); }, "CancelPositionButton"),
+                ButtonFor("Appliquer la position", () =>
+                {
+                    try
+                    {
+                        bool isLimit = entry.SelectedIndex == 1;
+                        var built = new StrategyPositionPlan(
+                            direction.SelectedIndex == 1 ? StrategyDirection.Short : StrategyDirection.Long,
+                            isLimit ? StrategyEntryKind.Limit : StrategyEntryKind.MarketNextOpen,
+                            isLimit ? limit(true) : null, stop(true),
+                            targetMode.SelectedIndex == 1 ? target(true) : null,
+                            targetMode.SelectedIndex == 0 ? rr.Value : null,
+                            (int)(quantity.Value ?? 0),
+                            minimum.Value is > 0 ? minimum.Value : null,
+                            isLimit && expiry.Value is > 0 ? (int)expiry.Value.Value : null);
+                        var candidate = _current! with { Position = built };
+                        var problems = candidate.Diagnose(_patterns, _presets).Where(d => d.Message.StartsWith("Position ·")).ToArray();
+                        if (problems.Length != 0) throw new InvalidOperationException(string.Join(" ", problems.Select(p => p.Message)));
+                        _step = null;
+                        Change(candidate);
+                        ShowFlow();
+                        SetStatus("Position configurée.");
+                    }
+                    catch (InvalidOperationException exception) { error.Text = exception.Message; }
+                }, "ApplyPositionButton")
+            }
+        });
     }
 
     // ───────────── step editor ─────────────

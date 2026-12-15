@@ -147,6 +147,36 @@ public sealed class StrategyBuilderViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void PositionPlan_IsConfiguredValidatedAndRemoved()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewStrategyButton");
+            AddStepWithDefaultComparison(view, "Signal");
+            Click(view, "EditPositionButton");
+            Find<ComboBox>(view, "PositionDirectionInput").SelectedIndex = 1;
+            Click(view, "ApplyPositionButton");
+            var plan = view.Current!.Position!;
+            Assert.Equal(StrategyDirection.Short, plan.Direction);
+            Assert.Equal(StrategyEntryKind.MarketNextOpen, plan.Entry);
+            Assert.Equal(2m, plan.RiskReward);
+            Assert.Empty(view.Diagnostics);
+            Assert.NotNull(Find<Border>(view, "PositionCard"));
+
+            Click(view, "EditPositionButton");
+            Find<NumericUpDown>(view, "PositionQuantityInput").Value = null;
+            Click(view, "ApplyPositionButton");
+            Assert.Contains("quantité", Find<TextBlock>(view, "PositionError").Text);
+            Click(view, "CancelPositionButton");
+            Assert.Equal(plan, view.Current!.Position);
+            Click(view, "RemovePositionButton");
+            Assert.Null(view.Current!.Position);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void InvalidComparisons_AreRefusedWithAnExplicitMessage()
     {
         var (window, view) = Open();

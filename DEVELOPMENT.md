@@ -360,7 +360,9 @@ de conserver des différences révisables.
   option persistante et une priorité en cas de conflit. Les expressions de prix
   sont éditées par `PatternTermEditor`. Les références devenues invalides (pattern
   supprimé, étape déplacée ou supprimée) sont signalées et jamais corrigées
-  automatiquement. Le moteur d'exécution n'est pas encore branché.
+  automatiquement. La carte « Exécution de la position » configure la direction,
+  l'entrée (marché à l'ouverture suivante ou limite), le SL, le TP (expression ou
+  RR), la quantité, le RR minimum et l'expiration de la limite.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

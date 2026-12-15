@@ -51,7 +51,8 @@ internal sealed record StrategyAttempt(
     StrategyAttemptOutcome Outcome = StrategyAttemptOutcome.Active,
     Guid? EndStepId = null,
     string? Reason = null,
-    long? EndedAtNanoseconds = null)
+    long? EndedAtNanoseconds = null,
+    StrategyPosition? Position = null)
 {
     internal bool IsInvalid => Outcome is StrategyAttemptOutcome.Invalidated or StrategyAttemptOutcome.Expired;
 
@@ -139,6 +140,8 @@ internal sealed class StrategyRunner
         var state = State;
         _context.MoveToBarOpen(bar.TimestampNanoseconds, bar.Open, closed, i => bars[closed - 1 - i]);
         state = Instant(state, true, [], closed);
+        if (_strategy.Position is { } plan)
+            state = StrategyExecution.Process(state, bar, closed, plan, _context.Instrument, _context.BarDurationNanoseconds);
 
         var detected = _feed.Append(bar);
         _context.MoveTo(_context.CloseTimeOf(bar), closed + 1, i => bars[closed - i]);
@@ -322,6 +325,7 @@ internal sealed class StrategyRunner
             return state with { Current = attempt, ActivatedAtNanoseconds = now, ActivatedAtClosedCount = closed };
         }
         attempt = attempt.With(new(now, at.Bar, StrategyTransitionKind.Completed, null, "Toutes les étapes sont validées."));
+        if (_strategy.Position is { } plan) return StrategyExecution.Prepare(state, attempt, plan, _context, at.Bar);
         return Finish(state, attempt with { Outcome = StrategyAttemptOutcome.Completed, EndedAtNanoseconds = now });
     }
 

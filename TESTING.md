@@ -497,6 +497,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   persistante, priorité en cas de conflit, donnée indisponible et erreur sans
   invalidation, mode ouverture, front d'un événement de condition, recul identique
   à un recalcul puis reprise déterministe, et refus d'une stratégie diagnostiquée.
+  `StrategyPositionTests` vérifie l'entrée au marché à l'ouverture suivante, le TP à
+  2 R et son PnL, le SL avec quantité, SL et TP dans la même bougie (ambigu, sans
+  PnL), la vente, les refus (côté, RR minimum, SL indisponible, gap), l'ordre limite
+  exécuté puis expiré, l'absence de nouvelle tentative pendant une position, le recul
+  identique et le diagnostic, la duplication et l'enregistrement du plan.
   `StrategyDocumentTests` vérifie une stratégie séquentielle valide, le diagnostic
   sans réparation après déplacement ou suppression d'étape, les patterns, dessins,
   modes et délais invalides, la duplication avec nouveaux identifiants, l'aller-retour
@@ -515,7 +520,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   duplication, suppression d'étape et suppression confirmée d'une stratégie ;
   étape à pattern déclencheur issue de la bibliothèque, diagnostic après
   suppression du pattern sans réécriture de la référence ; refus explicite d'une
-  comparaison mal typée.
+  comparaison mal typée ;
+  configuration, refus et retrait de la position.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

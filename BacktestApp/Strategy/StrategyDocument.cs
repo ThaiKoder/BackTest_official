@@ -78,6 +78,38 @@ internal sealed record StrategyStep(
     internal StrategyStepInfo Info => new(Id, Name, PatternId);
 }
 
+internal enum StrategyDirection { Long, Short }
+
+internal enum StrategyEntryKind
+{
+    /// <summary>Market order at the open of the bar that follows the last validation.</summary>
+    MarketNextOpen,
+    /// <summary>Limit order at <see cref="StrategyPositionPlan.EntryPrice"/>, computed at the last validation.</summary>
+    Limit
+}
+
+/// <summary>
+/// How a position is built once every step is validated. Prices are strategy
+/// expressions evaluated at the last validation (references to the steps and their
+/// occurrences included). Without a take profit expression, the take profit is
+/// placed at <see cref="RiskReward"/> times the risk from the actual entry price.
+/// Prices are aligned on the instrument's tick grid.
+/// </summary>
+internal sealed record StrategyPositionPlan(
+    StrategyDirection Direction,
+    StrategyEntryKind Entry,
+    StrategyTerm? EntryPrice,
+    StrategyTerm StopLoss,
+    StrategyTerm? TakeProfit,
+    decimal? RiskReward = null,
+    int Quantity = 1,
+    decimal? MinimumRiskReward = null,
+    int? LimitExpiryBars = null)
+{
+    internal IEnumerable<StrategyTerm> Terms() =>
+        new[] { EntryPrice, StopLoss, TakeProfit }.OfType<StrategyTerm>();
+}
+
 /// <summary>A problem that prevents a strategy from being executed, attached to a step when it concerns one.</summary>
 internal sealed record StrategyDiagnostic(Guid? StepId, string Message);
 
@@ -86,7 +118,8 @@ internal sealed record StrategyDiagnostic(Guid? StepId, string Message);
 /// and to the steps placed before it. Every edit returns a new document; identifiers
 /// stay stable so that references and journals survive renames and moves.
 /// </summary>
-internal sealed record StrategyDocument(Guid Id, string Name, string Description, ImmutableArray<StrategyStep> Steps)
+internal sealed record StrategyDocument(Guid Id, string Name, string Description, ImmutableArray<StrategyStep> Steps,
+    StrategyPositionPlan? Position = null)
 {
     internal static StrategyDocument New(string name) => new(Guid.NewGuid(), name, "", []);
 
@@ -119,13 +152,18 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
     }
 
     /// <summary>Steps whose conditions refer to <paramref name="stepId"/>.</summary>
+    /// <summary>Whether the position plan refers to <paramref name="stepId"/>.</summary>
+    internal bool PositionRefers(Guid stepId) => Position?.Terms().SelectMany(t => t.Nodes())
+        .Any(t => t.Occurrence is { Selector: StrategyOccurrenceSelector.Step } r && r.StepId == stepId) == true;
+
     internal IEnumerable<StrategyStep> StepsReferring(Guid stepId) => Steps.Where(step =>
         Terms(step).Any(term => term.Occurrence is { Selector: StrategyOccurrenceSelector.Step } reference &&
             reference.StepId == stepId));
 
     /// <summary>Patterns used by the strategy, as triggers or as references.</summary>
     internal IEnumerable<Guid> PatternIds() => Steps.Select(step => step.PatternId).OfType<Guid>()
-        .Concat(Steps.SelectMany(Terms).Select(term => term.Occurrence?.PatternId).OfType<Guid>())
+        .Concat(Steps.SelectMany(Terms).Concat(Position?.Terms().SelectMany(t => t.Nodes()) ?? [])
+            .Select(term => term.Occurrence?.PatternId).OfType<Guid>())
         .Where(id => id != Guid.Empty).Distinct();
 
     private static IEnumerable<StrategyTerm> Terms(StrategyStep step) =>
@@ -145,6 +183,12 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
         return this with
         {
             Id = Guid.NewGuid(), Name = name,
+            Position = Position is { } plan ? plan with
+            {
+                EntryPrice = plan.EntryPrice is { } entry ? Remap(entry) : null,
+                StopLoss = Remap(plan.StopLoss),
+                TakeProfit = plan.TakeProfit is { } target ? Remap(target) : null
+            } : null,
             Steps = Steps.Select(step => step with
             {
                 Id = ids[step.Id], Validation = step.Validation.Map(Remap), Invalidation = step.Invalidation.Map(Remap)
@@ -204,6 +248,39 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
                 }
             }
         }
+        if (Position is { } plan) DiagnosePosition(plan, patterns, presets, earlier, problems);
         return problems;
+    }
+
+    private static void DiagnosePosition(StrategyPositionPlan plan, IReadOnlyDictionary<Guid, PatternDocument> patterns,
+        PatternPresetLibrary presets, IReadOnlyList<StrategyStepInfo> steps, List<StrategyDiagnostic> problems)
+    {
+        void Report(string message) => problems.Add(new(null, "Position · " + message));
+        if (!Enum.IsDefined(plan.Direction) || !Enum.IsDefined(plan.Entry)) Report("Paramètre inconnu.");
+        if (plan.Quantity <= 0) Report("La quantité doit être un entier strictement positif.");
+        if (plan.Entry == StrategyEntryKind.Limit && plan.EntryPrice == null) Report("Indiquez le prix de l'ordre limite.");
+        if (plan.Entry == StrategyEntryKind.MarketNextOpen && plan.EntryPrice != null)
+            Report("Un ordre au marché n'a pas de prix d'entrée calculé.");
+        if (plan.TakeProfit == null && plan.RiskReward is not > 0)
+            Report("Indiquez un take profit ou un RR strictement positif.");
+        if (plan.TakeProfit != null && plan.RiskReward != null) Report("Choisissez le take profit ou le RR, pas les deux.");
+        if (plan.MinimumRiskReward is <= 0) Report("Le RR minimum doit être strictement positif.");
+        if (plan.LimitExpiryBars is <= 0) Report("L'expiration de l'ordre limite doit être strictement positive.");
+        if (plan.LimitExpiryBars != null && plan.Entry != StrategyEntryKind.Limit) Report("L'expiration ne concerne qu'un ordre limite.");
+        var scope = new StrategyReferenceScope(patterns, steps);
+        foreach (var (term, label) in new[] { (plan.EntryPrice, "Entrée"), (plan.StopLoss, "Stop loss"), (plan.TakeProfit, "Take profit") })
+        {
+            if (term == null) continue;
+            try
+            {
+                var type = StrategyExpressionEvaluator.TypeOf(term, presets);
+                if (type.Kind != StrategyValueKind.Number) Report($"{label} : un prix est attendu.");
+                foreach (var node in term.Nodes()) StrategyExpressionEvaluator.CheckReference(node, scope);
+            }
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException)
+            {
+                Report($"{label} : {error.Message}");
+            }
+        }
     }
 }
