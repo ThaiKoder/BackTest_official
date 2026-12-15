@@ -3,9 +3,8 @@
         x:Class="BacktestApp.Views.JumpToDateWindow"
         Title="Jump to date"
         Width="350"
-        Height="510"
+        Height="546"
         CanResize="False"
-        WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Color.Background}">
   <Grid Margin="20" RowDefinitions="Auto,*,Auto,Auto,Auto">
     <StackPanel Grid.Row="0" Spacing="5">

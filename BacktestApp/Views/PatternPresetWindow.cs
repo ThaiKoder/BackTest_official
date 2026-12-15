@@ -4,19 +4,30 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BacktestApp.Controls;
+using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
 using System.Linq;
 
 namespace BacktestApp.Views;
 
-internal sealed class PatternPresetWindow : Window
+/// <summary>
+/// Modeless editor of the mathematical presets. Each successful change is applied to the
+/// shared library at once and announced through <see cref="Changing"/> and <see cref="Changed"/>.
+/// </summary>
+internal sealed class PatternPresetWindow : PopupWindow
 {
     private readonly PatternPresetLibrary _library;
     private readonly CandleSequencePreview _sequence;
     private TextBlock _error = null!;
 
     private readonly Func<Guid, bool>? _usedByRectangle;
+
+    /// <summary>Raised before a change is attempted, so the owner can capture an undo snapshot.</summary>
+    internal event Action? Changing;
+
+    /// <summary>Raised after a change was applied to the library.</summary>
+    internal event Action? Changed;
     internal PatternPresetWindow(PatternPresetLibrary library, CandleSequencePreview sequence,
         Func<Guid, bool>? usedByRectangle = null)
     {
@@ -28,7 +39,6 @@ internal sealed class PatternPresetWindow : Window
         Height = 580;
         MinWidth = 540;
         MinHeight = 360;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Browse();
     }
 
@@ -41,7 +51,7 @@ internal sealed class PatternPresetWindow : Window
 
     private void Display(Control header, Control body, Control actions)
     {
-        _error = new TextBlock { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
+        _error = new TextBlock { Classes = { "popup-error" } };
         var footer = new StackPanel { Spacing = 6, Children = { _error, actions } };
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(footer, Avalonia.Controls.Dock.Bottom);
@@ -52,7 +62,9 @@ internal sealed class PatternPresetWindow : Window
     {
         try
         {
+            Changing?.Invoke();
             change();
+            Changed?.Invoke();
             Browse(selection);
         }
         catch (InvalidOperationException exception)

@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BacktestApp.Controls;
+using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
@@ -12,7 +13,7 @@ using System.Linq;
 
 namespace BacktestApp.Views;
 
-internal sealed class PatternRuleWindow : Window
+internal sealed class PatternRuleWindow : PopupWindow<PatternRule>
 {
     private readonly PatternPresetLibrary _library;
     private readonly CandleSequencePreview _sequence;
@@ -21,7 +22,7 @@ internal sealed class PatternRuleWindow : Window
     private PatternRule _root;
     private readonly StackPanel _body = new() { Spacing = 8 };
     private readonly WrapPanel _actions = new();
-    private readonly TextBlock _error = new() { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _error = new() { Classes = { "popup-error" } };
 
     private readonly bool _tracking;
     private readonly bool _line;
@@ -41,7 +42,6 @@ internal sealed class PatternRuleWindow : Window
             geometry ? "Condition géométrique" : "Conditions du pattern";
         Width = 940;
         Height = 600;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var footer = new StackPanel { Spacing = 8, Children = { _error, _actions } };
         DockPanel.SetDock(footer, Avalonia.Controls.Dock.Bottom);
         Content = new DockPanel
@@ -89,7 +89,7 @@ internal sealed class PatternRuleWindow : Window
         });
         RenderRule(_body, _root, null);
         _actions.Children.Add(ButtonFor("Annuler", () => Close()));
-        _actions.Children.Add(ButtonFor("Appliquer", () => Close(_root)));
+        _actions.Children.Add(ButtonFor("Appliquer", () => CloseWith(_root)));
     }
 
     private void Change(PatternRule rule)

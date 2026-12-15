@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BacktestApp.Views;
+using BacktestApp.Windowing;
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -15,6 +16,8 @@ namespace BacktestApp.Controls;
 internal sealed partial class PriceActionPatternBuilderCanvas
 {
     private RectangleOptions _options = new();
+    // Expression and condition editors of the rectangle panel: closed with the panel or when other options load.
+    private readonly PopupScope _rectangleEditors = new();
 
     private static TextBlock Caption(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
     private static Button Command(string label, Action action)
@@ -57,6 +60,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void LoadOptions(RectangleOptions options)
     {
+        _rectangleEditors.CloseAll();
         _options = options;
         WidthModeBox.ItemsSource = new[] { "Deux bornes", "Bougies →", "Bougies ←", "Minutes →",
             "Minutes ←", "Infini →", "Infini ←", "Infini ↔" };
@@ -128,14 +132,14 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private async Task<PatternTerm?> EditExpression(PatternTerm? initial)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return null;
+        // One sub-editor at a time: each result rewrites the options rendered when it was opened.
+        if (_rectangleEditors.ActivateFirst()) return null;
         var body = new StackPanel { Spacing = 6 };
         body.Children.Add(Caption("Entrée = N · Décalage vers le passé"));
         var read = new PatternTermEditor(_presets).AddTerm(body, initial ?? new(PatternTermKind.Close), Guid.Empty);
-        var dialog = new Window
+        var dialog = new PopupWindow<PatternTerm>
         {
             Title = _options.IsLine ? "Prix de la ligne" : "Expression du rectangle", Width = 840, Height = 490,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new ScrollViewer { Content = body, Margin = new Thickness(14),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto }
         };
@@ -147,20 +151,20 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             {
                 var value = read(true);
                 _presets.ValidateTerms(null, "", value);
-                dialog.Close(value);
+                dialog.CloseWith(value);
             }
             catch (InvalidOperationException ex) { error.Text = ex.Message; }
         }));
         body.Children.Add(Command("Annuler", () => dialog.Close()));
-        return await dialog.ShowDialog<PatternTerm?>(owner);
+        return await _rectangleEditors.Add(WindowManager.Open(this, dialog)).Result;
     }
 
     private async Task<PatternRule?> EditRule(PatternRule? rule, bool tracking)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return null;
+        if (_rectangleEditors.ActivateFirst()) return null;
         var editor = new PatternRuleWindow(_presets, Sequence, Sequence.Candles[^1].Id,
             rule ?? PatternRule.Group([]), rule == null, tracking, true, _options.IsLine);
-        return await editor.ShowDialog<PatternRule?>(owner);
+        return await _rectangleEditors.Add(WindowManager.Open(this, editor)).Result;
     }
 
     private string Describe(PatternTerm term) => term.Describe(id =>

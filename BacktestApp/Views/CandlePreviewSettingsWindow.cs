@@ -1,12 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
 
 namespace BacktestApp.Views;
 
-internal sealed class CandlePreviewSettingsWindow : Window
+internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewConfiguration>
 {
     internal WrapPanel ConditionActions { get; } = new();
 
@@ -24,9 +25,8 @@ internal sealed class CandlePreviewSettingsWindow : Window
         _original = candle;
         Title = $"Paramètres · {candle.ReferenceLabel}";
         Width = 360;
-        Height = 540;
+        Height = 540 + TitleBarHeight;
         CanResize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         _direction = new ComboBox
         {
@@ -38,11 +38,7 @@ internal sealed class CandlePreviewSettingsWindow : Window
         _high = Number(candle.High);
         _low = Number(candle.Low);
         _close = Number(candle.Close);
-        _error = new TextBlock
-        {
-            Foreground = Avalonia.Media.Brushes.IndianRed,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap
-        };
+        _error = new TextBlock { Classes = { "popup-error" } };
         var fields = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
         fields.Children.Add(new TextBlock
         {
@@ -60,8 +56,7 @@ internal sealed class CandlePreviewSettingsWindow : Window
         fields.Children.Add(new TextBlock
         {
             Text = "Les prix servent à la prévisualisation. La direction ajuste automatiquement Open et Close.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Opacity = 0.75
+            Classes = { "popup-hint" }
         });
 
         var buttons = new StackPanel
@@ -71,7 +66,7 @@ internal sealed class CandlePreviewSettingsWindow : Window
             Spacing = 8
         };
         var cancel = new Button { Content = "Annuler" };
-        cancel.Click += (_, _) => Close(null);
+        cancel.Click += (_, _) => Close();
         var apply = new Button { Content = "Appliquer" };
         apply.Click += (_, _) => Apply();
         buttons.Children.Add(cancel);
@@ -104,7 +99,7 @@ internal sealed class CandlePreviewSettingsWindow : Window
         CandlePreviewConfiguration? result = CreateResult();
         if (result is not null)
         {
-            Close(result);
+            CloseWith(result);
         }
     }
 

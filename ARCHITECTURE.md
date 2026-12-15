@@ -39,6 +39,53 @@ registre.
 - `MainWindow` orchestre les interactions de haut niveau. Elle ne doit pas porter
   les calculs métier, les formats de données ou les algorithmes de rendu.
 
+## Fenêtres secondaires
+
+- **Ouverture unique** : toute fenêtre autre que `MainWindow` dérive de
+  `PopupWindow` (ou `PopupWindow<TResult>`) et s'ouvre par `WindowManager.Open`
+  (ou `OpenOrActivate`, `TryActivate`). `ShowDialog`, `Show(owner)` direct et
+  `new Window` ad hoc ne sont plus employés.
+- **Non modales** : `Open` affiche la fenêtre avec `Show(parent)` et retourne
+  aussitôt un `PopupHandle`. Le résultat éventuel se lit par
+  `PopupHandle<TResult>.Result` (valeur par défaut si la fenêtre se ferme sans
+  résultat, y compris par cascade) ; l'attendre n'interdit aucune interaction.
+- **Parent** : la fenêtre qui contient le contrôle appelant (pas la fenêtre
+  active) devient propriétaire ; un menu ou un flyout remonte à sa fenêtre.
+  Chaque fenêtre peut ouvrir des enfants, sans limite de profondeur. Une clé
+  facultative rend une fenêtre unique parmi les enfants d'un même parent.
+- **Cycle de vie** : fermer une fenêtre ferme ses descendants (Avalonia ferme
+  d'abord les fenêtres possédées ; le gestionnaire ferme les éventuels restes),
+  jamais son parent ni ses sœurs. Chaque `PopupWindow` termine une seule fois
+  sa durée de vie : annulation de `Lifetime`, libération en ordre inverse des
+  ressources suivies (`Track`, `OnLifetimeEnded`), désinscription de la barre de
+  titre, retrait du registre puis complétion du handle. Une ouverture depuis une
+  fenêtre fermée, en cours de fermeture ou non attachée est refusée et journalisée
+  (`DebugMessage`), avec un handle déjà fermé.
+- **Travail lourd** : `RunInBackgroundAsync` et `RunAsyncInBackground` exécutent le
+  travail sur le pool de threads avec le jeton `Lifetime`. Les appels d'une même
+  fenêtre passent un par un (file bornée à un thread du pool par fenêtre) ; la
+  suite ne revient sur le thread UI que si la fenêtre est ouverte, sinon la tâche
+  est annulée. Les erreurs remontent à l'appelant sans fermer d'autre fenêtre.
+- **Thread UI unique** : Avalonia n'offre qu'un dispatcher UI ; un thread
+  graphique par fenêtre n'est pas pris en charge officiellement et n'est donc
+  pas utilisé. L'isolation porte sur le travail hors UI ; un gestionnaire
+  d'événement qui bloque le thread UI bloque toutes les fenêtres. `Open` vérifie
+  l'accès au thread UI ; les requêtes du registre et `PopupHandle.Close` sont
+  sûres depuis tout thread (verrou limité à la tenue du registre).
+- **Charte** : le style `Window.popup` de `App.axaml` fournit la surface, la barre
+  de titre de 36 px (`PopupWindow.TitleBarHeight`, titre, `Square` si la fenêtre
+  est redimensionnable, `X`) et réutilise `Button.chrome` ; les messages
+  d'erreur et d'aide utilisent `TextBlock.popup-error` et `TextBlock.popup-hint`.
+- **Éditeurs du Pattern Builder** : ceux qui dépendent du document courant
+  appartiennent à un `PopupScope` fermé lorsque le document est remplacé
+  (chargement, annuler, rétablir) ; ceux du panneau de dessin sont fermés avec le
+  panneau ou au chargement d'autres options et un seul est ouvert à la fois. Un
+  résultat de Conditions ou de Paramètres calculé sur une révision antérieure du
+  pattern est ignoré avec un message, au lieu d'écraser une modification faite
+  entre-temps. La bibliothèque lit en direct le pattern courant et son état
+  « modifié ». Le gestionnaire des presets applique chaque modification
+  immédiatement et l'enregistre dans l'historique d'annulation.
+
 ## Dessin manuel sur le graphique principal (étapes 1-3 : outils Ligne, Rectangle et RR)
 
 - **Boutons** : `Ligne`, `Rectangle` et `RR` occupent la droite de la barre
@@ -141,7 +188,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `PriceActionCandleSequenceControl`, `CandlePreviewGeometrySnapshot` | `BacktestApp/Controls/PriceActionCandleSequenceControl.cs` | Dessiner une séquence OHLC sur une échelle commune, conserver sa géométrie locale et résoudre de façon déterministe survols et clics. |
 | `PriceActionPatternBuilderCanvas` | `BacktestApp/Controls/PriceActionPatternBuilderCanvas.axaml(.cs)` | Fournir à Pattern Builder une surface sans axes ni quadrillage, avec navigation indépendante et une bougie courante N initiale en mode Both. |
 | `CommonMathematicalPreset`, `PatternTermKind`, `PatternTerm`, `PatternPreset`, `PatternPresetLibrary` | `BacktestApp/Controls/PatternPresetLibrary.cs` | Décrire les expressions immuables et leurs références temporelles, gérer par surface les 23 définitions initiales et les presets utilisateur, vérifier les dépendances avant modification. |
-| `PatternPresetWindow` | `BacktestApp/Views/PatternPresetWindow.cs` | Consulter la bibliothèque et éditer les expressions par sélecteurs imbriqués dans une fenêtre modale du Pattern Builder. |
+| `PatternPresetWindow` | `BacktestApp/Views/PatternPresetWindow.cs` | Consulter la bibliothèque et éditer les expressions par sélecteurs imbriqués dans une fenêtre non modale du Pattern Builder, qui annonce chaque modification appliquée. |
 | `WidthMode`, `HeightMode`, `ExtensionMode`, `StrokePattern` | `BacktestApp/Controls/RectangleOptions.cs` | Identifier les modes de dimensions, de prolongement et de contour. |
 | `RectangleStyle`, `RectangleBranch`, `RectangleFormula`, `RectangleExtension`, `RectangleInvalidation`, `RectangleOptions` | `BacktestApp/Controls/RectangleOptions.cs` | Conserver et valider les règles graphiques indépendantes de la détection. Les cas ordonnés utilisent les expressions et groupes du Pattern Builder. |
 | `RectangleBounds`, `RectangleGeometry` | `BacktestApp/Controls/RectangleOptions.cs` | Résoudre la géométrie initiale et effective de l’aperçu. Une limite ouverte reste sans valeur numérique. |
@@ -331,6 +378,15 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyRunResult`, `StrategyResultStore` | `BacktestApp/Strategy/StrategyResultStore.cs` | Conserver les résultats d'une exécution avec les empreintes de leurs dépendances et signaler leur obsolescence. |
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
+
+### Système de fenêtres
+
+| Type | Fichier | Responsabilité et justification |
+|---|---|---|
+| `WindowManager` | `BacktestApp/Windowing/WindowManager.cs` | Point d'entrée unique d'ouverture : résout le parent depuis l'appelant, affiche sans modalité, tient l'arbre parent-enfant et les clés d'unicité, ferme en cascade et oublie les fenêtres fermées. Remplace les ouvertures dispersées. |
+| `PopupWindow`, `PopupWindow<TResult>` | `BacktestApp/Windowing/PopupWindow.cs` | Base commune des fenêtres secondaires : charte `popup`, barre de titre, jeton de durée de vie, ressources suivies, file de travail en arrière-plan, résultat typé (`CloseWith`). |
+| `PopupHandle`, `PopupHandle<TResult>` | `BacktestApp/Windowing/PopupHandle.cs` | Référence sûre retournée immédiatement : état ouvert, fermeture et activation depuis tout thread, tâches `Closed` et `Result`. |
+| `PopupScope` | `BacktestApp/Windowing/PopupScope.cs` | Regrouper les fenêtres dépendant d'un même état d'un contrôle pour les fermer ensemble lorsque cet état est remplacé. |
 
 ### Types existants enregistrés
 

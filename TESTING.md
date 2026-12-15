@@ -193,6 +193,19 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   le ciblage de N et N - 1, le rejet de prix incohérents, l'application,
   l'annulation et le clic droit hors bougie dans le Pattern Builder.
 
+- `WindowManagerTests` vérifient le système de fenêtres : ouverture immédiate et
+  non modale, parent issu de la fenêtre appelante et non du focus, hiérarchie à
+  plusieurs niveaux, fermeture récursive limitée à la branche, fermeture
+  complète depuis la racine, refus d'ouverture depuis une fenêtre fermée, en
+  cours de fermeture ou détachée, unicité par clé, nettoyage idempotent et
+  fermeture depuis un autre thread. Ils contrôlent aussi l'exécution hors thread
+  UI, l'annulation des tâches à la fermeture, la file d'une tâche à la fois par
+  fenêtre sans blocage entre fenêtres, la réactivité du thread UI et d'une
+  fenêtre sœur pendant un calcul lourd (seuil généreux de 200 ms) et le
+  confinement d'une exception. Deux parcours du Pattern Builder vérifient qu'un
+  résultat calculé sur une révision dépassée est ignoré et que les éditeurs liés
+  au document se ferment lors d'une annulation.
+
 ### MarketData.Core — prévisualisation Price Action
 
 - `CandleSequencePreviewTests` : invariants OHLC, références `BarsAgo`,
@@ -595,6 +608,12 @@ commande complète ci-dessus pour distinguer réussites, échecs et tests ignor�
   `ReplayTimeline.OpenFile`) et réussit en Debug. L'échec n'était pas visible
   avant la référence explicite à `Avalonia.Controls.ColorPicker`, puisque la
   configuration Release ne compilait pas. Cause à analyser.
+- Des tests à délai d'attente borné (par exemple
+  `TimeframeConversionWindowTests.Json_Import_Button_Converts_The_Selected_File_Without_Modifying_It`
+  et `StrategyBuilderViewTests.FastBacktest_RunsOffTheUiThread_SavesItsResultsAndMatchesTheVisualRun`)
+  ont échoué ponctuellement lors d'exécutions complètes de la suite, puis ont
+  réussi isolément et lors de quatre exécutions complètes consécutives.
+  Instabilité liée à la charge, à surveiller.
 - Automatiser pan/zoom et les contrôles de fenêtre si ces parcours deviennent
   fonctionnels, puis ajouter au besoin des captures de référence.
 - Employer un profileur natif pour mesurer mémoire et handles lors d'un test de

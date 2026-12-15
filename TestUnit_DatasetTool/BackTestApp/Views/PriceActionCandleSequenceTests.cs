@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BacktestApp.Controls;
 using BacktestApp.Views;
+using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 
 namespace TestUnit_DatasetTool.BackTestApp.Views;
@@ -170,7 +171,9 @@ public sealed class PriceActionCandleSequenceTests
             owner.Show();
             var applyDialog = new CandlePreviewSettingsWindow(candle);
             Task<CandlePreviewConfiguration?> applyTask =
-                applyDialog.ShowDialog<CandlePreviewConfiguration?>(owner);
+                WindowManager.Open(owner, applyDialog).Result;
+            Assert.True(owner.IsEnabled);
+            Assert.False(applyTask.IsCompleted);
             Dispatcher.UIThread.RunJobs();
             applyDialog.Test_SetValues(CandleDirectionConstraint.Bullish, 40, 90, 20, 70);
             Button apply = applyDialog.GetVisualDescendants().OfType<Button>()
@@ -184,7 +187,7 @@ public sealed class PriceActionCandleSequenceTests
 
             var cancelDialog = new CandlePreviewSettingsWindow(candle);
             Task<CandlePreviewConfiguration?> cancelTask =
-                cancelDialog.ShowDialog<CandlePreviewConfiguration?>(owner);
+                WindowManager.Open(owner, cancelDialog).Result;
             Dispatcher.UIThread.RunJobs();
             cancelDialog.Test_SetValues(CandleDirectionConstraint.Bearish, 70, 90, 20, 40);
             Button cancel = cancelDialog.GetVisualDescendants().OfType<Button>()

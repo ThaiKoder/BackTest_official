@@ -133,6 +133,13 @@ de conserver des différences révisables.
   répéter des valeurs locales.
 - Une bordure reste acceptable uniquement lorsqu'elle communique un état ou une
   limite indispensable à la compréhension ou à l'interaction.
+- Toute fenêtre secondaire dérive de `PopupWindow` et s'ouvre par
+  `WindowManager` (voir « Fenêtres secondaires » dans `ARCHITECTURE.md`) : jamais
+  `ShowDialog`, ni `new Window` local. Elle reçoit ainsi la barre de titre commune
+  (36 px, `PopupWindow.TitleBarHeight` à ajouter à une hauteur fixe), les icônes
+  Lucide `Square`/`X` et les classes `popup-error` et `popup-hint` au lieu de
+  couleurs codées en dur. Un traitement long passe par `RunInBackgroundAsync`
+  pour être annulé avec la fenêtre.
 - Cette convention est appliquée globalement aux `Button`, `ComboBox`, `TextBox`
   et `NumericUpDown`. Les panneaux existants du header, du dock, des réglages et
   de la gestion des caches utilisent désormais les surfaces et l'espacement
@@ -231,8 +238,8 @@ de conserver des différences révisables.
   indicateurs graphiques encore actifs et libère le chargement CVD lorsqu'il est
   supprimé. Sans indicateur à panneau, la ligne et le séparateur `INDICATORS`
   disparaissent complètement. La coque détachable possède aussi un bouton de
-  réduction; détachée, elle utilise une fenêtre système normalement
-  redimensionnable.
+  réduction; détachée, elle utilise une fenêtre secondaire commune
+  (`PopupWindow`) redimensionnable, enfant de la fenêtre principale.
 - Une bascule de timeframe recharge les bougies autour du timestamp central
   courant et conserve le centre temporel et la vue Y. Le zoom X est conservé
   tant que la nouvelle vue reste dans la limite exceptionnelle. Depuis la

@@ -1,10 +1,11 @@
 using Avalonia.Controls;
+using BacktestApp.Windowing;
 using DatasetTool;
 using System.IO;
 
 namespace BacktestApp.Views;
 
-public partial class TimeframeConversionWindow : Window
+public partial class TimeframeConversionWindow : PopupWindow
 {
     public TimeframeConversionWindow()
         : this(Path.Combine("data", "bin"), "1m", CandleIntervalSpec.Create(60))

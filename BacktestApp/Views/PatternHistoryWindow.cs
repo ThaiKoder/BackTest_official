@@ -2,15 +2,19 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using BacktestApp.Controls;
+using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace BacktestApp.Views;
 
-internal sealed class PatternHistoryWindow : Window
+/// <summary>
+/// Evaluates a pattern snapshot over the closed history on the thread pool; closing the
+/// window cancels the scan through its lifetime token.
+/// </summary>
+internal sealed class PatternHistoryWindow : PopupWindow
 {
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _filter = new()
@@ -19,7 +23,6 @@ internal sealed class PatternHistoryWindow : Window
         SelectedIndex = 0, IsEnabled = false, MinWidth = 180
     };
     private readonly ListBox _rows = new();
-    private readonly CancellationTokenSource _stop = new();
 
     internal PatternHistoryWindow(PatternDocument pattern, PriceActionCandle[] history)
     {
@@ -28,7 +31,6 @@ internal sealed class PatternHistoryWindow : Window
         Height = 520;
         MinWidth = 420;
         MinHeight = 300;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var header = new StackPanel
         {
             Spacing = 8, Margin = new Thickness(0, 0, 0, 12),
@@ -45,11 +47,6 @@ internal sealed class PatternHistoryWindow : Window
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
         Content = new DockPanel { Margin = new Thickness(16), Children = { header, _rows } };
         _summary.Text = "Analyse en cours… Fermez la fenêtre pour annuler.";
-        Closed += (_, _) =>
-        {
-            _stop.Cancel();
-            _stop.Dispose();
-        };
         Opened += async (_, _) => await Scan(pattern, history);
     }
 
@@ -59,12 +56,11 @@ internal sealed class PatternHistoryWindow : Window
 
     private async Task Scan(PatternDocument pattern, PriceActionCandle[] history)
     {
-        var token = _stop.Token;
+        var token = Lifetime;
         try
         {
-            var results = await Task.Run(() => PatternPreviewEvaluator.EvaluateHistory(
-                pattern.Sequence, pattern.Validate(), history, token), token);
-            if (token.IsCancellationRequested) return;
+            var results = await RunInBackgroundAsync(cancel => PatternPreviewEvaluator.EvaluateHistory(
+                pattern.Sequence, pattern.Validate(), history, cancel));
             int matches = results.Count(r => r.Value == true);
             int misses = results.Count(r => r.Value == false);
             int missing = results.Count(r => r.Missing);

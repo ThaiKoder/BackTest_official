@@ -1,10 +1,11 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using BacktestApp.Windowing;
 using System;
 
 namespace BacktestApp.Views;
 
-public partial class JumpToDateWindow : Window
+public partial class JumpToDateWindow : PopupWindow<DateTime?>
 {
     public JumpToDateWindow()
         : this(
@@ -45,9 +46,9 @@ public partial class JumpToDateWindow : Window
 
         DateOnly date = DateOnly.FromDateTime(DateCalendar.SelectedDate.Value);
         TimeOnly time = TimeOnly.FromTimeSpan(JumpTimePicker.SelectedTime.Value);
-        Close((DateTime?)date.ToDateTime(time, DateTimeKind.Utc));
+        CloseWith(date.ToDateTime(time, DateTimeKind.Utc));
     }
 
     private void Cancel_Click(object? sender, RoutedEventArgs e)
-        => Close((DateTime?)null);
+        => Close();
 }

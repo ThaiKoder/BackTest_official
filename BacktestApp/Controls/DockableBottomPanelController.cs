@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using BacktestApp.Windowing;
 using System;
 
 namespace BacktestApp.Controls;
@@ -116,21 +117,26 @@ internal sealed class DockableBottomPanelController : IDisposable
 
         double width = Math.Max(640, _owner.ClientSize.Width);
         double height = Math.Max(160, _dockedPanelHeight.Value);
-        var floating = new Window
+        var floating = new PopupWindow
         {
             Title = "Backtest workspace",
             Width = width,
-            Height = height,
+            Height = height + PopupWindow.TitleBarHeight,
             MinWidth = 480,
-            MinHeight = 120,
+            MinHeight = 120 + PopupWindow.TitleBarHeight,
             CanResize = true,
-            SystemDecorations = SystemDecorations.Full,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = _panel
         };
         _floatingWindow = floating;
         floating.Closed += FloatingWindow_Closed;
-        floating.Show(_owner);
+        if (!WindowManager.Open(_owner, floating).IsOpen)
+        {
+            // Opening refused (owner closing or hidden): keep the panel docked.
+            floating.Closed -= FloatingWindow_Closed;
+            floating.Content = null;
+            _floatingWindow = null;
+            RestoreDockedPanel();
+        }
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 

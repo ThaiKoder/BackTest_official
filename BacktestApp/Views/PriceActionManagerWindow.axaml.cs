@@ -1,8 +1,8 @@
-using Avalonia.Controls;
+using BacktestApp.Windowing;
 
 namespace BacktestApp.Views;
 
-internal sealed partial class PriceActionManagerWindow : Window
+internal sealed partial class PriceActionManagerWindow : PopupWindow
 {
     public PriceActionManagerWindow() => InitializeComponent();
 }

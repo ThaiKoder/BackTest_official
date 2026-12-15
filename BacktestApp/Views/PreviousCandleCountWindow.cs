@@ -2,10 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using BacktestApp.Windowing;
 
 namespace BacktestApp.Views;
 
-internal sealed class PreviousCandleCountWindow : Window
+internal sealed class PreviousCandleCountWindow : PopupWindow<int?>
 {
     private readonly NumericUpDown _count;
     private readonly TextBlock _error;
@@ -14,9 +15,8 @@ internal sealed class PreviousCandleCountWindow : Window
     {
         Title = "Nombre de bougies précédentes";
         Width = 390;
-        Height = 220;
+        Height = 220 + TitleBarHeight;
         CanResize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         _count = new NumericUpDown
         {
@@ -28,14 +28,10 @@ internal sealed class PreviousCandleCountWindow : Window
             Value = currentCount,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        _error = new TextBlock
-        {
-            Foreground = Brushes.IndianRed,
-            TextWrapping = TextWrapping.Wrap
-        };
+        _error = new TextBlock { Classes = { "popup-error" } };
 
         var cancel = new Button { Content = "Annuler" };
-        cancel.Click += (_, _) => Close(null);
+        cancel.Click += (_, _) => Close();
         var apply = new Button { Content = "Appliquer" };
         apply.Click += (_, _) => Apply();
 
@@ -61,8 +57,7 @@ internal sealed class PreviousCandleCountWindow : Window
                 new TextBlock
                 {
                     Text = "X = 0 conserve uniquement la bougie courante N.",
-                    Foreground = Brushes.Gray,
-                    TextWrapping = TextWrapping.Wrap
+                    Classes = { "popup-hint" }
                 },
                 _error,
                 buttons
@@ -79,7 +74,7 @@ internal sealed class PreviousCandleCountWindow : Window
         int? result = CreateResult();
         if (result is int count)
         {
-            Close(count);
+            CloseWith(count);
         }
     }
 

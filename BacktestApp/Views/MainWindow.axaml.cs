@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Indicators;
 using BacktestApp.Strategy;
+using BacktestApp.Windowing;
 using DatasetTool;
 using LucideAvalonia;
 using LucideAvalonia.Enum;
@@ -41,7 +42,6 @@ namespace BacktestApp.Views
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IGraphIndicator> _activeGraphIndicators =
             new(StringComparer.OrdinalIgnoreCase);
-        private PriceActionManagerWindow? _priceActionManager;
         private readonly StrategyBuilderView _strategyBuilder;
 
         private static readonly string[] ReplaySpeeds =
@@ -435,13 +435,16 @@ namespace BacktestApp.Views
                 return;
             }
 
-            var dialog = new JumpToDateWindow(
+            if (WindowManager.TryActivate(this, nameof(JumpToDateWindow)))
+                return;
+            var dialog = WindowManager.Open(this, new JumpToDateWindow(
                 firstDate,
                 lastDate,
                 suggestedDate,
-                suggestedTime);
-            DateTime? selectedUtc = await dialog.ShowDialog<DateTime?>(this);
-            if (!selectedUtc.HasValue)
+                suggestedTime), nameof(JumpToDateWindow));
+            DateTime? selectedUtc = await dialog.Result;
+            // The window is modeless: the chart may have been detached meanwhile.
+            if (!selectedUtc.HasValue || _chart is null)
                 return;
 
             long targetTimestampNs = checked(
@@ -470,12 +473,16 @@ namespace BacktestApp.Views
 
         private async void ImportDataset_Click(object? sender, RoutedEventArgs e)
         {
+            if (WindowManager.TryActivate(this, nameof(JsonImportWindow)))
+                return;
             string? initialSource = Directory.Exists(JsonImportWindow.OfficialMbp10SourceDirectory)
                 ? JsonImportWindow.OfficialMbp10SourceDirectory
                 : null;
-            var window = new JsonImportWindow(_datasetsRootDirectory, initialSource);
-            await window.ShowDialog(this);
-            RefreshDatasetChoices();
+            var window = WindowManager.Open(this,
+                new JsonImportWindow(_datasetsRootDirectory, initialSource), nameof(JsonImportWindow));
+            await window.Closed;
+            if (IsVisible)
+                RefreshDatasetChoices();
         }
 
         private void DeleteDataset_Click(object? sender, RoutedEventArgs e)
@@ -928,13 +935,12 @@ namespace BacktestApp.Views
             {
                 PatternStorage = _patterns, MarketChart = () => _chart
             };
-            var editor = new Window
+            var editor = new PopupWindow
             {
-                Title = "Pattern Builder", Width = 1100, Height = 760,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = builder
+                Title = "Pattern Builder", Width = 1100, Height = 760, Content = builder
             };
             if (document != null) editor.Opened += (_, _) => builder.OpenDefinition(document);
-            _ = editor.ShowDialog(this);
+            WindowManager.Open(this, editor);
         }
 
         private void PopulateIndicatorMenu(Flyout flyout)
@@ -1022,21 +1028,15 @@ namespace BacktestApp.Views
             OpenPriceActionManager();
 
 
-        private void OpenPriceActionManager()
-        {
-            if (_priceActionManager is not null)
+        private void OpenPriceActionManager() =>
+            WindowManager.OpenOrActivate(this, nameof(PriceActionManagerWindow), () =>
             {
-                _priceActionManager.Activate();
-                return;
-            }
-
-            _priceActionManager = new PriceActionManagerWindow();
-            var builder = _priceActionManager.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
-            builder.PatternStorage = _patterns;
-            builder.MarketChart = () => _chart;
-            _priceActionManager.Closed += (_, _) => _priceActionManager = null;
-            _priceActionManager.Show(this);
-        }
+                var manager = new PriceActionManagerWindow();
+                var builder = manager.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
+                builder.PatternStorage = _patterns;
+                builder.MarketChart = () => _chart;
+                return manager;
+            });
 
 
         private void ActivateIndicator(string key)

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using BacktestApp.Controls;
+using BacktestApp.Windowing;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,11 +11,15 @@ using System.Text.Json;
 
 namespace BacktestApp.Views;
 
-internal sealed class PatternLibraryWindow : Window
+/// <summary>
+/// Modeless library of saved patterns. The current pattern and its unsaved state are read
+/// live from the builder, which may change while the window stays open.
+/// </summary>
+internal sealed class PatternLibraryWindow : PopupWindow<PatternDocument>
 {
     private readonly PatternDefinitionStore _storage;
-    private readonly PatternDocument _current;
-    private readonly bool _dirty;
+    private readonly Func<PatternDocument> _current;
+    private readonly Func<bool> _isDirty;
     internal Func<Guid, bool>? IsPatternActive { get; init; }
     internal Action<Guid>? RemoveActive { get; init; }
     private readonly ListBox _list = new();
@@ -32,17 +37,18 @@ internal sealed class PatternLibraryWindow : Window
 
     internal bool CurrentDeleted { get; private set; }
 
-    internal PatternLibraryWindow(PatternDefinitionStore storage, PatternDocument current, bool dirty)
+    internal PatternLibraryWindow(PatternDefinitionStore storage, Func<PatternDocument> current, Func<bool> isDirty)
     {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(isDirty);
         _storage = storage;
         _current = current;
-        _dirty = dirty;
+        _isDirty = isDirty;
         Title = "Patterns enregistrés";
         Width = 780;
         Height = 580;
         MinWidth = 380;
         MinHeight = 300;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var header = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 10) };
         WrapPanel Row(params Control[] controls)
         {
@@ -163,7 +169,8 @@ internal sealed class PatternLibraryWindow : Window
             var category = Category(e.Id);
             return category == count ? $"{e.Name}   ·   {count}" : $"{e.Name}   ·   {count}   ·   {category}";
         }).ToArray();
-        int selected = Array.FindIndex(_entries, e => e.Id == _current.Sequence.Id);
+        Guid currentId = _current().Sequence.Id;
+        int selected = Array.FindIndex(_entries, e => e.Id == currentId);
         if (_entries.Length > 0) _list.SelectedIndex = Math.Max(0, selected);
         Actions();
     }
@@ -174,7 +181,7 @@ internal sealed class PatternLibraryWindow : Window
         _message.Text = _all.Length == 0 ? "Aucun pattern enregistré." :
             _entries.Length == 0 ? "Aucun pattern dans cette catégorie." : "Sélectionnez un pattern.";
         _actions.Children.Clear();
-        Add("Nouveau", () => Switch(() => PatternDocument.New(_current.Presets)));
+        Add("Nouveau", () => Switch(() => PatternDocument.New(_current().Presets)));
         if (_entries.Length > 0)
         {
             Add("Charger", () =>
@@ -206,7 +213,7 @@ internal sealed class PatternLibraryWindow : Window
                     if (_storage.Delete(entry.Id))
                     {
                         if (active) RemoveActive?.Invoke(entry.Id);
-                        if (entry.Id == _current.Sequence.Id) CurrentDeleted = true;
+                        if (entry.Id == _current().Sequence.Id) CurrentDeleted = true;
                     }
                     Refresh();
                 });
@@ -220,9 +227,9 @@ internal sealed class PatternLibraryWindow : Window
 
     private void Switch(Func<PatternDocument> next)
     {
-        if (_dirty || CurrentDeleted)
-            Confirm("Remplacer le pattern en cours et abandonner les modifications non enregistrées ?", () => Close(next()));
-        else Close(next());
+        if (_isDirty() || CurrentDeleted)
+            Confirm("Remplacer le pattern en cours et abandonner les modifications non enregistrées ?", () => CloseWith(next()));
+        else CloseWith(next());
     }
 
     private void Confirm(string question, Action action)

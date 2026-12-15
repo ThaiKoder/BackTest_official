@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using BacktestApp.Windowing;
 using DatasetTool;
 using System;
 using System.IO;
@@ -10,7 +11,7 @@ using System.Threading;
 
 namespace BacktestApp.Views;
 
-public partial class JsonImportWindow : Window
+public partial class JsonImportWindow : PopupWindow
 {
     internal const string OfficialMbp10SourceDirectory =
         @"D:\main\Documents\Dev\Data\ftp\ftp";
@@ -18,6 +19,7 @@ public partial class JsonImportWindow : Window
     private readonly string _datasetsRootDirectory;
     private CancellationTokenSource? _cancellation;
     private bool _isImporting;
+    private bool _closeAfterImport;
     private MarketDataSourceKind? _sourceKind;
     private Mbp10SourceAnalysis? _mbp10Analysis;
 
@@ -145,7 +147,8 @@ public partial class JsonImportWindow : Window
             CandleIntervalSpec interval = CandleIntervalSpec.Create(checked(value * multiplier));
 
             SetImportState(true);
-            _cancellation = new CancellationTokenSource();
+            _cancellation = CancellationTokenSource.CreateLinkedTokenSource(Lifetime);
+            CancellationToken importToken = _cancellation.Token;
             StatusText.Text = _sourceKind switch
             {
                 MarketDataSourceKind.MboJson =>
@@ -165,13 +168,14 @@ public partial class JsonImportWindow : Window
                             $"{Path.GetFileName(value.FileName)}";
                     })
                     : null;
-            JsonDatasetImportResult result = await LocalMarketDataImporter.ImportDirectoryAsync(
-                path,
-                _datasetsRootDirectory,
-                name,
-                interval,
-                _cancellation.Token,
-                progress);
+            JsonDatasetImportResult result = await RunAsyncInBackground(_ =>
+                LocalMarketDataImporter.ImportDirectoryAsync(
+                    path,
+                    _datasetsRootDirectory,
+                    name,
+                    interval,
+                    importToken,
+                    progress));
             StatusText.Text = result.Manifest.SourceSchema switch
             {
                 "mbo" => $"Imported {result.Manifest.MboEventCount:N0} MBO events and " +
@@ -195,7 +199,8 @@ public partial class JsonImportWindow : Window
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "Import cancelled. No partial dataset was kept.";
+            if (!IsLifetimeEnded)
+                StatusText.Text = "Import cancelled. No partial dataset was kept.";
         }
         catch (Exception exception)
         {
@@ -207,6 +212,8 @@ public partial class JsonImportWindow : Window
             _cancellation?.Dispose();
             _cancellation = null;
             SetImportState(false);
+            if (_closeAfterImport && !IsLifetimeEnded)
+                Close();
         }
     }
 
@@ -238,9 +245,12 @@ public partial class JsonImportWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        // The importer deletes its partial output when cancelled: let it finish
+        // cleaning up, then close automatically.
         if (_isImporting)
         {
             e.Cancel = true;
+            _closeAfterImport = true;
             _cancellation?.Cancel();
         }
         base.OnClosing(e);

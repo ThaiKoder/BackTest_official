@@ -3,6 +3,7 @@
              xmlns:local="using:BacktestApp"
              xmlns:dockFluent="using:Dock.Avalonia.Themes.Fluent"
              xmlns:dockControls="using:Dock.Avalonia.Controls"
+             xmlns:lucide="clr-namespace:LucideAvalonia;assembly=LucideAvalonia"
              x:Class="BacktestApp.App"
              RequestedThemeVariant="Dark">
 
@@ -52,6 +53,74 @@
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Background" Value="{DynamicResource Color.Background}" />
       <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    </Style>
+
+    <!-- Shared chrome of every secondary window (BacktestApp.Windowing.PopupWindow):
+         same surface, title bar and chrome buttons as the main window. -->
+    <Style Selector="Window.popup">
+      <Setter Property="MinWidth" Value="280" />
+      <Setter Property="MinHeight" Value="160" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
+            <Border Background="{TemplateBinding Background}" IsHitTestVisible="False" />
+            <VisualLayerManager>
+              <DockPanel>
+                <Border Name="PART_PopupTitleBar"
+                        DockPanel.Dock="Top"
+                        Height="36"
+                        Background="{DynamicResource Color.Surface.Elevated}">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Margin="12,0"
+                               VerticalAlignment="Center"
+                               Text="{TemplateBinding Title}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Color.Text.Primary}" />
+                    <Button Name="PART_PopupMaximizeButton"
+                            Grid.Column="1"
+                            Classes="chrome"
+                            Width="36"
+                            Height="36"
+                            IsVisible="{TemplateBinding CanResize}"
+                            AutomationProperties.Name="Maximize window">
+                      <lucide:Lucide Icon="Square" Width="11" Height="11"
+                                     StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
+                    </Button>
+                    <Button Name="PART_PopupCloseButton"
+                            Grid.Column="2"
+                            Classes="chrome close"
+                            Width="36"
+                            Height="36"
+                            AutomationProperties.Name="Close window">
+                      <lucide:Lucide Icon="X" Width="12" Height="12"
+                                     StrokeBrush="{DynamicResource Color.Text.Secondary}" StrokeThickness="1.5" />
+                    </Button>
+                  </Grid>
+                </Border>
+                <ContentPresenter Name="PART_ContentPresenter"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Content="{TemplateBinding Content}"
+                                  Margin="{TemplateBinding Padding}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </DockPanel>
+            </VisualLayerManager>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <Style Selector="TextBlock.popup-error">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="TextBlock.popup-hint">
+      <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style Selector="Button">

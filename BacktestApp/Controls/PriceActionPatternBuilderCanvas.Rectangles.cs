@@ -132,6 +132,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void CloseRectangleEditor()
     {
+        _rectangleEditors.CloseAll();
         if (!_rectangles.Any(r => r.Id == _draftId)) _geometry.Remove(_draftId);
         _pickStep = 0;
         RectanglePanel.IsVisible = false;

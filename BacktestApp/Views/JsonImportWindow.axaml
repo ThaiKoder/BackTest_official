@@ -3,7 +3,7 @@
         x:Class="BacktestApp.Views.JsonImportWindow"
         Title="Import market data folder"
         Width="620" Height="500" MinWidth="560" MinHeight="460"
-        CanResize="True" WindowStartupLocation="CenterOwner"
+        CanResize="True"
         Background="{DynamicResource Color.Background}">
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
     <StackPanel Grid.Row="0" Spacing="6">

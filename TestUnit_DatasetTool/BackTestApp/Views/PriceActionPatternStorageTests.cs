@@ -207,7 +207,7 @@ public sealed class PriceActionPatternStorageTests
         var single = PatternDocument.New(current.Presets) with { Name = "B" };
         single.Save(storage);
         var before = storage.LoadAll().ToArray();
-        var dialog = new PatternLibraryWindow(storage, current, false);
+        var dialog = new PatternLibraryWindow(storage, () => current, () => false);
         T[] Find<T>() => dialog.GetLogicalDescendants().OfType<T>().ToArray();
         void Press(string label)
         {

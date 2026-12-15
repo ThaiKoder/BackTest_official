@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using BacktestApp.Views;
+using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
 using System.Linq;
@@ -21,6 +22,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
     private double _zoom = 1;
     private PatternPresetLibrary _presets = new();
     private CandleSequencePreview _configured = CandleSequencePreview.Create(previousCandleCount: 0);
+
+    // Editors bound to the current document: closed when the document is replaced (load, undo, redo).
+    private readonly PopupScope _documentEditors = new();
+    // Incremented on every document change; a result computed on an older revision is not applied.
+    private int _revision;
 
     internal CandleSequencePreview Sequence => CurrentCandle.Sequence;
     internal event Action<Guid, CandleZoneSelection>? ZoneClicked;
@@ -47,19 +53,35 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
         UpdatePatternStatus();
     }
 
-    private async void PatternPresetsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this) is Window owner)
+    private void PatternPresetsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        _documentEditors.Add(WindowManager.OpenOrActivate(this, (this, nameof(PatternPresetWindow)), () =>
         {
-            var before = CapturePattern();
-            var drawings = _rectangles.Select(r => r.Options);
-            if (RectanglePanel.IsVisible) drawings = drawings.Append(_options);
-            var referenced = drawings.SelectMany(r => r.Terms()).SelectMany(t => t.Nodes())
-                .Where(t => t.Reference.HasValue).Select(t => t.Reference!.Value).ToHashSet();
-            await new PatternPresetWindow(_presets, Sequence, referenced.Contains).ShowDialog(owner);
-            if (!before.Presets.SequenceEqual(_presets.Items)) RecordChange(before);
-            UpdatePreview();
-        }
+            // Changes are applied live: each one is recorded for undo and refreshes the preview.
+            var window = new PatternPresetWindow(_presets, Sequence, IsPresetReferenced);
+            PatternDocument? before = null;
+            window.Changing += () => before = CapturePattern();
+            window.Changed += () =>
+            {
+                if (before is not null && !before.Presets.SequenceEqual(_presets.Items)) RecordChange(before);
+                UpdatePreview();
+            };
+            return window;
+        }));
+
+    private bool IsPresetReferenced(Guid id)
+    {
+        var drawings = _rectangles.Select(r => r.Options);
+        if (RectanglePanel.IsVisible) drawings = drawings.Append(_options);
+        return drawings.SelectMany(r => r.Terms()).SelectMany(t => t.Nodes())
+            .Any(t => t.Reference == id);
+    }
+
+    /// <summary>True when no change happened since <paramref name="revision"/>; otherwise explains why a result is ignored.</summary>
+    private bool IsCurrentRevision(int revision)
+    {
+        if (revision == _revision) return true;
+        UpdatePatternStatus("Modification ignorée · le pattern a changé depuis l’ouverture de l’éditeur");
+        return false;
     }
 
     internal void Test_SetNavigation(double zoom, Vector offset)
@@ -120,9 +142,13 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     private async void OpenConditions(Guid id, bool create)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new PatternRuleWindow(_presets, Sequence, id, _presets.Conditions, create);
-        if (await dialog.ShowDialog<PatternRule?>(owner) is { } root && !ReferenceEquals(root, _presets.Conditions))
+        var key = (this, nameof(OpenConditions));
+        if (WindowManager.TryActivate(this, key)) return;
+        int revision = _revision;
+        var editor = _documentEditors.Add(WindowManager.Open(this,
+            new PatternRuleWindow(_presets, Sequence, id, _presets.Conditions, create), key));
+        if (await editor.Result is { } root && !ReferenceEquals(root, _presets.Conditions) &&
+            IsCurrentRevision(revision))
         {
             RecordChange(CapturePattern());
             ApplyConditions(root);
@@ -141,16 +167,16 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     internal Func<CandleChartControl?>? MarketChart { get; set; }
 
-    private async void PatternHistory_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void PatternHistory_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
         var history = MarketChart?.Invoke()?.CaptureClosedHistory();
         if (history is not { Length: > 0 })
         {
             MarketStatus.Text = "Indisponible · Aucune bougie clôturée chargée.";
             return;
         }
-        await new PatternHistoryWindow(CapturePattern(), history).ShowDialog(owner);
+        // A snapshot of the pattern is analysed: several histories may stay open side by side.
+        WindowManager.Open(this, new PatternHistoryWindow(CapturePattern(), history));
     }
 
     private void EvaluateMarket_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -197,11 +223,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     private async void CurrentCandle_SettingsRequested(object? sender, Guid candleId)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
-        {
-            return;
-        }
-
+        var key = (this, nameof(CandlePreviewSettingsWindow), candleId);
+        if (WindowManager.TryActivate(this, key)) return;
+        int revision = _revision;
         CandlePreviewConfiguration candle = ConfiguredCandle(candleId);
         var dialog = new CandlePreviewSettingsWindow(candle);
         var draft = _presets.Conditions;
@@ -210,16 +234,21 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             var button = new Button { Content = label, Margin = new Thickness(2) };
             button.Click += async (_, _) =>
             {
+                // The settings window is the caller, hence the parent of the conditions editor.
+                if (WindowManager.TryActivate(dialog, nameof(PatternRuleWindow))) return;
                 if (dialog.CreateResult() is not { } pending) return;
-                var editor = new PatternRuleWindow(_presets, _configured.UpdateCandle(pending), candleId, draft, create);
-                draft = await editor.ShowDialog<PatternRule?>(dialog) ?? draft;
+                var editor = WindowManager.Open(dialog,
+                    new PatternRuleWindow(_presets, _configured.UpdateCandle(pending), candleId, draft, create),
+                    nameof(PatternRuleWindow));
+                draft = await editor.Result ?? draft;
             };
             dialog.ConditionActions.Children.Add(button);
         }
         AddAction("Ajouter une comparaison…", true);
         AddAction("Ajouter un filtre…", true);
         AddAction("Conditions du pattern", false);
-        if (await dialog.ShowDialog<CandlePreviewConfiguration?>(owner) is { } updated)
+        var settings = _documentEditors.Add(WindowManager.Open(this, dialog, key));
+        if (await settings.Result is { } updated && IsCurrentRevision(revision))
         {
             ApplySettings(updated, draft);
         }
@@ -227,14 +256,12 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     private async void CurrentCandle_PreviousCandleCountRequested(object? sender, EventArgs e)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
-        {
-            return;
-        }
-
-        var dialog = new PreviousCandleCountWindow(CurrentCandle.Sequence.PreviousCandleCount);
-        int? count = await dialog.ShowDialog<int?>(owner);
-        if (count is int value)
+        var key = (this, nameof(PreviousCandleCountWindow));
+        if (WindowManager.TryActivate(this, key)) return;
+        var dialog = WindowManager.Open(this,
+            new PreviousCandleCountWindow(CurrentCandle.Sequence.PreviousCandleCount), key);
+        // ResizeSequence validates the request against the pattern as it is when applied.
+        if (await dialog.Result is int value)
         {
             ResizeSequence(value);
         }

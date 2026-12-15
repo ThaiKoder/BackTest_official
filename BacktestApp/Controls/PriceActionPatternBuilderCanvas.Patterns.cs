@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using BacktestApp.Views;
+using BacktestApp.Windowing;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,6 +40,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         _undo.Push(before);
         _redo.Clear();
         _changed = true;
+        _revision++;
         UpdatePatternStatus();
     }
 
@@ -65,8 +67,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private async void Patterns_Click(object? sender, RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        var dialog = new PatternLibraryWindow(PatternStorage, CapturePattern(), HasChanges)
+        var key = (this, nameof(PatternLibraryWindow));
+        if (WindowManager.TryActivate(this, key)) return;
+        var dialog = new PatternLibraryWindow(PatternStorage, CapturePattern, () => HasChanges)
         {
             IsPatternActive = id => PatternStorage.IsActive(id) ||
                 MarketChart?.Invoke()?.RectangleSession?.Patterns.ContainsKey(id) == true,
@@ -75,7 +78,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
                 if (MarketChart?.Invoke() is { PatternIndicators: null } chart) chart.RemoveRectangles(id);
             }
         };
-        if (await dialog.ShowDialog<PatternDocument?>(owner) is { } document)
+        if (await WindowManager.Open(this, dialog, key).Result is { } document)
             OpenDefinition(document);
         else if (dialog.CurrentDeleted)
         {
@@ -97,7 +100,10 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     private void RestorePattern(PatternDocument document, bool switching)
     {
-        _presets = document.Validate();
+        var presets = document.Validate();
+        _revision++;
+        _documentEditors.CloseAll();
+        _presets = presets;
         _configured = document.Sequence;
         _rectangles = document.Rectangles;
         _previewAxis = document.PreviewAxis;
