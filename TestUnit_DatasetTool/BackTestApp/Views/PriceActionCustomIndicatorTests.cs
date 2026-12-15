@@ -102,18 +102,18 @@ public sealed class PriceActionCustomIndicatorTests
             search.Text = "";
             Dispatcher.UIThread.RunJobs();
             Toggle(other.Sequence.Id, true);
-            Assert.Equal(["Résistance", "Support"], active.Test_ItemNames);
+            Assert.Equal(["Résistance [M1 · graphique]", "Support [M1 · graphique]"], active.Test_ItemNames);
             Assert.Equal(2, chart.PatternIndicators!.Instances.Count);
             var runtime = chart.RectangleSession!.Patterns[id];
             Assert.Equal(12, runtime.Metrics.Detections);
             Assert.Equal(12, runtime.Layers.Values.Single().Items.Count);
             Press(id, "Masquer");
-            Assert.Contains("Support (masqué)", active.Test_ItemNames);
+            Assert.Contains("Support [M1 · graphique] (masqué)", active.Test_ItemNames);
             Assert.False(chart.PatternIndicators.Instances[id].Visible);
             Press(id, "Afficher");
             Assert.True(chart.PatternIndicators.Instances[id].Visible);
             Toggle(other.Sequence.Id, false);
-            Assert.Equal("Support", Assert.Single(active.Test_ItemNames));
+            Assert.Equal("Support [M1 · graphique]", Assert.Single(active.Test_ItemNames));
             Assert.Single(chart.PatternIndicators.Instances);
             Assert.Equal(2, store.Catalog(out int invalid).Count);
             Assert.Equal(1, invalid);
@@ -126,7 +126,7 @@ public sealed class PriceActionCustomIndicatorTests
             Assert.Equal("Support", runtime.Name);
             Click(builder.FindControl<Button>("SavePatternButton")!);
             Assert.Equal("Pivot", runtime.Name);
-            Assert.Equal("Pivot", Assert.Single(active.Test_ItemNames));
+            Assert.Equal("Pivot [M1 · graphique]", Assert.Single(active.Test_ItemNames));
             Assert.Equal(12, runtime.Metrics.Detections);
             editor.Close();
             window.Close();
@@ -161,8 +161,9 @@ public sealed class PriceActionCustomIndicatorTests
             Assert.Equal(2, window.AttachedChart.PatternIndicators!.Instances.Count);
             menu.Hide();
             active = window.FindControl<ActiveIndicatorListControl>("ChartActiveIndicators")!;
-            Click(active.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Tag, $"pattern:{id}")));
-            Assert.Equal("Ouverture", Assert.Single(active.Test_ItemNames));
+            var instanceKey = $"pattern:{window.AttachedChart.PatternIndicators.Instances[id].InstanceId}";
+            Click(active.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Tag, instanceKey)));
+            Assert.Equal("Ouverture [M1 · graphique]", Assert.Single(active.Test_ItemNames));
             Assert.False(window.AttachedChart.PatternIndicators.Instances.ContainsKey(id));
             Assert.Equal("Pivot", store.LoadIndicator(id).Name);
         }

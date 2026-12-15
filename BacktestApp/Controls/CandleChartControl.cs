@@ -333,6 +333,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
     {
         for (int i = 0; i < _indicators.Count; i++)
         {
+            if (!FollowsChart(_indicators[i])) continue;
             _indicators[i].OnCandle(
                 ts,
                 open,
@@ -620,6 +621,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
         _uiFileStep = null;
 
         _replayTimeline.Dispose();
+        ReleaseBaseSource();
         _rectangleSession = null;
         _rectangleBrushes.Clear();
 

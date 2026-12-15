@@ -636,6 +636,7 @@ public sealed partial class CandleChartControl
         ResetIndicators();
         if (_indicators.Count == 0) return;
 
+        FeedFixedIndicators();
         int lastDisplayedIndex = GetLastDisplayedCandleIndex();
         for (int i = 0; i <= lastDisplayedIndex; i++)
         {

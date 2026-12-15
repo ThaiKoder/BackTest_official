@@ -10,6 +10,8 @@ namespace BacktestApp.Controls;
 public sealed partial class CandleChartControl
 {
     private readonly Dictionary<Guid, PatternDocument> _rectangleDocuments = [];
+    // Definitions computed on the displayed series (chart-following instances and Pattern Builder previews).
+    private readonly HashSet<Guid> _chartRectangleIds = [];
     private readonly Dictionary<RectangleStyle, (IBrush? Fill, Pen? Stroke)> _rectangleBrushes = [];
     private PatternRectangleSession? _rectangleSession;
     private long _firstRectangleBar;
@@ -29,6 +31,7 @@ public sealed partial class CandleChartControl
         }
         var runtime = _rectangleSession!.Configure(document);
         _rectangleDocuments[document.Sequence.Id] = document;
+        _chartRectangleIds.Add(document.Sequence.Id);
         ReleaseUnusedStyles();
         InvalidateVisual();
         return runtime;
@@ -37,8 +40,10 @@ public sealed partial class CandleChartControl
     internal void RemoveRectangles(Guid id)
     {
         _rectangleDocuments.Remove(id);
+        _chartRectangleIds.Remove(id);
         _rectangleSession?.Patterns.Remove(id);
-        if (_rectangleDocuments.Count == 0) _rectangleSession = null;
+        RemoveFixedRectangles(id);
+        if (_chartRectangleIds.Count == 0) _rectangleSession = null;
         ReleaseUnusedStyles();
         InvalidateVisual();
     }
@@ -63,14 +68,15 @@ public sealed partial class CandleChartControl
         _rectangleFileBase = 0;
         _firstRectangleBar = _ringFirstGlobalIdx;
         _rectangleSession = new(GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond);
-        foreach (var document in _rectangleDocuments.Values) _rectangleSession.Configure(document);
+        foreach (var id in _chartRectangleIds) _rectangleSession.Configure(_rectangleDocuments[id]);
     }
 
     private long _previousFileCount;
 
     private void SyncRectangles(bool replayOnly)
     {
-        if (_rectangleSession == null && _rectangleDocuments.Count == 0) return;
+        SyncFixedTimeframes();
+        if (_rectangleSession == null && _chartRectangleIds.Count == 0) return;
         if (_rectangleSession == null) ResetRectangleSeries();
         if (_loadedRectangleFile != _rectangleFile)
         {
@@ -118,18 +124,41 @@ public sealed partial class CandleChartControl
 
     private void DrawPatternRectangles(DrawingContext context, Rect plot)
     {
-        if (_rectangleSession is not { Count: > 0 } session) return;
         long FromX(double x) => (long)(ScreenXToWorldTime(x, plot) * MarketDataFormat.NanosecondsPerSecond);
-        double X(long ns) => WorldTimeToScreenX(TsNsToEpochSeconds(ns), plot);
         long from = FromX(plot.Left), to = FromX(plot.Right);
-        foreach (var (id, runtime) in session.Patterns)
+        var instances = PatternIndicators?.All ?? [];
+        if (_rectangleSession is { Count: > 0 } chartSession)
         {
-            PatternInstance? instance = null;
-            PatternIndicators?.Instances.TryGetValue(id, out instance);
-            if (instance is { Visible: false }) continue;
-            // The limit selects a tail of the detections; it never alters them.
-            int firstRank = runtime.Occurrences.FirstDisplayed(instance?.MaxOccurrences);
-            foreach (var layer in runtime.Layers.Values)
+            foreach (var (id, runtime) in chartSession.Patterns)
+            {
+                bool any = false;
+                foreach (var instance in instances)
+                {
+                    if (instance.DefinitionId != id) continue;
+                    any = true;
+                    if (instance.TimeframeSeconds == null) DrawRuntime(context, plot, from, to, chartSession, runtime, instance);
+                }
+                // A definition shown by Pattern Builder without any chart instance.
+                if (!any) DrawRuntime(context, plot, from, to, chartSession, runtime, null);
+            }
+        }
+        // Instances with a fixed timeframe: their own session, independent of the displayed timeframe.
+        foreach (var instance in instances)
+        {
+            if (instance.TimeframeSeconds is not int seconds || FixedSession(seconds).Session is not { Count: > 0 } session ||
+                !session.Patterns.TryGetValue(instance.DefinitionId, out var runtime)) continue;
+            DrawRuntime(context, plot, from, to, session, runtime, instance);
+        }
+    }
+
+    private void DrawRuntime(DrawingContext context, Rect plot, long from, long to, PatternRectangleSession session,
+        PatternRectangleRuntime runtime, PatternInstance? instance)
+    {
+        if (instance is { Visible: false }) return;
+        double X(long ns) => WorldTimeToScreenX(TsNsToEpochSeconds(ns), plot);
+        // The limit selects a tail of the detections; it never alters them.
+        int firstRank = runtime.Occurrences.FirstDisplayed(instance?.MaxOccurrences);
+        foreach (var layer in runtime.Layers.Values)
             layer.Visible(from, to, item =>
             {
                 var state = item.State;
@@ -161,6 +190,5 @@ public sealed partial class CandleChartControl
                 context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, y2 - y1));
                 runtime.Metrics.Drawn++;
             }, firstRank);
-        }
     }
 }

@@ -100,3 +100,30 @@ complétées au fil du développement.
 - Limite : sans données plus fines que la base, une bougie de base est atomique ;
   aucune trajectoire intrabougie n'est reconstruite.
 - Tests : `TimeframeClockTests` (7).
+
+### Phases 4 à 6 — Paramètres, calcul indépendant et projection sur le graphique
+
+Livrées ensemble car l'instance, sa fenêtre et son calcul partagent le même modèle.
+
+- Clic droit sur un indicateur actif : **Paramètres…**, **Dupliquer l'instance**,
+  **Supprimer**. `IndicatorSettingsWindow` (fenêtre commune, `PopupWindow`) :
+  timeframe, occurrences affichées, visibilité ; Appliquer / Annuler.
+- `PatternInstance.TimeframeSeconds` (`null` = graphique actuel, valeur des anciens
+  fichiers). Plusieurs instances par définition, chacune indépendante.
+- Calcul : une `PatternRectangleSession` par timeframe fixe alimentée par la série
+  partagée du cache (une détection par définition et par timeframe, mutualisée
+  entre instances). La session du graphique ne calcule que les définitions qui le
+  suivent. Les références N − x et les presets s'appliquent aux bougies du
+  timeframe de l'instance, puisque la session ne reçoit que celles-ci.
+- Projection : rectangles et lignes sont dessinés depuis leurs coordonnées métier
+  (UTC, prix), quel que soit le timeframe affiché ; la limite d'occurrences reste
+  propre à chaque instance et ne supprime aucune détection.
+- Indicateurs standards : même fenêtre ; un timeframe fixe les alimente avec les
+  bougies clôturées de leur série. Le CVD suit le graphique (motif affiché).
+- Limites : la plage d'une série fixe est celle des dates du fichier chargé ; les
+  dessins de patterns n'ont pas de libellé graphique (le timeframe apparaît dans la
+  liste) ; les configurations des indicateurs standards ne sont pas enregistrées
+  (comportement existant : ils ne le sont pas du tout).
+- Tests : `MultiTimeframeIndicatorTests` (7), `IndicatorSettingsWindowTests` (2) ;
+  `PriceActionCustomIndicatorTests` adapté aux nouveaux libellés et clés
+  d'instance.

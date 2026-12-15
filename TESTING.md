@@ -574,6 +574,20 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   instant suivant, événements inférieurs tous produits et supérieurs non répétés,
   recul puis reprise identique sans duplication, refus des entrées indisponibles ou
   désordonnées.
+- `MultiTimeframeIndicatorTests` (phases 5 et 6) : instance M15 calculée sur sa
+  série (prix et dates des bougies M15, jamais M1), occurrence visible dans le
+  Replay seulement après la clôture de sa bougie M15, recul et reconstruction,
+  instances d'une même définition indépendantes (timeframe, limite, retrait,
+  identifiant conservé), série partagée par les consommateurs d'un timeframe,
+  résultats fixes identiques après un changement du timeframe affiché et
+  recalcul de l'instance qui suit le graphique, timeframe enregistré
+  indisponible conservé et signalé, indicateur standard alimenté en M15.
+- `IndicatorSettingsWindowTests` (phase 4) : menu contextuel de la liste
+  (Paramètres, Dupliquer l'instance, Supprimer), fenêtre commune (graphique
+  actuel, timeframes grisés et motif, refus d'un indisponible), annulation sans
+  effet ni calcul, application à la seule instance, libellé `[M15]` /
+  `[M1 · graphique]`, duplication, restauration après réouverture, retrait d'une
+  seule instance ; indicateur standard sans sections propres aux patterns.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

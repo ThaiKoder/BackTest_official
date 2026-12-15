@@ -7,7 +7,10 @@ using System.Text.Json;
 namespace BacktestApp.Controls;
 
 // MaxOccurrences is a display preference: null shows every detection (also the value of older files).
-internal sealed record PatternInstance(Guid DefinitionId, Guid InstanceId, bool Visible, int? MaxOccurrences = null);
+// TimeframeSeconds is the calculation timeframe of the instance: null follows the chart (the behaviour,
+// and the value, of files written before multi-timeframe support). Several instances may share a definition.
+internal sealed record PatternInstance(Guid DefinitionId, Guid InstanceId, bool Visible, int? MaxOccurrences = null,
+    int? TimeframeSeconds = null);
 
 internal sealed partial class PatternDefinitionStore
 {
@@ -47,8 +50,8 @@ internal sealed partial class PatternDefinitionStore
         if (!File.Exists(path)) return [];
         var items = JsonSerializer.Deserialize<PatternInstance[]>(File.ReadAllText(path), Options);
         if (items == null || items.Any(item => item == null || item.InstanceId == Guid.Empty ||
-            item.DefinitionId == Guid.Empty || item.MaxOccurrences <= 0) || items.DistinctBy(item => item.InstanceId).Count() != items.Length ||
-            items.DistinctBy(item => item.DefinitionId).Count() != items.Length)
+            item.DefinitionId == Guid.Empty || item.MaxOccurrences <= 0 || item.TimeframeSeconds <= 0) ||
+            items.DistinctBy(item => item.InstanceId).Count() != items.Length)
             throw new InvalidDataException("Configuration des indicateurs invalide.");
         return items;
     }

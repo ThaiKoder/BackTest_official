@@ -350,20 +350,38 @@ conservés (backtest, statistiques) : augmenter la limite ou repasser en Illimit
 restaure aussitôt les anciennes occurrences sans recalcul. Les dessins manuels ne
 sont pas concernés.
 
-**Instances.** Chaque graphique conserve une instance par définition. La session
-partage les OHLC clôturés entre ses indicateurs. Les résultats entre graphiques
-restent indépendants car la source, la fenêtre chargée, l’unité et la limite du
-replay peuvent différer. **Masquer** suspend le rendu en gardant les calculs à
+**Instances.** Le sélecteur gère la première instance de chaque définition ; le
+menu contextuel de la liste des indicateurs actifs (**clic droit**) en ajoute
+d’autres avec **Dupliquer l’instance**. Chaque instance possède son identifiant,
+son timeframe de calcul, sa visibilité et sa limite d’occurrences ; la définition
+n’est jamais copiée. **Paramètres…** ouvre la fenêtre commune des indicateurs :
+timeframe (**Graphique actuel** ou un timeframe fixe), occurrences affichées et
+visibilité, appliqués par **Appliquer** (rien n’est recalculé avant) ou abandonnés
+par **Annuler**. Les timeframes que la série de base du dataset ne permet pas de
+construire (plus fins ou non multiples, W1, MN1) sont grisés avec leur motif. La
+liste affiche le timeframe effectif : `Nom [M15]` pour un timeframe fixe,
+`Nom [M1 · graphique]` pour une instance qui suit le graphique. Une instance en
+timeframe fixe est calculée sur la série agrégée à partir des données de base du
+fichier chargé, partagée par tous les indicateurs du même timeframe, et ne change
+pas quand le graphique change de timeframe ; ses rectangles et lignes gardent
+leurs dates et prix et ne paraissent dans le Replay qu’après la clôture de leur
+bougie N dans leur propre timeframe. La session du graphique partage les OHLC
+clôturés entre les instances qui suivent le graphique. **Masquer** suspend le rendu en gardant les calculs à
 jour. **Afficher** reprend le tracé. Le retrait libère les couches et caches
 propres à l’instance. Les styles encore utilisés sont conservés. Une sauvegarde
 actualise les seules instances concernées. Nom et style conservent les détections,
 les changements de géométrie ou de suivi reconstruisent les couches concernées,
 les conditions modifiées relancent la détection du pattern. Enregistrer sans
-aucun dessin retire les instances devenues inutilisables.
+aucun dessin retire les instances devenues inutilisables. Les indicateurs
+standards (FVG, liquidité…) utilisent la même fenêtre, sans les sections propres
+aux patterns ; le CVD du panneau suit toujours le graphique.
 
 **Restauration.** Les fichiers `Patterns/chart-0.json`, `chart-1.json`, etc.
-contiennent uniquement les identifiants de définition et d’instance et la
-visibilité. La fenêtre principale prend le premier emplacement libre à son
+contiennent uniquement les identifiants de définition et d’instance, la
+visibilité, la limite d’occurrences et le timeframe (`timeframeSeconds`, absent =
+suit le graphique, valeur des anciens fichiers). Un timeframe enregistré que le
+dataset ne peut pas construire est conservé et signalé `indisponible`, sans calcul
+ni remplacement. La fenêtre principale prend le premier emplacement libre à son
 rattachement. Le premier graphique reprend donc le numéro 0 au redémarrage.
 Il n’existe pas de nom de disposition persistant pour distinguer des fenêtres
 ouvertes dans un autre ordre. Les références absentes sont écartées. Les

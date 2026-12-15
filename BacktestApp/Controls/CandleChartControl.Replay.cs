@@ -33,6 +33,7 @@ public sealed partial class CandleChartControl
             sourceInterval.Seconds);
         _replayStepSeconds = stepSeconds;
         UpdatePartialReplayCandle();
+        ConfigureBaseSource(sourceDirectory, sourceTimeframeSlug, sourceInterval.Seconds);
     }
 
     public bool StepReplay(int direction)

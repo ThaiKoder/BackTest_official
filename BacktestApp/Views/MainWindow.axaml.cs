@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Indicators;
 using BacktestApp.Strategy;
+using BacktestApp.Timeframes;
 using BacktestApp.Windowing;
 using DatasetTool;
 using LucideAvalonia;
@@ -130,12 +131,15 @@ namespace BacktestApp.Views
             ChartIndicatorPanel.HeaderPointerPressed += (_, e) =>
                 _chartIndicatorWorkspace.BeginFloatingMove(e);
             ChartActiveIndicators.RemoveRequested += RemoveIndicator;
+            ChartActiveIndicators.SettingsRequested += key => _ = OpenIndicatorSettings(key);
+            ChartActiveIndicators.DuplicateRequested += DuplicateIndicator;
             var indicatorMenu = new Flyout();
             indicatorMenu.FlyoutPresenterClasses.Add("indicator-picker");
             indicatorMenu.Opening += (_, _) => PopulateIndicatorMenu(indicatorMenu);
             indicatorMenu.Closed += (_, _) => indicatorMenu.Content = null;
             IndicatorMenuButton.Flyout = indicatorMenu;
             PanelActiveIndicators.RemoveRequested += RemoveIndicator;
+            PanelActiveIndicators.SettingsRequested += key => _ = OpenIndicatorSettings(key);
             _chartIndicatorWorkspace.SetAvailable(false);
             _replayPlayback = new ReplayPlaybackController(
                 () => AdvanceReplay(1));
@@ -771,6 +775,7 @@ namespace BacktestApp.Views
 
                 _activeTimeframeSlug = choice.Slug;
                 ApplyGraphIndicators();
+                RefreshActiveIndicatorViews();
                 RefreshTimeframeQuickButtonsFromSelector();
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
@@ -1069,7 +1074,12 @@ namespace BacktestApp.Views
             if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                 Guid.TryParse(key.AsSpan("pattern:".Length), out var patternId))
             {
-                _chart?.PatternIndicators?.Remove(patternId);
+                // One instance is removed; the other instances of the definition stay.
+                if (_chart?.PatternIndicators is { } patterns)
+                {
+                    if (patterns.Find(patternId) != null) patterns.RemoveInstance(patternId);
+                    else patterns.Remove(patternId);
+                }
                 return;
             }
             ChartIndicatorDefinition? definition = ChartIndicatorCatalog.Find(key);
@@ -1105,20 +1115,37 @@ namespace BacktestApp.Views
         }
 
 
+        private string TimeframeTag(int? seconds)
+        {
+            if (seconds is int value) return TimeframeCatalog.Label(value);
+            int chart = _chart?.ChartTimeframeSeconds ?? 60;
+            return $"{TimeframeCatalog.Label(chart)} · graphique";
+        }
+
         private void RefreshActiveIndicatorViews()
         {
-            IEnumerable<(string Key, string Name)> chartItems = ChartIndicatorCatalog.Definitions
+            var chartItems = ChartIndicatorCatalog.Definitions
                 .Where(definition =>
                     definition.Placement == ChartIndicatorPlacement.Chart &&
                     _activeIndicatorKeys.Contains(definition.Key))
-                .Select(definition => (definition.Key, definition.Name));
-            if (_chart?.RectangleSession is { } session && _chart.PatternIndicators is { } patterns)
+                .Select(definition => new ActiveIndicatorItem(definition.Key,
+                    $"{definition.Name} [{TimeframeTag(_activeGraphIndicators.TryGetValue(definition.Key, out var indicator) ? _chart?.GraphIndicatorTimeframe(indicator) : null)}]"))
+                .ToList();
+            if (_chart?.PatternIndicators is { } patterns)
             {
-                chartItems = chartItems.Concat(session.Patterns
-                    .Where(pair => patterns.Instances.ContainsKey(pair.Key))
-                    .OrderBy(pair => pair.Value.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(pair => ($"pattern:{pair.Key}", patterns.Instances[pair.Key].Visible
-                        ? pair.Value.Name : $"{pair.Value.Name} (masqué)")));
+                foreach (var instance in patterns.All
+                             .Select(item => (Item: item, Name: _chart.RectangleName(item.DefinitionId) ?? "?"))
+                             .OrderBy(pair => pair.Name, StringComparer.OrdinalIgnoreCase)
+                             .ThenBy(pair => pair.Item.TimeframeSeconds ?? 0))
+                {
+                    var item = instance.Item;
+                    string tag = TimeframeTag(item.TimeframeSeconds);
+                    if (item.TimeframeSeconds is int fixedSeconds && _chart.FixedSession(fixedSeconds).Error != null)
+                        tag += " · indisponible";
+                    string name = $"{instance.Name} [{tag}]";
+                    chartItems.Add(new ActiveIndicatorItem($"pattern:{item.InstanceId}",
+                        item.Visible ? name : $"{name} (masqué)", CanDuplicate: true));
+                }
             }
             ChartActiveIndicators.SetItems(chartItems);
             PanelActiveIndicators.SetItems(ChartIndicatorCatalog.Definitions
@@ -1128,6 +1155,80 @@ namespace BacktestApp.Views
                 .Select(definition => (definition.Key, definition.Name)));
         }
 
+        /// <summary>Right click → Paramètres on the active indicator list: common settings window of the instance.</summary>
+        internal async System.Threading.Tasks.Task OpenIndicatorSettings(string key)
+        {
+            if (_chart is null) return;
+            var request = IndicatorSettingsRequestFor(key);
+            if (request is null) return;
+            var handle = WindowManager.Open(this, new IndicatorSettingsWindow(request), $"indicator-settings:{key}");
+            if (await handle.Result is IndicatorSettings settings) ApplyIndicatorSettings(key, settings);
+        }
+
+        internal IndicatorSettingsRequest? IndicatorSettingsRequestFor(string key)
+        {
+            if (_chart is null) return null;
+            int chart = _chart.ChartTimeframeSeconds;
+            int? baseSeconds = _chart.BaseIntervalSeconds;
+            if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
+                Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId))
+            {
+                if (_chart.PatternIndicators?.Find(instanceId) is not { } instance) return null;
+                return new IndicatorSettingsRequest(_chart.RectangleName(instance.DefinitionId) ?? "Pattern",
+                    new IndicatorSettings(instance.Visible, instance.MaxOccurrences, instance.TimeframeSeconds),
+                    chart, baseSeconds, HasVisibility: true, HasOccurrenceLimit: true);
+            }
+            if (ChartIndicatorCatalog.Find(key) is not { } definition) return null;
+            if (definition.Placement != ChartIndicatorPlacement.Chart ||
+                !_activeGraphIndicators.TryGetValue(definition.Key, out var indicator))
+                return new IndicatorSettingsRequest(definition.Name, new IndicatorSettings(true, null, null), chart, baseSeconds,
+                    HasVisibility: false, HasOccurrenceLimit: false,
+                    FixedTimeframeReason: "Cet indicateur de panneau suit le timeframe du graphique (agrégation dédiée).");
+            return new IndicatorSettingsRequest(definition.Name,
+                new IndicatorSettings(true, null, _chart.GraphIndicatorTimeframe(indicator)), chart, baseSeconds,
+                HasVisibility: false, HasOccurrenceLimit: false);
+        }
+
+        /// <summary>Applies validated settings to one instance only, then refreshes the list.</summary>
+        internal void ApplyIndicatorSettings(string key, IndicatorSettings settings)
+        {
+            if (_chart is null) return;
+            try
+            {
+                if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
+                    Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId))
+                    _chart.PatternIndicators?.Configure(instanceId, settings);
+                else if (ChartIndicatorCatalog.Find(key) is { Placement: ChartIndicatorPlacement.Chart } definition &&
+                         _activeGraphIndicators.TryGetValue(definition.Key, out var indicator))
+                {
+                    if (settings.TimeframeSeconds is int seconds &&
+                        TimeframeCatalog.Availability(seconds, _chart.BaseIntervalSeconds) is { IsAvailable: false } availability)
+                        throw new InvalidOperationException($"{TimeframeCatalog.Label(seconds)} indisponible : {availability.Reason}");
+                    _chart.SetGraphIndicatorTimeframe(indicator, settings.TimeframeSeconds);
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || PatternDefinitionStore.IsDefinitionError(exception))
+            {
+                DebugMessage.Write($"Indicator settings refused: {exception.Message}");
+            }
+            RefreshActiveIndicatorViews();
+        }
+
+        private void DuplicateIndicator(string key)
+        {
+            if (_chart?.PatternIndicators is not { } patterns ||
+                !key.StartsWith("pattern:", StringComparison.Ordinal) ||
+                !Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId) ||
+                patterns.Find(instanceId) is not { } instance)
+                return;
+            try { patterns.AddInstance(instance.DefinitionId, instance.TimeframeSeconds, instance); }
+            catch (Exception exception) when (exception is InvalidOperationException || PatternDefinitionStore.IsDefinitionError(exception))
+            {
+                DebugMessage.Write($"Indicator duplication refused: {exception.Message}");
+            }
+        }
+
+        internal void Test_DuplicateIndicator(string key) => DuplicateIndicator(key);
 
         internal void Test_ActivateIndicator(string key) => ActivateIndicator(key);
         internal void Test_RemoveIndicator(string key) => RemoveIndicator(key);
