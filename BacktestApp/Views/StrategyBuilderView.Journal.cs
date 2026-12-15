@@ -22,8 +22,8 @@ internal sealed partial class StrategyBuilderView
         (StrategyMarkerFilter.StopLoss, "SL"), (StrategyMarkerFilter.Other, "Ambiguës / refusées")
     ];
 
-    // Results of the last stopped run, or loaded from the results file.
-    private (StrategyDocument Strategy, IReadOnlyList<StrategyAttempt> Attempts)? _lastRun;
+    // Saved results of the current strategy (last stopped run), with why they may be outdated.
+    private StrategyRunResult? _result;
     private StackPanel? _journal;
 
     /// <summary>Asks the host to centre the chart on an instant; returns false when it is not loaded.</summary>
@@ -32,7 +32,36 @@ internal sealed partial class StrategyBuilderView
     /// <summary>Attempts shown in the journal: the running ones, else the last results of this strategy.</summary>
     internal (StrategyDocument Strategy, IReadOnlyList<StrategyAttempt> Attempts)? Results =>
         Session is { } session ? (session.Runner.Strategy, session.Runner.Attempts)
-        : _lastRun is { } last && last.Strategy.Id == _current?.Id ? last : null;
+        : _result is { } saved && _current is { } current && saved.StrategyId == current.Id
+            ? (current, saved.Attempts) : null;
+
+    internal StrategyRunResult? SavedResult => _result;
+
+    private void LoadResults()
+    {
+        _result = null;
+        if (_current == null) return;
+        try { _result = _results.Load(_current.Id); }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
+        {
+            SetStatus($"Résultats illisibles : {error.Message}");
+        }
+    }
+
+    private void SaveResults(StrategyRunner runner)
+    {
+        var result = StrategyRunResult.From(runner, _patternVersions, runner.BarDurationNanoseconds, DateTimeOffset.UtcNow);
+        try
+        {
+            _results.Save(result);
+            SetStatus($"Exécution arrêtée : {result.Attempts.Length} tentative(s) enregistrée(s).");
+        }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
+        {
+            SetStatus($"Exécution arrêtée, résultats non enregistrés : {error.Message}");
+        }
+        if (_current?.Id == result.StrategyId) _result = result;
+    }
 
     internal static string FormatInstant(long nanoseconds)
     {
@@ -57,6 +86,18 @@ internal sealed partial class StrategyBuilderView
     internal void SetMarkerFilter(StrategyMarkerFilter filter)
     {
         MarkerFilter = filter;
+        // Display settings are saved with the strategy, without marking it modified.
+        if (_current != null && _current.Markers != filter)
+        {
+            bool saved = !_dirty && _saved.Any(s => s.Id == _current.Id);
+            _current = _current with { Markers = filter };
+            if (saved)
+            {
+                try { _store.Save(_current); _saved = _store.LoadAll(); }
+                catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { SetStatus(error.Message); }
+            }
+            else _dirty = _current != null;
+        }
         RefreshJournal();
         SessionChanged?.Invoke();
     }
@@ -80,6 +121,13 @@ internal sealed partial class StrategyBuilderView
         var panel = _journal!;
         panel.Children.Clear();
         panel.Children.Add(new TextBlock { Text = "Journal et statistiques", FontWeight = FontWeight.SemiBold });
+        if (Session == null && _result is { } saved)
+        {
+            panel.Children.Add(Muted($"Résultats enregistrés le {saved.RunAtUtc:yyyy-MM-dd HH:mm} UTC · {saved.Bars} bougie(s)" +
+                (saved.FirstBarNanoseconds is long first && saved.LastBarNanoseconds is long last
+                    ? $" du {StrategyTime.FormatUtc(first)} au {StrategyTime.FormatUtc(last)}" : "")));
+            if (_current != null && saved.Staleness(_current, _patternVersions) is string stale) panel.Children.Add(Problem(stale));
+        }
         var stats = StrategyStatistics.From(strategy, attempts);
         panel.Children.Add(new TextBlock
         {

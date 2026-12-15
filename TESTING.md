@@ -509,6 +509,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `StrategyStatisticsTests` vérifie les quatre résultats principaux, l'entonnoir, les
   motifs d'échec et les statistiques financières (ordre de sortie, drawdown, profit
   factor, espérance, RR moyen, cas vides).
+  `StrategyResultStoreTests` vérifie l'aller-retour des résultats (références sans
+  géométrie), l'obsolescence (stratégie, pattern modifié ou supprimé, filtres ignorés),
+  la suppression et le refus d'un schéma inconnu.
   `StrategyDocumentTests` vérifie une stratégie séquentielle valide, le diagnostic
   sans réparation après déplacement ou suppression d'étape, les patterns, dessins,
   modes et délais invalides, la duplication avec nouveaux identifiants, l'aller-retour
@@ -529,7 +532,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   suppression du pattern sans réécriture de la référence ; refus explicite d'une
   comparaison mal typée ;
   configuration, refus et retrait de la position ; journal d'une exécution
-  (statistiques, sélection, navigation vers le graphique, filtres).
+  (statistiques, sélection, navigation vers le graphique, filtres) ; résultats et
+  filtres conservés après réouverture, obsolescence signalée, suppression des résultats.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

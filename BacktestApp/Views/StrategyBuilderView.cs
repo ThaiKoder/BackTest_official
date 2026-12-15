@@ -24,6 +24,8 @@ namespace BacktestApp.Views;
 internal sealed partial class StrategyBuilderView : UserControl
 {
     private readonly StrategyDefinitionStore _store;
+    private readonly StrategyResultStore _results;
+    private Dictionary<Guid, DateTimeOffset> _patternVersions = [];
     private readonly PatternDefinitionStore _patternStore;
     private readonly PatternPresetLibrary _presets = new();
     private Dictionary<Guid, PatternDocument> _patterns = [];
@@ -53,6 +55,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     internal StrategyBuilderView(StrategyDefinitionStore store, PatternDefinitionStore patterns)
     {
         _store = store;
+        _results = new StrategyResultStore(System.IO.Path.GetDirectoryName(store.FilePath)!);
         _patternStore = patterns;
         Name = "WorkspaceStrategyBuilder";
         _save = ButtonFor("Enregistrer", Save, "SaveStrategyButton");
@@ -180,12 +183,17 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void LoadPatterns()
     {
         var patterns = new Dictionary<Guid, PatternDocument>();
+        var versions = new Dictionary<Guid, DateTimeOffset>();
         _invalidPatterns = 0;
         try
         {
             foreach (var entry in _patternStore.LoadAll())
             {
-                try { patterns[entry.Id] = PatternDocument.Load(entry); }
+                try
+                {
+                    patterns[entry.Id] = PatternDocument.Load(entry);
+                    versions[entry.Id] = entry.UpdatedAtUtc;
+                }
                 catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error)) { _invalidPatterns++; }
             }
         }
@@ -194,6 +202,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             SetStatus($"Bibliothèque de patterns illisible : {error.Message}");
         }
         _patterns = patterns;
+        _patternVersions = versions;
     }
 
     // ───────────── strategies ─────────────
@@ -209,6 +218,8 @@ internal sealed partial class StrategyBuilderView : UserControl
         _current = select is Guid id ? _saved.FirstOrDefault(s => s.Id == id) : _saved.FirstOrDefault();
         _dirty = false;
         _step = null;
+        MarkerFilter = _current?.Markers ?? StrategyMarkerFilter.All;
+        LoadResults();
         RefreshList();
         RefreshHeader();
         ShowFlow();
@@ -283,6 +294,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             return;
         }
         Change(StrategyDocument.New("Nouvelle stratégie"));
+        MarkerFilter = StrategyMarkerFilter.All;
         RefreshList();
         RefreshHeader();
         ShowFlow();
@@ -345,6 +357,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         {
             string name = _current.Name;
             if (_saved.Any(s => s.Id == _current.Id)) _store.Delete(_current.Id);
+            _results.Delete(_current.Id);
             Reload(null);
             SetStatus($"Stratégie supprimée : {name}.");
         }
@@ -516,9 +529,9 @@ internal sealed partial class StrategyBuilderView : UserControl
     {
         if (Session == null) return;
         Session.Changed -= RefreshRun;
-        _lastRun = (Session.Runner.Strategy, Session.Runner.Close());
+        var runner = Session.Runner;
         Session = null;
-        SetStatus("Exécution arrêtée.");
+        SaveResults(runner);
         if (_step == null) ShowFlow();
         SessionChanged?.Invoke();
     }

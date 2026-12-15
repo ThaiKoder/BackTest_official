@@ -125,6 +125,7 @@ internal sealed class StrategyRunner
     internal long EvaluateFromNanoseconds { get; init; } = long.MinValue;
 
     internal StrategyDocument Strategy => _strategy;
+    internal long BarDurationNanoseconds => _context.BarDurationNanoseconds;
     internal int BarCount => _feed.Bars.Count;
     internal IReadOnlyList<PriceActionCandle> Bars => _feed.Bars;
     internal StrategyRunnerState State => _states[^1];

@@ -8,20 +8,6 @@ using System.Linq;
 
 namespace BacktestApp.Views;
 
-/// <summary>Which attempts the chart shows, by result.</summary>
-[Flags]
-internal enum StrategyMarkerFilter
-{
-    None = 0,
-    InProgress = 1,
-    Invalid = 2,
-    Completed = 4,
-    TakeProfit = 8,
-    StopLoss = 16,
-    Other = 32,
-    All = InProgress | Invalid | Completed | TakeProfit | StopLoss | Other
-}
-
 /// <summary>
 /// Draws the attempts of a strategy run on the chart: numbered marker of each validated
 /// step above its bar, a cross where an attempt became invalid, and the position as an

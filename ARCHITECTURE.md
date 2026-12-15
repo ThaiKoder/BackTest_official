@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions, temps, modes d'évaluation, objets, références, interface, moteur séquentiel, exécution, Replay et journal (phases 2 à 13)
+### Strategy Builder — expressions, temps, modes d'évaluation, objets, références, interface, moteur séquentiel, exécution, Replay, journal et persistance (phases 2 à 14)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -278,6 +278,13 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   n'a pas de PnL). Le journal filtre par résultat (mêmes filtres que le graphique),
   détaille les transitions avec heure UTC et heure `America/New_York` explicites, et
   centre le graphique sur une tentative sans déplacer le curseur du Replay ;
+- persistance (phase 14) : la stratégie enregistre étapes, références, plan de position
+  et filtres d'affichage (modifier un filtre ne la marque pas modifiée). L'arrêt d'une
+  exécution enregistre ses résultats dans `Strategies/Results/<id>.json`
+  (`StrategyResultStore`, écriture atomique) : tentatives et références aux occurrences
+  (clé, rang, sans géométrie), plage de données, empreinte SHA-256 de la stratégie et
+  date de mise à jour de chaque pattern utilisé. Des résultats devenus obsolètes
+  (stratégie ou pattern modifié ou supprimé) restent consultables avec un avertissement ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -299,7 +306,7 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyObjectSnapshot`, `StrategyOccurrence`, `IStrategyOccurrenceSource` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver une détection (clé, rang dans la série de la stratégie, disponibilité) et l'état copié de chacun de ses dessins ; fournir l'occurrence la plus récente disponible et l'état actuel d'un dessin. |
 | `StrategyLineExtension`, `StrategyLineGeometry` | `BacktestApp/Strategy/StrategyObjects.cs` | Prix d'une ligne à un instant `P1 + (P2 − P1) × (t − T1) / (T2 − T1)` en coordonnées métier, pente, extrêmes ; prolongement uniquement s'il est explicite ; aucune valeur pour une ligne verticale. Géométrie générale prête pour les lignes inclinées futures. |
 | `StrategyStepBinding`, `StrategyStepInfo`, `StrategyReferenceScope` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver ce qu'une étape validée laisse aux suivantes (instant, occurrence capturée) et décrire les patterns et étapes antérieures qu'une condition peut référencer, pour diagnostiquer toute référence manquante ou hors ordre. |
-| `StrategyTimeoutKind`, `StrategyTimeout`, `StrategyConflictPolicy` | `BacktestApp/Strategy/StrategyDocument.cs` | Durée maximale d'attente d'une étape en temps simulé (bougies, durée, date limite UTC, illimitée) et priorité explicite entre validation et invalidation simultanées (invalidation par défaut). |
+| `StrategyTimeoutKind`, `StrategyTimeout`, `StrategyConflictPolicy`, `StrategyMarkerFilter` | `BacktestApp/Strategy/StrategyDocument.cs` | Durée maximale d'attente d'une étape en temps simulé (bougies, durée, date limite UTC, illimitée) et priorité explicite entre validation et invalidation simultanées (invalidation par défaut). |
 | `StrategyStep`, `StrategyDocument`, `StrategyDiagnostic` | `BacktestApp/Strategy/StrategyDocument.cs` | Stratégie nommée composée d'étapes ordonnées à identifiants stables (pattern déclencheur, signal, mode, validation, invalidation, délai, persistance) ; édition immuable, duplication avec nouveaux identifiants et diagnostic de toutes les références invalides sans réparation silencieuse. |
 | `StrategyDefinitionStore` | `BacktestApp/Strategy/StrategyDefinitionStore.cs` | Enregistrer les stratégies dans leur propre fichier JSON versionné, écrit atomiquement, sans copier ni modifier les patterns référencés. |
 | `StrategyEditorScope`, `StrategyTermEditor` | `BacktestApp/Views/StrategyTermEditor.cs` | Éditer récursivement une expression de stratégie ; les prix sont édités par `PatternTermEditor` inchangé, l'éditeur ajoute temps à fuseau explicite, instrument, occurrences, dessins et étapes. |
@@ -311,6 +318,7 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyReplayInput`, `StrategyReplaySession`, `StrategyRunnerFactory` | `BacktestApp/Strategy/StrategyReplaySession.cs` | Aligner un moteur de stratégie sur le Replay (avance et recul) à partir des seules bougies clôturées, avec une période de préchauffage sans tentative. |
 | `StrategyMarkerFilter`, `StrategyChartLayer` | `BacktestApp/Views/StrategyChartLayer.cs` | Dessiner sur le graphique les étapes validées, les invalidations, les refus et les positions (zones TP/SL, entrée) d'une exécution, filtrés par résultat. |
 | `StrategyStepStatistics`, `StrategyFinancialStatistics`, `StrategyStatistics` | `BacktestApp/Strategy/StrategyStatistics.cs` | Statistiques d'une exécution : résultats, entonnoir de validation, motifs d'échec et statistiques financières. |
+| `StrategyRunResult`, `StrategyResultStore` | `BacktestApp/Strategy/StrategyResultStore.cs` | Conserver les résultats d'une exécution avec les empreintes de leurs dépendances et signaler leur obsolescence. |
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 

@@ -369,6 +369,8 @@ de conserver des différences révisables.
   Le journal liste les tentatives (500 au plus), leurs transitions et leur position,
   affiche statistiques, entonnoir et motifs d'échec, filtre l'affichage par résultat
   et centre le graphique sur une tentative lorsqu'elle est dans la fenêtre chargée.
+  « Arrêter » enregistre les résultats de l'exécution ; ils sont rechargés avec la
+  stratégie et signalés comme obsolètes si elle ou un pattern utilisé a changé.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

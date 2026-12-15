@@ -110,6 +110,20 @@ internal sealed record StrategyPositionPlan(
         new[] { EntryPrice, StopLoss, TakeProfit }.OfType<StrategyTerm>();
 }
 
+/// <summary>Which attempts the chart and the journal show, by result (display setting saved with the strategy).</summary>
+[Flags]
+internal enum StrategyMarkerFilter
+{
+    None = 0,
+    InProgress = 1,
+    Invalid = 2,
+    Completed = 4,
+    TakeProfit = 8,
+    StopLoss = 16,
+    Other = 32,
+    All = InProgress | Invalid | Completed | TakeProfit | StopLoss | Other
+}
+
 /// <summary>A problem that prevents a strategy from being executed, attached to a step when it concerns one.</summary>
 internal sealed record StrategyDiagnostic(Guid? StepId, string Message);
 
@@ -119,7 +133,8 @@ internal sealed record StrategyDiagnostic(Guid? StepId, string Message);
 /// stay stable so that references and journals survive renames and moves.
 /// </summary>
 internal sealed record StrategyDocument(Guid Id, string Name, string Description, ImmutableArray<StrategyStep> Steps,
-    StrategyPositionPlan? Position = null)
+    StrategyPositionPlan? Position = null,
+    StrategyMarkerFilter Markers = StrategyMarkerFilter.All)
 {
     internal static StrategyDocument New(string name) => new(Guid.NewGuid(), name, "", []);
 

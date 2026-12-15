@@ -221,6 +221,51 @@ public sealed class StrategyBuilderViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void RunResultsAndDisplaySettings_ArePersistedAndOutdatedResultsAreReported()
+    {
+        var bars = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Closes(99, 99.5m, 101, 99, 101.5m, 99);
+        long minute = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Minute;
+        var (window, view) = Open();
+        Guid id;
+        try
+        {
+            int visible = 1;
+            view.ReplaySource = () => new StrategyReplayInput(bars.Take(visible).ToArray(), minute);
+            Click(view, "NewStrategyButton");
+            AddStepWithDefaultComparison(view, "Haussière");
+            Click(view, "SaveStrategyButton");
+            id = view.Current!.Id;
+            Click(view, "StartRunButton");
+            visible = bars.Length;
+            view.SyncReplay();
+            Click(view, "StopRunButton");
+            Assert.Contains("2 tentative(s) enregistrée(s)", view.Status);
+            view.SetMarkerFilter(StrategyMarkerFilter.Invalid);
+            Assert.False(view.IsDirty);
+        }
+        finally { window.Close(); }
+
+        (window, view) = Open();
+        try
+        {
+            Assert.Equal(id, view.Current!.Id);
+            Assert.Equal(StrategyMarkerFilter.Invalid, view.MarkerFilter);
+            Assert.Equal(2, view.SavedResult!.Attempts.Length);
+            Assert.NotNull(Find<Border>(view, "JournalCard"));
+            Assert.DoesNotContain(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("modifiée depuis") == true);
+
+            Find<TextBox>(view, "StrategyNameInput").Text = "Renommée";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(view.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("modifiée depuis") == true);
+
+            Click(view, "DeleteStrategyButton");
+            Click(view, "DeleteStrategyButton");
+            Assert.Null(new StrategyResultStore(Path.Combine(_root, "Strategies")).Load(id));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void InvalidComparisons_AreRefusedWithAnExplicitMessage()
     {
         var (window, view) = Open();
