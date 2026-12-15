@@ -1,9 +1,11 @@
 using BacktestApp.Controls;
+using BacktestApp.Timeframes;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace BacktestApp.Strategy;
 
@@ -38,7 +40,10 @@ internal enum StrategyTermKind
 /// <see cref="Occurrence"/>, <see cref="DrawingId"/>, <see cref="Field"/> and
 /// <see cref="Live"/> for pattern objects. <see cref="Live"/> reads the drawing's
 /// current state (later extensions included); otherwise the state captured with
-/// the occurrence is used.
+/// the occurrence is used. <see cref="Timeframe"/> (seconds) is the timeframe in which a
+/// <see cref="StrategyTermKind.Price"/>, <see cref="StrategyTermKind.OpenTime"/> or
+/// <see cref="StrategyTermKind.CloseTime"/> source reads its bars; null inherits the
+/// timeframe of the step that evaluates it.
 /// </summary>
 internal sealed record StrategyTerm(
     StrategyTermKind Kind,
@@ -55,7 +60,8 @@ internal sealed record StrategyTerm(
     Guid? DrawingId = null,
     StrategyObjectField Field = StrategyObjectField.BarTime,
     bool Live = false,
-    StrategyLineExtension Extension = StrategyLineExtension.None)
+    StrategyLineExtension Extension = StrategyLineExtension.None,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Timeframe = null)
 {
     internal static int Arity(StrategyTermKind kind) => kind switch
     {
@@ -104,6 +110,13 @@ internal sealed record StrategyTerm(
     internal static StrategyTerm OccurrenceField(StrategyOccurrenceReference occurrence, StrategyObjectField field) =>
         new(StrategyTermKind.ObjectField, Occurrence: occurrence, Field: field);
 
+    /// <summary>Whether a node of this kind may carry its own <see cref="Timeframe"/>.</summary>
+    internal static bool HasTimeframe(StrategyTermKind kind) =>
+        kind is StrategyTermKind.Price or StrategyTermKind.OpenTime or StrategyTermKind.CloseTime;
+
+    /// <summary>Copy whose source reads its bars in <paramref name="seconds"/> (null: the step's timeframe).</summary>
+    internal StrategyTerm In(int? seconds) => this with { Timeframe = seconds };
+
     /// <summary>Copy in which every occurrence reference of the tree is rewritten by <paramref name="map"/>.</summary>
     internal StrategyTerm MapReferences(Func<StrategyOccurrenceReference, StrategyOccurrenceReference> map) => this with
     {
@@ -131,6 +144,7 @@ internal sealed record StrategyTerm(
             catch (KeyNotFoundException) { return id.ToString("N")[..8]; }
         }
         string zone = Zone == null ? "" : $" [{Zone}]";
+        string frame = Timeframe is int seconds ? $" [{TimeframeCatalog.Label(seconds)}]" : "";
         string bar = Offset == 0 ? "N" : $"N − {Offset}";
         string? left = Left?.Describe(resolvePreset);
         string? right = Right?.Describe(resolvePreset);
@@ -142,14 +156,14 @@ internal sealed record StrategyTerm(
             StrategyTermKind.TimeOfDayConstant => StrategyTime.FormatTimeOfDay(Nanoseconds) + zone,
             StrategyTermKind.DateConstant => Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + zone,
             StrategyTermKind.DayOfWeekConstant => Day?.ToString() ?? "?",
-            StrategyTermKind.Price => Price?.Describe(resolvePreset) ?? "?",
+            StrategyTermKind.Price => (Price?.Describe(resolvePreset) ?? "?") + frame,
             StrategyTermKind.ObjectField => DescribeObject(Name, Field.ToString()),
             StrategyTermKind.OccurrencePrice => DescribeObject(Name, Price?.Describe(resolvePreset) ?? "?"),
             StrategyTermKind.StepValidatedAt => $"Step[{(Occurrence is { } step ? Name(step.StepId) : "?")}].ValidatedAt",
             StrategyTermKind.LinePriceAt => DescribeObject(Name, $"PriceAt({left})") +
                 (Extension == StrategyLineExtension.None ? "" : $" [prolongement {Extension}]"),
             StrategyTermKind.CurrentTime => "CurrentTime",
-            StrategyTermKind.OpenTime or StrategyTermKind.CloseTime => $"{Kind}({bar})",
+            StrategyTermKind.OpenTime or StrategyTermKind.CloseTime => $"{Kind}({bar})" + frame,
             StrategyTermKind.TickSize or StrategyTermKind.TickValue or StrategyTermKind.PointValue => Kind.ToString(),
             _ when IsCalendarReading(Kind) => $"{Kind.ToString()[..^2]}({left}){zone}",
             StrategyTermKind.Absolute => $"Abs({left})",
@@ -168,6 +182,7 @@ internal sealed record StrategyTerm(
         string source = occurrence.Selector == StrategyOccurrenceSelector.Step
             ? $"Step[{name(occurrence.StepId)}].{name(occurrence.PatternId)}"
             : occurrence.Back == 0 ? $"{name(occurrence.PatternId)}.Latest" : $"{name(occurrence.PatternId)}.Latest(−{occurrence.Back})";
+        if (occurrence.Timeframe is int seconds) source += $" [{TimeframeCatalog.Label(seconds)}]";
         string drawing = DrawingId is Guid id ? $".{name(id)}" : "";
         string state = DrawingId == null ? "" : Live ? " (actuel)" : " (capturé)";
         return $"{source}{drawing}.{member}{state}";

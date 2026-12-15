@@ -2,6 +2,7 @@ using BacktestApp.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using static BacktestApp.Controls.PatternTermKind;
 
 namespace BacktestApp.Strategy;
@@ -101,8 +102,13 @@ internal sealed class StrategyStateLatch
     internal void Reset() => Armed = true;
 }
 
-/// <summary>Identity of one detection of a pattern: definition, N and ordinal among bars sharing N's timestamp.</summary>
-internal readonly record struct StrategyEventKey(Guid DefinitionId, long BarTimestampNanoseconds, int Ordinal);
+/// <summary>
+/// Identity of one detection of a pattern: definition, N, ordinal among bars sharing N's
+/// timestamp and timeframe of detection (seconds; 0 for a standalone single-series
+/// feed). The same definition detected in two timeframes gives two distinct events.
+/// </summary>
+internal readonly record struct StrategyEventKey(Guid DefinitionId, long BarTimestampNanoseconds, int Ordinal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TimeframeSeconds = 0);
 
 /// <summary>A detection, with the instant at which it became known (close of N).</summary>
 internal readonly record struct StrategyEvent(StrategyEventKey Key, long AvailableAtNanoseconds);

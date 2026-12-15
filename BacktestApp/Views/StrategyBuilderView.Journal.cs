@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BacktestApp.Strategy;
+using BacktestApp.Timeframes;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -126,7 +127,12 @@ internal sealed partial class StrategyBuilderView
         {
             panel.Children.Add(Muted($"Résultats enregistrés le {saved.RunAtUtc:yyyy-MM-dd HH:mm} UTC · {saved.Bars} bougie(s)" +
                 (saved.FirstBarNanoseconds is long first && saved.LastBarNanoseconds is long last
-                    ? $" du {StrategyTime.FormatUtc(first)} au {StrategyTime.FormatUtc(last)}" : "")));
+                    ? $" du {StrategyTime.FormatUtc(first)} au {StrategyTime.FormatUtc(last)}" : "") +
+                (saved.BarDurationNanoseconds % 1_000_000_000L == 0 && saved.BarDurationNanoseconds > 0
+                    ? $" · base {TimeframeCatalog.Label((int)(saved.BarDurationNanoseconds / 1_000_000_000L))}" : "") +
+                (saved.ChartTimeframeSeconds is int chart ? $" · graphique {TimeframeCatalog.Label(chart)}" : "") +
+                (saved.StepTimeframes is { Length: > 0 } frames
+                    ? " · étapes " + string.Join(" → ", frames.Select(TimeframeCatalog.Label)) : "")));
             if (_current != null && saved.Staleness(_current, _patternVersions) is string stale) panel.Children.Add(Problem(stale));
         }
         var stats = StrategyStatistics.From(strategy, attempts);

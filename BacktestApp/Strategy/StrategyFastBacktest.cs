@@ -26,7 +26,7 @@ internal static class StrategyFastBacktest
         ArgumentOutOfRangeException.ThrowIfNegative(warmupBars);
         var clock = Stopwatch.StartNew();
         int first = FirstEvaluated(bars, runner.EvaluateFromNanoseconds);
-        int start = Math.Max(0, first - warmupBars);
+        int start = Math.Max(0, first - Math.Max(warmupBars, runner.WarmupBars));
         for (int i = start; i < bars.Count; i++)
         {
             if ((i & 1023) == 0) cancellation.ThrowIfCancellationRequested();

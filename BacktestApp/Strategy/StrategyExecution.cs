@@ -23,6 +23,8 @@ internal enum StrategyPositionStatus
 /// Position of an attempt (one at most: duplicates are impossible by construction).
 /// Prices are on the tick grid. <see cref="ReferencePrice"/> is the price when the
 /// limit order was placed, which decides whether it waits above or below.
+/// <see cref="PlacedAtBar"/> indexes the base series; <see cref="ExpiryFromBar"/> is the
+/// bar of the position plan's timeframe (the last step's) from which a limit expiry counts.
 /// </summary>
 internal sealed record StrategyPosition(
     StrategyDirection Direction,
@@ -40,7 +42,8 @@ internal sealed record StrategyPosition(
     decimal? ExitPrice = null,
     long? ExitedAtNanoseconds = null,
     SimulatedOrderOutcome? Outcome = null,
-    decimal? ProfitAndLoss = null)
+    decimal? ProfitAndLoss = null,
+    int ExpiryFromBar = 0)
 {
     internal SimulatedOrderSide Side => Direction == StrategyDirection.Long ? SimulatedOrderSide.Buy : SimulatedOrderSide.Sell;
 
@@ -65,9 +68,13 @@ internal static class StrategyExecution
     private static decimal Price(long value) => value / (decimal)MarketDataFormat.FixedPointScale;
     private static decimal Tick(FuturesInstrument instrument, decimal price) => Price(instrument.Quantize(Fixed(price)));
 
-    /// <summary>Computes the prices at the last validation and places the order, or rejects it.</summary>
+    /// <summary>
+    /// Computes the prices at the last validation, in the context of the last step's
+    /// timeframe, and places the order, or rejects it. <paramref name="reference"/> is the
+    /// latest base price; <paramref name="expiryFrom"/> the plan timeframe's current bar.
+    /// </summary>
     internal static StrategyRunnerState Prepare(StrategyRunnerState state, StrategyAttempt attempt, StrategyPositionPlan plan,
-        StrategyMarketContext context, int bar)
+        StrategyMarketContext context, int bar, decimal reference, int expiryFrom)
     {
         long now = context.CurrentTimeNanoseconds;
         var evaluator = new StrategyExpressionEvaluator(context);
@@ -85,10 +92,10 @@ internal static class StrategyExecution
         var limit = problem == null ? Read(plan.EntryPrice, "Prix limite", out problem) : null;
         if (problem != null) return Reject(state, attempt, now, bar, problem);
 
-        decimal reference = context.Bar(0)!.Value.Close;
         var position = new StrategyPosition(plan.Direction, plan.Entry, plan.Quantity, stop!.Value, target, limit,
             plan.Entry == StrategyEntryKind.Limit ? reference : null, bar, now,
-            plan.Entry == StrategyEntryKind.Limit ? StrategyPositionStatus.PendingLimit : StrategyPositionStatus.Planned);
+            plan.Entry == StrategyEntryKind.Limit ? StrategyPositionStatus.PendingLimit : StrategyPositionStatus.Planned,
+            ExpiryFromBar: expiryFrom);
         if (plan.Entry == StrategyEntryKind.Limit)
         {
             if (limit == reference)
@@ -123,9 +130,13 @@ internal static class StrategyExecution
         return null;
     }
 
-    /// <summary>Fills, follows and closes the position on <paramref name="bar"/>, after its opening instant.</summary>
+    /// <summary>
+    /// Fills, follows and closes the position on the base bar <paramref name="bar"/>, after
+    /// its opening instant. <paramref name="planBar"/> is the bar of the plan's timeframe
+    /// that contains this opening, against which a limit expiry is measured.
+    /// </summary>
     internal static StrategyRunnerState Process(StrategyRunnerState state, PriceActionCandle bar, int index,
-        StrategyPositionPlan plan, FuturesInstrument instrument, long barDuration)
+        StrategyPositionPlan plan, FuturesInstrument instrument, long barDuration, int planBar)
     {
         if (state.Current is not { Position: { } position } attempt || position.PlacedAtBar >= index) return state;
         long open = bar.TimestampNanoseconds, close = checked(open + barDuration - 1);
@@ -145,7 +156,7 @@ internal static class StrategyExecution
                 break;
             }
             case StrategyPositionStatus.PendingLimit:
-                if (plan.LimitExpiryBars is int expiry && index - position.PlacedAtBar > expiry)
+                if (plan.LimitExpiryBars is int expiry && planBar - position.ExpiryFromBar > expiry)
                     return Finish(state, attempt, position with { Status = StrategyPositionStatus.NotFilled }, open, index,
                         StrategyAttemptOutcome.Rejected, StrategyTransitionKind.Rejected, $"Ordre limite non exécuté après {expiry} bougie(s).");
                 if (!overlay.TryAddLimit(position.Side, Fixed(position.LimitPrice!.Value), Fixed(position.ReferencePrice!.Value),

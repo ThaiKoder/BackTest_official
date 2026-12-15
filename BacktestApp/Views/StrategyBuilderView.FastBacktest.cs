@@ -34,8 +34,8 @@ internal sealed partial class StrategyBuilderView
         StrategyRunner runner;
         try
         {
-            runner = new StrategyRunner(_current, _patterns, _presets, FuturesInstrument.Nq, input.BarDurationNanoseconds)
-            { EvaluateFromNanoseconds = input.Closed[0].TimestampNanoseconds };
+            runner = new StrategyRunner(_current, _patterns, _presets, FuturesInstrument.Nq, input.BarDurationNanoseconds,
+                input.ChartTimeframeSeconds) { EvaluateFromNanoseconds = input.Closed[0].TimestampNanoseconds };
         }
         catch (InvalidOperationException error)
         {

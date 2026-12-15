@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
+using BacktestApp.Timeframes;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -99,8 +100,17 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     // ───────────── test and integration surface ─────────────
 
-    /// <summary>Closed bars of the chart under the replay cursor; null when no chart is open.</summary>
+    /// <summary>Closed base bars under the replay cursor, with the chart's timeframe; null when no chart is open.</summary>
     internal Func<StrategyReplayInput?>? ReplaySource { get; set; }
+
+    /// <summary>
+    /// Base interval of the open dataset and timeframe displayed by the chart, used to
+    /// diagnose the timeframes of the strategy and to resolve "chart timeframe"; null
+    /// without a chart (timeframes are then checked when an execution starts).
+    /// </summary>
+    internal Func<StrategyTimeframes?>? TimeframeSource { get; set; }
+
+    private StrategyTimeframes? Frames => TimeframeSource?.Invoke();
 
     /// <summary>Visual backtest in progress, if any.</summary>
     internal StrategyReplaySession? Session { get; private set; }
@@ -117,7 +127,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     internal bool IsDirty => _dirty;
     internal string Status => _status.Text ?? "";
     internal IReadOnlyList<StrategyDiagnostic> Diagnostics =>
-        _current?.Diagnose(_patterns, _presets) ?? [];
+        _current?.Diagnose(_patterns, _presets, Frames) ?? [];
 
     // ───────────── helpers ─────────────
 
@@ -163,8 +173,13 @@ internal sealed partial class StrategyBuilderView : UserControl
         var steps = _current?.Steps ?? [];
         int index = steps.Select(s => s.Id).ToList().IndexOf(step.Id);
         var earlier = (index < 0 ? steps : steps.Take(index)).Select(s => s.Info).ToArray();
-        return new(_presets, _patterns, earlier);
+        return new(_presets, _patterns, earlier, Frames?.BaseSeconds);
     }
+
+    /// <summary>"M15", or "graphique actuel (M5)" for a step left on the chart's timeframe.</summary>
+    private string TimeframeText(int? seconds) => seconds is int value
+        ? value > 0 ? TimeframeCatalog.Label(value) : $"{value} s (invalide)"
+        : Frames is { } frames ? $"graphique actuel ({TimeframeCatalog.Label(frames.ChartSeconds)})" : "graphique actuel";
 
     private string Describe(StrategyCondition condition, StrategyStep step)
     {
@@ -419,6 +434,8 @@ internal sealed partial class StrategyBuilderView : UserControl
         panel.Children.Add(new TextBlock { Text = $"Étape {index + 1} — {step.Name}", FontWeight = FontWeight.SemiBold });
         if (!string.IsNullOrWhiteSpace(step.Description)) panel.Children.Add(Muted(step.Description));
         panel.Children.Add(Muted($"{Trigger(step)} · évaluation {ModeLabel(step.Mode)}"));
+        panel.Children.Add(Muted($"Timeframe de l'étape : {TimeframeText(step.Timeframe)}" + (step.PatternId == null ? ""
+            : step.PatternTimeframe is int pattern ? $" · pattern détecté en {TimeframeText(pattern)}" : " · pattern dans le timeframe de l'étape")));
         panel.Children.Add(new TextBlock { Text = $"Validation : {Describe(step.Validation, step)}", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = $"Invalidation : {Describe(step.Invalidation, step)}", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(Muted($"Délai : {step.Timeout.Describe()} · " +
@@ -500,7 +517,8 @@ internal sealed partial class StrategyBuilderView : UserControl
             : runner.State.Current is { } active ? $"Tentative {active.Number} : attend l'étape {index + 1} — {steps[index].Name}"
             : $"En attente de l'étape 1 — {steps[0].Name}";
         var attempts = runner.Attempts;
-        return $"{waiting} · {runner.BarCount} bougie(s) · {attempts.Count} tentative(s) · " +
+        string frames = string.Join(" → ", runner.Timeframes.StepSeconds.Select(TimeframeCatalog.Label));
+        return $"{waiting} · {runner.BarCount} bougie(s) de base · étapes {frames} · {attempts.Count} tentative(s) · " +
             $"{attempts.Count(a => a.IsInvalid)} invalide(s) · {attempts.Count(a => a.Outcome == StrategyAttemptOutcome.TakeProfit)} TP · " +
             $"{attempts.Count(a => a.Outcome == StrategyAttemptOutcome.StopLoss)} SL";
     }
@@ -517,7 +535,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         try
         {
             Session = StrategyReplaySession.Start((duration, from) => new StrategyRunner(strategy, _patterns, _presets,
-                FuturesInstrument.Nq, duration) { EvaluateFromNanoseconds = from }, input);
+                FuturesInstrument.Nq, duration, input.ChartTimeframeSeconds) { EvaluateFromNanoseconds = from }, input);
         }
         catch (InvalidOperationException error)
         {
@@ -563,7 +581,7 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private string DescribeTerm(StrategyTerm term)
     {
-        var scope = new StrategyEditorScope(_presets, _patterns, _current!.Steps.Select(s => s.Info).ToArray());
+        var scope = new StrategyEditorScope(_presets, _patterns, _current!.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
         return term.Describe(scope.Name);
     }
 
@@ -573,6 +591,9 @@ internal sealed partial class StrategyBuilderView : UserControl
         panel.Children.Add(new TextBlock { Text = "Exécution de la position", FontWeight = FontWeight.SemiBold });
         if (_current!.Position is { } plan)
         {
+            if (!_current.Steps.IsEmpty)
+                panel.Children.Add(Muted($"Prix calculés dans le timeframe de la dernière étape ({TimeframeText(_current.Steps[^1].Timeframe)}) ; " +
+                    "ordres exécutés sur la série de base."));
             panel.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
@@ -603,7 +624,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         _step = StrategyStep.New("Position"); // Blocks the strategy switch while editing.
         var plan = _current.Position ?? new StrategyPositionPlan(StrategyDirection.Long, StrategyEntryKind.MarketNextOpen, null,
             StrategyTerm.Of(new PatternTerm(PatternTermKind.Low)), null, RiskReward: 2);
-        var scope = new StrategyEditorScope(_presets, _patterns, _current.Steps.Select(s => s.Info).ToArray());
+        var scope = new StrategyEditorScope(_presets, _patterns, _current.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
         var editor = new StrategyTermEditor(scope);
         _body.Children.Clear();
         _body.Children.Add(SectionTitle("POSITION"));
@@ -662,7 +683,7 @@ internal sealed partial class StrategyBuilderView : UserControl
                             minimum.Value is > 0 ? minimum.Value : null,
                             isLimit && expiry.Value is > 0 ? (int)expiry.Value.Value : null);
                         var candidate = _current! with { Position = built };
-                        var problems = candidate.Diagnose(_patterns, _presets).Where(d => d.Message.StartsWith("Position ·")).ToArray();
+                        var problems = candidate.Diagnose(_patterns, _presets, Frames).Where(d => d.Message.StartsWith("Position ·")).ToArray();
                         if (problems.Length != 0) throw new InvalidOperationException(string.Join(" ", problems.Select(p => p.Message)));
                         _step = null;
                         Change(candidate);
@@ -731,6 +752,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             _step = _step! with
             {
                 PatternId = id,
+                PatternTimeframe = id != null ? _step.PatternTimeframe : null,
                 Signal = id != null ? StrategySignalKind.Event : _step.Signal,
                 Mode = id != null ? StrategyEvaluationMode.OnBarClose : _step.Mode
             };
@@ -744,6 +766,22 @@ internal sealed partial class StrategyBuilderView : UserControl
             _body.Children.Add(Muted("Une détection de pattern est un événement confirmé à la clôture ; l'occurrence est retenue pour les étapes suivantes."));
         _body.Children.Add(Row("Signal", signal));
         _body.Children.Add(Row("Évaluation", mode));
+
+        var frames = Frames;
+        var timeframe = TimeframeSelector.Create("StepTimeframeInput", step.Timeframe,
+            frames is { } known ? $"Graphique actuel ({TimeframeCatalog.Label(known.ChartSeconds)})" : "Graphique actuel",
+            frames?.BaseSeconds);
+        timeframe.SelectionChanged += (_, _) => Update(s => s with { Timeframe = TimeframeSelector.Value(timeframe) });
+        _body.Children.Add(Row("Timeframe de l'étape", timeframe));
+        _body.Children.Add(Muted("N, l'ouverture et la clôture de l'étape et son délai en bougies suivent ce timeframe. " +
+            "« Graphique actuel » est figé au lancement d'une exécution ; un timeframe explicite rend le résultat indépendant du graphique."));
+        if (step.PatternId != null)
+        {
+            var patternFrame = TimeframeSelector.Create("PatternTimeframeInput", step.PatternTimeframe, "Timeframe de l'étape",
+                frames?.BaseSeconds);
+            patternFrame.SelectionChanged += (_, _) => Update(s => s with { PatternTimeframe = TimeframeSelector.Value(patternFrame) });
+            _body.Children.Add(Row("Timeframe du pattern", patternFrame));
+        }
 
         var persistent = new CheckBox
         {
@@ -772,7 +810,7 @@ internal sealed partial class StrategyBuilderView : UserControl
 
         var preview = _current!.Steps.Any(s => s.Id == step.Id) ? _current.ReplaceStep(step)
             : _current.AddStep(step);
-        foreach (var problem in preview.Diagnose(_patterns, _presets).Where(d => d.StepId == step.Id))
+        foreach (var problem in preview.Diagnose(_patterns, _presets, Frames).Where(d => d.StepId == step.Id))
             _body.Children.Add(Problem(problem.Message));
         _body.Children.Add(new WrapPanel
         {

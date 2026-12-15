@@ -14,7 +14,8 @@ namespace BacktestApp.Strategy;
 /// <see cref="PatternRectangleSession"/> (existing API, unchanged), so detections and
 /// drawings do not depend on the chart buffer, on the chart's display limit
 /// (circular system) or on rendering. Patterns without drawing are evaluated by a
-/// <see cref="StrategyPatternDetector"/>.
+/// <see cref="StrategyPatternDetector"/>. A runner keeps one feed per timeframe; the
+/// timeframe is part of every occurrence key.
 /// </summary>
 internal sealed class StrategyPatternFeed : IStrategyOccurrenceSource
 {
@@ -33,10 +34,11 @@ internal sealed class StrategyPatternFeed : IStrategyOccurrenceSource
     private readonly StrategyMarketContext _detection;
     private readonly long _barDuration;
 
-    internal StrategyPatternFeed(IEnumerable<PatternDocument> documents, long barDurationNanoseconds)
+    internal StrategyPatternFeed(IEnumerable<PatternDocument> documents, long barDurationNanoseconds, int timeframeSeconds = 0)
     {
         ArgumentNullException.ThrowIfNull(documents);
         _barDuration = barDurationNanoseconds;
+        TimeframeSeconds = timeframeSeconds;
         _session = new PatternRectangleSession(barDurationNanoseconds);
         _detection = new StrategyMarketContext(new PatternPresetLibrary(), FuturesInstrument.Nq, barDurationNanoseconds);
         foreach (var document in documents)
@@ -56,6 +58,9 @@ internal sealed class StrategyPatternFeed : IStrategyOccurrenceSource
     }
 
     internal IReadOnlyList<PriceActionCandle> Bars => _bars;
+
+    /// <summary>Timeframe of the series in seconds, written into each occurrence key (0: unspecified).</summary>
+    internal int TimeframeSeconds { get; }
     internal IEnumerable<Guid> PatternIds => _patterns.Keys;
 
     internal IReadOnlyList<StrategyOccurrence> OccurrencesOf(Guid patternId) =>
@@ -149,7 +154,7 @@ internal sealed class StrategyPatternFeed : IStrategyOccurrenceSource
         long time = _bars[rank].TimestampNanoseconds;
         int ordinal = 0;
         while (rank - ordinal - 1 >= 0 && _bars[rank - ordinal - 1].TimestampNanoseconds == time) ordinal++;
-        return new(patternId, time, ordinal);
+        return new(patternId, time, ordinal, TimeframeSeconds);
     }
 
     private static ImmutableArray<StrategyObjectSnapshot> Snapshots(Pattern pattern, int rank)

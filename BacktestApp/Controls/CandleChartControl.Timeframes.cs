@@ -121,7 +121,7 @@ public sealed partial class CandleChartControl
                 item.Session?.Patterns.Remove(id);
                 if (item.Definitions.Count == 0) _fixedTimeframes.Remove(seconds);
             }
-            _timeframeSeries.Retain(_fixedTimeframes.Keys.Concat(_indicatorTimeframes.Values));
+            RetainSeries();
         }
         else
         {
@@ -145,7 +145,29 @@ public sealed partial class CandleChartControl
     private void SyncFixedTimeframes()
     {
         foreach (var item in _fixedTimeframes.Values) SyncFixed(item);
-        _timeframeSeries.Retain(_fixedTimeframes.Keys.Concat(_indicatorTimeframes.Values));
+        RetainSeries();
+    }
+
+    /// <summary>Forgets the series no consumer uses; the base series of the strategy engine is always kept.</summary>
+    private void RetainSeries() => _timeframeSeries.Retain(_fixedTimeframes.Keys.Concat(_indicatorTimeframes.Values)
+        .Append(_baseSource?.BaseSeconds ?? 0));
+
+    /// <summary>
+    /// Closed bars of the dataset's base series over the loaded contract file, up to the
+    /// last one closed under the Replay cursor (the whole file without replay): the input
+    /// of the strategy engine, whatever timeframe the chart displays. The list is shared
+    /// and extended or truncated as the cursor moves; copy it before using it on another
+    /// thread. Null when the base data cannot be read.
+    /// </summary>
+    internal IReadOnlyList<PriceActionCandle>? CaptureClosedBaseHistory()
+    {
+        if (_baseSource?.BaseSeconds is not int seconds) return null;
+        try { return FixedSeries(seconds)?.Bars; }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException)
+        {
+            DebugMessage.Write($"Base series unavailable for the strategy: {ex.Message}");
+            return null;
+        }
     }
 
     private void SyncFixed(FixedTimeframe item)

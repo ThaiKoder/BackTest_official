@@ -1,4 +1,5 @@
 using BacktestApp.Controls;
+using BacktestApp.Timeframes;
 using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
@@ -15,6 +16,11 @@ namespace BacktestApp.Strategy;
 /// <b>closed</b> bar (evaluation at the close or on a time event). After
 /// <see cref="MoveToBarOpen"/> N is the bar that <b>has just opened</b>: only its
 /// open price and open time exist; N − 1 is the latest closed bar.
+/// </para>
+/// <para>
+/// A multi-timeframe run keeps one context per timeframe, all moved to the same
+/// instant; <see cref="ForTimeframe"/> gives the context in which a source with its
+/// own timeframe is read. Validated steps are shared by every context of a run.
 /// </para>
 /// </summary>
 internal sealed class StrategyMarketContext
@@ -43,7 +49,27 @@ internal sealed class StrategyMarketContext
     /// <summary>Occurrences of the patterns used by the strategy, with their drawings.</summary>
     internal IStrategyOccurrenceSource? Occurrences { get; set; }
 
-    private readonly Dictionary<Guid, StrategyStepBinding> _steps = [];
+    /// <summary>Timeframe of this context's bars in seconds (0: a standalone single-series context).</summary>
+    internal int TimeframeSeconds { get; init; }
+
+    /// <summary>Contexts of the other timeframes of the same run, by seconds; null for a single-series context.</summary>
+    internal Func<int, StrategyMarketContext?>? Frames { get; set; }
+
+    /// <summary>
+    /// Context whose bars are those of <paramref name="seconds"/> (null or 0: this one).
+    /// A timeframe that the run does not follow is an error, never silently replaced.
+    /// </summary>
+    internal StrategyMarketContext ForTimeframe(int? seconds)
+    {
+        if (seconds is not int value || value == 0 || value == TimeframeSeconds) return this;
+        return Frames?.Invoke(value) ??
+            throw new InvalidOperationException($"Timeframe {TimeframeCatalog.Label(value)} non suivi par cette exécution.");
+    }
+
+    private Dictionary<Guid, StrategyStepBinding> _steps = [];
+
+    /// <summary>Makes this context read and write the validated steps of <paramref name="owner"/>.</summary>
+    internal void ShareSteps(StrategyMarketContext owner) => _steps = owner._steps;
 
     /// <summary>Steps already validated in the current attempt.</summary>
     internal IReadOnlyDictionary<Guid, StrategyStepBinding> Steps => _steps;
@@ -121,6 +147,16 @@ internal sealed class StrategyMarketContext
 
     /// <summary>Whether N − <paramref name="barsAgo"/> is still forming (only its open exists).</summary>
     internal bool IsForming(int barsAgo) => IsBarOpening && barsAgo == 0;
+
+    /// <summary>
+    /// Index of the bar of this series that contains the current instant: N when it is
+    /// opening or has just closed at this instant, otherwise the bar being formed after N.
+    /// </summary>
+    internal int CurrentBarIndex => IsBarOpening || BarCount > 0 && CloseTimeOf(_read(0)) == CurrentTimeNanoseconds
+        ? BarCount - 1 : BarCount;
+
+    /// <summary>Number of closed bars of this series at the current instant.</summary>
+    internal int ClosedCount => IsBarOpening ? BarCount - 1 : BarCount;
 
     /// <summary>Last nanosecond covered by a bar, the same convention as pattern confirmations and the replay cutoff.</summary>
     internal long CloseTimeOf(PriceActionCandle bar) => checked(bar.TimestampNanoseconds + BarDurationNanoseconds - 1);

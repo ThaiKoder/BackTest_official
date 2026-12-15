@@ -73,6 +73,23 @@ public sealed class MultiTimeframeIndicatorTests
     }
 
     [AvaloniaFact]
+    public void StrategyInput_IsTheBaseSeriesUnderTheReplayCursor()
+    {
+        using var f = new Fixture();
+        var all = f.Chart.CaptureClosedBaseHistory()!;
+        Assert.Equal(f.Bars.Select(b => b.Ts), all.Select(b => b.TimestampNanoseconds));
+        Assert.All(all, bar => Assert.True(bar.IsClosed));
+
+        f.Chart.Test_SetReplayCutoff(f.Bars[49].Ts + Minute - 1);
+        Assert.Equal(50, f.Chart.CaptureClosedBaseHistory()!.Count);
+        // A bar still forming under the cursor is never part of the input.
+        f.Chart.Test_SetReplayCutoff(f.Bars[20].Ts + Minute / 2);
+        var back = f.Chart.CaptureClosedBaseHistory()!;
+        Assert.Equal(20, back.Count);
+        Assert.Equal(f.Bars[19].Close / (decimal)MarketDataFormat.FixedPointScale, back[^1].Close);
+    }
+
+    [AvaloniaFact]
     public void AFixedInstanceIsComputedOnItsOwnSeriesWithBusinessCoordinates()
     {
         using var f = new Fixture();

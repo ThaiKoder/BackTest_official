@@ -10,11 +10,17 @@ using System.Linq;
 
 namespace BacktestApp.Views;
 
-/// <summary>What an expression of a step may refer to, with the readable names of patterns, drawings and steps.</summary>
+/// <summary>
+/// What an expression of a step may refer to, with the readable names of patterns,
+/// drawings and steps, and the dataset's base interval that decides which timeframes a
+/// source may use (null when no dataset is open: every timeframe is offered and checked
+/// at launch).
+/// </summary>
 internal sealed record StrategyEditorScope(
     PatternPresetLibrary Presets,
     IReadOnlyDictionary<Guid, PatternDocument> Patterns,
-    IReadOnlyList<StrategyStepInfo> EarlierSteps)
+    IReadOnlyList<StrategyStepInfo> EarlierSteps,
+    int? BaseSeconds = null)
 {
     internal StrategyReferenceScope References => new(Patterns, EarlierSteps);
 
@@ -40,7 +46,9 @@ internal sealed record StrategyEditorScope(
 /// Recursive editor of a <see cref="StrategyTerm"/>, built like <see cref="PatternTermEditor"/>.
 /// Price expressions are edited by the existing <see cref="PatternTermEditor"/> itself
 /// (OHLC, presets, percentages, N − x, operations); this editor only adds the strategy
-/// sources: time with an explicit zone, instrument, pattern objects and steps.
+/// sources: time with an explicit zone, instrument, pattern objects and steps. Price
+/// and candle-time sources, and latest-occurrence references, have their own timeframe
+/// selector; the first entry inherits the timeframe of the step.
 /// </summary>
 internal sealed class StrategyTermEditor(StrategyEditorScope scope)
 {
@@ -187,6 +195,9 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
             SelectedItem = references.FirstOrDefault(r => initial.Occurrence is { } o &&
                 r.Value.Selector == o.Selector && r.Value.PatternId == o.PatternId && r.Value.StepId == o.StepId)
         };
+        var sourceFrame = TimeframeSelector.Create("TermTimeframeInput", initial.Timeframe, "Timeframe de l'étape", scope.BaseSeconds);
+        var referenceFrame = TimeframeSelector.Create("ReferenceTimeframeInput", initial.Occurrence?.Timeframe,
+            "Timeframe de l'étape", scope.BaseSeconds);
         var drawing = new ComboBox { MinWidth = 150, PlaceholderText = "Choisir le dessin", Margin = new Thickness(3, 0) };
         var field = new ComboBox { MinWidth = 150, PlaceholderText = "Choisir la caractéristique", Margin = new Thickness(3, 0) };
         var backRow = new StackPanel { Orientation = Orientation.Horizontal, Children = { Label("rang depuis la plus récente"), back } };
@@ -206,7 +217,7 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
                     .Select(d => new Choice<Guid?>(d.Id, StrategyEditorScope.DrawingLabel(pattern, d.Id))));
             drawing.ItemsSource = items;
             drawing.SelectedItem = items.FirstOrDefault(i => i.Value == wantedDrawing) ?? (linesOnly ? null : items[0]);
-            backRow.IsVisible = reference.SelectedItem is Choice<StrategyOccurrenceReference>
+            backRow.IsVisible = referenceFrame.IsVisible = reference.SelectedItem is Choice<StrategyOccurrenceReference>
             { Value.Selector: StrategyOccurrenceSelector.Latest };
         }
         void RefreshFields()
@@ -283,19 +294,24 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
                     options.Children.Add(text); options.Children.Add(zone);
                     break;
                 case StrategyTermKind.DayOfWeekConstant: options.Children.Add(day); break;
+                case StrategyTermKind.Price:
+                    options.Children.Add(Label("en")); options.Children.Add(sourceFrame);
+                    break;
                 case StrategyTermKind.OpenTime or StrategyTermKind.CloseTime:
                     options.Children.Add(Label("N −")); options.Children.Add(offset);
+                    options.Children.Add(Label("en")); options.Children.Add(sourceFrame);
                     break;
                 case StrategyTermKind.ObjectField:
-                    options.Children.Add(reference); options.Children.Add(backRow); options.Children.Add(drawing);
+                    options.Children.Add(reference); options.Children.Add(backRow); options.Children.Add(referenceFrame);
+                    options.Children.Add(drawing);
                     options.Children.Add(field); options.Children.Add(live);
                     break;
                 case StrategyTermKind.LinePriceAt:
-                    options.Children.Add(reference); options.Children.Add(backRow); options.Children.Add(drawing);
-                    options.Children.Add(extension); options.Children.Add(live);
+                    options.Children.Add(reference); options.Children.Add(backRow); options.Children.Add(referenceFrame);
+                    options.Children.Add(drawing); options.Children.Add(extension); options.Children.Add(live);
                     break;
                 case StrategyTermKind.OccurrencePrice:
-                    options.Children.Add(reference); options.Children.Add(backRow);
+                    options.Children.Add(reference); options.Children.Add(backRow); options.Children.Add(referenceFrame);
                     break;
                 case StrategyTermKind.StepValidatedAt: options.Children.Add(step); break;
             }
@@ -362,7 +378,9 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
             {
                 if (reference.SelectedItem is not Choice<StrategyOccurrenceReference> r)
                     return validate ? throw new InvalidOperationException("Choisissez l'occurrence.") : new(Guid.Empty);
-                return r.Value.Selector == StrategyOccurrenceSelector.Latest ? r.Value with { Back = (int)(back.Value ?? 0) } : r.Value;
+                return r.Value.Selector == StrategyOccurrenceSelector.Latest
+                    ? r.Value with { Back = (int)(back.Value ?? 0), Timeframe = TimeframeSelector.Value(referenceFrame) }
+                    : r.Value;
             }
             Guid Drawing()
             {
@@ -373,7 +391,7 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
             switch (selected)
             {
                 case StrategyTermKind.Price:
-                    return StrategyTerm.Of(price!(validate));
+                    return StrategyTerm.Of(price!(validate)).In(TimeframeSelector.Value(sourceFrame));
                 case StrategyTermKind.Constant:
                     return StrategyTerm.Const(number.Value ?? (validate ? throw new InvalidOperationException("Renseignez le nombre.") : 0));
                 case StrategyTermKind.DurationConstant:
@@ -405,9 +423,9 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
                 case StrategyTermKind.DayOfWeekConstant:
                     return StrategyTerm.On(Select<DayOfWeek>(day));
                 case StrategyTermKind.OpenTime:
-                    return StrategyTerm.OpenOf((int)(offset.Value ?? 0));
+                    return StrategyTerm.OpenOf((int)(offset.Value ?? 0)).In(TimeframeSelector.Value(sourceFrame));
                 case StrategyTermKind.CloseTime:
-                    return StrategyTerm.CloseOf((int)(offset.Value ?? 0));
+                    return StrategyTerm.CloseOf((int)(offset.Value ?? 0)).In(TimeframeSelector.Value(sourceFrame));
                 case StrategyTermKind.ObjectField:
                 {
                     var occurrence = Reference();

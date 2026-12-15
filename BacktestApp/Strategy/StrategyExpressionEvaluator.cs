@@ -36,17 +36,22 @@ internal sealed class StrategyExpressionEvaluator
     /// <summary>
     /// Validates a condition tree before any evaluation; throws with an explicit
     /// message. With <see cref="StrategyEvaluationMode.OnBarOpen"/>, any reading of
-    /// N other than its open price or open time is refused.
+    /// N other than its open price or open time is refused for the sources whose bar
+    /// opens with the step's bar: those of the step's timeframe (<paramref name="stepTimeframe"/>)
+    /// and of the timeframes that divide it. A source of another timeframe is only
+    /// unavailable at the instants where its own bar opens, which the evaluation reports.
     /// </summary>
     internal static void Check(StrategyCondition condition, PatternPresetLibrary presets,
-        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose, StrategyReferenceScope? scope = null)
+        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose, StrategyReferenceScope? scope = null,
+        int? stepTimeframe = null)
     {
-        if (condition.Comparison is { } comparison) Check(comparison, presets, mode, scope);
-        else foreach (var child in condition.Children) Check(child, presets, mode, scope);
+        if (condition.Comparison is { } comparison) Check(comparison, presets, mode, scope, stepTimeframe);
+        else foreach (var child in condition.Children) Check(child, presets, mode, scope, stepTimeframe);
     }
 
     internal static void Check(StrategyComparison comparison, PatternPresetLibrary presets,
-        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose, StrategyReferenceScope? scope = null)
+        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose, StrategyReferenceScope? scope = null,
+        int? stepTimeframe = null)
     {
         if (!StrategyComparison.Operators.Contains(comparison.Operator))
             throw new InvalidOperationException($"Opérateur inconnu : {comparison.Operator}.");
@@ -57,7 +62,8 @@ internal sealed class StrategyExpressionEvaluator
         StrategyType.MergeZones(left.Zone, right.Zone);
         foreach (var node in comparison.Left.Nodes().Concat(comparison.Right.Nodes()))
         {
-            if (mode == StrategyEvaluationMode.OnBarOpen && UnavailableAtOpen(node, presets) is string reason)
+            if (mode == StrategyEvaluationMode.OnBarOpen && OpensWithStep(node.Timeframe, stepTimeframe) &&
+                UnavailableAtOpen(node, presets) is string reason)
                 throw new InvalidOperationException(reason);
             if (scope != null) CheckReference(node, scope);
         }
@@ -88,6 +94,10 @@ internal sealed class StrategyExpressionEvaluator
             throw new InvalidOperationException($"{(node.Kind == LinePriceAt ? "PriceAt" : node.Field)} concerne une ligne, pas un rectangle.");
     }
 
+    /// <summary>Whether the bar of a source of <paramref name="source"/> always opens when the step's bar opens.</summary>
+    private static bool OpensWithStep(int? source, int? step) =>
+        source is not int own || step is int frame && own > 0 && frame % own == 0;
+
     /// <summary>Why a node cannot be evaluated when N has just opened, or null if it can.</summary>
     private static string? UnavailableAtOpen(StrategyTerm node, PatternPresetLibrary presets) => node switch
     {
@@ -105,6 +115,12 @@ internal sealed class StrategyExpressionEvaluator
         if (term.Kind is not (TimeOfDayConstant or DateConstant) && !StrategyTerm.IsCalendarReading(term.Kind) &&
             term.Zone != null)
             throw new InvalidOperationException($"{term.Kind} ne porte pas de fuseau horaire.");
+        if (term.Timeframe is int timeframe)
+        {
+            if (!StrategyTerm.HasTimeframe(term.Kind))
+                throw new InvalidOperationException($"{term.Kind} ne porte pas de timeframe.");
+            if (timeframe <= 0) throw new InvalidOperationException("Timeframe de source invalide.");
+        }
 
         switch (term.Kind)
         {
@@ -142,7 +158,7 @@ internal sealed class StrategyExpressionEvaluator
                 return new(Number);
             case StepValidatedAt:
                 if (term.Occurrence is not { Selector: StrategyOccurrenceSelector.Step } step || step.StepId == Guid.Empty ||
-                    step.PatternId != Guid.Empty || step.Back != 0)
+                    step.PatternId != Guid.Empty || step.Back != 0 || step.Timeframe != null)
                     throw new InvalidOperationException("Choisissez l'étape.");
                 return new(Timestamp);
             case LinePriceAt:
@@ -206,8 +222,11 @@ internal sealed class StrategyExpressionEvaluator
         if (term.Occurrence is not { } occurrence || occurrence.PatternId == Guid.Empty)
             throw new InvalidOperationException("Choisissez le pattern de l'objet.");
         if (!Enum.IsDefined(occurrence.Selector) || occurrence.Back < 0 ||
-            (occurrence.Selector == StrategyOccurrenceSelector.Step) == (occurrence.StepId == Guid.Empty))
+            (occurrence.Selector == StrategyOccurrenceSelector.Step) == (occurrence.StepId == Guid.Empty) ||
+            occurrence.Timeframe is <= 0)
             throw new InvalidOperationException("Référence d'occurrence invalide.");
+        if (occurrence.Selector == StrategyOccurrenceSelector.Step && occurrence.Timeframe != null)
+            throw new InvalidOperationException("Une occurrence retenue par une étape garde le timeframe de cette étape.");
     }
 
     private static StrategyValueKind ObjectFieldType(StrategyTerm term)
@@ -330,9 +349,10 @@ internal sealed class StrategyExpressionEvaluator
             case Price:
             {
                 var expression = term.Price ?? throw new InvalidOperationException("Prix absent.");
-                if (_context.IsBarOpening && !AvailableAtOpen(expression))
+                var source = _context.ForTimeframe(term.Timeframe);
+                if (source.IsBarOpening && !AvailableAtOpen(expression))
                     throw new UnavailableException("Seul Open(N) existe à l'ouverture de N.");
-                var price = _context.Prices.Number(expression, 0);
+                var price = source.Prices.Number(expression, 0);
                 if (price.Value is decimal value) return StrategyValue.OfNumber(value);
                 throw price.Missing ? new UnavailableException(price.Error ?? "Prix indisponible.")
                     : new InvalidOperationException(price.Error ?? "Prix invalide.");
@@ -340,18 +360,20 @@ internal sealed class StrategyExpressionEvaluator
             case CurrentTime: return StrategyValue.OfTimestamp(_context.CurrentTimeNanoseconds);
             case OpenTime or CloseTime:
             {
-                var bar = _context.Bar(term.Offset) ??
+                var source = _context.ForTimeframe(term.Timeframe);
+                var bar = source.Bar(term.Offset) ??
                     throw new UnavailableException($"Historique insuffisant pour N − {term.Offset}.");
-                if (term.Kind == CloseTime && _context.IsForming(term.Offset))
+                if (term.Kind == CloseTime && source.IsForming(term.Offset))
                     throw new UnavailableException("La bougie N n'est pas encore clôturée.");
-                return StrategyValue.OfTimestamp(term.Kind == OpenTime ? bar.TimestampNanoseconds : _context.CloseTimeOf(bar));
+                return StrategyValue.OfTimestamp(term.Kind == OpenTime ? bar.TimestampNanoseconds : source.CloseTimeOf(bar));
             }
             case ObjectField: return ReadObject(term);
             case LinePriceAt: return LinePrice(term);
             case OccurrencePrice:
             {
                 var occurrence = AvailableOccurrence(term);
-                var price = _context.PriceAtRank(term.Price!, occurrence.Rank);
+                // N − x stays attached to the occurrence, in the timeframe where it was detected.
+                var price = _context.ForTimeframe(occurrence.TimeframeSeconds).PriceAtRank(term.Price!, occurrence.Rank);
                 if (price.Value is decimal value) return StrategyValue.OfNumber(value);
                 throw price.Missing ? new UnavailableException(price.Error ?? "Prix indisponible.")
                     : new InvalidOperationException(price.Error ?? "Prix invalide.");
@@ -403,7 +425,8 @@ internal sealed class StrategyExpressionEvaluator
                 throw new InvalidOperationException("L'étape a retenu un autre pattern.");
             return retained;
         }
-        var source = _context.Occurrences ?? throw new InvalidOperationException("Aucune source d'occurrences.");
+        var source = _context.ForTimeframe(reference.Timeframe).Occurrences ??
+            throw new InvalidOperationException("Aucune source d'occurrences.");
         return source.Latest(reference.PatternId, reference.Back, _context.CurrentTimeNanoseconds) ??
             throw new UnavailableException(reference.Back == 0
                 ? "Aucune occurrence disponible." : $"Moins de {reference.Back + 1} occurrences disponibles.");
@@ -421,7 +444,8 @@ internal sealed class StrategyExpressionEvaluator
     {
         var drawingId = term.DrawingId!.Value;
         var snapshot = (term.Live
-                ? (_context.Occurrences ?? throw new InvalidOperationException("Aucune source d'occurrences."))
+                ? (_context.ForTimeframe(occurrence.TimeframeSeconds).Occurrences ??
+                        throw new InvalidOperationException("Aucune source d'occurrences."))
                     .Live(occurrence.Key, drawingId)
                 : occurrence.Object(drawingId)) ??
             throw new UnavailableException("Ce dessin n'existe pas pour cette occurrence.");

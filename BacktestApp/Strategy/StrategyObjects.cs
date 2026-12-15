@@ -2,6 +2,7 @@ using BacktestApp.Controls;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace BacktestApp.Strategy;
 
@@ -37,9 +38,16 @@ internal enum StrategyOccurrenceSelector
     Step
 }
 
-/// <summary>Stable reference to an occurrence of a saved pattern (by identifier, never by graphic index).</summary>
+/// <summary>
+/// Stable reference to an occurrence of a saved pattern (by identifier, never by graphic
+/// index). <see cref="Timeframe"/> (seconds) is the timeframe in which a
+/// <see cref="StrategyOccurrenceSelector.Latest"/> occurrence is detected; null inherits
+/// the timeframe of the evaluating step. An occurrence retained by a step keeps the
+/// timeframe in which that step detected it.
+/// </summary>
 internal sealed record StrategyOccurrenceReference(Guid PatternId,
-    StrategyOccurrenceSelector Selector = StrategyOccurrenceSelector.Latest, int Back = 0, Guid StepId = default);
+    StrategyOccurrenceSelector Selector = StrategyOccurrenceSelector.Latest, int Back = 0, Guid StepId = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Timeframe = null);
 
 /// <summary>
 /// State of one drawing of an occurrence at a given instant. The state is the
@@ -50,14 +58,18 @@ internal readonly record struct StrategyObjectSnapshot(Guid DrawingId, StrategyO
 
 /// <summary>
 /// One detection of a pattern, identified by <see cref="Key"/>. <see cref="Rank"/>
-/// is the index of N in the strategy's own series, which starts with the
-/// backtest and does not depend on the chart buffer. <see cref="Objects"/> are
+/// is the index of N in the strategy's own series of the occurrence's timeframe
+/// (<see cref="StrategyEventKey.TimeframeSeconds"/>), which starts with the backtest
+/// and does not depend on the chart buffer. <see cref="Objects"/> are
 /// the drawings as created at the detection (or as captured later).
 /// </summary>
 internal sealed record StrategyOccurrence(StrategyEventKey Key, int Rank, long AvailableAtNanoseconds,
     ImmutableArray<StrategyObjectSnapshot> Objects)
 {
     internal Guid PatternId => Key.DefinitionId;
+
+    /// <summary>Timeframe of detection in seconds (0: the single series of a standalone feed).</summary>
+    internal int TimeframeSeconds => Key.TimeframeSeconds;
 
     internal StrategyObjectSnapshot? Object(Guid drawingId)
     {

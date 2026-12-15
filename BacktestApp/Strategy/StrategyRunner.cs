@@ -1,4 +1,5 @@
 using BacktestApp.Controls;
+using BacktestApp.Timeframes;
 using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
@@ -95,28 +96,95 @@ internal sealed record StrategyRunnerState(
 /// false before it can start a new attempt, and a pattern occurrence is used once.</item>
 /// </list>
 /// Only one attempt is active at a time (V1).
+/// <para>
+/// Multi-timeframe (phase 10): the bars appended are the dataset's <b>base</b> series,
+/// whatever the chart shows. A <see cref="TimeframeClock"/> derives from them the
+/// closed bars of every timeframe the strategy uses; each timeframe has its own
+/// <see cref="StrategyMarketContext"/> and its own <see cref="StrategyPatternFeed"/>,
+/// all moved to the same instant. Each base bar gives up to three instants with the
+/// same time ordering: late closes of buckets interrupted by a gap (at its opening),
+/// its opening, then its close. A step is evaluated in its own timeframe: at the
+/// closes of that timeframe (<see cref="StrategyEvaluationMode.OnBarClose"/>), at its
+/// openings (<see cref="StrategyEvaluationMode.OnBarOpen"/>) or at every opening and
+/// close of the base series (<see cref="StrategyEvaluationMode.OnTime"/>). Bar delays
+/// count closed bars of the step's timeframe; positions are executed on base bars.
+/// </para>
 /// </summary>
 internal sealed class StrategyRunner
 {
+    /// <summary>One followed timeframe: its context, its pattern detections and its closed series.</summary>
+    private sealed class Frame(int seconds, StrategyMarketContext context, StrategyPatternFeed feed)
+    {
+        internal readonly int Seconds = seconds;
+        internal readonly StrategyMarketContext Context = context;
+        internal readonly StrategyPatternFeed Feed = feed;
+    }
+
+    private enum Phase { LateClose, Open, Close }
+
+    private static readonly IReadOnlyDictionary<int, PriceActionCandle> NoOpening = new Dictionary<int, PriceActionCandle>();
+
     private readonly StrategyDocument _strategy;
     private readonly ImmutableArray<StrategyStep> _steps;
-    private readonly StrategyPatternFeed _feed;
-    private readonly StrategyMarketContext _context;
+    private readonly StrategyTimeframePlan _plan;
+    private readonly TimeframeClock _clock;
+    private readonly Dictionary<Guid, int> _stepIndex;
+    private readonly Dictionary<int, Frame> _frames = [];
+    private readonly Frame _base;
     private readonly StrategyEventLedger _ledger = new();
     private readonly List<StrategyRunnerState> _states = [StrategyRunnerState.Initial];
 
+    /// <param name="barDurationNanoseconds">Duration of the base bars appended to the runner.</param>
+    /// <param name="chartTimeframeSeconds">
+    /// Chart timeframe frozen for this execution: it replaces every "chart timeframe"
+    /// choice of the strategy. By default the base interval (single-timeframe run).
+    /// </param>
     internal StrategyRunner(StrategyDocument strategy, IReadOnlyDictionary<Guid, PatternDocument> patterns,
-        PatternPresetLibrary presets, FuturesInstrument instrument, long barDurationNanoseconds)
+        PatternPresetLibrary presets, FuturesInstrument instrument, long barDurationNanoseconds,
+        int? chartTimeframeSeconds = null)
     {
         ArgumentNullException.ThrowIfNull(strategy);
-        var problems = strategy.Diagnose(patterns, presets);
+        var single = StrategyTimeframes.Single(barDurationNanoseconds);
+        var timeframes = single with { ChartSeconds = chartTimeframeSeconds ?? single.BaseSeconds };
+        var problems = strategy.Diagnose(patterns, presets, timeframes);
         if (problems.Count != 0)
             throw new InvalidOperationException("Stratégie non exécutable : " + string.Join(" ", problems.Select(p => p.Message)));
         _strategy = strategy;
         _steps = strategy.Steps;
-        _feed = new StrategyPatternFeed(strategy.PatternIds().Select(id => patterns[id]), barDurationNanoseconds);
-        _context = new StrategyMarketContext(presets, instrument, barDurationNanoseconds) { Occurrences = _feed };
+        _plan = new StrategyTimeframePlan(strategy, timeframes);
+        _stepIndex = _steps.Select((step, index) => (step.Id, index)).ToDictionary(x => x.Id, x => x.index);
+        _clock = new TimeframeClock(timeframes.BaseSeconds, _plan.All);
+        StrategyMarketContext? owner = null;
+        foreach (int seconds in _plan.All)
+        {
+            long duration = TimeframeCatalog.Nanoseconds(seconds);
+            var feed = new StrategyPatternFeed(_plan.PatternsIn(seconds).Select(id => patterns[id]), duration, seconds);
+            var context = new StrategyMarketContext(presets, instrument, duration)
+            {
+                TimeframeSeconds = seconds, Occurrences = feed, Frames = Context
+            };
+            if (owner == null) owner = context;
+            else context.ShareSteps(owner);
+            _frames[seconds] = new Frame(seconds, context, feed);
+        }
+        _base = _frames[timeframes.BaseSeconds];
     }
+
+    private StrategyMarketContext? Context(int seconds) => _frames.TryGetValue(seconds, out var frame) ? frame.Context : null;
+
+    /// <summary>
+    /// Base bars to feed before the first evaluated instant so that about a hundred bars
+    /// of the largest timeframe exist (N − x, averages and patterns of that timeframe);
+    /// 0 when the strategy only reads the base series (the caller's own warm-up applies).
+    /// </summary>
+    internal int WarmupBars => _plan.All[^1] == _plan.Timeframes.BaseSeconds ? 0
+        : (int)Math.Min(int.MaxValue, 100L * (_plan.All[^1] / _plan.Timeframes.BaseSeconds));
+
+    /// <summary>Timeframes resolved for this execution (chart timeframe frozen at its creation).</summary>
+    internal StrategyTimeframePlan Timeframes => _plan;
+
+    /// <summary>Timeframe in seconds in which step <paramref name="index"/> is evaluated.</summary>
+    internal int StepTimeframe(int index) => _plan.StepSeconds[index];
 
     /// <summary>
     /// First simulated instant at which steps are evaluated. Earlier bars only warm up
@@ -125,9 +193,13 @@ internal sealed class StrategyRunner
     internal long EvaluateFromNanoseconds { get; init; } = long.MinValue;
 
     internal StrategyDocument Strategy => _strategy;
-    internal long BarDurationNanoseconds => _context.BarDurationNanoseconds;
-    internal int BarCount => _feed.Bars.Count;
-    internal IReadOnlyList<PriceActionCandle> Bars => _feed.Bars;
+
+    /// <summary>Duration of the base bars.</summary>
+    internal long BarDurationNanoseconds => _base.Context.BarDurationNanoseconds;
+    internal int BarCount => _clock.BaseBars.Count;
+
+    /// <summary>Base bars processed so far; transitions and positions are indexed in this series.</summary>
+    internal IReadOnlyList<PriceActionCandle> Bars => _clock.BaseBars;
     internal StrategyRunnerState State => _states[^1];
 
     /// <summary>Finished attempts followed by the current one, if any.</summary>
@@ -137,36 +209,79 @@ internal sealed class StrategyRunner
     /// <summary>Index of the step the current attempt waits for (0 when waiting for step 1).</summary>
     internal int ActiveStepIndex => State.Current?.Bindings.Length ?? 0;
 
-    internal IReadOnlyList<StrategyOccurrence> OccurrencesOf(Guid patternId) => _feed.OccurrencesOf(patternId);
+    /// <summary>
+    /// Occurrences of a pattern detected in <paramref name="seconds"/> (every followed
+    /// timeframe when null), in order of availability.
+    /// </summary>
+    internal IReadOnlyList<StrategyOccurrence> OccurrencesOf(Guid patternId, int? seconds = null) =>
+        _frames.Values.Where(frame => seconds == null || frame.Seconds == seconds)
+            .SelectMany(frame => frame.Feed.OccurrencesOf(patternId))
+            .OrderBy(o => o.AvailableAtNanoseconds).ThenBy(o => o.TimeframeSeconds).ToArray();
 
-    /// <summary>Processes the next closed bar: its opening, then its close.</summary>
+    /// <summary>Processes the next closed base bar: late closes of interrupted buckets, its opening, then its close.</summary>
     internal void Append(PriceActionCandle bar)
     {
-        var bars = _feed.Bars;
-        int closed = bars.Count;
+        int index = _clock.BaseBars.Count;
         var state = State;
-        _context.MoveToBarOpen(bar.TimestampNanoseconds, bar.Open, closed, i => bars[closed - 1 - i]);
-        state = Instant(state, true, [], closed);
-        if (_strategy.Position is { } plan && bar.TimestampNanoseconds >= EvaluateFromNanoseconds)
-            state = StrategyExecution.Process(state, bar, closed, plan, _context.Instrument, _context.BarDurationNanoseconds);
+        var opening = _clock.Open(bar);
+        long now = bar.TimestampNanoseconds;
+        var late = Closes(opening);
+        if (late.Count != 0)
+        {
+            MoveAll(now, NoOpening);
+            state = Instant(state, Phase.LateClose, late, index);
+        }
+        var opened = opening.Where(e => e.Kind == TimeframeEventKind.Open).ToDictionary(e => e.Seconds, e => e.Bar);
+        MoveAll(now, opened);
+        state = Instant(state, Phase.Open, opened.Keys.ToHashSet(), index);
+        if (_strategy.Position is { } plan && now >= EvaluateFromNanoseconds)
+            state = StrategyExecution.Process(state, bar, index, plan, _base.Context.Instrument, BarDurationNanoseconds,
+                _frames[_plan.PositionSeconds].Context.CurrentBarIndex);
 
-        var detected = _feed.Append(bar);
-        _context.MoveTo(_context.CloseTimeOf(bar), closed + 1, i => bars[closed - i]);
-        state = Instant(state, false, detected, closed);
+        var closed = Closes(_clock.Close());
+        MoveAll(_clock.Now, NoOpening);
+        state = Instant(state, Phase.Close, closed, index);
         _states.Add(state);
+    }
+
+    /// <summary>Feeds the closed bars of the events to their pattern detection; returns the timeframes that closed.</summary>
+    private HashSet<int> Closes(IReadOnlyList<TimeframeEvent> events)
+    {
+        var closed = new HashSet<int>();
+        foreach (var e in events)
+        {
+            if (e.Kind != TimeframeEventKind.Close || !_frames.TryGetValue(e.Seconds, out var frame)) continue;
+            frame.Feed.Append(e.Bar);
+            closed.Add(e.Seconds);
+        }
+        return closed;
+    }
+
+    /// <summary>Moves every context to <paramref name="now"/>; those in <paramref name="opened"/> expose their opening bar.</summary>
+    private void MoveAll(long now, IReadOnlyDictionary<int, PriceActionCandle> opened)
+    {
+        foreach (var frame in _frames.Values)
+        {
+            var bars = _clock.Series(frame.Seconds).Bars;
+            int count = bars.Count;
+            PriceActionCandle Ago(int i) => bars[count - 1 - i];
+            if (opened.TryGetValue(frame.Seconds, out var bar)) frame.Context.MoveToBarOpen(bar.TimestampNanoseconds, bar.Open, count, Ago);
+            else frame.Context.MoveTo(now, count, Ago);
+        }
     }
 
     /// <summary>
     /// Step back of the Replay: keeps exactly the state reached after <paramref name="barCount"/>
-    /// bars. Later validations, attempts and positions are removed; nothing is recomputed.
+    /// base bars. Later validations, attempts and positions are removed; nothing is recomputed.
     /// </summary>
     internal void Rewind(int barCount)
     {
         if (barCount < 0 || barCount > BarCount) throw new ArgumentOutOfRangeException(nameof(barCount));
         if (barCount == BarCount) return;
-        long through = barCount == 0 ? long.MinValue : _context.CloseTimeOf(_feed.Bars[barCount - 1]);
+        long through = barCount == 0 ? long.MinValue : _base.Context.CloseTimeOf(_clock.BaseBars[barCount - 1]);
         _states.RemoveRange(barCount + 1, _states.Count - barCount - 1);
-        _feed.Rewind(barCount);
+        _clock.Rewind(barCount);
+        foreach (var frame in _frames.Values) frame.Feed.Rewind(_clock.Series(frame.Seconds).Count);
         _ledger.Rewind(through);
     }
 
@@ -180,36 +295,53 @@ internal sealed class StrategyRunner
 
     // ───────────── one simulated instant ─────────────
 
-    private sealed class Instant_(StrategyRunner runner, bool atOpen, IReadOnlyList<StrategyOccurrence> detected, int bar)
+    private sealed class Instant_(StrategyRunner runner, Phase phase, IReadOnlySet<int> events, int bar)
     {
         internal readonly StrategyRunner Runner = runner;
-        internal readonly bool AtOpen = atOpen;
-        internal readonly IReadOnlyList<StrategyOccurrence> Detected = detected;
+        internal readonly Phase Phase = phase;
+        /// <summary>Timeframes that close (close phases) or open (opening phase) at this instant.</summary>
+        internal readonly IReadOnlySet<int> Events = events;
         internal readonly int Bar = bar;
         internal readonly HashSet<Guid> Edges = [];
-        internal StrategyExpressionEvaluator Evaluator = null!;
+        private readonly Dictionary<int, StrategyExpressionEvaluator> _evaluators = [];
+
+        internal int Timeframe(StrategyStep step) => Runner._plan.StepSeconds[Runner._stepIndex[step.Id]];
+
+        internal StrategyMarketContext Context(StrategyStep step) => Runner._frames[Timeframe(step)].Context;
+
+        /// <summary>Evaluator in the step's timeframe; rebuilt after a validation changes the bindings.</summary>
+        internal StrategyExpressionEvaluator Evaluator(StrategyStep step)
+        {
+            int seconds = Timeframe(step);
+            if (!_evaluators.TryGetValue(seconds, out var evaluator))
+                _evaluators[seconds] = evaluator = new StrategyExpressionEvaluator(Runner._frames[seconds].Context);
+            return evaluator;
+        }
+
+        internal void Invalidate() => _evaluators.Clear();
 
         internal bool Matches(StrategyStep step) => step.Mode switch
         {
-            StrategyEvaluationMode.OnTime => true,
-            StrategyEvaluationMode.OnBarOpen => AtOpen,
-            _ => !AtOpen
+            StrategyEvaluationMode.OnTime => Phase != Phase.LateClose,
+            StrategyEvaluationMode.OnBarOpen => Phase == Phase.Open && Events.Contains(Timeframe(step)),
+            _ => Phase != Phase.Open && Events.Contains(Timeframe(step))
         };
     }
 
-    private StrategyRunnerState Instant(StrategyRunnerState state, bool atOpen, IReadOnlyList<StrategyOccurrence> detected, int bar)
+    private long Now => _base.Context.CurrentTimeNanoseconds;
+
+    private StrategyRunnerState Instant(StrategyRunnerState state, Phase phase, IReadOnlySet<int> events, int bar)
     {
-        var at = new Instant_(this, atOpen, detected, bar);
-        long now = _context.CurrentTimeNanoseconds;
+        var at = new Instant_(this, phase, events, bar);
+        long now = Now;
         if (now < EvaluateFromNanoseconds) return state;
         Bind(state.Current);
-        at.Evaluator = new StrategyExpressionEvaluator(_context);
 
         // Events of condition steps are edges (false → true) observed at the instants of their mode.
         var previous = state.Previous.ToBuilder();
         foreach (var step in _steps.Where(s => s.PatternId == null && s.Signal == StrategySignalKind.Event && at.Matches(s)))
         {
-            if (at.Evaluator.Evaluate(step.Validation).Value is not bool value) continue;
+            if (at.Evaluator(step).Evaluate(step.Validation).Value is not bool value) continue;
             if (previous.TryGetValue(step.Id, out bool before) && !before && value) at.Edges.Add(step.Id);
             previous[step.Id] = value;
         }
@@ -224,7 +356,7 @@ internal sealed class StrategyRunner
         {
             var bindings = state.Current;
             Bind(null);
-            firstMayTrigger = latch.Observe(new StrategyExpressionEvaluator(_context).Evaluate(first.Validation));
+            firstMayTrigger = latch.Observe(new StrategyExpressionEvaluator(at.Context(first)).Evaluate(first.Validation));
             Bind(bindings);
             state = state with { FirstStepArmed = latch.Armed };
         }
@@ -233,7 +365,7 @@ internal sealed class StrategyRunner
         {
             if (!at.Matches(first) || !firstMayTrigger && first.PatternId == null && first.Signal == StrategySignalKind.State)
                 return state;
-            var (valid, occurrence, issue) = TryValidate(at, first, now);
+            var (valid, occurrence, issue) = TryValidate(at, first, long.MinValue);
             _ = issue;
             if (!valid) return state;
             var started = new StrategyAttempt(state.NextNumber, now, bar, [], []);
@@ -253,7 +385,7 @@ internal sealed class StrategyRunner
             {
                 var step = _steps[i];
                 if (!step.Persistent || !at.Matches(step)) continue;
-                var result = at.Evaluator.Evaluate(step.Validation);
+                var result = at.Evaluator(step).Evaluate(step.Validation);
                 if (result.Value == false)
                     return End(state, at, StrategyAttemptOutcome.Invalidated, StrategyTransitionKind.PersistenceBroken, step.Id,
                         $"Condition persistante de « {step.Name} » devenue fausse.");
@@ -266,13 +398,13 @@ internal sealed class StrategyRunner
         while (state.Current is { Outcome: StrategyAttemptOutcome.Active } attempt && !attempt.AllStepsValidated(_steps.Length))
         {
             var step = _steps[attempt.Bindings.Length];
-            if (Expired(state, step, now) is string expired)
+            if (Expired(state, at, step, now) is string expired)
                 return End(state, at, StrategyAttemptOutcome.Expired, StrategyTransitionKind.Expired, step.Id, expired);
             if (!at.Matches(step)) break;
             bool invalid = false;
             if (!step.Invalidation.IsEmpty)
             {
-                var result = at.Evaluator.Evaluate(step.Invalidation);
+                var result = at.Evaluator(step).Evaluate(step.Invalidation);
                 invalid = result.Value == true;
                 if (result.Error is string error) state = Issue(state, at, step, error);
             }
@@ -289,58 +421,83 @@ internal sealed class StrategyRunner
 
     private void Bind(StrategyAttempt? attempt)
     {
-        _context.ClearSteps();
+        var context = _base.Context;
+        context.ClearSteps();
         if (attempt == null) return;
-        foreach (var binding in attempt.Bindings) _context.Bind(binding);
+        foreach (var binding in attempt.Bindings) context.Bind(binding);
     }
 
+    /// <summary>
+    /// Validation of a step. A pattern step takes the first usable occurrence detected,
+    /// in the pattern's timeframe, since the previous bar of the step's timeframe closed
+    /// (exactly the occurrences of the bar that has just closed when both timeframes are
+    /// the same) and not before the step's activation.
+    /// </summary>
     private (bool Valid, StrategyOccurrence? Occurrence, string? Issue) TryValidate(Instant_ at, StrategyStep step, long activatedAt)
     {
         if (step.PatternId is Guid patternId)
         {
-            foreach (var occurrence in at.Detected.Where(o => o.PatternId == patternId))
+            var context = at.Context(step);
+            long now = context.CurrentTimeNanoseconds;
+            long after = context.Bar(1) is { } previous ? context.CloseTimeOf(previous) : long.MinValue;
+            var occurrences = _frames[_plan.PatternSeconds[_stepIndex[step.Id]]].Feed.OccurrencesOf(patternId);
+            int first = occurrences.Count;
+            while (first > 0 && occurrences[first - 1].AvailableAtNanoseconds > after) first--;
+            for (int i = first; i < occurrences.Count; i++)
             {
+                var occurrence = occurrences[i];
+                if (occurrence.AvailableAtNanoseconds > now) break;
                 var signal = new StrategyEvent(occurrence.Key, occurrence.AvailableAtNanoseconds);
                 if (!_ledger.IsUsable(signal, activatedAt)) continue;
                 if (!step.Validation.IsEmpty)
                 {
-                    var result = at.Evaluator.Evaluate(step.Validation);
+                    var result = at.Evaluator(step).Evaluate(step.Validation);
                     if (result.Value != true) return (false, null, result.Error);
                 }
-                _ledger.TryConsume(signal, activatedAt, _context.CurrentTimeNanoseconds);
+                _ledger.TryConsume(signal, activatedAt, now);
                 return (true, occurrence, null);
             }
             return (false, null, null);
         }
         if (step.Signal == StrategySignalKind.Event) return (at.Edges.Contains(step.Id), null, null);
-        var state = at.Evaluator.Evaluate(step.Validation);
+        var state = at.Evaluator(step).Evaluate(step.Validation);
         return (state.Value == true, null, state.Error);
     }
 
     private StrategyRunnerState Validate(StrategyRunnerState state, Instant_ at, StrategyStep step, StrategyOccurrence? occurrence, long now)
     {
         var binding = new StrategyStepBinding(step.Id, now, occurrence);
-        _context.Bind(binding);
-        at.Evaluator = new StrategyExpressionEvaluator(_context);
+        _base.Context.Bind(binding);
+        at.Invalidate();
         var attempt = state.Current! with { Bindings = state.Current.Bindings.Add(binding) };
+        string frame = TimeframeCatalog.Label(at.Timeframe(step));
         attempt = attempt.With(new(now, at.Bar, StrategyTransitionKind.Validated, step.Id,
-            occurrence == null ? step.Name : $"{step.Name} · occurrence {StrategyTime.FormatUtc(occurrence.Key.BarTimestampNanoseconds)}"));
+            occurrence == null ? $"{step.Name} [{frame}]"
+                : $"{step.Name} [{frame}] · occurrence {TimeframeCatalog.Label(occurrence.TimeframeSeconds)} " +
+                  StrategyTime.FormatUtc(occurrence.Key.BarTimestampNanoseconds)));
         int next = attempt.Bindings.Length;
-        int closed = _context.IsBarOpening ? _context.BarCount - 1 : _context.BarCount;
         if (next < _steps.Length)
         {
-            attempt = attempt.With(new(now, at.Bar, StrategyTransitionKind.Activated, _steps[next].Id, _steps[next].Name));
+            var following = _steps[next];
+            int closed = at.Context(following).ClosedCount;
+            attempt = attempt.With(new(now, at.Bar, StrategyTransitionKind.Activated, following.Id,
+                $"{following.Name} [{TimeframeCatalog.Label(at.Timeframe(following))}]"));
             return state with { Current = attempt, ActivatedAtNanoseconds = now, ActivatedAtClosedCount = closed };
         }
         attempt = attempt.With(new(now, at.Bar, StrategyTransitionKind.Completed, null, "Toutes les étapes sont validées."));
-        if (_strategy.Position is { } plan) return StrategyExecution.Prepare(state, attempt, plan, _context, at.Bar);
+        if (_strategy.Position is { } plan)
+        {
+            var context = _frames[_plan.PositionSeconds].Context;
+            return StrategyExecution.Prepare(state, attempt, plan, context, at.Bar, _base.Context.Bar(0)!.Value.Close,
+                context.CurrentBarIndex);
+        }
         return Finish(state, attempt with { Outcome = StrategyAttemptOutcome.Completed, EndedAtNanoseconds = now });
     }
 
-    private string? Expired(StrategyRunnerState state, StrategyStep step, long now)
+    private string? Expired(StrategyRunnerState state, Instant_ at, StrategyStep step, long now)
     {
         var timeout = step.Timeout;
-        int closed = _context.IsBarOpening ? _context.BarCount - 1 : _context.BarCount;
+        int closed = at.Context(step).ClosedCount;
         return timeout.Kind switch
         {
             StrategyTimeoutKind.Bars when closed - state.ActivatedAtClosedCount > timeout.Value =>
@@ -359,14 +516,14 @@ internal sealed class StrategyRunner
         if (attempt == null) return state;
         var last = attempt.Transitions.LastOrDefault(t => t.Kind == StrategyTransitionKind.Issue && t.StepId == step.Id);
         if (last?.Detail == error) return state;
-        long now = at.Runner._context.CurrentTimeNanoseconds;
+        long now = at.Runner.Now;
         return state with { Current = attempt.With(new(now, at.Bar, StrategyTransitionKind.Issue, step.Id, error)) };
     }
 
     private StrategyRunnerState End(StrategyRunnerState state, Instant_ at, StrategyAttemptOutcome outcome,
         StrategyTransitionKind kind, Guid? stepId, string reason)
     {
-        long now = _context.CurrentTimeNanoseconds;
+        long now = Now;
         var attempt = state.Current!.With(new(now, at.Bar, kind, stepId, reason)) with
         {
             Outcome = outcome, EndStepId = stepId, Reason = reason, EndedAtNanoseconds = now

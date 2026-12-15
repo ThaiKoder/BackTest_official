@@ -581,7 +581,26 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   identifiant conservé), série partagée par les consommateurs d'un timeframe,
   résultats fixes identiques après un changement du timeframe affiché et
   recalcul de l'instance qui suit le graphique, timeframe enregistré
-  indisponible conservé et signalé, indicateur standard alimenté en M15.
+  indisponible conservé et signalé, indicateur standard alimenté en M15 ; série
+  de base fournie au moteur de stratégie sous le curseur du Replay (avance, recul,
+  bougie en formation exclue).
+- `StrategyMultiTimeframeTests` (phases 7 à 12, sans interface) : étape évaluée aux
+  clôtures de son timeframe, résultats identiques avec un graphique M1, M5 ou M15
+  pour des timeframes explicites, « graphique actuel » résolu au lancement, délai en
+  bougies du timeframe de l'étape, source d'un autre timeframe lue sans anticipation
+  (indisponible à l'ouverture de sa propre bougie), contrôle statique d'ouverture,
+  pattern détecté dans son timeframe et même définition dans deux timeframes (clés
+  distinctes), `OccurrencePrice` dans le timeframe de l'occurrence, référence
+  récente à timeframe propre, clôture tardive après un trou, recul du Replay
+  identique à un passage direct, accord backtest visuel / rapide et préchauffage du
+  plus grand timeframe, position dans le timeframe de la dernière étape exécutée sur
+  la base, timeframes indisponibles signalés sans remplacement, typage, persistance
+  et relecture des anciens fichiers et clés sans timeframe.
+- `StrategyTimeframeEditorTests` (headless) : sélecteurs « Timeframe de l'étape »
+  (« Graphique actuel (M5) », indisponibles grisés), « en … » d'une source et
+  « Timeframe du pattern » réservé aux étapes à pattern ; valeurs enregistrées et
+  affichées sur la carte ; timeframe enregistré devenu indisponible conservé,
+  sélectionné et diagnostiqué.
 - `IndicatorSettingsWindowTests` (phase 4) : menu contextuel de la liste
   (Paramètres, Dupliquer l'instance, Supprimer), fenêtre commune (graphique
   actuel, timeframes grisés et motif, refus d'un indisponible), annulation sans

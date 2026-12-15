@@ -35,12 +35,17 @@ internal static class StrategyChartLayer
         _ => StrategyMarkerFilter.Other
     };
 
+    /// <param name="chartDurationNanoseconds">
+    /// Duration of the candles displayed: a marker of a base bar is drawn at the centre of
+    /// the chart candle that contains it (candles are aligned on the UTC epoch).
+    /// </param>
     internal static void Render(DrawingContext context, Rect plot, Func<long, double> timeToX, Func<decimal, double> priceToY,
-        StrategyRunner runner, StrategyMarkerFilter filter, int? highlighted = null)
+        StrategyRunner runner, StrategyMarkerFilter filter, int? highlighted = null, long? chartDurationNanoseconds = null)
     {
         var bars = runner.Bars;
         if (bars.Count == 0) return;
-        long duration = bars.Count > 1 ? bars[^1].TimestampNanoseconds - bars[^2].TimestampNanoseconds : 60_000_000_000L;
+        long duration = runner.BarDurationNanoseconds;
+        long candle = chartDurationNanoseconds is > 0 and long chart ? Math.Max(chart, duration) : duration;
         using var clip = context.PushClip(plot);
         foreach (var attempt in runner.Attempts)
         {
@@ -60,7 +65,9 @@ internal static class StrategyChartLayer
             {
                 if (transition.Bar < 0 || transition.Bar >= bars.Count) continue;
                 var bar = bars[transition.Bar];
-                double x = timeToX(bar.TimestampNanoseconds + duration / 2);
+                long start = candle == duration ? bar.TimestampNanoseconds
+                    : bar.TimestampNanoseconds - (bar.TimestampNanoseconds % candle + candle) % candle;
+                double x = timeToX(start + candle / 2);
                 switch (transition.Kind)
                 {
                     case StrategyTransitionKind.Validated:

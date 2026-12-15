@@ -204,6 +204,12 @@ réarmer après la fin d'une tentative.
   `PatternDefinitionStore` (`SchemaVersion`, écriture atomique). Le fichier
   des patterns n'est pas modifié.
 
+**Évolution multi-timeframe.** Le moteur reçoit désormais la série de base du dataset
+et chaque étape, pattern déclencheur, source de prix ou de temps et occurrence
+récente peut avoir son propre timeframe (« graphique actuel » figé au lancement par
+défaut, comportement des stratégies existantes). Règles, compatibilité et limites :
+[MULTI_TIMEFRAME.md](MULTI_TIMEFRAME.md), phases 7 à 12.
+
 ### 5.5 Positions et exécution (phases 10 et 11)
 
 - Extraire un `SimulatedTradingEngine` sans rendu de `SimulatedOrderOverlay`

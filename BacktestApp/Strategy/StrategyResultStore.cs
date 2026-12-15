@@ -14,6 +14,9 @@ namespace BacktestApp.Strategy;
 /// ranks, without the drawings' geometry), the data range, and fingerprints of the
 /// strategy and of the patterns it used, so that a later modification of a dependency
 /// is reported instead of silently mixing old results with a new definition.
+/// <see cref="BarDurationNanoseconds"/> is the base series' duration; the chart timeframe
+/// frozen at launch and the timeframe of each step are kept for the journal (absent from
+/// results saved before multi-timeframe support).
 /// </summary>
 internal sealed record StrategyRunResult(
     int SchemaVersion,
@@ -25,7 +28,9 @@ internal sealed record StrategyRunResult(
     long? FirstBarNanoseconds,
     long? LastBarNanoseconds,
     int Bars,
-    ImmutableArray<StrategyAttempt> Attempts)
+    ImmutableArray<StrategyAttempt> Attempts,
+    int? ChartTimeframeSeconds = null,
+    int[]? StepTimeframes = null)
 {
     internal const int CurrentSchema = 1;
 
@@ -59,7 +64,8 @@ internal sealed record StrategyRunResult(
         return new(CurrentSchema, strategy.Id, Fingerprint(strategy),
             strategy.PatternIds().Where(patterns.ContainsKey).ToDictionary(id => id, id => patterns[id]),
             runAtUtc, barDurationNanoseconds, bars.Count == 0 ? null : bars[0].TimestampNanoseconds,
-            bars.Count == 0 ? null : bars[^1].TimestampNanoseconds, bars.Count, attempts);
+            bars.Count == 0 ? null : bars[^1].TimestampNanoseconds, bars.Count, attempts,
+            runner.Timeframes.Timeframes.ChartSeconds, [.. runner.Timeframes.StepSeconds]);
     }
 }
 

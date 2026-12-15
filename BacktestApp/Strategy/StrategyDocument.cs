@@ -1,8 +1,10 @@
 using BacktestApp.Controls;
+using BacktestApp.Timeframes;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace BacktestApp.Strategy;
 
@@ -57,6 +59,13 @@ internal enum StrategyConflictPolicy
 /// as an event (it becomes true) or as a state (it is true). <see cref="Invalidation"/>
 /// ends the attempt; an empty condition never does. A persistent step requires its
 /// validation to stay true until the position is executed.
+/// <para>
+/// <see cref="Timeframe"/> is the timeframe (seconds) in which the step is evaluated:
+/// its N, its opening and close instants and its delay in bars. Null means the chart's
+/// timeframe, resolved once when an execution starts and then frozen (strategies saved
+/// before multi-timeframe support). <see cref="PatternTimeframe"/> is the timeframe in
+/// which the trigger pattern is detected; null inherits the step's.
+/// </para>
 /// </summary>
 internal sealed record StrategyStep(
     Guid Id,
@@ -69,7 +78,10 @@ internal sealed record StrategyStep(
     StrategyCondition Invalidation,
     StrategyTimeout Timeout,
     bool Persistent = false,
-    StrategyConflictPolicy Conflict = StrategyConflictPolicy.InvalidationFirst)
+    StrategyConflictPolicy Conflict = StrategyConflictPolicy.InvalidationFirst,
+    // Not written when unset: strategies without timeframe keep their file content and fingerprint.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Timeframe = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PatternTimeframe = null)
 {
     internal static StrategyStep New(string name) => new(Guid.NewGuid(), name, "", null,
         StrategyEvaluationMode.OnBarClose, StrategySignalKind.State, StrategyCondition.None(),
@@ -215,9 +227,12 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
     /// Every problem that prevents execution: missing names, missing or invalid
     /// patterns, drawings and steps, type errors, data unavailable in the chosen mode,
     /// references to a later or deleted step and invalid delays. Nothing is repaired.
+    /// With <paramref name="timeframes"/> (the base and chart timeframes of an execution),
+    /// every timeframe chosen by a step, a pattern or a source must exist in the dataset:
+    /// an unavailable timeframe is reported, never replaced by another one.
     /// </summary>
     internal IReadOnlyList<StrategyDiagnostic> Diagnose(IReadOnlyDictionary<Guid, PatternDocument> patterns,
-        PatternPresetLibrary presets)
+        PatternPresetLibrary presets, StrategyTimeframes? timeframes = null)
     {
         var problems = new List<StrategyDiagnostic>();
         if (string.IsNullOrWhiteSpace(Name)) problems.Add(new(null, "Nommez la stratégie."));
@@ -245,6 +260,18 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
             if (step.Persistent && step.Validation.IsEmpty)
                 Report("Une étape persistante doit avoir une condition de validation à maintenir.");
             if (step.Timeout.Problem() is string timeout) Report(timeout);
+            if (step.Timeframe is <= 0 || step.PatternTimeframe is <= 0) Report("Timeframe invalide.");
+            if (step.PatternTimeframe != null && step.PatternId == null)
+                Report("Un timeframe de pattern suppose un pattern déclencheur.");
+            int? stepTimeframe = step.Timeframe is > 0 ? step.Timeframe : timeframes?.ChartSeconds;
+            if (timeframes != null)
+            {
+                if (step.Timeframe is null or > 0)
+                    Availability(timeframes, timeframes.Step(step), "Timeframe de l'étape", Report);
+                if (step.PatternId != null && step.PatternTimeframe is > 0)
+                    Availability(timeframes, timeframes.Pattern(step), "Timeframe du pattern", Report);
+                foreach (int seconds in SourceTimeframes(Terms(step))) Availability(timeframes, seconds, "Timeframe de source", Report);
+            }
             var scope = new StrategyReferenceScope(patterns, earlier.ToArray());
             Check(step.Validation, "Validation");
             Check(step.Invalidation, "Invalidation");
@@ -255,7 +282,7 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
                 foreach (var node in condition.Nodes())
                 {
                     if (node.Comparison is not { } comparison) continue;
-                    try { StrategyExpressionEvaluator.Check(comparison, presets, step.Mode, scope); }
+                    try { StrategyExpressionEvaluator.Check(comparison, presets, step.Mode, scope, stepTimeframe); }
                     catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException)
                     {
                         Report($"{part} · {error.Message}");
@@ -263,8 +290,24 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
                 }
             }
         }
-        if (Position is { } plan) DiagnosePosition(plan, patterns, presets, earlier, problems);
+        if (Position is { } plan)
+        {
+            DiagnosePosition(plan, patterns, presets, earlier, problems);
+            if (timeframes != null)
+                foreach (int seconds in SourceTimeframes(plan.Terms().SelectMany(t => t.Nodes())))
+                    Availability(timeframes, seconds, "Position · Timeframe de source", message => problems.Add(new(null, message)));
+        }
         return problems;
+    }
+
+    /// <summary>Timeframes chosen explicitly by sources and occurrence references.</summary>
+    private static IEnumerable<int> SourceTimeframes(IEnumerable<StrategyTerm> nodes) => nodes
+        .SelectMany(node => new[] { node.Timeframe, node.Occurrence?.Timeframe }).OfType<int>().Where(s => s > 0).Distinct();
+
+    private static void Availability(StrategyTimeframes timeframes, int seconds, string label, Action<string> report)
+    {
+        var availability = timeframes.Availability(seconds);
+        if (!availability.IsAvailable) report($"{label} {TimeframeCatalog.Label(seconds)} indisponible : {availability.Reason}");
     }
 
     private static void DiagnosePosition(StrategyPositionPlan plan, IReadOnlyDictionary<Guid, PatternDocument> patterns,

@@ -93,11 +93,10 @@ namespace BacktestApp.Views
                 new StrategyDefinitionStore(priceActionStorageDirectory),
                 _patterns);
             StrategyBuilderTab.Content = _strategyBuilder;
-            _strategyBuilder.ReplaySource = () => _chart is { } chart
-                ? new StrategyReplayInput(chart.CaptureClosedHistory(), chart.ActiveCandleDurationNanoseconds)
-                : null;
-            _strategyBuilder.FastSource = () => _chart is { } chart
-                ? new StrategyReplayInput(chart.CaptureClosedFileHistory(), chart.ActiveCandleDurationNanoseconds)
+            _strategyBuilder.ReplaySource = () => _chart is { } chart ? StrategyInput(chart, false) : null;
+            _strategyBuilder.FastSource = () => _chart is { } chart ? StrategyInput(chart, true) : null;
+            _strategyBuilder.TimeframeSource = () => _chart is { BaseIntervalSeconds: int baseSeconds } chart
+                ? new StrategyTimeframes(baseSeconds, chart.ChartTimeframeSeconds)
                 : null;
             _strategyBuilder.SessionChanged += ApplyStrategyLayer;
             _strategyBuilder.NavigateToTime = timestamp => _chart?.CenterOnTimestamp(timestamp) == true;
@@ -297,12 +296,26 @@ namespace BacktestApp.Views
 
         private void ApplyStrategyLayer()
         {
-            if (_chart == null) return;
+            if (_chart is not { } chart) return;
             var view = _strategyBuilder;
-            _chart.StrategyLayer = view.DisplayedRunner is { } runner
+            chart.StrategyLayer = view.DisplayedRunner is { } runner
                 ? (context, plot, timeToX, priceToY) => StrategyChartLayer.Render(
-                    context, plot, timeToX, priceToY, runner, view.MarkerFilter, view.HighlightedAttempt)
+                    context, plot, timeToX, priceToY, runner, view.MarkerFilter, view.HighlightedAttempt,
+                    chart.ActiveCandleDurationNanoseconds)
                 : null;
+        }
+
+        /// <summary>
+        /// Input of the strategy engine: the dataset's base series under the Replay cursor
+        /// (whole loaded contract file for the fast backtest, copied for its worker thread),
+        /// with the timeframe the chart displays. Without readable base data the chart's own
+        /// bars are used, as before multi-timeframe support.
+        /// </summary>
+        private static StrategyReplayInput StrategyInput(CandleChartControl chart, bool wholeFile)
+        {
+            if (chart.BaseIntervalSeconds is int baseSeconds && chart.CaptureClosedBaseHistory() is { } bars)
+                return new(wholeFile ? bars.ToArray() : bars, TimeframeCatalog.Nanoseconds(baseSeconds), chart.ChartTimeframeSeconds);
+            return new(wholeFile ? chart.CaptureClosedFileHistory() : chart.CaptureClosedHistory(), chart.ActiveCandleDurationNanoseconds);
         }
 
 

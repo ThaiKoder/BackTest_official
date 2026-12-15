@@ -127,3 +127,100 @@ Livrées ensemble car l'instance, sa fenêtre et son calcul partagent le même m
 - Tests : `MultiTimeframeIndicatorTests` (7), `IndicatorSettingsWindowTests` (2) ;
   `PriceActionCustomIndicatorTests` adapté aux nouveaux libellés et clés
   d'instance.
+
+### Phases 7 à 12 — Strategy Builder multi-timeframe
+
+Livrées ensemble : les champs du modèle n'ont de sens qu'avec le moteur qui les lit.
+
+**Modèle et persistance (phases 7 à 9, 12).**
+
+| Élément | Propriété | Valeur absente (anciens fichiers) |
+|---|---|---|
+| Étape | `StrategyStep.Timeframe` | graphique actuel, résolu et **figé** au lancement |
+| Pattern déclencheur | `StrategyStep.PatternTimeframe` | timeframe de l'étape |
+| Source Prix, OpenTime, CloseTime | `StrategyTerm.Timeframe` | timeframe de l'étape qui l'évalue |
+| Occurrence la plus récente | `StrategyOccurrenceReference.Timeframe` | timeframe de l'étape qui l'évalue |
+| Occurrence retenue par une étape | — (interdit) | garde le timeframe de détection de l'étape |
+| Position | — | timeframe de la dernière étape |
+
+Ces propriétés ne sont écrites que lorsqu'elles ont une valeur : un fichier de
+stratégie existant est relu à l'identique et son empreinte (obsolescence des
+résultats) ne change pas. `StrategyEventKey.TimeframeSeconds` (0 par défaut, non
+écrit) distingue une même définition détectée dans deux timeframes ; une même
+définition peut donc servir plusieurs étapes dans des timeframes différents.
+
+**Diagnostics.** Avec `StrategyTimeframes` (base du dataset, timeframe du graphique),
+`StrategyDocument.Diagnose` signale tout timeframe d'étape, de pattern, de source ou
+de référence plus fin que la base ou non multiple : il reste enregistré et affiché
+(« M5 — indisponible ») et la stratégie n'est pas exécutable ; rien n'est remplacé.
+Le contrôle statique « à l'ouverture » ne s'applique qu'aux sources dont la bougie
+s'ouvre avec celle de l'étape (même timeframe ou diviseur) ; pour un autre timeframe,
+la lecture est indisponible à l'exécution aux seuls instants où sa propre bougie
+s'ouvre.
+
+**Interface.** Éditeur d'étape : « Timeframe de l'étape » (première entrée
+« Graphique actuel (M5) ») et, pour une étape à pattern, « Timeframe du pattern ».
+Éditeur d'expression : sélecteur « en … » pour Prix, Ouverture et Clôture de N − x,
+et sélecteur de timeframe d'une occurrence récente. La carte d'étape, la carte de
+position, l'état d'exécution, le journal (transitions « Étape [M15] ») et les
+résultats enregistrés affichent les timeframes.
+
+**Moteur (phase 10).** `StrategyRunner` reçoit la série **de base** ; une
+`TimeframeClock` en dérive les bougies de chaque timeframe utilisé
+(`StrategyTimeframePlan`). Un contexte et un flux de détection par timeframe, tous
+au même instant. Chaque bougie de base donne jusqu'à trois instants : clôtures
+tardives (seau interrompu par un trou), ouverture, clôture.
+
+- Une étape « clôture » est évaluée aux clôtures de son timeframe, « ouverture » à
+  ses ouvertures, « temps » à chaque ouverture et clôture de base.
+- Une étape à pattern retient la première occurrence utilisable détectée, dans le
+  timeframe du pattern, depuis la clôture précédente de son propre timeframe (et pas
+  avant son activation) ; un pattern plus fin que l'étape n'est donc jamais perdu.
+- `OccurrencePrice` lit N − x dans la série du timeframe de l'occurrence.
+- Délai en bougies : bougies clôturées du timeframe de l'étape.
+- Position : prix calculés dans le timeframe de la dernière étape, prix de
+  référence d'un ordre limite = dernier prix de base, exécution et expiration
+  (comptée en bougies du timeframe de la position) sur la série de base.
+
+**Replay et backtest rapide (phase 11).** `CandleChartControl.CaptureClosedBaseHistory`
+fournit la série de base du fichier chargé jusqu'au curseur (série partagée du cache,
+étendue ou coupée au fil du curseur). Le moteur est indépendant du timeframe
+affiché, du zoom, de la limite d'affichage et de la vitesse de lecture : seules les
+étapes laissées sur « graphique actuel » dépendent du timeframe affiché **au
+lancement**. Préchauffage : 500 bougies de base au moins et 100 bougies du plus grand
+timeframe utilisé. Les marqueurs sont dessinés au centre de la bougie affichée qui
+contient la bougie de base concernée. Sans série de base lisible, les bougies du
+graphique servent de base (comportement antérieur).
+
+**Tests.** `StrategyMultiTimeframeTests` (17) : évaluation dans le timeframe de
+l'étape, résultats identiques en M1, M5 et M15 affichés, résolution du graphique,
+délai en bougies du timeframe, source sans anticipation à l'ouverture, contrôle
+statique, pattern dans son timeframe et même définition dans deux timeframes,
+`OccurrencePrice`, référence récente, trou de données, recul du Replay, accord
+visuel / rapide et préchauffage, position, timeframes indisponibles, typage,
+persistance et compatibilité des anciens fichiers et clés.
+`StrategyTimeframeEditorTests` (3) : sélecteurs d'étape, de source et de pattern,
+valeur indisponible conservée et diagnostiquée. `MultiTimeframeIndicatorTests` :
+série de base sous le curseur du Replay. Les 93 tests de stratégie existants passent
+sans modification.
+
+**Limites.**
+
+- Une étape « temps » lit, pour un timeframe supérieur, la dernière bougie
+  **clôturée** de ce timeframe ; la bougie en formation n'est pas exposée aux
+  expressions (aucune lecture intrabar inventée).
+- Les marqueurs sont placés sur la bougie affichée qui contient la bougie de base ;
+  leur hauteur suit la bougie de base.
+- W1 et MN1 restent indisponibles (périodes calendaires non agrégées).
+- Les résultats enregistrés avant cette évolution restent lisibles ; leurs indices
+  de bougie désignaient la série du graphique de l'époque.
+
+## 4. Bilan final
+
+Toutes les phases 1 à 12 sont livrées. Les indicateurs et patterns du graphique et
+le Strategy Builder partagent la même définition des timeframes
+(`TimeframeCatalog`), les mêmes séries agrégées depuis la base du dataset et la même
+règle de disponibilité (une bougie n'est lisible qu'à sa clôture, seule son
+ouverture existe à son ouverture). Aucun timeframe indisponible n'est remplacé
+silencieusement ; les configurations antérieures sont relues avec le comportement
+« graphique actuel ».
