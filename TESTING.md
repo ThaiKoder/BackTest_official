@@ -453,6 +453,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `ManualObjectMoveTests` vérifie le déplacement de l'objet entier pour Ligne,
   Rectangle et RR (translation exacte, annulation, tick, souris réelle, clic simple
   sans effet, absence d'accroche).
+  `ManualObjectColorPickerTests` vérifie que le thème de l'application fournit
+  un modèle au `ColorView` du choix de couleur « Custom… ». Sans le `StyleInclude`
+  du paquet `Avalonia.Controls.ColorPicker`, la fenêtre s'ouvrait vide.
   `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
@@ -524,6 +527,11 @@ commande complète ci-dessus pour distinguer réussites, échecs et tests ignor�
 
 ## Lacunes prioritaires
 
+- `MainWindowNavigationTests.Debug_Navigation_Buttons_Drive_The_Real_Chart_Control`
+  échoue en Release seulement (`FileNotFoundException` dans
+  `ReplayTimeline.OpenFile`) et réussit en Debug. L'échec n'était pas visible
+  avant la référence explicite à `Avalonia.Controls.ColorPicker`, puisque la
+  configuration Release ne compilait pas. Cause à analyser.
 - Automatiser pan/zoom et les contrôles de fenêtre si ces parcours deviennent
   fonctionnels, puis ajouter au besoin des captures de référence.
 - Employer un profileur natif pour mesurer mémoire et handles lors d'un test de
