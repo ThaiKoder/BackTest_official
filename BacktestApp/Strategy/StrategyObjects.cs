@@ -22,7 +22,9 @@ internal enum StrategyObjectField
     BarTime, DetectedAt,
     // Rectangle and line: effective limits, as drawn.
     Top, Bottom, InitialTop, InitialBottom, Midpoint, Height, HeightTicks,
-    Start, End, Duration, MidTime
+    Start, End, Duration, MidTime,
+    // Line only: its two points, extremes, change and slope (price per minute).
+    Price1, Price2, Time1, Time2, MinPrice, MaxPrice, PriceChange, Slope
 }
 
 /// <summary>How a reference picks an occurrence of a pattern.</summary>
@@ -72,4 +74,71 @@ internal interface IStrategyOccurrenceSource
 
     /// <summary>The current state of a drawing of an occurrence, including later extensions and invalidations.</summary>
     StrategyObjectSnapshot? Live(StrategyEventKey occurrence, Guid drawingId);
+}
+
+/// <summary>Whether a line may be read mathematically beyond its two ends.</summary>
+internal enum StrategyLineExtension
+{
+    None,
+    Backward,
+    Forward,
+    Both
+}
+
+/// <summary>
+/// Line in business coordinates: two points (UTC nanoseconds, price). A null time
+/// is an open end, allowed only for a horizontal line (the drawing itself extends
+/// that way): Time1 is then the left end and Time2 the right end. Two defined
+/// points may be given in any order.
+/// </summary>
+internal readonly record struct StrategyLineGeometry(long? Time1, decimal Price1, long? Time2, decimal Price2)
+{
+    private const decimal NanosecondsPerMinute = 60_000_000_000m;
+
+    internal bool IsHorizontal => Price1 == Price2;
+    internal bool IsVertical => Time1 is long a && Time2 is long b && a == b && Price1 != Price2;
+    internal decimal MinPrice => Math.Min(Price1, Price2);
+    internal decimal MaxPrice => Math.Max(Price1, Price2);
+
+    /// <summary>Price change per minute; unavailable (null) for a vertical line or an open end.</summary>
+    internal decimal? SlopePerMinute => IsHorizontal ? 0m :
+        Time1 is long a && Time2 is long b && a != b ? (Price2 - Price1) * NanosecondsPerMinute / (b - a) : null;
+
+    /// <summary>
+    /// Price of the line at <paramref name="time"/>:
+    /// <c>P1 + (P2 − P1) × (t − T1) / (T2 − T1)</c>. Outside its ends the line is
+    /// only read when <paramref name="extension"/> allows it. Returns the reason
+    /// when no single price exists.
+    /// </summary>
+    internal decimal? PriceAt(long time, StrategyLineExtension extension, out string? reason)
+    {
+        reason = null;
+        if (IsVertical)
+        {
+            reason = "Ligne verticale : aucun prix unique à cet instant.";
+            return null;
+        }
+        if (!IsHorizontal && (Time1 == null || Time2 == null))
+        {
+            reason = "Ligne inclinée sans extrémité définie.";
+            return null;
+        }
+        // Two defined ends may come in any order. With an open end (horizontal
+        // only), Time1 is the left side and Time2 the right side.
+        long? first = Time1, last = Time2;
+        if (Time1 is long t1Raw && Time2 is long t2Raw) (first, last) = (Math.Min(t1Raw, t2Raw), Math.Max(t1Raw, t2Raw));
+        if (first is long start && time < start && extension is not (StrategyLineExtension.Backward or StrategyLineExtension.Both))
+        {
+            reason = "Instant antérieur au début de la ligne (prolongement non autorisé).";
+            return null;
+        }
+        if (last is long end && time > end && extension is not (StrategyLineExtension.Forward or StrategyLineExtension.Both))
+        {
+            reason = "Instant postérieur à la fin de la ligne (prolongement non autorisé).";
+            return null;
+        }
+        if (IsHorizontal) return Price1;
+        long t1 = Time1!.Value, t2 = Time2!.Value;
+        return Price1 + (Price2 - Price1) * ((decimal)(time - t1) / (t2 - t1));
+    }
 }

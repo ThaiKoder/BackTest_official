@@ -480,6 +480,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   bougies), combinaison des axes, états capturé et actuel, borne ouverte ou en
   attente, absence d'occurrence, ancienne occurrence lisible malgré une limite
   d'affichage et validation des références.
+  `StrategyLineTests` vérifie la géométrie (horizontale, ascendante, descendante,
+  points inversés, verticale, prolongements, côtés ouverts) puis de vraies lignes de
+  pattern : caractéristiques, `PriceAt` borné ou prolongé, clôture et ouverture
+  au-dessus ou en dessous, franchissements du corps, mèche au-dessus, franchissement
+  entre deux clôtures, distance, refus d'un rectangle et typage.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~BackTestApp.Strategy`.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et

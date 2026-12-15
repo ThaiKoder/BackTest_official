@@ -19,7 +19,9 @@ internal enum StrategyTermKind
     // Operations.
     Absolute, Negate, Add, Subtract, Multiply, Divide, Minimum, Maximum,
     // Characteristic of a pattern occurrence or of one of its drawings.
-    ObjectField
+    ObjectField,
+    // Price of a pattern line at an instant (operand: the instant).
+    LinePriceAt
 }
 
 /// <summary>
@@ -48,13 +50,14 @@ internal sealed record StrategyTerm(
     StrategyOccurrenceReference? Occurrence = null,
     Guid? DrawingId = null,
     StrategyObjectField Field = StrategyObjectField.BarTime,
-    bool Live = false)
+    bool Live = false,
+    StrategyLineExtension Extension = StrategyLineExtension.None)
 {
     internal static int Arity(StrategyTermKind kind) => kind switch
     {
         StrategyTermKind.HourOf or StrategyTermKind.MinuteOf or StrategyTermKind.SecondOf or StrategyTermKind.DayOf or
         StrategyTermKind.DayOfWeekOf or StrategyTermKind.DateOf or StrategyTermKind.TimeOfDayOf or
-        StrategyTermKind.Absolute or StrategyTermKind.Negate => 1,
+        StrategyTermKind.Absolute or StrategyTermKind.Negate or StrategyTermKind.LinePriceAt => 1,
         StrategyTermKind.Add or StrategyTermKind.Subtract or StrategyTermKind.Multiply or StrategyTermKind.Divide or
         StrategyTermKind.Minimum or StrategyTermKind.Maximum => 2,
         _ => 0
@@ -85,6 +88,9 @@ internal sealed record StrategyTerm(
     internal static StrategyTerm Binary(StrategyTermKind kind, StrategyTerm left, StrategyTerm right) => new(kind, left, right);
     internal static StrategyTerm Object(StrategyOccurrenceReference occurrence, Guid drawingId, StrategyObjectField field,
         bool live = false) => new(StrategyTermKind.ObjectField, Occurrence: occurrence, DrawingId: drawingId, Field: field, Live: live);
+    internal static StrategyTerm LineAt(StrategyOccurrenceReference occurrence, Guid lineId, StrategyTerm instant,
+        bool live = false, StrategyLineExtension extension = StrategyLineExtension.None) =>
+        new(StrategyTermKind.LinePriceAt, instant, Occurrence: occurrence, DrawingId: lineId, Live: live, Extension: extension);
     internal static StrategyTerm OccurrenceField(StrategyOccurrenceReference occurrence, StrategyObjectField field) =>
         new(StrategyTermKind.ObjectField, Occurrence: occurrence, Field: field);
 
@@ -119,7 +125,9 @@ internal sealed record StrategyTerm(
             StrategyTermKind.DateConstant => Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + zone,
             StrategyTermKind.DayOfWeekConstant => Day?.ToString() ?? "?",
             StrategyTermKind.Price => Price?.Describe(resolvePreset) ?? "?",
-            StrategyTermKind.ObjectField => DescribeObject(Name),
+            StrategyTermKind.ObjectField => DescribeObject(Name, Field.ToString()),
+            StrategyTermKind.LinePriceAt => DescribeObject(Name, $"PriceAt({left})") +
+                (Extension == StrategyLineExtension.None ? "" : $" [prolongement {Extension}]"),
             StrategyTermKind.CurrentTime => "CurrentTime",
             StrategyTermKind.OpenTime or StrategyTermKind.CloseTime => $"{Kind}({bar})",
             StrategyTermKind.TickSize or StrategyTermKind.TickValue or StrategyTermKind.PointValue => Kind.ToString(),
@@ -134,7 +142,7 @@ internal sealed record StrategyTerm(
         };
     }
 
-    private string DescribeObject(Func<Guid, string> name)
+    private string DescribeObject(Func<Guid, string> name, string member)
     {
         if (Occurrence is not { } occurrence) return "?";
         string source = occurrence.Selector == StrategyOccurrenceSelector.Step
@@ -142,7 +150,7 @@ internal sealed record StrategyTerm(
             : occurrence.Back == 0 ? $"{name(occurrence.PatternId)}.Latest" : $"{name(occurrence.PatternId)}.Latest(−{occurrence.Back})";
         string drawing = DrawingId is Guid id ? $".{name(id)}" : "";
         string state = DrawingId == null ? "" : Live ? " (actuel)" : " (capturé)";
-        return $"{source}{drawing}.{Field}{state}";
+        return $"{source}{drawing}.{member}{state}";
     }
 }
 

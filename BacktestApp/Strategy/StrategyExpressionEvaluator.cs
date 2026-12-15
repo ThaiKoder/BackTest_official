@@ -106,6 +106,17 @@ internal sealed class StrategyExpressionEvaluator
                 return new(Timestamp);
             case TickSize or TickValue or PointValue: return new(Number);
             case ObjectField: return new(ObjectFieldType(term));
+            case LinePriceAt:
+            {
+                if (term.Field != StrategyObjectField.BarTime || !Enum.IsDefined(term.Extension))
+                    throw new InvalidOperationException("Paramètres de ligne invalides.");
+                CheckOccurrence(term);
+                if (term.DrawingId == null) throw new InvalidOperationException("Choisissez la ligne de l'occurrence.");
+                var instant = TypeOf(term.Left!, presets);
+                if (instant.Kind != Timestamp)
+                    throw new InvalidOperationException($"PriceAt attend un instant, pas {instant}.");
+                return new(Number);
+            }
         }
 
         var left = TypeOf(term.Left!, presets);
@@ -151,13 +162,20 @@ internal sealed class StrategyExpressionEvaluator
         return new(kind, kind is Timestamp or Duration ? null : merged);
     }
 
-    private static StrategyValueKind ObjectFieldType(StrategyTerm term)
+    private static void CheckOccurrence(StrategyTerm term)
     {
         if (term.Occurrence is not { } occurrence || occurrence.PatternId == Guid.Empty)
             throw new InvalidOperationException("Choisissez le pattern de l'objet.");
         if (!Enum.IsDefined(occurrence.Selector) || occurrence.Back < 0 ||
             (occurrence.Selector == StrategyOccurrenceSelector.Step) == (occurrence.StepId == Guid.Empty))
             throw new InvalidOperationException("Référence d'occurrence invalide.");
+    }
+
+    private static StrategyValueKind ObjectFieldType(StrategyTerm term)
+    {
+        CheckOccurrence(term);
+        if (term.Extension != StrategyLineExtension.None)
+            throw new InvalidOperationException("Le prolongement concerne seulement PriceAt.");
         if (!Enum.IsDefined(term.Field)) throw new InvalidOperationException("Caractéristique inconnue.");
         bool occurrenceLevel = term.Field is StrategyObjectField.BarTime or StrategyObjectField.DetectedAt;
         if (occurrenceLevel != (term.DrawingId == null))
@@ -167,7 +185,8 @@ internal sealed class StrategyExpressionEvaluator
         return term.Field switch
         {
             StrategyObjectField.BarTime or StrategyObjectField.DetectedAt or StrategyObjectField.Start or
-                StrategyObjectField.End or StrategyObjectField.MidTime => Timestamp,
+                StrategyObjectField.End or StrategyObjectField.MidTime or
+                StrategyObjectField.Time1 or StrategyObjectField.Time2 => Timestamp,
             StrategyObjectField.Duration => Duration,
             _ => Number
         };
@@ -289,6 +308,7 @@ internal sealed class StrategyExpressionEvaluator
                 return StrategyValue.OfTimestamp(term.Kind == OpenTime ? bar.TimestampNanoseconds : _context.CloseTimeOf(bar));
             }
             case ObjectField: return ReadObject(term);
+            case LinePriceAt: return LinePrice(term);
             case TickSize:
                 return _context.Instrument.HasValidTickSize ? StrategyValue.OfNumber(_context.Instrument.TickSize)
                     : throw new InvalidOperationException("Taille de tick invalide.");
@@ -326,21 +346,74 @@ internal sealed class StrategyExpressionEvaluator
                 ? "Aucune occurrence disponible." : $"Moins de {reference.Back + 1} occurrences disponibles.");
     }
 
-    private StrategyValue ReadObject(StrategyTerm term)
+    private StrategyOccurrence AvailableOccurrence(StrategyTerm term)
     {
         var occurrence = ResolveOccurrence(term.Occurrence!);
         if (occurrence.AvailableAtNanoseconds > _context.CurrentTimeNanoseconds)
             throw new UnavailableException("Occurrence pas encore disponible.");
+        return occurrence;
+    }
+
+    private StrategyObjectSnapshot Drawing(StrategyTerm term, StrategyOccurrence occurrence)
+    {
+        var drawingId = term.DrawingId!.Value;
+        var snapshot = (term.Live ? _context.Occurrences!.Live(occurrence.Key, drawingId) : occurrence.Object(drawingId)) ??
+            throw new UnavailableException("Ce dessin n'existe pas pour cette occurrence.");
+        if (term.Live && snapshot.State.Deleted) throw new UnavailableException("Dessin supprimé par une invalidation.");
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Geometry of a pattern line. Pattern lines are horizontal (one level for both
+    /// ends). An open side is unbounded; a side still pending is known to reach at
+    /// least the current instant, so later instants are unavailable.
+    /// </summary>
+    private StrategyLineGeometry Line(StrategyObjectSnapshot snapshot, out long? knownThrough)
+    {
+        if (snapshot.Shape != StrategyObjectShape.Line) throw new InvalidOperationException("Ce dessin n'est pas une ligne.");
+        var state = snapshot.State;
+        decimal level = state.Prices.Upper ?? throw new UnavailableException("Ligne sans niveau de prix.");
+        if (state.Times.Start.Pending) throw new UnavailableException("Début de la ligne pas encore connu.");
+        knownThrough = state.Times.End.Pending ? _context.CurrentTimeNanoseconds : null;
+        return new(state.Times.Start.Time, level, state.Times.End.Pending ? null : state.Times.End.Time, level);
+    }
+
+    private StrategyValue LinePrice(StrategyTerm term)
+    {
+        var instant = Calculate(term.Left!);
+        if (instant.Kind != Timestamp) throw new InvalidOperationException("PriceAt attend un instant.");
+        var line = Line(Drawing(term, AvailableOccurrence(term)), out long? knownThrough);
+        if (instant.Integer > knownThrough) throw new UnavailableException("Fin de la ligne pas encore connue à cet instant.");
+        return StrategyValue.OfNumber(line.PriceAt(instant.Integer, term.Extension, out string? reason) ??
+            throw new UnavailableException(reason!));
+    }
+
+    private StrategyValue ReadObject(StrategyTerm term)
+    {
+        var occurrence = AvailableOccurrence(term);
         switch (term.Field)
         {
             case StrategyObjectField.BarTime: return StrategyValue.OfTimestamp(occurrence.Key.BarTimestampNanoseconds);
             case StrategyObjectField.DetectedAt: return StrategyValue.OfTimestamp(occurrence.AvailableAtNanoseconds);
         }
-        var drawingId = term.DrawingId!.Value;
-        var snapshot = (term.Live ? _context.Occurrences!.Live(occurrence.Key, drawingId) : occurrence.Object(drawingId)) ??
-            throw new UnavailableException("Ce dessin n'existe pas pour cette occurrence.");
+        var snapshot = Drawing(term, occurrence);
         var state = snapshot.State;
-        if (term.Live && state.Deleted) throw new UnavailableException("Dessin supprimé par une invalidation.");
+        if (term.Field >= StrategyObjectField.Price1)
+        {
+            var line = Line(snapshot, out _);
+            long Point(long? time, string side) => time ?? throw new UnavailableException($"Extrémité {side} ouverte ou pas encore connue.");
+            return term.Field switch
+            {
+                StrategyObjectField.Price1 => StrategyValue.OfNumber(line.Price1),
+                StrategyObjectField.Price2 => StrategyValue.OfNumber(line.Price2),
+                StrategyObjectField.Time1 => StrategyValue.OfTimestamp(Point(line.Time1, "gauche")),
+                StrategyObjectField.Time2 => StrategyValue.OfTimestamp(Point(line.Time2, "droite")),
+                StrategyObjectField.MinPrice => StrategyValue.OfNumber(line.MinPrice),
+                StrategyObjectField.MaxPrice => StrategyValue.OfNumber(line.MaxPrice),
+                StrategyObjectField.PriceChange => StrategyValue.OfNumber(line.Price2 - line.Price1),
+                _ => StrategyValue.OfNumber(line.SlopePerMinute ?? throw new UnavailableException("Pente indéfinie."))
+            };
+        }
 
         decimal Price(decimal? value, string side) => value ??
             throw new UnavailableException($"Limite {side} ouverte : aucun prix.");
