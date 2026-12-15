@@ -182,8 +182,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,
   menu contextuel de `N`, validation de `X`, création de `N - X` et conservation
   des identifiants et références temporelles lors des redimensionnements. Ils
-  couvrent aussi les modes Both/Bullish/Bearish, leurs couleurs (vert si
-  `Close >= Open`, rouge sinon, comme le graphique principal) et invariants
+  couvrent aussi les modes Both/Bullish/Bearish, leurs couleurs (bleu pour
+  Both, vert pour Bullish, rouge pour Bearish) et invariants
   OHLC, le reflow vertical déterministe, le retour à Both, les annotations et la
   sélection de la direction dans les paramètres de la bougie ciblée. Les tests
   de direction et de géométrie appliquent les mêmes paramètres que la fenêtre,

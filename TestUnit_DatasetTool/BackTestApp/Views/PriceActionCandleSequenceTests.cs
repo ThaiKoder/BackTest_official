@@ -35,15 +35,14 @@ public sealed class PriceActionCandleSequenceTests
         Assert.Equal(CandleCharacteristic.BodyHigh, bodyTop.SelectedCharacteristic);
         Assert.Equal(current.HighY,
             control.Test_Geometries.Single(item => item.BarsAgo == 1).HighY, 8);
-        // Same rule as the main chart: the colour follows open/close, whatever the constraint.
-        CandlePreviewConfiguration both = sequence.Candles.Single(item => item.BarsAgo == 0)
-            with { Direction = CandleDirectionConstraint.Both };
-        Assert.Equal(ChartPalette.Positive,
-            PriceActionCandleSequenceControl.Test_Color(both with { Open = 40, Close = 70 }));
-        Assert.Equal(ChartPalette.Positive,
-            PriceActionCandleSequenceControl.Test_Color(both with { Open = 50, Close = 50 }));
-        Assert.Equal(ChartPalette.Negative,
-            PriceActionCandleSequenceControl.Test_Color(both with { Open = 70, Close = 40 }));
+        // The colour follows the direction state: blue for Both, whatever the prices.
+        CandlePreviewConfiguration candle = sequence.Candles.Single(item => item.BarsAgo == 0);
+        Assert.Equal(ChartPalette.Accent, PriceActionCandleSequenceControl.Test_Color(
+            candle with { Direction = CandleDirectionConstraint.Both, Open = 70, Close = 40 }));
+        Assert.Equal(ChartPalette.Positive, PriceActionCandleSequenceControl.Test_Color(
+            candle with { Direction = CandleDirectionConstraint.Bullish }));
+        Assert.Equal(ChartPalette.Negative, PriceActionCandleSequenceControl.Test_Color(
+            candle with { Direction = CandleDirectionConstraint.Bearish }));
         MenuItem settings = Assert.IsType<MenuItem>(Assert.Single(control.ContextMenu!.Items));
         Assert.Equal("Paramètres", settings.Header);
     }

@@ -95,7 +95,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
 
     internal CandleZoneSelection? Test_Hit(double x, double y) =>
         FindTarget(new Point(x, y)) is { } hit ? CreateSelection(hit) : null;
-    internal static Color Test_Color(CandlePreviewConfiguration candle) => ColorFor(candle);
+    internal static Color Test_Color(CandlePreviewConfiguration candle) => ColorFor(candle.Direction);
 
     public PriceActionCandleSequenceControl()
     {
@@ -216,8 +216,8 @@ internal sealed class PriceActionCandleSequenceControl : Control
     private void DrawCandle(DrawingContext context, CandleGeometry geometry)
     {
         // Same drawing as the main chart (CandleChartControl.Render): 1 px wick and a
-        // solid body of at least 2 px, green or red from the candle's own open/close.
-        Color color = ColorFor(geometry.Candle);
+        // solid body of at least 2 px; the colour comes from the direction state.
+        Color color = ColorFor(geometry.Candle.Direction);
         var brush = new SolidColorBrush(color);
         context.DrawLine(new Pen(brush, 1),
             new Point(geometry.CenterX, geometry.HighY),
@@ -291,9 +291,13 @@ internal sealed class PriceActionCandleSequenceControl : Control
             ? geometry.HighY - AnnotationMargin - textHeight
             : geometry.LowY + AnnotationMargin;
 
-    // Same rule as the main chart: a candle closing at or above its open is positive.
-    private static Color ColorFor(CandlePreviewConfiguration candle) =>
-        candle.Close >= candle.Open ? ChartPalette.Positive : ChartPalette.Negative;
+    // Both (default) keeps the accent blue; Bullish and Bearish use the chart's colours.
+    private static Color ColorFor(CandleDirectionConstraint direction) => direction switch
+    {
+        CandleDirectionConstraint.Bullish => ChartPalette.Positive,
+        CandleDirectionConstraint.Bearish => ChartPalette.Negative,
+        _ => ChartPalette.Accent
+    };
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
