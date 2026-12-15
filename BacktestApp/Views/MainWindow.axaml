@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:BacktestApp.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -609,8 +609,8 @@
                   Classes="terminal-icon"
                   Width="30"
                   Height="30"
-                  IsEnabled="False"
-                  ToolTip.Tip="RR: Risk / Reward (coming soon)"
+                  Click="ToggleRiskRewardTool_Click"
+                  ToolTip.Tip="RR: place a Risk / Reward position with one click (hold Ctrl to snap to candles, right-click or Esc to cancel)"
                   AutomationProperties.Name="Risk reward drawing tool">
             <Canvas Width="16" Height="16">
               <Rectangle Canvas.Left="1" Canvas.Top="1" Width="14" Height="6"

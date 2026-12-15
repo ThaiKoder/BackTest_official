@@ -16,7 +16,15 @@ internal enum ChartObjectOrigin
 internal enum ManualDrawingKind
 {
     Line,
-    Rectangle
+    Rectangle,
+    RiskReward
+}
+
+/// <summary>Commande graphique interactive portée par un objet.</summary>
+internal enum ManualObjectCommand
+{
+    None,
+    ToggleRatioLock
 }
 
 /// <summary>Zone touchée par la souris. Un trait prime toujours sur une simple surface intérieure.</summary>
@@ -67,7 +75,11 @@ internal interface IManualLabeled { ManualText Text { get; set; } }
 /// <summary>Manipulation d'un point de contrôle en cours (déplacement ou annulation).</summary>
 internal interface IManualDrag
 {
-    void Move(ChartPoint point);
+    /// <summary>
+    /// Applique la position demandée. Retourne faux si elle a dû être corrigée
+    /// (contrainte métier) : une accroche CTRL ne doit alors pas être signalée.
+    /// </summary>
+    bool Move(ChartPoint point);
     void Cancel();
 }
 
@@ -110,6 +122,16 @@ internal abstract class ManualObject
     public virtual bool IsGeometryValid => true;
 
     public abstract ManualHitKind HitTest(Point pixel, Func<ChartPoint, Point> toPixel);
+
+    /// <summary>
+    /// Index de manipulation déclenché en saisissant le corps de l'objet (hors points
+    /// de contrôle) lorsqu'il est sélectionné ; -1 si le corps n'est pas saisissable.
+    /// </summary>
+    public virtual int BodyDragHandle(Point pixel, Func<ChartPoint, Point> toPixel) => -1;
+
+    /// <summary>Commande graphique intégrée à l'objet sous le pointeur (ex. cadenas du RR).</summary>
+    public virtual ManualObjectCommand CommandAt(Point pixel, Func<ChartPoint, Point> toPixel) =>
+        ManualObjectCommand.None;
 
     /// <summary>Tolérance de sélection : minimale, élargie par l'épaisseur du trait.</summary>
     protected double HitTolerance => Math.Max(
@@ -160,7 +182,12 @@ internal sealed class ManualLine : ManualObject, IManualStroked
     {
         private readonly ChartPoint _origin = line.ControlPoint(index);
 
-        public void Move(ChartPoint point) => Set(point);
+        public bool Move(ChartPoint point)
+        {
+            Set(point);
+            return true;
+        }
+
         public void Cancel() => Set(_origin);
 
         private void Set(ChartPoint point)
@@ -264,12 +291,31 @@ internal sealed class ManualRectangle : ManualObject, IManualStroked, IManualFil
     /// <summary>Le coin opposé reste fixe ; la géométrie est recalculée depuis (opposé, souris).</summary>
     public override IManualDrag BeginDrag(int controlPoint) => new Drag(this, ControlPoint(3 - controlPoint));
 
-    public override ManualHitKind HitTest(Point pixel, Func<ChartPoint, Point> toPixel)
+    public override ManualHitKind HitTest(Point pixel, Func<ChartPoint, Point> toPixel) =>
+        ManualGeometryHit.Rectangle(
+            new Rect(toPixel(ControlPoint(TopLeft)), toPixel(ControlPoint(BottomRight))), pixel, HitTolerance);
+
+    private sealed class Drag(ManualRectangle rectangle, ChartPoint anchor) : IManualDrag
     {
-        Point topLeft = toPixel(ControlPoint(TopLeft));
-        Point bottomRight = toPixel(ControlPoint(BottomRight));
-        var rect = new Rect(topLeft, bottomRight);
-        double tolerance = HitTolerance;
+        private readonly ChartPoint _topLeft = rectangle.ControlPoint(TopLeft);
+        private readonly ChartPoint _bottomRight = rectangle.ControlPoint(BottomRight);
+
+        public bool Move(ChartPoint point)
+        {
+            rectangle.Reshape(anchor, point);
+            return true;
+        }
+
+        public void Cancel() => rectangle.Reshape(_topLeft, _bottomRight);
+    }
+}
+
+/// <summary>Géométrie de sélection partagée par les objets rectangulaires.</summary>
+internal static class ManualGeometryHit
+{
+    /// <summary>Trait si proche d'un bord, intérieur sinon, aucun hors du rectangle.</summary>
+    public static ManualHitKind Rectangle(Rect rect, Point pixel, double tolerance)
+    {
         double dx = Math.Min(Math.Abs(pixel.X - rect.Left), Math.Abs(pixel.X - rect.Right));
         double dy = Math.Min(Math.Abs(pixel.Y - rect.Top), Math.Abs(pixel.Y - rect.Bottom));
         bool withinX = pixel.X >= rect.Left - tolerance && pixel.X <= rect.Right + tolerance;
@@ -278,25 +324,32 @@ internal sealed class ManualRectangle : ManualObject, IManualStroked, IManualFil
             return ManualHitKind.Stroke;
         return rect.Contains(pixel) ? ManualHitKind.Interior : ManualHitKind.None;
     }
-
-    private sealed class Drag(ManualRectangle rectangle, ChartPoint anchor) : IManualDrag
-    {
-        private readonly ChartPoint _topLeft = rectangle.ControlPoint(TopLeft);
-        private readonly ChartPoint _bottomRight = rectangle.ControlPoint(BottomRight);
-
-        public void Move(ChartPoint point) => rectangle.Reshape(anchor, point);
-        public void Cancel() => rectangle.Reshape(_topLeft, _bottomRight);
-    }
 }
 
 /// <summary>Création et validation des objets par type d'outil.</summary>
 internal static class ManualObjectFactory
 {
-    public static ManualObject Create(ManualDrawingKind kind, string contextKey, ChartPoint first, ChartPoint second) =>
+    /// <summary>Nombre de clics nécessaires : le RR est défini par son seul prix d'entrée.</summary>
+    public static int PointsRequired(ManualDrawingKind kind) =>
+        kind == ManualDrawingKind.RiskReward ? 1 : 2;
+
+    /// <summary>
+    /// Crée l'objet d'un outil ; nul si ses prérequis manquent (RR sans réglages
+    /// ou sans taille de tick valide : jamais de distance arbitraire).
+    /// </summary>
+    public static ManualObject? Create(
+        ManualDrawingKind kind,
+        string contextKey,
+        ChartPoint first,
+        ChartPoint second,
+        ManualCreationSettings? settings = null) =>
         kind switch
         {
             ManualDrawingKind.Line => new ManualLine(Guid.NewGuid(), contextKey, first, second, 0, ManualStroke.Default),
             ManualDrawingKind.Rectangle => new ManualRectangle(Guid.NewGuid(), contextKey, first, second, 0),
+            ManualDrawingKind.RiskReward => settings is { CanCreateRiskReward: true }
+                ? new ManualRiskReward(Guid.NewGuid(), contextKey, settings, first)
+                : null,
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 

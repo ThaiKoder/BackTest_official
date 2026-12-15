@@ -39,11 +39,10 @@ registre.
 - `MainWindow` orchestre les interactions de haut niveau. Elle ne doit pas porter
   les calculs métier, les formats de données ou les algorithmes de rendu.
 
-## Dessin manuel sur le graphique principal (étapes 1-2 : outils Ligne et Rectangle)
+## Dessin manuel sur le graphique principal (étapes 1-3 : outils Ligne, Rectangle et RR)
 
 - **Boutons** : `Ligne`, `Rectangle` et `RR` occupent la droite de la barre
-  `ReplayControlBar` (`DrawingToolsBar`). `Ligne` et `Rectangle` sont actifs ; `RR`
-  reste visible mais désactivé jusqu'à son développement. Un seul outil est actif à
+  `ReplayControlBar` (`DrawingToolsBar`). Les trois outils sont actifs. Un seul outil est actif à
   la fois : en activer un autre abandonne proprement l'aperçu de l'ancien.
 - **Séparation des responsabilités** : `ManualDrawingController` porte l'état
   (`Idle`, `DrawingAwaitingFirstPoint`, `DrawingAwaitingSecondPoint`, `Dragging`), la sélection, la suppression et le
@@ -53,7 +52,9 @@ registre.
   (points de contrôle, `Reshape`, `BeginDrag`, test de proximité) et déclare ses
   capacités par interfaces (`IManualStroked`, `IManualFilled`, `IManualLabeled`) ;
   contrôleur, accroche, distances, rendu (`ManualObjectRenderer`) et menu
-  (`ManualObjectMenu`) sont communs. RR n'ajoutera qu'un type d'objet.
+  (`ManualObjectMenu`) sont communs. Le nombre de clics dépend de l'outil
+  (`ManualObjectFactory.PointsRequired` : 2 pour Ligne et Rectangle, 1 pour RR) ;
+  le contrôleur fournit pour tous le même cycle aperçu, validation et annulation.
 - **Rectangle** : source de vérité unique = limites normalisées (début, fin, haut,
   bas). Quatre points de contrôle (indices 0-3, opposé = 3 − i) ; le glissement
   d'un coin recalcule la géométrie depuis (coin opposé fixe, souris), ce qui
@@ -63,6 +64,29 @@ registre.
   `Height`, `Midpoint`, durée, quatre coins. Les rectangles de patterns sont des
   objets automatiques distincts et protégés. Aucune persistance : les dessins
   vivent en mémoire de session (limite documentée).
+- **RR (Risk/Reward)** : `ManualRiskReward` est un type d'objet à part entière,
+  sans lien d'héritage avec le Rectangle (il n'implémente pas `IManualFilled` : il
+  porte deux remplissages, un trait de contour, un trait d'entrée, une couleur de
+  libellé et le texte facultatif, tous immuables et propres à l'objet). Source de
+  vérité : limites temporelles, trois niveaux (entrée, stop, objectif) en virgule
+  fixe, direction explicite, quantité, ratio verrouillé et `FuturesInstrument`.
+  Hauteur, distances, ticks, ratio, gain et perte sont dérivés. Création à un clic :
+  l'aperçu complet suit la souris (largeur initiale de dix intervalles du timeframe,
+  stop et objectif à 250 ticks de `FuturesInstrument.TickSizeFixed`, jamais en
+  points) ; une taille de tick invalide refuse la création (`CreationRefusal`).
+  Cinq points de contrôle : quatre coins (le coin opposé reste fixe) et l'entrée,
+  saisissable aussi par toute la ligne (`BodyDragHandle`). Un niveau ne franchit
+  jamais l'entrée (un tick minimum ; `IManualDrag.Move` retourne alors faux et
+  l'accroche n'est pas annoncée). Verrouillage : le ratio exact est mémorisé et
+  chaque mouvement recalcule l'extrémité opposée depuis cette référence stable
+  (aucune dérive) ; l'arrondi à la grille de cotation est signalé dans le libellé
+  (`cible 1:x`). Le cadenas est une commande graphique (`ManualObjectCommand`)
+  prioritaire au hit-test ; sa position et celle du libellé viennent de
+  `RiskRewardLayout`, partagée par rendu et hit-test. Le RR ne crée aucun ordre.
+- **Valorisation** : `FuturesInstrument` (taille et valeur du tick, devise) porte la
+  conversion prix/ticks et le PnL ; `NqFuturesContract` en délègue le calcul, de sorte
+  que ordres simulés et RR partagent la même formule. Seul NQ est connu de
+  l'application ; une valeur de tick absente rend les montants indisponibles.
 - **Coordonnées** : un point est un `ChartPoint` (horodatage UTC en ns, prix en
   virgule fixe 1e-9), jamais un pixel. Les pixels sont recalculés à chaque rendu
   avec les transformations du graphique. Le positionnement libre est continu sur
@@ -143,14 +167,17 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Héberger directement Pattern Builder dans la fenêtre redimensionnable Price Action Studio. |
 | `PreviousCandleCountWindow` | `BacktestApp/Views/PreviousCandleCountWindow.cs` | Saisir et valider le nombre non négatif de bougies historiques demandé depuis le menu contextuel de N. |
 | `CandlePreviewSettingsWindow` | `BacktestApp/Views/CandlePreviewSettingsWindow.cs` | Valider direction et OHLC, accéder aux comparaisons et aux conditions du pattern et annuler sans modifier la séquence. |
-| `ChartObjectOrigin`, `ManualDrawingKind`, `ManualHitKind` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type d'outil et la nature d'un impact (trait/intérieur), sans déduire ces propriétés d'une couleur ou d'un rendu. |
+| `ChartObjectOrigin`, `ManualDrawingKind`, `ManualHitKind`, `ManualObjectCommand` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type d'outil et la nature d'un impact (trait/intérieur), sans déduire ces propriétés d'une couleur ou d'un rendu. |
 | `ChartPoint` | `BacktestApp/Controls/ManualDrawing.cs` | Coordonnée métier (horodatage ns, prix fixe) indépendante des pixels et d'une bougie, extensible vers des références dynamiques. |
 | `ManualStroke`, `ManualFill`, `ManualText`, `StrokePattern` (via `StrokePatternExtensions`) | `BacktestApp/Controls/ManualDrawing.cs` | Styles visuels immuables partagés par Ligne et Rectangle (contour, fond, texte), séparés de la géométrie ; `StrokePattern` est aussi utilisé par les rectangles de patterns. |
 | `IManualStroked`, `IManualFilled`, `IManualLabeled`, `IManualDrag` | `BacktestApp/Controls/ManualDrawing.cs` | Capacités déclaratives (contour, fond, texte) et protocole de glissement d'un point de contrôle, pour éviter les tests de type dans contrôleur, menu et rendu. |
 | `ManualObject` | `BacktestApp/Controls/ManualDrawing.cs` | Base des objets manuels : identifiant stable, origine, contexte, points de contrôle, remodelage, validité géométrique et hit-test. |
 | `ManualLine` | `BacktestApp/Controls/ManualDrawing.cs` | Segment manuel avec deux points métier, pente et niveau à un instant pour le futur backtest. |
 | `ManualRectangle` | `BacktestApp/Controls/ManualDrawing.cs` | Rectangle manuel à limites normalisées, quatre coins déplaçables (opposé fixe), contour, fond, texte et mesures métier (High, Low, hauteur, milieu, durée). |
-| `ManualObjectFactory` | `BacktestApp/Controls/ManualDrawing.cs` | Créer un objet d'un type d'outil donné et valider ses deux points de création (ligne : points distincts ; rectangle : temps et prix distincts). |
+| `ManualObjectFactory`, `ManualGeometryHit` | `BacktestApp/Controls/ManualDrawing.cs` | Créer un objet d'un type d'outil (nombre de clics requis, prérequis du RR) et valider ses points de création ; test de bord/intérieur rectangulaire partagé par Rectangle et RR. |
+| `RiskRewardDirection`, `RiskRewardDefaults`, `ManualCreationSettings`, `ManualRiskReward` | `BacktestApp/Controls/ManualRiskReward.cs` | Position potentielle Risk/Reward : modèle métier (niveaux, direction, quantité, verrouillage du ratio), manipulation des cinq points de contrôle et valeurs par défaut centralisées ; réglages d'instrument et de largeur fournis par le graphique. |
+| `RiskRewardFormatter`, `RiskRewardLayout` | `BacktestApp/Controls/RiskRewardPresentation.cs` | Libellé financier dérivé du modèle et disposition en pixels du libellé et du cadenas, partagés par le rendu et le hit-testing. |
+| `FuturesInstrument` | `BacktestApp/Controls/FuturesInstrument.cs` | Taille et valeur du tick, devise, alignement sur la grille, conversion en ticks, valorisation et formatage monétaire, partagés par les ordres simulés et le RR. |
 | `ManualObjectRenderer` | `BacktestApp/Controls/ManualObjectRenderer.cs` | Dessiner objets, sélection, points de contrôle, aperçu, texte et indicateur d'accroche avec caches de pinceaux ; ne modifie jamais l'état. |
 | `ManualObjectMenu` | `BacktestApp/Controls/ManualObjectMenu.cs` | Construire le menu contextuel selon les capacités de l'objet (contour, fond, opacité, texte, suppression), composants communs à Ligne et Rectangle. |
 | `ManualDrawingState`, `ManualDrawingHit`, `ManualDrawingController`, `ChartInteractionMetrics` | `BacktestApp/Controls/ManualDrawingController.cs` | Cycle de vie générique des objets manuels : outil actif unique, création en deux points, aperçu dynamique, sélection, glissement des points de contrôle, suppression, hit-testing et distances d'interaction centralisées. |

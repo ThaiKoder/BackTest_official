@@ -90,7 +90,10 @@ internal enum ManualDrawingState
     Dragging
 }
 
-internal readonly record struct ManualDrawingHit(ManualObject? Object, int ControlPoint)
+internal readonly record struct ManualDrawingHit(
+    ManualObject? Object,
+    int ControlPoint,
+    ManualObjectCommand Command = ManualObjectCommand.None)
 {
     public static readonly ManualDrawingHit None = new(null, -1);
     public bool IsControlPoint => Object is not null && ControlPoint >= 0;
@@ -122,6 +125,19 @@ internal sealed class ManualDrawingController
     public ManualObject? PreviewObject { get; private set; }
 
     public int DraggedControlPoint { get; private set; } = -1;
+
+    /// <summary>Réglages d'instrument et de largeur fournis par le graphique pour créer un RR.</summary>
+    public ManualCreationSettings? CreationSettings { get; set; }
+
+    /// <summary>Raison du refus de création du dernier outil (ex. tick size invalide) ; nulle sinon.</summary>
+    public string? CreationRefusal { get; private set; }
+
+    /// <summary>Faux si la dernière position de glissement a dû être corrigée par une contrainte métier.</summary>
+    public bool LastDragExact { get; private set; } = true;
+
+    /// <summary>Outil actif ne nécessitant qu'un clic (aperçu complet dès l'activation).</summary>
+    public bool IsSinglePointTool =>
+        ActiveTool is ManualDrawingKind kind && ManualObjectFactory.PointsRequired(kind) == 1;
 
     public IReadOnlyList<ManualObject> Objects => _objects;
 
@@ -162,6 +178,7 @@ internal sealed class ManualDrawingController
         PreviewObject = null;
         Selected = null;
         ActiveTool = kind;
+        CreationRefusal = ManualObjectFactory.PointsRequired(kind) == 1 ? SettingsRefusal(kind) : null;
         State = ManualDrawingState.DrawingAwaitingFirstPoint;
         Changed?.Invoke();
         return true;
@@ -181,8 +198,26 @@ internal sealed class ManualDrawingController
         return true;
     }
 
+    private string? SettingsRefusal(ManualDrawingKind kind) =>
+        kind == ManualDrawingKind.RiskReward
+            ? CreationSettings?.RiskRewardRefusal ?? (CreationSettings is null ? "RR: instrument unavailable" : null)
+            : null;
+
     public void SetPreview(ChartPoint? point)
     {
+        if (IsSinglePointTool && State == ManualDrawingState.DrawingAwaitingFirstPoint)
+        {
+            // Un seul point : l'aperçu est l'objet complet qui suit la souris (aucune instance permanente).
+            Preview = point;
+            if (point is ChartPoint hover)
+            {
+                PreviewObject ??= ManualObjectFactory.Create(ActiveTool!.Value, ContextKey, hover, hover, CreationSettings);
+                PreviewObject?.Reshape(hover, hover);
+            }
+            else PreviewObject = null;
+            Changed?.Invoke();
+            return;
+        }
         if (Preview == point) return;
         Preview = point;
         if (point is ChartPoint p && PendingFirst is ChartPoint first) PreviewObject?.Reshape(first, p);
@@ -198,6 +233,19 @@ internal sealed class ManualDrawingController
     {
         switch (State)
         {
+            case ManualDrawingState.DrawingAwaitingFirstPoint when IsSinglePointTool:
+            {
+                ManualObject? single = PreviewObject ??
+                    ManualObjectFactory.Create(ActiveTool!.Value, ContextKey, point, point, CreationSettings);
+                if (single is null)
+                {
+                    CreationRefusal = SettingsRefusal(ActiveTool!.Value);
+                    Changed?.Invoke();
+                    return null;
+                }
+                single.Reshape(point, point);
+                return Finish(single, dataTimestampNs);
+            }
             case ManualDrawingState.DrawingAwaitingFirstPoint:
                 PendingFirst = point;
                 Preview = point;
@@ -211,19 +259,26 @@ internal sealed class ManualDrawingController
                     return null;
                 ManualObject created = PreviewObject;
                 created.Reshape(first, point);
-                created.CreatedAtDataTimestampNs = dataTimestampNs;
-                _objects.Add(created);
-                Selected = created;
-                PendingFirst = null;
-                Preview = null;
-                PreviewObject = null;
-                ActiveTool = null;
-                State = ManualDrawingState.Idle;
-                Changed?.Invoke();
-                return created;
+                return Finish(created, dataTimestampNs);
             default:
                 return null;
         }
+    }
+
+    /// <summary>Finalisation commune à tous les outils : ajout, sélection, sortie de l'outil.</summary>
+    private ManualObject Finish(ManualObject created, long dataTimestampNs)
+    {
+        created.CreatedAtDataTimestampNs = dataTimestampNs;
+        _objects.Add(created);
+        Selected = created;
+        PendingFirst = null;
+        Preview = null;
+        PreviewObject = null;
+        ActiveTool = null;
+        CreationRefusal = null;
+        State = ManualDrawingState.Idle;
+        Changed?.Invoke();
+        return created;
     }
 
     public void Select(ManualObject? obj)
@@ -241,6 +296,7 @@ internal sealed class ManualDrawingController
         Selected = obj;
         _drag = obj.BeginDrag(controlPoint);
         DraggedControlPoint = controlPoint;
+        LastDragExact = true;
         State = ManualDrawingState.Dragging;
         Changed?.Invoke();
         return true;
@@ -250,7 +306,7 @@ internal sealed class ManualDrawingController
     public bool UpdateDrag(ChartPoint point)
     {
         if (!IsDragging || _drag is null) return false;
-        _drag.Move(point);
+        LastDragExact = _drag.Move(point);
         Changed?.Invoke();
         return true;
     }
@@ -293,6 +349,17 @@ internal sealed class ManualDrawingController
     public bool SetText(ManualObject obj, ManualText text) =>
         obj is IManualLabeled s && Owns(obj) && s.Text != text && Apply(() => s.Text = text);
 
+    /// <summary>
+    /// Modification métier ou graphique propre à un type (direction, quantité, styles
+    /// du RR) : même contrôle de propriété et même notification que les styles communs.
+    /// </summary>
+    public bool Update<T>(T obj, Action<T> change) where T : ManualObject =>
+        Owns(obj) && !IsInteracting && Apply(() => change(obj));
+
+    /// <summary>Verrouille ou déverrouille le ratio d'un RR sans modifier ses niveaux.</summary>
+    public bool ToggleRatioLock(ManualRiskReward rr) =>
+        Update(rr, r => r.SetRatioLocked(!r.IsRiskRewardLocked));
+
     private bool Owns(ManualObject obj) => _objects.Contains(obj);
 
     private bool Apply(Action change)
@@ -325,6 +392,13 @@ internal sealed class ManualDrawingController
     /// </summary>
     public ManualDrawingHit HitTest(Point pixel, Func<ChartPoint, Point> toPixel)
     {
+        // Commandes intégrées (cadenas) : prioritaires lorsqu'elles sont directement ciblées.
+        for (int i = _objects.Count - 1; i >= 0; i--)
+        {
+            ManualObjectCommand command = _objects[i].CommandAt(pixel, toPixel);
+            if (command != ManualObjectCommand.None) return new ManualDrawingHit(_objects[i], -1, command);
+        }
+
         if (Selected is { } selected)
         {
             double r = ChartInteractionMetrics.ControlPointHitRadiusPx;
@@ -340,6 +414,8 @@ internal sealed class ManualDrawingController
                 }
             }
             if (best >= 0) return new ManualDrawingHit(selected, best);
+            int body = selected.BodyDragHandle(pixel, toPixel);
+            if (body >= 0) return new ManualDrawingHit(selected, body);
         }
 
         ManualObject? interior = null;

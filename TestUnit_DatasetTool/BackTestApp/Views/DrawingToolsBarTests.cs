@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -14,7 +14,7 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 public sealed class DrawingToolsBarTests
 {
     [AvaloniaFact]
-    public void Replay_Bar_Hosts_Line_Rectangle_And_Rr_On_The_Right_With_Rr_Still_Disabled()
+    public void Replay_Bar_Hosts_Line_Rectangle_And_Rr_On_The_Right_All_Enabled()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
@@ -36,7 +36,7 @@ public sealed class DrawingToolsBarTests
             Assert.Equal(Avalonia.Controls.Dock.Right, DockPanel.GetDock(tools));
             Assert.True(line.IsEnabled);
             Assert.True(rectangle.IsEnabled);
-            Assert.False(rr.IsEnabled);
+            Assert.True(rr.IsEnabled);
             Assert.All([line, rectangle, rr], b => Assert.NotNull(ToolTip.GetTip(b)));
             // À droite des commandes de Replay existantes.
             var replay = window.FindControl<Button>("PlayButton")!;
@@ -116,6 +116,18 @@ public sealed class DrawingToolsBarTests
             line.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Null(chart.ActiveDrawingTool);
             Assert.DoesNotContain("active", line.Classes);
+
+            var rr = window.FindControl<Button>("RiskRewardToolButton")!;
+            rr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(chart.IsRiskRewardToolActive);
+            Assert.Contains("active", rr.Classes);
+            rectangle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(chart.IsRiskRewardToolActive);
+            Assert.DoesNotContain("active", rr.Classes);
+            Assert.True(chart.IsRectangleToolActive);
+            rr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            rr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(chart.ActiveDrawingTool);
         }
         finally
         {

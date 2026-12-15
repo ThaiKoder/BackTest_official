@@ -1,4 +1,4 @@
-using MarketData.Core;
+﻿using MarketData.Core;
 using System;
 using System.Globalization;
 
@@ -12,14 +12,6 @@ internal static class NqFuturesContract
     internal const long TickSizeFixed = MarketDataFormat.FixedPointScale / 4;
     internal const decimal TickValueUsd = 5m;
 
-    private static readonly NumberFormatInfo PnlNumberFormat = new()
-    {
-        NumberDecimalSeparator = ",",
-        NumberGroupSeparator = " ",
-        NumberDecimalDigits = 2,
-        NegativeSign = "-"
-    };
-
     internal static string TickValueLabel =>
         $"{TickValueUsd.ToString("0.00", CultureInfo.InvariantCulture)} USD";
 
@@ -27,25 +19,9 @@ internal static class NqFuturesContract
         SimulatedOrderSide side,
         long entryPriceFixed,
         long exitPriceFixed,
-        int quantity = 1)
-    {
-        if (quantity <= 0)
-            throw new ArgumentOutOfRangeException(nameof(quantity));
+        int quantity = 1) =>
+        FuturesInstrument.Nq.CalculatePnl(side, entryPriceFixed, exitPriceFixed, quantity);
 
-        decimal signedTicks =
-            (exitPriceFixed - entryPriceFixed) /
-            (decimal)TickSizeFixed *
-            (sbyte)side;
-        return signedTicks * TickValueUsd * quantity;
-    }
-
-    internal static string FormatSignedPnlUsd(decimal value)
-    {
-        string sign = value >= 0 ? "+" : "-";
-        decimal absolute = Math.Abs(value);
-        string format = absolute == decimal.Truncate(absolute)
-            ? "#,##0"
-            : "#,##0.00";
-        return $"{sign}{absolute.ToString(format, PnlNumberFormat)} USD";
-    }
+    internal static string FormatSignedPnlUsd(decimal value) =>
+        FuturesInstrument.FormatSignedMoney(value, "USD");
 }

@@ -440,6 +440,16 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   bascule de CTRL sans mouvement, limite du Replay, sélection bord/intérieur,
   ligne dans un rectangle, menu (contour, fond, opacité, texte), Suppr hors champ
   de saisie, stabilité zoom/pan/Replay et rendu sans exception.
+  `ManualRiskRewardTests` (modèle, sans interface, plus hit-test et disposition du
+  libellé) et `ManualRiskRewardChartTests` (headless) couvrent le RR : création à un
+  clic à 250 ticks et ratio 1:1, aperçu, annulation, tick invalide, quatre coins avec
+  la souris, entrée par point central ou ligne, cadenas (capture du ratio exact,
+  1:1, 1:2, 1:2.5, 1:3, ratio inférieur à 1, rattrapage de cotation sans dérive sur
+  de nombreux déplacements), changement de direction, valorisation NQ/MNQ/ES/GC,
+  quantité, valeur de tick absente, libellé, menu, Suppr, accroche CTRL (création,
+  coin verrouillé, correction non annoncée comme exacte), Replay et rendu sans
+  exception. Les tests sur MNQ, ES et GC utilisent des `FuturesInstrument` de test :
+  l'application ne connaît que NQ.
   `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône

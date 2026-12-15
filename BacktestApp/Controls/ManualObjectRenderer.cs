@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Media;
 using System;
 using System.Collections.Generic;
@@ -29,7 +29,9 @@ internal sealed class ManualObjectRenderer
         ManualDrawingController manual,
         Func<ChartPoint, Point> toPixel,
         CandleSnapHit? snap,
-        bool snapVisible)
+        bool snapVisible,
+        double plotLeft = 0,
+        double plotTop = 0)
     {
         IReadOnlyList<ManualObject> objects = manual.Objects;
         for (int i = 0; i < objects.Count; i++)
@@ -42,11 +44,15 @@ internal sealed class ManualObjectRenderer
                     (selected as IManualStroked)?.Stroke.Color ?? ManualStroke.Default.Color);
         }
 
-        if (manual.PreviewObject is { } preview && manual.PendingFirst is ChartPoint first)
+        if (manual.PreviewObject is { } preview)
         {
             DrawObject(ctx, preview, toPixel, false);
-            DrawControlPoint(ctx, toPixel(first), ManualStroke.Default.Color);
+            if (manual.PendingFirst is ChartPoint first)
+                DrawControlPoint(ctx, toPixel(first), ManualStroke.Default.Color);
         }
+
+        if (manual.CreationRefusal is { } refusal)
+            ctx.DrawText(TextFor(new ManualText(refusal, Color.FromRgb(0xFF, 0x8A, 0x3D))), new Point(plotLeft + 12, plotTop + 10));
 
         if (snapVisible && snap is CandleSnapHit hit) DrawSnapIndicator(ctx, hit);
     }
@@ -71,15 +77,69 @@ internal sealed class ManualObjectRenderer
                 IBrush? fill = rectangle.Fill.Opacity > 0 ? FillFor(rectangle.Fill) : null;
                 if (selected) ctx.DrawRectangle(null, Halo(rectangle.Stroke), rect);
                 ctx.DrawRectangle(fill, pen, rect);
-                if (rectangle.Text.HasContent)
-                {
-                    // Position dérivée de la géométrie : centre horizontal, sous la bordure basse.
-                    FormattedText text = TextFor(rectangle.Text);
-                    ctx.DrawText(text, TextOrigin(rect, rectangle.Stroke.Thickness, text.Width));
-                }
+                DrawCustomText(ctx, rectangle.Text, rect, rectangle.Stroke.Thickness);
                 break;
             }
+            case ManualRiskReward rr:
+                DrawRiskReward(ctx, rr, toPixel, selected);
+                break;
         }
+    }
+
+    /// <summary>Texte personnalisé facultatif : position dérivée de la géométrie (centré, sous la bordure basse).</summary>
+    private void DrawCustomText(DrawingContext ctx, ManualText content, Rect rect, double strokeThickness)
+    {
+        if (!content.HasContent) return;
+        FormattedText text = TextFor(content);
+        ctx.DrawText(text, TextOrigin(rect, strokeThickness, text.Width));
+    }
+
+    private void DrawRiskReward(DrawingContext ctx, ManualRiskReward rr, Func<ChartPoint, Point> toPixel, bool selected)
+    {
+        RiskRewardLayout layout = RiskRewardLayout.Compute(rr, toPixel);
+        Rect outer = layout.Outer;
+        double entryY = layout.EntryY;
+
+        // Deux zones partageant exactement la ligne d'entrée : haut = objectif (Long) ou stop (Short).
+        var upper = new Rect(outer.Left, outer.Top, outer.Width, Math.Max(0, entryY - outer.Top));
+        var lower = new Rect(outer.Left, entryY, outer.Width, Math.Max(0, outer.Bottom - entryY));
+        bool isLong = rr.Direction == RiskRewardDirection.Long;
+        ManualFill upperFill = isLong ? rr.GainFill : rr.LossFill;
+        ManualFill lowerFill = isLong ? rr.LossFill : rr.GainFill;
+        if (upperFill.Opacity > 0) ctx.DrawRectangle(FillFor(upperFill), null, upper);
+        if (lowerFill.Opacity > 0) ctx.DrawRectangle(FillFor(lowerFill), null, lower);
+
+        if (selected) ctx.DrawRectangle(null, Halo(rr.Stroke), outer);
+        ctx.DrawRectangle(null, PenFor(rr.Stroke), outer);
+        ctx.DrawLine(PenFor(rr.EntryStroke), new Point(outer.Left, entryY), new Point(outer.Right, entryY));
+
+        ctx.DrawText(TextFor(new ManualText(string.Join('\n', layout.Lines), rr.LabelColor)), layout.Label.TopLeft);
+        DrawLockButton(ctx, layout.LockButton, rr.IsRiskRewardLocked, rr.LabelColor);
+        DrawCustomText(ctx, rr.Text, outer, rr.Stroke.Thickness);
+    }
+
+    private static readonly IBrush ButtonBackground = new SolidColorBrush(Color.FromArgb(200, 0x1B, 0x20, 0x28));
+
+    /// <summary>Cadenas fermé (verrouillé) ou ouvert (déverrouillé), dessiné avec des primitives.</summary>
+    private static void DrawLockButton(DrawingContext ctx, Rect button, bool locked, Color color)
+    {
+        var pen = new Pen(new SolidColorBrush(color), 1.5);
+        ctx.DrawRectangle(ButtonBackground, null, button, 4, 4);
+        double cx = button.Center.X;
+        var body = new Rect(cx - 5, button.Center.Y - 1, 10, 7.5);
+        ctx.DrawRectangle(locked ? pen.Brush : null, pen, body, 1.5, 1.5);
+        double top = body.Top - 5.5;
+        var shackle = new StreamGeometry();
+        using (StreamGeometryContext g = shackle.Open())
+        {
+            double lift = locked ? 0 : 3;
+            g.BeginFigure(new Point(cx - 3.2, body.Top), false);
+            g.LineTo(new Point(cx - 3.2, top + 2));
+            g.ArcTo(new Point(cx + 3.2, top + 2), new Size(3.2, 3.2), 0, false, SweepDirection.Clockwise);
+            g.LineTo(new Point(cx + 3.2, body.Top - lift));
+            g.EndFigure(false);
+        }
+        ctx.DrawGeometry(null, pen, shackle);
     }
 
     /// <summary>Texte centré horizontalement, sous la bordure basse : dérivé de la géométrie du rectangle.</summary>

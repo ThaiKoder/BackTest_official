@@ -38,6 +38,7 @@ public sealed partial class CandleChartControl
     internal ManualDrawingKind? ActiveDrawingTool => _manual.ActiveTool;
     public bool IsLineToolActive => _manual.ActiveTool == ManualDrawingKind.Line;
     public bool IsRectangleToolActive => _manual.ActiveTool == ManualDrawingKind.Rectangle;
+    public bool IsRiskRewardToolActive => _manual.ActiveTool == ManualDrawingKind.RiskReward;
 
     internal ManualDrawingController Test_Manual => _manual;
     internal ChartModifierTracker Test_Modifiers => _modifiers;
@@ -59,6 +60,17 @@ public sealed partial class CandleChartControl
 
     public void ToggleRectangleTool() => ToggleDrawingTool(ManualDrawingKind.Rectangle);
 
+    public void ToggleRiskRewardTool() => ToggleDrawingTool(ManualDrawingKind.RiskReward);
+
+    /// <summary>
+    /// Réglages de création du RR : instrument affiché (seul NQ est géré), largeur initiale
+    /// de dix intervalles du timeframe affiché (aucune donnée future lue), quantité d'un contrat.
+    /// </summary>
+    private ManualCreationSettings BuildCreationSettings() => new(
+        FuturesInstrument.Nq,
+        checked((long)RiskRewardDefaults.WidthInCandles * GetActiveCandleDurationSeconds() *
+                MarketData.Core.MarketDataFormat.NanosecondsPerSecond));
+
     /// <summary>
     /// Active l'outil, ou l'annule s'il est déjà actif. Activer un autre outil
     /// abandonne proprement le dessin de l'ancien (aperçu et accroche compris).
@@ -72,6 +84,7 @@ public sealed partial class CandleChartControl
         }
         IsRewindMode = false;
         _manualSnap = null;
+        _manual.CreationSettings = BuildCreationSettings();
         _manual.ActivateTool(kind);
         _manualPointer = _crosshair.IsVisible ? _crosshair.PointerPosition : null;
         RefreshManualPreview();
@@ -157,8 +170,13 @@ public sealed partial class CandleChartControl
         if (plot.Width <= 0 || plot.Height <= 0) return;
 
         ChartPoint effective = ResolveEffectivePoint(pointer, plot);
-        if (_manual.IsDragging) _manual.UpdateDrag(effective);
-        else if (_manual.State == ManualDrawingState.DrawingAwaitingSecondPoint)
+        if (_manual.IsDragging)
+        {
+            _manual.UpdateDrag(effective);
+            // Une position corrigée par une contrainte financière n'est pas une accroche exacte.
+            if (!_manual.LastDragExact) _manualSnap = null;
+        }
+        else if (_manual.State == ManualDrawingState.DrawingAwaitingSecondPoint || _manual.IsSinglePointTool)
             _manual.SetPreview(effective);
         InvalidateVisual();
     }
@@ -210,6 +228,13 @@ public sealed partial class CandleChartControl
         if (_manual.IsInteracting || !plot.Contains(p)) return false;
 
         ManualDrawingHit hit = _manual.HitTest(p, pt => ManualToPixel(pt, plot));
+        if (hit.Command == ManualObjectCommand.ToggleRatioLock && hit.Object is ManualRiskReward lockable)
+        {
+            // Le cadenas ne modifie que le verrouillage : ni sélection, ni déplacement, ni pan.
+            _manual.ToggleRatioLock(lockable);
+            e.Handled = true;
+            return true;
+        }
         if (hit.IsControlPoint && _manual.BeginDrag(hit.Object!, hit.ControlPoint))
         {
             _modifiers.SyncFromModifiers(e.KeyModifiers);
@@ -231,8 +256,26 @@ public sealed partial class CandleChartControl
         return false;   // zone vide : le déplacement du graphique reste disponible
     }
 
+    internal string? Test_HoverTooltip { get; private set; }
+
+    /// <summary>Infobulle du cadenas du RR lorsqu'il est survolé hors interaction.</summary>
+    private void UpdateManualHoverTooltip(Point p, Rect plot)
+    {
+        string? tip = null;
+        if (!_manual.IsInteracting && plot.Contains(p))
+        {
+            ManualDrawingHit hit = _manual.HitTest(p, pt => ManualToPixel(pt, plot));
+            if (hit is { Command: ManualObjectCommand.ToggleRatioLock, Object: ManualRiskReward rr })
+                tip = RiskRewardFormatter.LockTooltip(rr.IsRiskRewardLocked);
+        }
+        if (tip == Test_HoverTooltip) return;
+        Test_HoverTooltip = tip;
+        ToolTip.SetTip(this, tip);
+    }
+
     private bool TryHandleManualMove(PointerEventArgs e, Point p, Rect plot)
     {
+        UpdateManualHoverTooltip(p, plot);
         if (!_manual.AcceptsSnap) return false;
         _modifiers.SyncFromModifiers(e.KeyModifiers);
         _manualPointer = p;
@@ -263,6 +306,8 @@ public sealed partial class CandleChartControl
     private void HandleManualPointerExited()
     {
         _manualPointer = null;
+        if (_manual.IsSinglePointTool && _manual.State == ManualDrawingState.DrawingAwaitingFirstPoint)
+            _manual.SetPreview(null);
         if (_manualSnap is not null) _manualSnap = null;
         if (_manual.IsDrawing) Cursor = null;
     }
@@ -389,6 +434,8 @@ public sealed partial class CandleChartControl
         _snapPlot = plot;
         _manualRenderer.Draw(
             ctx, _manual, _manualToPixel, _manualSnap,
-            _modifiers.IsControlDown && _manual.AcceptsSnap);
+            _modifiers.IsControlDown && _manual.AcceptsSnap,
+            plot.Left,
+            plot.Top);
     }
 }

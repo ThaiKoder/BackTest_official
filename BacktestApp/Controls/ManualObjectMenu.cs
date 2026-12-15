@@ -27,20 +27,36 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
     {
         var menu = new ContextMenu();
         menu.Classes.Add("chart-context");
-        bool isRectangle = obj is ManualRectangle;
+        bool outlined = obj is ManualRectangle or ManualRiskReward;
+
+        if (obj is ManualRiskReward rr) AddRiskRewardSettings(menu, rr);
 
         if (obj is IManualStroked stroked)
         {
-            menu.Items.Add(PatternItem(isRectangle ? "Outline style" : "Line style", obj, stroked));
-            menu.Items.Add(ColorItem(isRectangle ? "Outline color" : "Color", stroked.Stroke.Color,
-                color => manual.SetStroke(obj, stroked.Stroke with { Color = color })));
-            menu.Items.Add(ThicknessItem(isRectangle ? "Outline thickness" : "Thickness", obj, stroked));
+            AddStrokeItems(menu, outlined ? "Outline style" : "Line style", outlined ? "Outline color" : "Color",
+                outlined ? "Outline thickness" : "Thickness",
+                () => stroked.Stroke, stroke => manual.SetStroke(obj, stroke));
         }
         if (obj is IManualFilled filled)
         {
             menu.Items.Add(ColorItem("Fill color", filled.Fill.Color,
                 color => manual.SetFill(obj, filled.Fill with { Color = color })));
-            menu.Items.Add(OpacityItem(obj, filled));
+            menu.Items.Add(OpacityItem("Fill opacity", () => filled.Fill, fill => manual.SetFill(obj, fill)));
+        }
+        if (obj is ManualRiskReward zones)
+        {
+            menu.Items.Add(ColorItem("Gain zone color", zones.GainFill.Color,
+                color => manual.Update(zones, r => r.GainFill = r.GainFill with { Color = color })));
+            menu.Items.Add(OpacityItem("Gain zone opacity", () => zones.GainFill,
+                fill => manual.Update(zones, r => r.GainFill = fill)));
+            menu.Items.Add(ColorItem("Loss zone color", zones.LossFill.Color,
+                color => manual.Update(zones, r => r.LossFill = r.LossFill with { Color = color })));
+            menu.Items.Add(OpacityItem("Loss zone opacity", () => zones.LossFill,
+                fill => manual.Update(zones, r => r.LossFill = fill)));
+            AddStrokeItems(menu, "Entry line style", "Entry line color", "Entry line thickness",
+                () => zones.EntryStroke, stroke => manual.Update(zones, r => r.EntryStroke = stroke));
+            menu.Items.Add(ColorItem("Label color", zones.LabelColor,
+                color => manual.Update(zones, r => r.LabelColor = color)));
         }
         if (obj is IManualLabeled labeled)
         {
@@ -58,7 +74,40 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         return menu;
     }
 
-    private MenuItem PatternItem(string header, ManualObject obj, IManualStroked stroked)
+    /// <summary>Direction et quantité : propriétés métier du RR, sans effet sur les niveaux (quantité) ni le ratio.</summary>
+    private void AddRiskRewardSettings(ContextMenu menu, ManualRiskReward rr)
+    {
+        var direction = new MenuItem { Header = "Direction" };
+        foreach (RiskRewardDirection value in Enum.GetValues<RiskRewardDirection>())
+        {
+            RiskRewardDirection chosen = value;
+            var entry = new MenuItem { Header = rr.Direction == chosen ? $"{chosen}  ✓" : chosen.ToString() };
+            entry.Click += (_, _) => manual.Update(rr, r => r.ChangeDirection(chosen));
+            direction.Items.Add(entry);
+        }
+        menu.Items.Add(direction);
+
+        var quantity = new MenuItem { Header = "Quantity" };
+        foreach (int value in new[] { 1, 2, 3, 5, 10 })
+        {
+            int chosen = value;
+            var entry = new MenuItem { Header = rr.Quantity == chosen ? $"{chosen}  ✓" : chosen.ToString() };
+            entry.Click += (_, _) => manual.Update(rr, r => r.Quantity = chosen);
+            quantity.Items.Add(entry);
+        }
+        menu.Items.Add(quantity);
+    }
+
+    private void AddStrokeItems(
+        ContextMenu menu, string styleHeader, string colorHeader, string thicknessHeader,
+        Func<ManualStroke> get, Action<ManualStroke> set)
+    {
+        menu.Items.Add(PatternItem(styleHeader, get, set));
+        menu.Items.Add(ColorItem(colorHeader, get().Color, color => set(get() with { Color = color })));
+        menu.Items.Add(ThicknessItem(thicknessHeader, get, set));
+    }
+
+    private static MenuItem PatternItem(string header, Func<ManualStroke> get, Action<ManualStroke> set)
     {
         var item = new MenuItem { Header = header };
         foreach (StrokePattern pattern in Enum.GetValues<StrokePattern>())
@@ -66,15 +115,15 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
             StrokePattern value = pattern;
             var entry = new MenuItem
             {
-                Header = Preview(stroked.Stroke.Color, 2, value, value.ToString(), stroked.Stroke.Pattern == value)
+                Header = Preview(get().Color, 2, value, value.ToString(), get().Pattern == value)
             };
-            entry.Click += (_, _) => manual.SetStroke(obj, stroked.Stroke with { Pattern = value });
+            entry.Click += (_, _) => set(get() with { Pattern = value });
             item.Items.Add(entry);
         }
         return item;
     }
 
-    private MenuItem ThicknessItem(string header, ManualObject obj, IManualStroked stroked)
+    private static MenuItem ThicknessItem(string header, Func<ManualStroke> get, Action<ManualStroke> set)
     {
         var item = new MenuItem { Header = header };
         foreach (double thickness in ManualStroke.Thicknesses)
@@ -82,24 +131,24 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
             double value = thickness;
             var entry = new MenuItem
             {
-                Header = Preview(stroked.Stroke.Color, value, StrokePattern.Solid, $"{value:0} px",
-                    Math.Abs(stroked.Stroke.Thickness - value) < 1e-9)
+                Header = Preview(get().Color, value, StrokePattern.Solid, $"{value:0} px",
+                    Math.Abs(get().Thickness - value) < 1e-9)
             };
-            entry.Click += (_, _) => manual.SetStroke(obj, stroked.Stroke with { Thickness = value });
+            entry.Click += (_, _) => set(get() with { Thickness = value });
             item.Items.Add(entry);
         }
         return item;
     }
 
-    private MenuItem OpacityItem(ManualObject obj, IManualFilled filled)
+    private static MenuItem OpacityItem(string header, Func<ManualFill> get, Action<ManualFill> set)
     {
-        var item = new MenuItem { Header = "Fill opacity" };
+        var item = new MenuItem { Header = header };
         foreach (double opacity in ManualFill.Opacities)
         {
             double value = opacity;
-            bool current = Math.Abs(filled.Fill.Opacity - value) < 1e-9;
+            bool current = Math.Abs(get().Opacity - value) < 1e-9;
             var entry = new MenuItem { Header = current ? $"{value:P0}  ✓" : $"{value:P0}" };
-            entry.Click += (_, _) => manual.SetFill(obj, filled.Fill with { Opacity = value });
+            entry.Click += (_, _) => set(get() with { Opacity = value });
             item.Items.Add(entry);
         }
         return item;
@@ -140,7 +189,7 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
     /// <summary>Saisie libre ; le contenu est appliqué à chaque frappe, vider le champ supprime le texte.</summary>
     private void ShowTextEditor(ManualObject obj, IManualLabeled labeled)
     {
-        var box = new TextBox { Text = labeled.Text.Content, Width = 240, Watermark = "Text under the rectangle" };
+        var box = new TextBox { Text = labeled.Text.Content, Width = 240, Watermark = "Text under the object" };
         box.TextChanged += (_, _) =>
             manual.SetText(obj, labeled.Text with { Content = box.Text ?? string.Empty });
         var flyout = new Flyout { Content = box, Placement = PlacementMode.Pointer };
