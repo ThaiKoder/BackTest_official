@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BacktestApp.Controls;
 using BacktestApp.Views;
+using BacktestApp.Windowing;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
 using LucideAvalonia;
@@ -524,6 +525,11 @@ public sealed class MainWindowNavigationTests
             Window floating = Assert.Single(window.OwnedWindows);
             Assert.Same(panel, floating.Content);
             Assert.False(splitter.IsVisible);
+            // A single bar: the panel commands move into the floating title bar.
+            var popup = Assert.IsType<PopupWindow>(floating);
+            Control actions = Assert.IsAssignableFrom<Control>(popup.TitleBarContent);
+            Assert.Contains(toggle, actions.GetVisualDescendants());
+            Assert.False(panel.FindControl<Border>("PanelHeader")!.IsVisible);
 
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, toggle));
             Dispatcher.UIThread.RunJobs();
@@ -531,6 +537,9 @@ public sealed class MainWindowNavigationTests
             Assert.False(window.IsBottomWorkspaceDetached);
             Assert.Empty(window.OwnedWindows);
             Assert.True(splitter.IsVisible);
+            Assert.True(panel.FindControl<Border>("PanelHeader")!.IsVisible);
+            Assert.Contains(toggle, panel.GetVisualDescendants());
+            Assert.Null(popup.TitleBarContent);
             Assert.Same(window.FindControl<Grid>("MainLayout"), panel.Parent);
 
             window.Test_ActivateIndicator("cvd");

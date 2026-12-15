@@ -76,6 +76,13 @@ registre.
   de titre de 36 px (`PopupWindow.TitleBarHeight`, titre, `Square` si la fenêtre
   est redimensionnable, `X`) et réutilise `Button.chrome` ; les messages
   d'erreur et d'aide utilisent `TextBlock.popup-error` et `TextBlock.popup-hint`.
+  Les icônes Lucide de la barre sont créées par `PopupWindow` en valeurs locales :
+  posées dans un `ControlTemplate`, elles ont une priorité inférieure au style du
+  contrôle Lucide et s'affichent à 0×0. `PopupWindow.TitleBarContent` place les
+  commandes d'un contenu dans la barre de titre, avant les boutons de fenêtre :
+  un `DockableWorkspacePanel` détaché y déplace ses boutons (réduire, rattacher)
+  et masque son propre en-tête, pour n'afficher qu'une seule barre ; ils
+  reviennent dans l'en-tête au rattachement.
 - **Éditeurs du Pattern Builder** : ceux qui dépendent du document courant
   appartiennent à un `PopupScope` fermé lorsque le document est remplacé
   (chargement, annuler, rétablir) ; ceux du panneau de dessin sont fermés avec le
@@ -384,7 +391,7 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | Type | Fichier | Responsabilité et justification |
 |---|---|---|
 | `WindowManager` | `BacktestApp/Windowing/WindowManager.cs` | Point d'entrée unique d'ouverture : résout le parent depuis l'appelant, affiche sans modalité, tient l'arbre parent-enfant et les clés d'unicité, ferme en cascade et oublie les fenêtres fermées. Remplace les ouvertures dispersées. |
-| `PopupWindow`, `PopupWindow<TResult>` | `BacktestApp/Windowing/PopupWindow.cs` | Base commune des fenêtres secondaires : charte `popup`, barre de titre, jeton de durée de vie, ressources suivies, file de travail en arrière-plan, résultat typé (`CloseWith`). |
+| `PopupWindow`, `PopupWindow<TResult>` | `BacktestApp/Windowing/PopupWindow.cs` | Base commune des fenêtres secondaires : charte `popup`, barre de titre et ses commandes (`TitleBarContent`), jeton de durée de vie, ressources suivies, file de travail en arrière-plan, résultat typé (`CloseWith`). |
 | `PopupHandle`, `PopupHandle<TResult>` | `BacktestApp/Windowing/PopupHandle.cs` | Référence sûre retournée immédiatement : état ouvert, fermeture et activation depuis tout thread, tâches `Closed` et `Result`. |
 | `PopupScope` | `BacktestApp/Windowing/PopupScope.cs` | Regrouper les fenêtres dépendant d'un même état d'un contrôle pour les fermer ensemble lorsque cet état est remplacé. |
 

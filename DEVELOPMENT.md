@@ -239,7 +239,9 @@ de conserver des différences révisables.
   supprimé. Sans indicateur à panneau, la ligne et le séparateur `INDICATORS`
   disparaissent complètement. La coque détachable possède aussi un bouton de
   réduction; détachée, elle utilise une fenêtre secondaire commune
-  (`PopupWindow`) redimensionnable, enfant de la fenêtre principale.
+  (`PopupWindow`) redimensionnable, enfant de la fenêtre principale, dont la
+  barre de titre accueille ses boutons réduire et rattacher à la place de son
+  en-tête (une seule barre).
 - Une bascule de timeframe recharge les bougies autour du timestamp central
   courant et conserve le centre temporel et la vue Y. Le zoom X est conservé
   tant que la nouvelle vue reste dans la limite exceptionnelle. Depuis la

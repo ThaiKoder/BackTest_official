@@ -65,6 +65,27 @@ public sealed partial class DockableWorkspacePanel : UserControl
         AutomationProperties.SetName(ToggleCollapseButton, action);
     }
 
+    /// <summary>
+    /// Hands the header commands to a floating window title bar and hides the header,
+    /// so a detached panel shows a single bar. <see cref="RestoreHeaderActions"/> undoes it.
+    /// </summary>
+    internal Control TakeHeaderActions()
+    {
+        HeaderGrid.Children.Remove(HeaderActions);
+        PanelHeader.IsVisible = false;
+        ShellGrid.RowDefinitions[0].Height = new GridLength(0);
+        return HeaderActions;
+    }
+
+    /// <summary>Puts the header commands back; their previous host must have released them.</summary>
+    internal void RestoreHeaderActions()
+    {
+        if (HeaderActions.Parent is null && !HeaderGrid.Children.Contains(HeaderActions))
+            HeaderGrid.Children.Add(HeaderActions);
+        PanelHeader.IsVisible = true;
+        ShellGrid.RowDefinitions[0].Height = new GridLength(32);
+    }
+
     private void ToggleDetachButton_Click(object? sender, RoutedEventArgs e) =>
         ToggleDetachRequested?.Invoke(this, EventArgs.Empty);
 

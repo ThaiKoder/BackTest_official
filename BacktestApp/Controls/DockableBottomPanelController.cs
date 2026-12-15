@@ -117,9 +117,10 @@ internal sealed class DockableBottomPanelController : IDisposable
 
         double width = Math.Max(640, _owner.ClientSize.Width);
         double height = Math.Max(160, _dockedPanelHeight.Value);
+        var workspace = _panel as DockableWorkspacePanel;
         var floating = new PopupWindow
         {
-            Title = "Backtest workspace",
+            Title = workspace is { Title.Length: > 0 } ? workspace.Title : "Backtest workspace",
             Width = width,
             Height = height + PopupWindow.TitleBarHeight,
             MinWidth = 480,
@@ -127,13 +128,16 @@ internal sealed class DockableBottomPanelController : IDisposable
             CanResize = true,
             Content = _panel
         };
+        // One bar only: the panel's own commands join the window title bar.
+        if (workspace is not null)
+            floating.TitleBarContent = workspace.TakeHeaderActions();
         _floatingWindow = floating;
         floating.Closed += FloatingWindow_Closed;
         if (!WindowManager.Open(_owner, floating).IsOpen)
         {
             // Opening refused (owner closing or hidden): keep the panel docked.
             floating.Closed -= FloatingWindow_Closed;
-            floating.Content = null;
+            ReleaseFloating(floating);
             _floatingWindow = null;
             RestoreDockedPanel();
         }
@@ -148,7 +152,7 @@ internal sealed class DockableBottomPanelController : IDisposable
         Window floating = _floatingWindow;
         _floatingWindow = null;
         floating.Closed -= FloatingWindow_Closed;
-        floating.Content = null;
+        ReleaseFloating(floating);
         floating.Close();
         RestoreDockedPanel();
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -175,7 +179,7 @@ internal sealed class DockableBottomPanelController : IDisposable
             Window floating = _floatingWindow;
             _floatingWindow = null;
             floating.Closed -= FloatingWindow_Closed;
-            floating.Content = null;
+            ReleaseFloating(floating);
             floating.Close();
         }
     }
@@ -186,10 +190,19 @@ internal sealed class DockableBottomPanelController : IDisposable
             return;
 
         _floatingWindow!.Closed -= FloatingWindow_Closed;
-        _floatingWindow.Content = null;
+        ReleaseFloating(_floatingWindow);
         _floatingWindow = null;
         RestoreDockedPanel();
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Gives the panel and its header commands back before the floating window goes away.</summary>
+    private void ReleaseFloating(Window floating)
+    {
+        floating.Content = null;
+        if (floating is PopupWindow popup)
+            popup.TitleBarContent = null;
+        (_panel as DockableWorkspacePanel)?.RestoreHeaderActions();
     }
 
     private void RestoreDockedPanel()

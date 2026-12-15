@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BacktestApp.Controls;
 using BacktestApp.Views;
 using BacktestApp.Windowing;
@@ -64,6 +65,34 @@ public sealed class WindowManagerTests
             Assert.True(sibling.IsOpen);
             Assert.True(other.IsOpen);
             Assert.True(root.IsVisible);
+        }
+        finally { root.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void PopupChromeShowsTheLucideIconsAndTheContentCommands()
+    {
+        var root = ShowRoot();
+        try
+        {
+            var command = new Button { Content = "Action" };
+            var popup = new PopupWindow { Title = "chrome", Width = 320, Height = 240, TitleBarContent = command };
+            WindowManager.Open(root, popup);
+            Dispatcher.UIThread.RunJobs();
+
+            var icons = popup.GetVisualDescendants().OfType<LucideAvalonia.Lucide>().ToArray();
+            Assert.Equal(2, icons.Length);
+            Assert.All(icons, icon =>
+            {
+                var image = icon.GetVisualDescendants().OfType<Image>().Single();
+                Assert.True(image.Bounds.Width > 0 && image.Bounds.Height > 0);
+            });
+            Assert.True(command.IsEffectivelyVisible);
+            Assert.True(command.Bounds.Height > 0);
+
+            popup.CanResize = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(popup.GetVisualDescendants().OfType<LucideAvalonia.Lucide>(), l => l.IsEffectivelyVisible);
         }
         finally { root.Close(); }
     }

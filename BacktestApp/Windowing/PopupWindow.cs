@@ -1,9 +1,15 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.VisualTree;
 using BacktestApp.Controls;
+using LucideAvalonia;
+using LucideAvalonia.Enum;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -21,6 +27,13 @@ namespace BacktestApp.Windowing;
 public class PopupWindow : Window
 {
     internal const double TitleBarHeight = 36;
+
+    /// <summary>
+    /// Commands shown in the title bar, before the window buttons. A window whose content
+    /// has its own header moves its commands here so that only one bar is displayed.
+    /// </summary>
+    public static readonly StyledProperty<object?> TitleBarContentProperty =
+        AvaloniaProperty.Register<PopupWindow, object?>(nameof(TitleBarContent));
 
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationToken _lifetimeToken;
@@ -40,6 +53,12 @@ public class PopupWindow : Window
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome;
         ExtendClientAreaTitleBarHeightHint = TitleBarHeight;
+    }
+
+    public object? TitleBarContent
+    {
+        get => GetValue(TitleBarContentProperty);
+        set => SetValue(TitleBarContentProperty, value);
     }
 
     /// <summary>Keeps the application <c>Window</c> styles and Fluent theme.</summary>
@@ -163,12 +182,30 @@ public class PopupWindow : Window
         _titleBar = e.NameScope.Find<Control>("PART_PopupTitleBar");
         _closeButton = e.NameScope.Find<Button>("PART_PopupCloseButton");
         _maximizeButton = e.NameScope.Find<Button>("PART_PopupMaximizeButton");
+        // Bound here: the shared template targets Window, which has no TitleBarContent.
+        if (e.NameScope.Find<ContentPresenter>("PART_PopupTitleBarContent") is { } commands)
+            commands[!ContentPresenter.ContentProperty] = this[!TitleBarContentProperty];
         if (_titleBar is not null)
             _titleBar.PointerPressed += TitleBar_PointerPressed;
         if (_closeButton is not null)
+        {
+            _closeButton.Content = ChromeIcon(LucideIconNames.X, 12);
             _closeButton.Click += CloseButton_Click;
+        }
         if (_maximizeButton is not null)
+        {
+            _maximizeButton.Content = ChromeIcon(LucideIconNames.Square, 11);
             _maximizeButton.Click += MaximizeButton_Click;
+        }
+    }
+
+    // Same icons as the main window chrome, set as local values so that Lucide's own
+    // style does not override them (template values have a lower priority).
+    private Lucide ChromeIcon(LucideIconNames icon, double size)
+    {
+        var lucide = new Lucide { Icon = icon, Width = size, Height = size, StrokeThickness = 1.5 };
+        lucide.Bind(Lucide.StrokeBrushProperty, this.GetResourceObservable("Color.Text.Secondary"));
+        return lucide;
     }
 
     private void DetachChrome()
@@ -186,7 +223,8 @@ public class PopupWindow : Window
 
     private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.Source is Button || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is not null ||
+            !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
         if (e.ClickCount == 2 && CanResize)
             ToggleMaximized();
