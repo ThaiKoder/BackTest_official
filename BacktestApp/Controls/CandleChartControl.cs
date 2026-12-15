@@ -255,6 +255,28 @@ public sealed partial class CandleChartControl : Control, IDisposable
         return candles;
     }
 
+    /// <summary>
+    /// Closed bars of the whole loaded contract file, read from the file and not from the
+    /// display window, up to the last bar closed under the Replay cursor (the whole file
+    /// without replay). Used by the fast backtest; falls back to the window without a file.
+    /// </summary>
+    internal PriceActionCandle[] CaptureClosedFileHistory()
+    {
+        var index = _uiCandleIndex;
+        if (index == null || index.Count == 0) return CaptureClosedHistory();
+        const decimal scale = MarketDataFormat.FixedPointScale;
+        long duration = ActiveCandleDurationNanoseconds;
+        long? cutoff = _replayState.VisibleThroughTimestampNs;
+        var candles = new List<PriceActionCandle>(checked((int)index.Count));
+        for (long i = 0; i < index.Count; i++)
+        {
+            var item = index.Read(i);
+            if (cutoff is long through && through - item.Ts < duration - 1) break;
+            candles.Add(new(item.Ts, item.O / scale, item.H / scale, item.L / scale, item.C / scale, item.V, true));
+        }
+        return [.. candles];
+    }
+
     internal (PriceActionCandle? Current, PatternResult<bool> Result) EvaluateDisplayedPattern(
         CandleSequencePreview configuration, PatternPresetLibrary library)
     {

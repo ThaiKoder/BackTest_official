@@ -464,7 +464,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private Control RunCard(bool executable)
     {
         var panel = new StackPanel { Spacing = 4 };
-        panel.Children.Add(new TextBlock { Text = "Backtest visuel sur le Replay", FontWeight = FontWeight.SemiBold });
+        panel.Children.Add(new TextBlock { Text = "Backtest visuel sur le Replay et backtest rapide", FontWeight = FontWeight.SemiBold });
         var buttons = new WrapPanel();
         if (Session == null)
         {
@@ -474,6 +474,11 @@ internal sealed partial class StrategyBuilderView : UserControl
             panel.Children.Add(Muted(executable
                 ? "Démarre après la dernière bougie clôturée sous le curseur du Replay ; les bougies précédentes servent d'historique."
                 : "Corrigez les anomalies pour exécuter la stratégie."));
+            var fast = ButtonFor("Backtest rapide", () => _ = RunFast(), "FastRunButton");
+            fast.IsEnabled = executable && !IsFastRunning;
+            start.IsEnabled = executable && !IsFastRunning;
+            buttons.Children.Add(fast);
+            panel.Children.Add(new TextBlock { Name = "FastStatus", Text = FastSummary(), TextWrapping = TextWrapping.Wrap });
         }
         else
         {
@@ -502,7 +507,7 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     internal void StartRun()
     {
-        if (_current == null || Session != null || Busy()) return;
+        if (_current == null || Session != null || IsFastRunning || Busy()) return;
         if (ReplaySource?.Invoke() is not { } input)
         {
             SetStatus("Ouvrez un graphique pour exécuter la stratégie sur le Replay.");
@@ -519,6 +524,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             SetStatus(error.Message);
             return;
         }
+        _fastRunner = null;
         Session.Changed += RefreshRun;
         SetStatus($"Exécution de « {strategy.Name} » : avancez le Replay.");
         ShowFlow();

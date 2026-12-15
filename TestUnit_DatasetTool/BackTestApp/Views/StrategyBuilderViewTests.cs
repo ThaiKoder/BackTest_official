@@ -221,6 +221,52 @@ public sealed class StrategyBuilderViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void FastBacktest_RunsOffTheUiThread_SavesItsResultsAndMatchesTheVisualRun()
+    {
+        var bars = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Closes(99, 99.5m, 101, 99, 101.5m, 99);
+        long minute = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Minute;
+        var (window, view) = Open();
+        try
+        {
+            view.FastSource = () => new StrategyReplayInput(bars, minute);
+            int visible = 1;
+            view.ReplaySource = () => new StrategyReplayInput(bars.Take(visible).ToArray(), minute);
+            Click(view, "NewStrategyButton");
+            AddStepWithDefaultComparison(view, "Haussière");
+            Click(view, "SaveStrategyButton");
+
+            Click(view, "StartRunButton");
+            visible = bars.Length;
+            view.SyncReplay();
+            Click(view, "StopRunButton");
+            string visual = System.Text.Json.JsonSerializer.Serialize(view.SavedResult!.Attempts);
+            Assert.Null(view.DisplayedRunner);
+
+            var run = view.RunFast();
+            Assert.True(view.IsFastRunning || run.IsCompleted);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!run.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(30)) Dispatcher.UIThread.RunJobs();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(run.IsCompletedSuccessfully);
+
+            Assert.Contains("Backtest rapide terminé", view.Status);
+            Assert.Contains("2 tentative(s) enregistrée(s)", view.Status);
+            Assert.Equal(bars.Length, view.SavedResult!.Bars);
+            Assert.Equal(visual, System.Text.Json.JsonSerializer.Serialize(view.SavedResult.Attempts));
+            Assert.Equal(bars.Length, view.DisplayedRunner!.BarCount);
+            Assert.Contains("Dernier backtest rapide", Find<TextBlock>(view, "FastStatus").Text);
+            Assert.NotNull(Find<Border>(view, "JournalCard"));
+
+            // A visual run replaces the fast-backtest markers.
+            visible = 1;
+            Click(view, "StartRunButton");
+            Assert.Same(view.Session!.Runner, view.DisplayedRunner);
+            Click(view, "StopRunButton");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void RunResultsAndDisplaySettings_ArePersistedAndOutdatedResultsAreReported()
     {
         var bars = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Closes(99, 99.5m, 101, 99, 101.5m, 99);

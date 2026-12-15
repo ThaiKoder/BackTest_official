@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions, temps, modes d'évaluation, objets, références, interface, moteur séquentiel, exécution, Replay, journal et persistance (phases 2 à 14)
+### Strategy Builder — expressions, temps, modes d'évaluation, objets, références, interface, moteur séquentiel, exécution, Replay, journal, persistance et backtest rapide (phases 2 à 15)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -285,6 +285,15 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   (clé, rang, sans géométrie), plage de données, empreinte SHA-256 de la stratégie et
   date de mise à jour de chaque pattern utilisé. Des résultats devenus obsolètes
   (stratégie ou pattern modifié ou supprimé) restent consultables avec un avertissement ;
+- backtest rapide (phase 15) : `StrategyFastBacktest` fournit toutes les bougies
+  clôturées d'une série au même `StrategyRunner` que le backtest visuel, sur un thread
+  de travail, sans rendu ni notification entre les bougies. La source est le fichier
+  du contrat chargé lu par `CandleChartControl.CaptureClosedFileHistory` (et non le
+  tampon d'affichage), jusqu'à la dernière bougie clôturée sous le curseur du Replay ;
+  l'évaluation commence à sa première bougie. À bougies et instant de départ égaux,
+  les tentatives sont identiques à celles du backtest visuel (testé). Les résultats
+  sont enregistrés comme ceux d'une exécution visuelle et leurs marqueurs dessinés
+  par le même calque ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -310,7 +319,7 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyStep`, `StrategyDocument`, `StrategyDiagnostic` | `BacktestApp/Strategy/StrategyDocument.cs` | Stratégie nommée composée d'étapes ordonnées à identifiants stables (pattern déclencheur, signal, mode, validation, invalidation, délai, persistance) ; édition immuable, duplication avec nouveaux identifiants et diagnostic de toutes les références invalides sans réparation silencieuse. |
 | `StrategyDefinitionStore` | `BacktestApp/Strategy/StrategyDefinitionStore.cs` | Enregistrer les stratégies dans leur propre fichier JSON versionné, écrit atomiquement, sans copier ni modifier les patterns référencés. |
 | `StrategyEditorScope`, `StrategyTermEditor` | `BacktestApp/Views/StrategyTermEditor.cs` | Éditer récursivement une expression de stratégie ; les prix sont édités par `PatternTermEditor` inchangé, l'éditeur ajoute temps à fuseau explicite, instrument, occurrences, dessins et étapes. |
-| `StrategyBuilderView` | `BacktestApp/Views/StrategyBuilderView.cs`, `StrategyBuilderView.Journal.cs` | Onglet « Stratégie » : créer, nommer, dupliquer, supprimer, enregistrer, charger, ajouter, modifier, supprimer et réordonner des étapes, arbres AND/OR/NOT, diagnostics visibles. Remplace l'ancien éditeur OHLCV (supprimé). |
+| `StrategyBuilderView` | `BacktestApp/Views/StrategyBuilderView.cs`, `StrategyBuilderView.Journal.cs`, `StrategyBuilderView.FastBacktest.cs` | Onglet « Stratégie » : créer, nommer, dupliquer, supprimer, enregistrer, charger, ajouter, modifier, supprimer et réordonner des étapes, arbres AND/OR/NOT, diagnostics visibles. Remplace l'ancien éditeur OHLCV (supprimé). |
 | `StrategyAttemptOutcome`, `StrategyTransitionKind`, `StrategyTransition`, `StrategyAttempt` | `BacktestApp/Strategy/StrategyRunner.cs` | Tentative identifiée avec ses références (étapes validées, occurrences retenues), son historique daté des transitions et sa classification (invalide, expirée, complète, TP, SL, ambiguë, refusée). |
 | `StrategyRunnerState`, `StrategyRunner` | `BacktestApp/Strategy/StrategyRunner.cs` | Moteur séquentiel : activation, validation successive et en cascade, événements et états, invalidations, persistance, délais, réinitialisation et réarmement ; état conservé par bougie pour le recul du Replay. |
 | `StrategyDirection`, `StrategyEntryKind`, `StrategyPositionPlan` | `BacktestApp/Strategy/StrategyDocument.cs` | Paramètres de construction de la position d'une stratégie, enregistrés avec elle et diagnostiqués comme les étapes. |
@@ -318,6 +327,7 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyReplayInput`, `StrategyReplaySession`, `StrategyRunnerFactory` | `BacktestApp/Strategy/StrategyReplaySession.cs` | Aligner un moteur de stratégie sur le Replay (avance et recul) à partir des seules bougies clôturées, avec une période de préchauffage sans tentative. |
 | `StrategyMarkerFilter`, `StrategyChartLayer` | `BacktestApp/Views/StrategyChartLayer.cs` | Dessiner sur le graphique les étapes validées, les invalidations, les refus et les positions (zones TP/SL, entrée) d'une exécution, filtrés par résultat. |
 | `StrategyStepStatistics`, `StrategyFinancialStatistics`, `StrategyStatistics` | `BacktestApp/Strategy/StrategyStatistics.cs` | Statistiques d'une exécution : résultats, entonnoir de validation, motifs d'échec et statistiques financières. |
+| `StrategyFastBacktest`, `StrategyFastBacktestResult` | `BacktestApp/Strategy/StrategyFastBacktest.cs` | Backtest automatique rapide : exécuter le même moteur que le backtest visuel sur une série complète, sans rendu, annulable, avec durée mesurée. |
 | `StrategyRunResult`, `StrategyResultStore` | `BacktestApp/Strategy/StrategyResultStore.cs` | Conserver les résultats d'une exécution avec les empreintes de leurs dépendances et signaler leur obsolescence. |
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |

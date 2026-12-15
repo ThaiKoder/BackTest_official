@@ -95,6 +95,9 @@ namespace BacktestApp.Views
             _strategyBuilder.ReplaySource = () => _chart is { } chart
                 ? new StrategyReplayInput(chart.CaptureClosedHistory(), chart.ActiveCandleDurationNanoseconds)
                 : null;
+            _strategyBuilder.FastSource = () => _chart is { } chart
+                ? new StrategyReplayInput(chart.CaptureClosedFileHistory(), chart.ActiveCandleDurationNanoseconds)
+                : null;
             _strategyBuilder.SessionChanged += ApplyStrategyLayer;
             _strategyBuilder.NavigateToTime = timestamp => _chart?.CenterOnTimestamp(timestamp) == true;
             _bottomWorkspace = new DockableBottomPanelController(
@@ -289,9 +292,9 @@ namespace BacktestApp.Views
         {
             if (_chart == null) return;
             var view = _strategyBuilder;
-            _chart.StrategyLayer = view.Session is { } session
+            _chart.StrategyLayer = view.DisplayedRunner is { } runner
                 ? (context, plot, timeToX, priceToY) => StrategyChartLayer.Render(
-                    context, plot, timeToX, priceToY, session.Runner, view.MarkerFilter, view.HighlightedAttempt)
+                    context, plot, timeToX, priceToY, runner, view.MarkerFilter, view.HighlightedAttempt)
                 : null;
         }
 

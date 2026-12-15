@@ -506,6 +506,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   avant, le recul du Replay et la reprise identique à une exécution continue ;
   `StrategyReplayIntegrationTests` lance une stratégie depuis l'onglet dans la vraie
   fenêtre, avance et recule le Replay par ses boutons et vérifie le calque du graphique.
+  `StrategyFastBacktestTests` compare sur 1 500 bougies (pattern, retour en zone,
+  invalidation, position) le backtest rapide au backtest visuel avancé bougie par
+  bougie : tentatives et statistiques identiques ; refus d'une bougie en formation et
+  annulation. Le test d'intégration lance aussi le backtest rapide depuis l'onglet
+  et vérifie que le fichier lu jusqu'au curseur égale l'historique clôturé affiché.
   `StrategyStatisticsTests` vérifie les quatre résultats principaux, l'entonnoir, les
   motifs d'échec et les statistiques financières (ordre de sortie, drawdown, profit
   factor, espérance, RR moyen, cas vides).
@@ -533,7 +538,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   comparaison mal typée ;
   configuration, refus et retrait de la position ; journal d'une exécution
   (statistiques, sélection, navigation vers le graphique, filtres) ; résultats et
-  filtres conservés après réouverture, obsolescence signalée, suppression des résultats.
+  filtres conservés après réouverture, obsolescence signalée, suppression des résultats ;
+  backtest rapide hors thread d'interface, résultats enregistrés identiques à
+  l'exécution visuelle, marqueurs remplacés par une nouvelle exécution visuelle.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

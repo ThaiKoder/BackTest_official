@@ -40,6 +40,7 @@ internal sealed partial class StrategyBuilderView
     private void LoadResults()
     {
         _result = null;
+        _fastRunner = null;
         if (_current == null) return;
         try { _result = _results.Load(_current.Id); }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
@@ -48,17 +49,17 @@ internal sealed partial class StrategyBuilderView
         }
     }
 
-    private void SaveResults(StrategyRunner runner)
+    private void SaveResults(StrategyRunner runner, string done = "Exécution arrêtée")
     {
         var result = StrategyRunResult.From(runner, _patternVersions, runner.BarDurationNanoseconds, DateTimeOffset.UtcNow);
         try
         {
             _results.Save(result);
-            SetStatus($"Exécution arrêtée : {result.Attempts.Length} tentative(s) enregistrée(s).");
+            SetStatus($"{done} : {result.Attempts.Length} tentative(s) enregistrée(s).");
         }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {
-            SetStatus($"Exécution arrêtée, résultats non enregistrés : {error.Message}");
+            SetStatus($"{done}, résultats non enregistrés : {error.Message}");
         }
         if (_current?.Id == result.StrategyId) _result = result;
     }

@@ -371,6 +371,9 @@ de conserver des différences révisables.
   et centre le graphique sur une tentative lorsqu'elle est dans la fenêtre chargée.
   « Arrêter » enregistre les résultats de l'exécution ; ils sont rechargés avec la
   stratégie et signalés comme obsolètes si elle ou un pattern utilisé a changé.
+  « Backtest rapide » exécute le même moteur, hors thread d'interface et sans rendu
+  entre les bougies, sur tout le fichier du contrat chargé jusqu'au curseur du
+  Replay ; ses résultats sont enregistrés et ses marqueurs affichés sur le graphique.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

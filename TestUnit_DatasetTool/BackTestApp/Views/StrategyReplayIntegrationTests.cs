@@ -58,6 +58,17 @@ public sealed class StrategyReplayIntegrationTests
             Click(view, "StopRunButton");
             Assert.Null(view.Session);
             Assert.Null(chart.StrategyLayer);
+
+            // Fast backtest: the contract file read up to the cursor, same bars as the window here.
+            var file = chart.CaptureClosedFileHistory();
+            Assert.Equal(chart.CaptureClosedHistory(), file);
+            Assert.Equal(11, file.Length);
+            Click(view, "FastRunButton");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (view.IsFastRunning && clock.Elapsed < TimeSpan.FromSeconds(30)) Dispatcher.UIThread.RunJobs();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(11, view.DisplayedRunner!.BarCount);
+            Assert.NotNull(chart.StrategyLayer);
         }
         finally
         {
