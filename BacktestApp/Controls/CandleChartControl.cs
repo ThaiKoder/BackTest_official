@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using DatasetTool;
 using System;
@@ -168,12 +169,14 @@ public sealed partial class CandleChartControl : Control, IDisposable
             centerTimeSec * MarketDataFormat.NanosecondsPerSecond,
             MidpointRounding.AwayFromZero));
 
+        _manual.CancelInteraction();
         Dispose();
         _bins = null;
         _currentBinPath = null;
         _starts = Array.Empty<uint>();
         _ends = Array.Empty<uint>();
         _dataDirectory = fullDirectory;
+        _manual.SetContext(fullDirectory);
         _timeframeSlug = timeframeSlug;
         TimeframeDisplayName = GetTimeframeDisplayName(timeframeSlug);
         InitializeFilesAndCandlesMode();
@@ -473,6 +476,12 @@ public sealed partial class CandleChartControl : Control, IDisposable
     {
         Focusable = true;
         InitializeIndicators();
+        _snapSource = new SnapSource(this);
+        _snapTimestampToX = SnapTimestampToX;
+        _snapPriceToY = SnapPriceToY;
+        _manual.SetContext(_dataDirectory);
+        _manual.Changed += OnManualChanged;
+        AddHandler(ContextRequestedEvent, OnManualContextRequested, RoutingStrategies.Tunnel);
     }
 
     private uint[] _starts = Array.Empty<uint>();
@@ -485,6 +494,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        AttachManualKeyHost();
 
         if (_loadedOnce) return;
         _loadedOnce = true;
@@ -494,12 +504,16 @@ public sealed partial class CandleChartControl : Control, IDisposable
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        DetachManualKeyHost();
+        _modifiers.Reset();
 
         Dispose();
     }
 
     public void Dispose()
     {
+        _manualSnap = null;
+        _manual.CancelInteraction();
 
         _edgeTimer?.Stop();
         _edgeTimer = null;

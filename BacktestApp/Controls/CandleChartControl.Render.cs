@@ -142,6 +142,7 @@ public sealed partial class CandleChartControl
 
             // IMPORTANT : les killzones sont dessinées ici
             DrawIndicators(ctx, plot);
+            DrawManualDrawings(ctx, plot);
 
             // Crosshair souris
             _crosshair.RenderGuide(ctx, plot, GetCrosshairX(plot));

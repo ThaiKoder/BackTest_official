@@ -39,6 +39,51 @@ registre.
 - `MainWindow` orchestre les interactions de haut niveau. Elle ne doit pas porter
   les calculs métier, les formats de données ou les algorithmes de rendu.
 
+## Dessin manuel sur le graphique principal (étape 1 : outil Ligne)
+
+- **Boutons** : `Ligne`, `Rectangle` et `RR` occupent la droite de la barre
+  `ReplayControlBar` (`DrawingToolsBar`). Seul `Ligne` est actif ; les deux autres
+  sont visibles mais désactivés jusqu'à leur développement.
+- **Séparation des responsabilités** : `ManualDrawingController` porte l'état
+  (`Idle`, `DrawingLineAwaitingFirstPoint`, `DrawingLineAwaitingSecondPoint`,
+  `DraggingFirstPoint`, `DraggingSecondPoint`), la sélection, la suppression et le
+  hit-testing sans dépendre du rendu. `CandleChartControl.ManualDrawing.cs` relie
+  ces objets aux événements, aux conversions de coordonnées et au rendu existants ;
+  le rendu ne modifie jamais l'état. Rectangle et RR réutiliseront contrôleur,
+  accroche, distances et menu en ajoutant un type d'objet.
+- **Coordonnées** : un point est un `ChartPoint` (horodatage UTC en ns, prix en
+  virgule fixe 1e-9), jamais un pixel. Les pixels sont recalculés à chaque rendu
+  avec les transformations du graphique. Le positionnement libre est continu sur
+  l'axe du temps (pas d'alignement sur une bougie) et au 1e-9 sur le prix.
+- **Origine et suppression** : `ChartObjectOrigin` distingue manuel, pattern et
+  système. Les objets des patterns ne sont pas dans la collection manuelle ;
+  `ManualDrawingController.Delete` refuse en outre tout objet non manuel ou absent
+  de la collection active. Touche Suppr et menu passent par ce seul chemin.
+- **Accroche** : active uniquement pendant le maintien réel de CTRL (gauche ou
+  droite) et uniquement pour un point en création ou en déplacement. L'état vient de
+  `ChartModifierTracker`, alimenté par les touches au niveau de la fenêtre, recalé
+  sur les modificateurs de chaque événement souris et remis à zéro à la
+  désactivation de la fenêtre. Un changement de CTRL recalcule immédiatement la
+  position depuis la dernière position souris libre, conservée séparément du point
+  accroché. `CandleSnapResolver` ne lit que les bougies affichées (limite du Replay),
+  autour de la souris (recherche dichotomique puis voisinage). BodyHigh/BodyLow
+  proviennent de max/min(Open, Close) ; les égalités sont départagées par distance,
+  puis bougie, puis High > Low > BodyHigh > BodyLow.
+- **Distances** (`ChartInteractionMetrics`, pixels indépendants de la densité) :
+  sélection d'un objet 6 px (ou épaisseur/2 + 3), point de contrôle 9 px, accroche
+  14 px. Elles ne dépendent ni du zoom ni de l'échelle de prix.
+- **Contexte de données** : chaque ligne porte la clé du dataset (répertoire de
+  données). Un changement de dataset annule les états temporaires et n'expose que
+  les lignes de ce dataset ; un changement de timeframe annule les états
+  temporaires mais conserve les lignes (même temps, même prix). Le Replay ne
+  modifie jamais les lignes ; `CreatedAtDataTimestampNs` mémorise la borne de
+  données disponible à la création pour le futur backtest.
+- **Persistance** : aucun mécanisme de sauvegarde des dessins n'existe ; les lignes
+  vivent le temps de l'instance du graphique (non persistées entre sessions).
+- **Menu contextuel** : un clic droit sur une ligne ouvre son menu (style, couleur,
+  épaisseur, suppression) à la place du menu du graphique ; pendant un dessin ou un
+  déplacement, le clic droit annule et n'ouvre aucun menu.
+
 ## Registre des types ajoutés depuis l'adoption de cette règle
 
 ### Socle Price Action
@@ -83,6 +128,13 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Héberger directement Pattern Builder dans la fenêtre redimensionnable Price Action Studio. |
 | `PreviousCandleCountWindow` | `BacktestApp/Views/PreviousCandleCountWindow.cs` | Saisir et valider le nombre non négatif de bougies historiques demandé depuis le menu contextuel de N. |
 | `CandlePreviewSettingsWindow` | `BacktestApp/Views/CandlePreviewSettingsWindow.cs` | Valider direction et OHLC, accéder aux comparaisons et aux conditions du pattern et annuler sans modifier la séquence. |
+| `ChartObjectOrigin`, `ManualDrawingKind`, `ManualLineDash` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type et le style de trait des objets graphiques, sans déduire ces propriétés d'une couleur ou d'un rendu. |
+| `ChartPoint` | `BacktestApp/Controls/ManualDrawing.cs` | Coordonnée métier (horodatage ns, prix fixe) indépendante des pixels et d'une bougie, extensible vers des références dynamiques. |
+| `ManualLineAppearance` | `BacktestApp/Controls/ManualDrawing.cs` | Propriétés purement visuelles immuables (couleur, épaisseur, trait), séparées de la géométrie. |
+| `ManualLine` | `BacktestApp/Controls/ManualDrawing.cs` | Segment manuel avec identifiant stable, contexte, deux points métier, disponibilité temporelle, pente et niveau à un instant pour le futur backtest. |
+| `ManualDrawingState`, `ManualDrawingHit`, `ManualDrawingController`, `ChartInteractionMetrics` | `BacktestApp/Controls/ManualDrawingController.cs` | Cycle de vie générique des objets manuels : outil, création en deux points, sélection, déplacement des extrémités, suppression, hit-testing et distances d'interaction centralisées. |
+| `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
+| `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
 ### Types existants enregistrés
 

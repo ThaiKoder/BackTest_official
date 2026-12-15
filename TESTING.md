@@ -417,6 +417,19 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   d'ordre et la restauration du dock à sa fermeture. Les tests de cycle de vie
   vérifient séparément les nombres, pourcentages, la valeur nette SL/TP et le
   redémarrage des compteurs sans suppression de l'historique.
+- `ManualDrawingControllerTests` et `CandleSnapResolverTests` valident sans
+  interface la création en deux points, les orientations, l'annulation, le
+  hit-testing (segment, tolérance, épaisseur, priorité, points de contrôle), le
+  déplacement des extrémités, les styles, la suppression protégée, l'isolation par
+  contexte, le suivi de CTRL gauche/droite et l'accroche aux niveaux High, Low,
+  BodyHigh et BodyLow (haussière, baissière, Doji, sans mèche, limite du Replay).
+  `ManualLineChartTests` pilote un vrai `CandleChartControl` en headless : deux
+  clics, positionnement libre, accroche CTRL exacte, bascule de CTRL sans
+  mouvement de souris, déplacement avec CTRL, annulation par clic droit (sans menu
+  contextuel) et Échap, axes ignorés, sélection, Suppr (hors champ de saisie), menu
+  contextuel, stabilité après zoom/pan/Replay et rendu sans exception.
+  `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
+  rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et
   du CVD, ainsi que l'arrêt complet du panneau lorsque sa liste devient vide.

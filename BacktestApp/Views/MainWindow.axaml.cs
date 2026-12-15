@@ -159,6 +159,7 @@ namespace BacktestApp.Views
             {
                 _chart.PatternIndicators?.Dispose();
                 _chart.RewindModeChanged -= Chart_RewindModeChanged;
+                _chart.ManualToolStateChanged -= Chart_ManualToolStateChanged;
                 _chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
                 _chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
                 _chart.SimulatedOrderStatisticsChanged -=
@@ -167,6 +168,8 @@ namespace BacktestApp.Views
             _chart = (CandleChartControl)sender!;
             CvdChart.TimeViewport = _chart.TimeViewport;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
+            _chart.ManualToolStateChanged += Chart_ManualToolStateChanged;
+            RefreshLineToolButton();
             _chart.LimitDraftPriceChanged += Chart_LimitDraftPriceChanged;
             _chart.LimitDraftExitTicksChanged += Chart_LimitDraftExitTicksChanged;
             _chart.SimulatedOrderStatisticsChanged +=
@@ -191,13 +194,24 @@ namespace BacktestApp.Views
                 IndicatorMenuButton.Flyout?.Hide();
                 chart.PatternIndicators?.Dispose();
                 chart.RewindModeChanged -= Chart_RewindModeChanged;
+                chart.ManualToolStateChanged -= Chart_ManualToolStateChanged;
                 chart.LimitDraftPriceChanged -= Chart_LimitDraftPriceChanged;
                 chart.LimitDraftExitTicksChanged -= Chart_LimitDraftExitTicksChanged;
                 _chart = null;
+                RefreshLineToolButton();
             }
             DebugMessage.Write("Chart detached");
         }
 
+
+        private void ToggleLineTool_Click(object? sender, RoutedEventArgs e) =>
+            _chart?.ToggleLineTool();
+
+        private void Chart_ManualToolStateChanged(object? sender, EventArgs e) =>
+            RefreshLineToolButton();
+
+        private void RefreshLineToolButton() =>
+            LineToolButton.Classes.Set("active", _chart?.IsLineToolActive == true);
 
         public void ClickDebugPrevious(object? sender, RoutedEventArgs args)
         {

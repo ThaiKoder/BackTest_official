@@ -37,6 +37,7 @@ public sealed partial class CandleChartControl
     // =========================
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        if (TryHandleManualCancelOnRightPress(e)) return;
         base.OnPointerPressed(e);
 
         PointerPoint currentPoint = e.GetCurrentPoint(this);
@@ -50,6 +51,9 @@ public sealed partial class CandleChartControl
         }
 
         if (!currentPoint.Properties.IsLeftButtonPressed)
+            return;
+
+        if (TryHandleManualDrawingPress(e, p, plot))
             return;
 
         if (_simulatedOrders.TryCloseAt(
@@ -102,6 +106,9 @@ public sealed partial class CandleChartControl
             return;
         }
 
+        if (TryHandleManualSelectionPress(e, p, plot))
+            return;
+
         // met à jour le crosshair immédiatement
         UpdateHoveredCandleForPointer(p, plot);
 
@@ -153,6 +160,8 @@ public sealed partial class CandleChartControl
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        _suppressContextMenu = false;
+        TryHandleManualRelease(e, e.GetPosition(this));
 
         _isPanning = false;
         _isZoomingX = false;
@@ -180,6 +189,12 @@ public sealed partial class CandleChartControl
 
         var plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
         var p = e.GetPosition(this);
+
+        if (TryHandleManualMove(e, p, plot))
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (_draggedOrderAxis is { } draggedAxis)
         {
@@ -301,6 +316,7 @@ public sealed partial class CandleChartControl
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        HandleManualPointerExited();
 
         bool selectionChanged = _crosshair.HoveredCandleIndex >= 0;
         _crosshair.Hide();
@@ -335,6 +351,7 @@ public sealed partial class CandleChartControl
 
         EnsureWindowAroundView(plot);
         UpdateHoveredCandleForPointer(mouse, plot);
+        RefreshManualPreview();
 
         InvalidateVisual();
         e.Handled = true;

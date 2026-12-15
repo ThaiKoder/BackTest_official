@@ -50,6 +50,7 @@ public sealed partial class CandleChartControl
                 "Le répertoire doit être configuré avant le chargement des données.");
 
         _dataDirectory = path;
+        _manual.SetContext(path);
     }
 
     internal void Test_InitializeFilesAndCandlesMode()
@@ -91,6 +92,15 @@ public sealed partial class CandleChartControl
 
     internal Rect Test_GetPlotRect()
         => GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
+
+    internal Point Test_ManualToPixel(ChartPoint point)
+        => ManualToPixel(point, Test_GetPlotRect());
+
+    internal double Test_PriceToY(double price)
+        => PriceToYForCurrentView(price, Test_GetPlotRect());
+
+    internal bool Test_DeleteSelectedManualObject()
+        => DeleteSelectedManualObject();
 
     internal int Test_HoverLocalIndex => _crosshair.HoveredCandleIndex;
 
