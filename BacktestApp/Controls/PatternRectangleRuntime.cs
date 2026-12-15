@@ -19,6 +19,7 @@ internal sealed class PatternRectangleRuntime
     private PatternRule _conditions = null!;
     internal readonly Dictionary<Guid, RectangleLayer> Layers = [];
     internal readonly RectangleMetrics Metrics = new();
+    internal readonly PatternOccurrenceLog Occurrences = new();
     internal string Name { get; private set; } = "";
 
     internal PatternRectangleRuntime(List<PriceActionCandle> bars, long duration)
@@ -57,6 +58,7 @@ internal sealed class PatternRectangleRuntime
         {
             _detectionKey = key;
             _matches.Clear();
+            Occurrences.Clear();
             _keys.Clear();
             Metrics.Error = null;
             for (int i = 0; i < _bars.Count; i++) Detect(i);
@@ -95,7 +97,9 @@ internal sealed class PatternRectangleRuntime
         Metrics.Expressions += _evaluator.ExpressionCount - before;
         Metrics.Detections++;
         if (result.Value == null && !result.Missing) Metrics.Error = result.Error;
-        _matches.Add(result.Value == true);
+        bool match = result.Value == true;
+        _matches.Add(match);
+        if (match) Occurrences.Add(i);
     }
 
     private void Apply(RectangleLayer layer, int i)
@@ -116,6 +120,7 @@ internal sealed class PatternRectangleRuntime
     internal void Rewind(int count)
     {
         _matches.RemoveRange(count, _matches.Count - count);
+        Occurrences.Rewind(count);
         Metrics.Error = null;
         foreach (var layer in Layers.Values) layer.Rewind(count);
     }

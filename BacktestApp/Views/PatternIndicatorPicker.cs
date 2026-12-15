@@ -22,6 +22,7 @@ internal sealed class PatternIndicatorPicker : StackPanel
     private readonly Action<PatternDocument?> _edit;
     private IReadOnlyList<(Guid Id, string Name)> _catalog = [];
     private int _invalid;
+    private bool _applyingLimit;
 
     internal PatternIndicatorPicker(PatternDefinitionStore store, PatternChartIndicators chart,
         Action<PatternDocument?> edit)
@@ -94,13 +95,45 @@ internal sealed class PatternIndicatorPicker : StackPanel
         }
     }
 
+    // Per-chart display preference: it hides older occurrences with all their
+    // drawings but never limits detection.
+    private Control LimitEditor(Guid id, int? maximum)
+    {
+        var mode = new ComboBox { ItemsSource = new[] { "Illimité", "Limité" }, SelectedIndex = maximum == null ? 0 : 1,
+            MinHeight = 28, Width = 104 };
+        var count = new NumericUpDown { Minimum = 1, Increment = 1, FormatString = "0", Value = maximum ?? 3,
+            Width = 110, MinHeight = 28, IsVisible = maximum != null };
+        AutomationProperties.SetName(mode, "Occurrences affichées");
+        AutomationProperties.SetName(count, "Nombre maximum d'occurrences affichées");
+        void Apply()
+        {
+            int? value = mode.SelectedIndex == 1 ? Math.Max(1, (int)Math.Round(count.Value ?? 1)) : null;
+            count.IsVisible = value != null;
+            _applyingLimit = true;
+            try { _chart.SetMaxOccurrences(id, value); }
+            finally { _applyingLimit = false; }
+        }
+        mode.SelectionChanged += (_, _) => Apply();
+        count.ValueChanged += (_, _) => Apply();
+        var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6,
+            Margin = new Thickness(0, 2, 0, 4) };
+        panel.Children.Add(new TextBlock { Text = "Occurrences affichées", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        panel.Children.Add(mode);
+        panel.Children.Add(count);
+        Grid.SetRow(panel, 1);
+        Grid.SetColumnSpan(panel, 3);
+        return panel;
+    }
+
     private void RenderRows()
     {
+        // A limit edit must not rebuild the field being edited.
+        if (_applyingLimit) return;
         _rows.Children.Clear();
         var query = _search.Text?.Trim() ?? "";
         foreach (var (id, name) in _catalog.Where(item => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
         {
-            var row = new Grid { ColumnDefinitions = new("*,Auto,Auto"), Tag = id };
+            var row = new Grid { ColumnDefinitions = new("*,Auto,Auto"), RowDefinitions = new("Auto,Auto"), Tag = id };
             var active = _chart.Instances.TryGetValue(id, out var item);
             var toggle = new ToggleButton
             {
@@ -129,6 +162,7 @@ internal sealed class PatternIndicatorPicker : StackPanel
                 row.Children.Add(Command(item.Visible ? "Masquer" : "Afficher", 1,
                     () => _chart.SetVisible(id, !item.Visible), item.Visible ? LucideIconNames.Eye : LucideIconNames.EyeOff));
             row.Children.Add(Command("Modifier", 2, () => _edit(_store.LoadIndicator(id)), LucideIconNames.Pencil));
+            if (item != null) row.Children.Add(LimitEditor(id, item.MaxOccurrences));
             _rows.Children.Add(row);
         }
         _status.Text = _chart.Error ?? (_rows.Children.Count == 0

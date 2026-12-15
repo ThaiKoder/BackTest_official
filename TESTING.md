@@ -170,6 +170,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   les références, les versions inconnues et les erreurs de chargement.
   Les parcours Avalonia couvrent aussi les commandes de bibliothèque,
   l'annulation, le rétablissement, la vue et le recalcul depuis les OHLC configurés.
+- `PriceActionOccurrenceLimitTests` vérifie la limite d’occurrences affichées :
+  décompte par occurrence avec plusieurs rectangles et lignes, FIFO chronologique,
+  indépendance entre patterns, mode illimité, hausse/baisse de la limite sans
+  recalcul, replay avec retour arrière, recalcul sans doublon, détections
+  inchangées, persistance (anciens fichiers illimités, valeur nulle refusée),
+  rendu réel du graphique et champs du sélecteur.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionOccurrenceLimitTests`.
 - `PriceActionPatternBuilderTests` vérifie l’accès direct au canevas,
   une seule bougie `N` avec `X = 0` en mode Both, la géométrie OHLC
   sans axes ni grille, zoom et déplacements successifs stables sur la nouvelle surface,

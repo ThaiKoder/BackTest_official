@@ -80,8 +80,23 @@ internal sealed class RectangleLayer(PatternRectangle definition, RectangleMetri
             Math.Max(max, state.Times.End.Time ?? long.MaxValue));
     }
 
-    internal void Visible(long from, long to, Action<MarketRectangle> draw)
+    // Items are ordered by N: the first one shown for a display limit is found
+    // by bisection so hidden older occurrences cost nothing while drawing.
+    private int FirstIndexFrom(int rank)
     {
+        int low = 0, high = Items.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (Items[middle].N < rank) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    internal void Visible(long from, long to, Action<MarketRectangle> draw, int firstRank = 0)
+    {
+        int first = firstRank <= 0 ? 0 : FirstIndexFrom(firstRank);
         // A pending/open end may have acquired a finite limit, or the last
         // drawing in a block may have expired. Tighten only affected blocks.
         foreach (int blockIndex in _dirtyBlocks)
@@ -91,12 +106,12 @@ internal sealed class RectangleLayer(PatternRectangle definition, RectangleMetri
             for (int i = blockIndex * BlockSize; i < limit; i++) Include(i);
         }
         _dirtyBlocks.Clear();
-        for (int b = 0; b < _blocks.Count; b++)
+        for (int b = first / BlockSize; b < _blocks.Count; b++)
         {
             var block = _blocks[b];
             if (block.Min > to || block.Max < from) continue;
             int end = Math.Min(Items.Count, (b + 1) * BlockSize);
-            for (int i = b * BlockSize; i < end; i++)
+            for (int i = Math.Max(b * BlockSize, first); i < end; i++)
             {
                 var state = Items[i].State;
                 if (!state.Deleted && !state.Times.Start.Pending && !(state.Times.Start.Time > to) &&

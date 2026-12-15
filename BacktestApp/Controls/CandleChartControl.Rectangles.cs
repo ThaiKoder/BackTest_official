@@ -129,7 +129,11 @@ public sealed partial class CandleChartControl
         long from = FromX(plot.Left), to = FromX(plot.Right);
         foreach (var (id, runtime) in session.Patterns)
         {
-            if (PatternIndicators?.Instances.TryGetValue(id, out var instance) == true && !instance.Visible) continue;
+            PatternInstance? instance = null;
+            PatternIndicators?.Instances.TryGetValue(id, out instance);
+            if (instance is { Visible: false }) continue;
+            // The limit selects a tail of the detections; it never alters them.
+            int firstRank = runtime.Occurrences.FirstDisplayed(instance?.MaxOccurrences);
             foreach (var layer in runtime.Layers.Values)
             layer.Visible(from, to, item =>
             {
@@ -161,7 +165,7 @@ public sealed partial class CandleChartControl
                 double y2 = Math.Min(plot.Bottom + margin, bottom);
                 context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, y2 - y1));
                 runtime.Metrics.Drawn++;
-            });
+            }, firstRank);
         }
     }
 }

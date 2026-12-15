@@ -333,6 +333,19 @@ Les entrées invalides sont comptées et exclues. Le catalogue garde en mémoire
 la validité par identifiant et date de sauvegarde. La recherche travaille sur la
 liste déjà chargée et l’ajout relit le document sauvegardé.
 
+**Occurrences affichées.** Sous chaque pattern actif du sélecteur, **Occurrences
+affichées** propose **Illimité** (défaut, aussi pour les anciens fichiers) ou
+**Limité** avec un entier strictement positif saisi librement. Le réglage est
+propre à l’instance du graphique et enregistré dans `chart-N.json`
+(`maxOccurrences`). Une occurrence est une détection valide de N ; ses rectangles
+et lignes sont affichés ou masqués ensemble. Seules les N dernières détections de
+la série clôturée, donc de la position du replay, sont dessinées ; un
+rectangle ou une ligne retiré par une règle d’invalidation graphique ne libère pas
+sa place. La détection, les couches et les états de suivi restent intégralement
+conservés (backtest, statistiques) : augmenter la limite ou repasser en Illimité
+restaure aussitôt les anciennes occurrences sans recalcul. Les dessins manuels ne
+sont pas concernés.
+
 **Instances.** Chaque graphique conserve une instance par définition. La session
 partage les OHLC clôturés entre ses indicateurs. Les résultats entre graphiques
 restent indépendants car la source, la fenêtre chargée, l’unité et la limite du

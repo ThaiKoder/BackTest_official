@@ -79,6 +79,17 @@ internal sealed class PatternChartIndicators : IDisposable
         Save();
     }
 
+    // Display only: detections and their layers are untouched, so raising the
+    // limit or going back to unlimited restores older occurrences immediately.
+    internal void SetMaxOccurrences(Guid id, int? maximum)
+    {
+        PatternOccurrenceLog.Validate(maximum);
+        if (!_instances.TryGetValue(id, out var item) || item.MaxOccurrences == maximum) return;
+        _instances[id] = item with { MaxOccurrences = maximum };
+        _chart.InvalidateVisual();
+        Save();
+    }
+
     internal void Remove(Guid id)
     {
         if (!_instances.Remove(id)) return;
