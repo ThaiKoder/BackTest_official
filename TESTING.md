@@ -490,6 +490,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   attachés à la bougie de l'occurrence, l'instant de validation, les liaisons
   absentes, futures ou incohérentes, le recul du flux identique à un flux recalculé
   et le diagnostic des références (pattern, dessin, forme, ordre des étapes).
+  `StrategyRunnerTests` vérifie le moteur séquentiel : attente non enregistrée,
+  cascade au même instant, pattern horaire en fuseau New York explicite, événements
+  de pattern jamais rétroactifs mais valables à la clôture d'activation,
+  invalidation et réarmement d'un état, délais en bougies, durée et date, étape
+  persistante, priorité en cas de conflit, donnée indisponible et erreur sans
+  invalidation, mode ouverture, front d'un événement de condition, recul identique
+  à un recalcul puis reprise déterministe, et refus d'une stratégie diagnostiquée.
   `StrategyDocumentTests` vérifie une stratégie séquentielle valide, le diagnostic
   sans réparation après déplacement ou suppression d'étape, les patterns, dessins,
   modes et délais invalides, la duplication avec nouveaux identifiants, l'aller-retour
