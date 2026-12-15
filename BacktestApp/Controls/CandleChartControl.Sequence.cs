@@ -450,17 +450,25 @@ public sealed partial class CandleChartControl
             out date);
     }
 
-    private bool LoadAroundTimestamp(long targetTimestampNs)
+    private bool LoadAroundTimestamp(long targetTimestampNs, bool preferCurrentFile = false)
     {
         InitializeFilesAndCandlesMode();
         if (_uiFileIndex is null || _uiFileIndex.Count == 0)
             return false;
 
-        DateTimeOffset target = DateTimeOffset.FromUnixTimeSeconds(
-            targetTimestampNs / MarketDataFormat.NanosecondsPerSecond);
-        uint targetYmd = checked((uint)(
-            target.Year * 10_000 + target.Month * 100 + target.Day));
-        int fileIdx = FindUiFileIndex(targetYmd);
+        int fileIdx;
+        if (preferCurrentFile && CurrentFileCovers(targetTimestampNs))
+        {
+            fileIdx = _uiCurrentFileIdx;
+        }
+        else
+        {
+            DateTimeOffset target = DateTimeOffset.FromUnixTimeSeconds(
+                targetTimestampNs / MarketDataFormat.NanosecondsPerSecond);
+            uint targetYmd = checked((uint)(
+                target.Year * 10_000 + target.Month * 100 + target.Day));
+            fileIdx = FindUiFileIndex(targetYmd);
+        }
         if (fileIdx < 0)
             return false;
 
@@ -487,6 +495,14 @@ public sealed partial class CandleChartControl
         _currentIdx = fileIdx;
         return _ringCount > 0;
     }
+
+    // True when the contract file already open spans the instant: a strategy run was
+    // computed on that file, so navigation must stay on it even on a roll-over day.
+    private bool CurrentFileCovers(long timestampNs) =>
+        _uiCurrentFileIdx >= 0 &&
+        _uiCandleIndex is { Count: > 0 } index &&
+        timestampNs >= index.Read(0).Ts &&
+        timestampNs <= index.Read(index.Count - 1).Ts + ActiveCandleDurationNanoseconds;
 
     private bool JumpToFileIndex(int fileIdx, bool goToStart)
     {

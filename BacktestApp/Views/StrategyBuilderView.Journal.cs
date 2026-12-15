@@ -219,7 +219,7 @@ internal sealed partial class StrategyBuilderView
         {
             bool shown = NavigateToTime?.Invoke(attempt.StartedAtNanoseconds) == true;
             SetStatus(shown ? $"Tentative {attempt.Number} centrée sur le graphique."
-                : "Instant hors de la fenêtre chargée du graphique : déplacez le Replay vers cette date.");
+                : "Aucune bougie à cet instant sur le graphique (autre contrat, autre jeu de données ou après le curseur Replay).");
         }, "ShowAttemptOnChartButton"));
     }
 }

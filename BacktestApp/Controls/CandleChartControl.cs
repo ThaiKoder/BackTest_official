@@ -365,19 +365,55 @@ public sealed partial class CandleChartControl : Control, IDisposable
         checked(GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond);
 
     /// <summary>
-    /// Centres the view on an instant of the loaded window without moving the replay
-    /// cursor. Returns false when the instant is outside the loaded or visible bars.
+    /// Centres the view on an instant without moving the replay cursor. When the
+    /// instant is not in the loaded window, the bars around it are loaded from the
+    /// contract file (the open one first); the price axis is then fitted to the
+    /// visible bars. Returns false when no bar exists there or when the instant lies
+    /// after the replay cursor.
     /// </summary>
     internal bool CenterOnTimestamp(long timestampNs)
     {
-        int last = GetLastDisplayedCandleIndex();
-        if (_ringCount <= 0 || last < 0 || timestampNs < RingTsAtLogical(0) ||
-            timestampNs > RingTsAtLogical(last) + ActiveCandleDurationNanoseconds)
-            return false;
+        if (_ringCount <= 0) return false;
+        long? cutoff = _replayState.VisibleThroughTimestampNs;
+        if (cutoff is long through && timestampNs > through) return false;
+        if (!IsDisplayedInWindow(timestampNs))
+        {
+            if (!LoadAroundTimestamp(timestampNs, preferCurrentFile: true)) return false;
+            // The replay cursor is kept: refresh its partial bar and indicators on the new window.
+            if (cutoff is long kept) SetReplayCutoff(kept);
+            if (!IsDisplayedInWindow(timestampNs)) return false;
+        }
+
         _centerTimeSec = TsNsToEpochSeconds(timestampNs);
+        _xInited = true;
+        Rect plot = GetPlotRect(new Rect(0, 0, Bounds.Width, Bounds.Height));
+        if (plot.Width > 0 && plot.Height > 0)
+        {
+            AutoScaleYFromWindow(plot);
+            _yInited = true;
+        }
+        else
+        {
+            _yInited = false; // fitted at the next render
+        }
         InvalidateVisual();
         return true;
     }
+
+    private bool IsDisplayedInWindow(long timestampNs)
+    {
+        int last = GetLastDisplayedCandleIndex();
+        return _ringCount > 0 && last >= 0 && timestampNs >= RingTsAtLogical(0) &&
+            timestampNs <= RingTsAtLogical(last) + ActiveCandleDurationNanoseconds;
+    }
+
+    /// <summary>
+    /// True when the loaded window reaches the replay cursor (always true without replay).
+    /// False after navigating back in history: the window then ends before the cursor.
+    /// </summary>
+    internal bool IsReplayCursorLoaded =>
+        _replayState.VisibleThroughTimestampNs is not long cutoff ||
+        (_ringCount > 0 && RingTsAtLogical(_ringCount - 1) + ActiveCandleDurationNanoseconds - 1 >= cutoff);
 
     /// <summary>Close time of the last closed bar under the replay cursor, if any.</summary>
     internal long? ReplayCutoffNanoseconds => _replayState.VisibleThroughTimestampNs;

@@ -217,7 +217,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   échelle de prix et reset.
 - `CandleChartNavigationTests` : buffer circulaire, continuité multi-fichiers,
   absence de doublon, champs complets, reprise après `Jump`, frontières dans les
-  deux sens, conservation du centre/zoom et clic sans effet aux bornes. Le mode
+  deux sens, conservation du centre/zoom et clic sans effet aux bornes.
+  `CenterOnTimestamp` (« Voir sur le graphique ») charge l'historique hors de la
+  fenêtre sans déplacer le curseur Replay, recale l'échelle des prix, refuse un
+  instant postérieur au curseur, et le pas Replay suivant recharge la fenêtre
+  autour du curseur. Le mode
   `Rewind` contrôle aussi la ligne verticale seule, continue, bleue et accrochée
   à la même bougie que le libellé de date X. Un test objet vérifie que le passage
   de `Standard` à `Rewind` conserve position, visibilité et bougie survolée,

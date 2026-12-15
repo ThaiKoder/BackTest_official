@@ -284,7 +284,10 @@ namespace BacktestApp.Views
 
         private void SyncStrategy()
         {
-            _strategyBuilder.SyncReplay();
+            // After "Voir sur le graphique" the window may show older history: its last
+            // bar is not the replay cursor, and syncing would rewind the visual run.
+            if (_chart?.IsReplayCursorLoaded != false)
+                _strategyBuilder.SyncReplay();
             _chart?.InvalidateVisual();
         }
 

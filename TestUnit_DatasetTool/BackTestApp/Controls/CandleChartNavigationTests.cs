@@ -1652,6 +1652,84 @@ public sealed class CandleChartNavigationTests
         Assert.False(Directory.Exists(directory));
     }
 
+    [AvaloniaFact]
+    public void CenterOnTimestamp_Loads_History_Outside_The_Window_And_Keeps_The_Replay_Cursor()
+    {
+        using var data = CreateLongDataset(20_000, out var candles);
+        using var chart = CreateChart(data);
+        Assert.True(chart.JumpToTimestamp(candles[^1].Ts));
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        long cutoff = CandleEnd(candles[^1].Ts, 60);
+        chart.Test_SetReplayCutoff(cutoff);
+        var target = candles[100];
+        Assert.DoesNotContain(chart.Test_GetRingCandles(), item => item.Ts == target.Ts);
+        var window = new Window { Width = 900, Height = 500, Content = chart };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(chart.CenterOnTimestamp(target.Ts));
+
+            Assert.Contains(chart.Test_GetRingCandles(), item => item.Ts == target.Ts);
+            Assert.Equal(cutoff, chart.Test_ReplayCutoffTimestampNs);
+            Assert.False(chart.IsReplayCursorLoaded);
+            var view = chart.Test_GetViewState();
+            Assert.Equal(target.Ts / 1_000_000_000.0, view.CenterTimeSec, 6);
+            // The price axis follows the bars: the target close is on screen.
+            double halfRange = chart.Test_GetPlotRect().Height * view.PricePerPixel / 2;
+            double close = target.Close / (double)MarketDataFormat.FixedPointScale;
+            Assert.InRange(close, view.CenterPrice - halfRange, view.CenterPrice + halfRange);
+
+            // The next replay step reloads the window around the untouched cursor.
+            Assert.True(chart.StepReplay(-1));
+            Assert.True(chart.IsReplayCursorLoaded);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void CenterOnTimestamp_Refuses_An_Instant_After_The_Replay_Cursor()
+    {
+        using var data = CreateLongDataset(200, out var candles);
+        using var chart = CreateChart(data);
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(candles[50].Ts, 60));
+        var before = chart.Test_GetViewState();
+
+        Assert.False(chart.CenterOnTimestamp(candles[60].Ts));
+        Assert.Equal(before, chart.Test_GetViewState());
+        Assert.True(chart.CenterOnTimestamp(candles[40].Ts));
+    }
+
+    // One contract file of 1 minute bars whose price rises steadily (far apart regions differ in price).
+    private static TemporaryBinaryDataset CreateLongDataset(
+        int count, out TemporaryBinaryDataset.Candle[] candles)
+    {
+        var data = new TemporaryBinaryDataset();
+        long first = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds() *
+            MarketDataFormat.NanosecondsPerSecond;
+        const long scale = MarketDataFormat.FixedPointScale;
+        candles = Enumerable.Range(0, count)
+            .Select(index =>
+            {
+                long open = (10_000 + index) * scale;
+                return new TemporaryBinaryDataset.Candle(
+                    first + index * 60L * MarketDataFormat.NanosecondsPerSecond,
+                    open, open + scale / 2, open - scale / 2, open + scale / 4, 10, 1);
+            })
+            .ToArray();
+        DateTimeOffset last = DateTimeOffset.FromUnixTimeSeconds(
+            candles[^1].Ts / MarketDataFormat.NanosecondsPerSecond);
+        uint endYmd = checked((uint)(last.Year * 10_000 + last.Month * 100 + last.Day));
+        data.WriteCandles($"glbx-mdp3-20240101-{endYmd}.ohlcv-1m.bin", candles);
+        File.Move(data.WriteIndex((20240101, endYmd)), data.PathFor("_index.bin"));
+        return data;
+    }
+
     private static CandleChartControl CreateChart(TemporaryBinaryDataset data)
     {
         var chart = new CandleChartControl();

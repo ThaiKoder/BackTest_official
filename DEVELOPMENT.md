@@ -377,7 +377,11 @@ de conserver des différences révisables.
   du graphique ; Previous supprime ce qui suit le nouvel instant sans recalcul.
   Le journal liste les tentatives (500 au plus), leurs transitions et leur position,
   affiche statistiques, entonnoir et motifs d'échec, filtre l'affichage par résultat
-  et centre le graphique sur une tentative lorsqu'elle est dans la fenêtre chargée.
+  et centre le graphique sur une tentative (« Voir sur le graphique ») : hors de la
+  fenêtre chargée, les bougies autour de l'instant sont chargées depuis le fichier du
+  contrat ouvert, sans déplacer le curseur Replay, puis l'échelle des prix est
+  recalée. Tant que la fenêtre n'atteint pas le curseur, le moteur visuel n'est pas
+  resynchronisé ; le pas Replay suivant recharge la fenêtre autour du curseur.
   « Arrêter » enregistre les résultats de l'exécution ; ils sont rechargés avec la
   stratégie et signalés comme obsolètes si elle ou un pattern utilisé a changé.
   « Backtest rapide » exécute le même moteur, hors thread d'interface et sans rendu
