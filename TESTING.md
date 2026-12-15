@@ -490,6 +490,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   attachés à la bougie de l'occurrence, l'instant de validation, les liaisons
   absentes, futures ou incohérentes, le recul du flux identique à un flux recalculé
   et le diagnostic des références (pattern, dessin, forme, ordre des étapes).
+  `StrategyDocumentTests` vérifie une stratégie séquentielle valide, le diagnostic
+  sans réparation après déplacement ou suppression d'étape, les patterns, dessins,
+  modes et délais invalides, la duplication avec nouveaux identifiants, l'aller-retour
+  JSON complet et atomique du stockage, le refus des fichiers corrompus et la
+  conversion d'heures locales à fuseau explicite (heure inexistante ou ambiguë refusée).
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~BackTestApp.Strategy`.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et
@@ -497,20 +502,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Il vérifie aussi la colonne active de huit overlays, sa hauteur maximale, son
   scroll automatique, sa réduction, la réduction du panneau et le détachement
   dans une fenêtre système redimensionnable.
-- `StrategyBuilderTests` construit et évalue un arbre racine AND contenant un
-  groupe OR nommé et un BETWEEN inclusif. Il vérifie l'instantané immuable, le
-  rejet des groupes imbriqués de moins de deux éléments et les quatre frontières
-  de BETWEEN. Il couvre aussi les noms automatiques `Imbrication X`, l'édition
-  AND/OR de la racine et des groupes, le réordonnancement, le déplacement entre
-  groupes, le refus des cycles et le Reset. Le parcours headless ajoute un groupe,
-  deux comparaisons puis un BETWEEN par les sélecteurs imbriqués; il impose quatre
-  nœuds, deux niveaux visuels, la conversion fixed-point et la création de l'arbre
-  attendu. Un test de non-régression envoie un vrai geste pointeur
-  `MouseDown → MouseMove → MouseUp` sur une condition sans groupe et vérifie que
-  l'ordre du modèle est effectivement modifié. Un test d'intégration `MainWindow`
-  vérifie enfin que la stratégie est
-  évaluée par le vrai moteur sur la dernière bougie affichée et publiée dans le
-  panneau Debug.
+- `StrategyBuilderViewTests` pilote l'onglet Stratégie en headless par ses vrais
+  boutons : création, ajout de deux étapes avec comparaison, réordonnancement,
+  enregistrement, rechargement par une nouvelle vue, modification annulée,
+  duplication, suppression d'étape et suppression confirmée d'une stratégie ;
+  étape à pattern déclencheur issue de la bibliothèque, diagnostic après
+  suppression du pattern sans réécriture de la référence ; refus explicite d'une
+  comparaison mal typée.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

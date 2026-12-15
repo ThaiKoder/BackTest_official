@@ -430,13 +430,6 @@
                              StrokeThickness="1.5" />
             </Button>
           </StackPanel>
-          <TextBlock Text="RÉSULTAT STRATÉGIE" Classes="section-title"
-                     Margin="0,4,0,0" />
-          <TextBlock x:Name="DebugStrategyResultText"
-                     Text="Aucune stratégie active."
-                     TextWrapping="Wrap"
-                     FontSize="10"
-                     Foreground="{DynamicResource Color.Text.Secondary}" />
         </StackPanel>
       </Border>
 
@@ -806,9 +799,7 @@
           </StackPanel>
         </Grid>
           </TabItem>
-          <TabItem x:Name="StrategyBuilderTab" Header="Stratégie">
-            <views:StrategyBuilderControl x:Name="WorkspaceStrategyBuilder" />
-          </TabItem>
+          <TabItem x:Name="StrategyBuilderTab" Header="Stratégie" />
         </TabControl>
       </controls:DockableWorkspacePanel.PanelContent>
     </controls:DockableWorkspacePanel>

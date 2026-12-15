@@ -275,24 +275,6 @@ public sealed partial class CandleChartControl : Control, IDisposable
         return (Read(0), PatternPreviewEvaluator.EvaluateMarket(configuration, library, last + 1, Read));
     }
 
-    internal bool TryGetLastDisplayedStrategyContext(
-        out StrategyEvaluationContext context)
-    {
-        int index = GetLastDisplayedCandleIndex();
-        if (index < 0)
-        {
-            context = default;
-            return false;
-        }
-        context = new StrategyEvaluationContext(
-            GetO(index),
-            GetH(index),
-            GetL(index),
-            GetC(index),
-            GetV(index));
-        return true;
-    }
-
     // =========================
     // Indicators (black-box)
     // =========================

@@ -1,0 +1,172 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using BacktestApp.Controls;
+using BacktestApp.Strategy;
+using BacktestApp.Views;
+using MarketData.Core.PriceAction;
+using static BacktestApp.Controls.PatternTermKind;
+
+namespace DatasetToolTest.BackTestApp.Views;
+
+public sealed class StrategyBuilderViewTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "strategy-view-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+
+    private static T Find<T>(Control root, string name) where T : Control =>
+        root.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+
+    private static void Click(Control root, string name)
+    {
+        var button = Find<Button>(root, name);
+        Assert.True(button.IsEnabled, name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private (Window Window, StrategyBuilderView View) Open(PatternDefinitionStore? patterns = null)
+    {
+        var view = new StrategyBuilderView(new StrategyDefinitionStore(_root), patterns ?? new PatternDefinitionStore(_root));
+        var window = new Window { Content = view, Width = 1400, Height = 900 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, view);
+    }
+
+    private static void AddStepWithDefaultComparison(StrategyBuilderView view, string name)
+    {
+        Click(view, "AddStepButton");
+        Find<TextBox>(view, "StepNameInput").Text = name;
+        Click(view, "AddValidationComparisonButton");
+        Click(view, "ApplyComparisonButton");
+        Click(view, "ApplyStepButton");
+    }
+
+    [AvaloniaFact]
+    public void CreatesEditsReordersSavesReloadsDuplicatesAndDeletesStrategies()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Assert.Null(view.Current);
+            Click(view, "NewStrategyButton");
+            Find<TextBox>(view, "StrategyNameInput").Text = "Ouverture";
+            Assert.Contains(view.Diagnostics, d => d.Message.Contains("au moins une étape"));
+
+            AddStepWithDefaultComparison(view, "Bougie haussière");
+            AddStepWithDefaultComparison(view, "Confirmation");
+            var strategy = view.Current!;
+            Assert.Equal(["Bougie haussière", "Confirmation"], strategy.Steps.Select(s => s.Name));
+            Assert.Equal("(Close(entrée) > Open(entrée))", strategy.Steps[0].Validation.Describe(_ => "?"));
+            Assert.Empty(view.Diagnostics);
+            Assert.True(view.IsDirty);
+            Assert.NotNull(Find<Border>(view, "StepCard2"));
+
+            Click(view, "MoveUpStep2");
+            Assert.Equal(["Confirmation", "Bougie haussière"], view.Current!.Steps.Select(s => s.Name));
+            Click(view, "SaveStrategyButton");
+            Assert.False(view.IsDirty);
+            Assert.Equal("Stratégie enregistrée.", view.Status);
+        }
+        finally { window.Close(); }
+
+        // Loaded by a new view from the file.
+        (window, view) = Open();
+        try
+        {
+            var loaded = view.Current!;
+            Assert.Equal("Ouverture", loaded.Name);
+            Assert.Equal(["Confirmation", "Bougie haussière"], loaded.Steps.Select(s => s.Name));
+
+            Click(view, "EditStep1");
+            Find<TextBox>(view, "StepNameInput").Text = "Confirmation renommée";
+            Click(view, "ApplyStepButton");
+            Assert.Equal(loaded.Steps[0].Id, view.Current!.Steps[0].Id);
+            Click(view, "RevertStrategyButton");
+            Assert.Equal("Confirmation", view.Current!.Steps[0].Name);
+
+            Click(view, "DuplicateStrategyButton");
+            Assert.Equal("Ouverture (copie)", view.Current!.Name);
+            Assert.NotEqual(loaded.Id, view.Current.Id);
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(2, new StrategyDefinitionStore(_root).LoadAll().Count);
+
+            Click(view, "DeleteStep1");
+            Assert.Single(view.Current!.Steps);
+            Click(view, "RevertStrategyButton");
+            Click(view, "DeleteStrategyButton");
+            Assert.Equal(2, new StrategyDefinitionStore(_root).LoadAll().Count);
+            Click(view, "DeleteStrategyButton");
+            Assert.Equal("Ouverture", Assert.Single(new StrategyDefinitionStore(_root).LoadAll()).Name);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void PatternSteps_UseTheSavedLibrary_AndBrokenReferencesAreReported()
+    {
+        var patterns = new PatternDefinitionStore(_root);
+        var document = PatternDocument.New(new PatternPresetLibrary().Items.ToArray());
+        var n = document.Sequence.Candles.Single().Id;
+        var rule = PatternRule.Group([new(Guid.NewGuid(), new(n, new(Close), ">", new(PatternTermKind.Open)), [])]);
+        document = document with
+        {
+            Name = "Haussière", Conditions = rule, Sequence = PatternDocument.Link(document.Sequence, rule),
+            Rectangles = [new PatternRectangle(Guid.NewGuid(), RectangleAnchors.Left, 0, 1,
+                new(n, CandleCharacteristic.High), new(n, CandleCharacteristic.Low))]
+        };
+        document.Save(patterns);
+
+        var (window, view) = Open(patterns);
+        try
+        {
+            Click(view, "NewStrategyButton");
+            Click(view, "AddStepButton");
+            Find<ComboBox>(view, "StepPatternInput").SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyStepButton");
+            var step = Assert.Single(view.Current!.Steps);
+            Assert.Equal(document.Sequence.Id, step.PatternId);
+            Assert.Equal(StrategySignalKind.Event, step.Signal);
+            Assert.Empty(view.Diagnostics);
+
+            AddStepWithDefaultComparison(view, "Après");
+            Assert.True(patterns.Delete(document.Sequence.Id));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(view.Diagnostics, d => d.StepId == step.Id && d.Message.Contains("introuvable"));
+            Assert.Equal(document.Sequence.Id, view.Current!.Steps[0].PatternId);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void InvalidComparisons_AreRefusedWithAnExplicitMessage()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewStrategyButton");
+            Click(view, "AddStepButton");
+            Click(view, "AddValidationComparisonButton");
+            // Left: a price; right: switch to a time of day without zone → refused.
+            var kinds = view.GetLogicalDescendants().OfType<ComboBox>()
+                .Where(c => c.ItemsSource is System.Collections.IEnumerable items &&
+                    items.Cast<object>().Any(i => i.ToString() == "Heure fixe")).ToArray();
+            kinds[^1].SelectedItem = kinds[^1].ItemsSource!.Cast<object>().First(i => i.ToString() == "Heure fixe");
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyComparisonButton");
+            Assert.False(string.IsNullOrEmpty(Find<TextBlock>(view, "ComparisonError").Text));
+            Click(view, "CancelComparisonButton");
+            Click(view, "CancelStepButton");
+            Assert.Empty(view.Current!.Steps);
+        }
+        finally { window.Close(); }
+    }
+}

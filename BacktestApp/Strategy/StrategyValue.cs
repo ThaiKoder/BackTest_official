@@ -116,6 +116,23 @@ internal static class StrategyTime
         return (TimeZoneInfo.ConvertTimeFromUtc(utc, Resolve(zone)), utcNanoseconds % 100);
     }
 
+    /// <summary>
+    /// UTC instant of a wall-clock time typed in the named zone. A time skipped or
+    /// repeated by a daylight-saving change is refused instead of being guessed.
+    /// </summary>
+    internal static long FromLocal(DateTime wallClock, string zone)
+    {
+        var info = Resolve(zone);
+        var local = DateTime.SpecifyKind(wallClock, DateTimeKind.Unspecified);
+        if (info.IsInvalidTime(local))
+            throw new InvalidOperationException($"Heure inexistante en {zone} (passage à l'heure d'été).");
+        if (info.IsAmbiguousTime(local))
+            throw new InvalidOperationException($"Heure ambiguë en {zone} (retour à l'heure d'hiver) : saisissez-la en UTC.");
+        var utc = TimeZoneInfo.ConvertTimeToUtc(local, info);
+        if (utc < DateTime.UnixEpoch) throw new InvalidOperationException("Horodatage antérieur à 1970.");
+        return FromUtc(new DateTimeOffset(utc, TimeSpan.Zero));
+    }
+
     internal static long FromUtc(DateTimeOffset value) =>
         checked((value.UtcTicks - DateTime.UnixEpoch.Ticks) * 100L);
 

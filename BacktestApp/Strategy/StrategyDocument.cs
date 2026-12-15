@@ -1,0 +1,209 @@
+using BacktestApp.Controls;
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+
+namespace BacktestApp.Strategy;
+
+/// <summary>How long an active step may wait before the attempt expires (measured in simulated time).</summary>
+internal enum StrategyTimeoutKind
+{
+    Unlimited,
+    /// <summary>A number of closed bars after the activation of the step.</summary>
+    Bars,
+    /// <summary>A duration of simulated time after the activation of the step.</summary>
+    Duration,
+    /// <summary>A fixed UTC instant.</summary>
+    Until
+}
+
+/// <summary>Maximum wait of a step. <see cref="Value"/> is a bar count, a duration in ns or a UTC instant in ns.</summary>
+internal sealed record StrategyTimeout(StrategyTimeoutKind Kind = StrategyTimeoutKind.Unlimited, long Value = 0)
+{
+    internal static readonly StrategyTimeout Unlimited = new();
+
+    internal string? Problem() => Kind switch
+    {
+        StrategyTimeoutKind.Unlimited => null,
+        StrategyTimeoutKind.Bars or StrategyTimeoutKind.Duration when Value <= 0 => "Le délai doit être strictement positif.",
+        StrategyTimeoutKind.Until when Value < 0 => "Date limite antérieure à 1970.",
+        StrategyTimeoutKind.Bars or StrategyTimeoutKind.Duration or StrategyTimeoutKind.Until => null,
+        _ => "Type de délai inconnu."
+    };
+
+    internal string Describe() => Kind switch
+    {
+        StrategyTimeoutKind.Bars => $"{Value} bougie(s)",
+        StrategyTimeoutKind.Duration => StrategyTime.FormatDuration(Value),
+        StrategyTimeoutKind.Until => $"jusqu'au {StrategyTime.FormatUtc(Value)}",
+        _ => "illimité"
+    };
+}
+
+/// <summary>Which outcome wins when the validation and the invalidation of a step are true at the same instant.</summary>
+internal enum StrategyConflictPolicy
+{
+    /// <summary>V1 default: the attempt is invalidated.</summary>
+    InvalidationFirst,
+    ValidationFirst
+}
+
+/// <summary>
+/// One step of the ordered sequence. A step that names a pattern is validated by a
+/// detection of that pattern (an event confirmed at the close) for which
+/// <see cref="Validation"/> also holds, and retains the occurrence for the following
+/// steps. A step without pattern is validated by <see cref="Validation"/> alone, read
+/// as an event (it becomes true) or as a state (it is true). <see cref="Invalidation"/>
+/// ends the attempt; an empty condition never does. A persistent step requires its
+/// validation to stay true until the position is executed.
+/// </summary>
+internal sealed record StrategyStep(
+    Guid Id,
+    string Name,
+    string Description,
+    Guid? PatternId,
+    StrategyEvaluationMode Mode,
+    StrategySignalKind Signal,
+    StrategyCondition Validation,
+    StrategyCondition Invalidation,
+    StrategyTimeout Timeout,
+    bool Persistent = false,
+    StrategyConflictPolicy Conflict = StrategyConflictPolicy.InvalidationFirst)
+{
+    internal static StrategyStep New(string name) => new(Guid.NewGuid(), name, "", null,
+        StrategyEvaluationMode.OnBarClose, StrategySignalKind.State, StrategyCondition.None(),
+        StrategyCondition.None(), StrategyTimeout.Unlimited);
+
+    internal StrategyStepInfo Info => new(Id, Name, PatternId);
+}
+
+/// <summary>A problem that prevents a strategy from being executed, attached to a step when it concerns one.</summary>
+internal sealed record StrategyDiagnostic(Guid? StepId, string Message);
+
+/// <summary>
+/// A named strategy: an ordered list of steps, each referring only to saved patterns
+/// and to the steps placed before it. Every edit returns a new document; identifiers
+/// stay stable so that references and journals survive renames and moves.
+/// </summary>
+internal sealed record StrategyDocument(Guid Id, string Name, string Description, ImmutableArray<StrategyStep> Steps)
+{
+    internal static StrategyDocument New(string name) => new(Guid.NewGuid(), name, "", []);
+
+    internal int IndexOf(Guid stepId)
+    {
+        for (int i = 0; i < Steps.Length; i++)
+            if (Steps[i].Id == stepId) return i;
+        return -1;
+    }
+
+    internal StrategyDocument AddStep(StrategyStep step) => this with { Steps = Steps.Add(step) };
+
+    internal StrategyDocument ReplaceStep(StrategyStep step)
+    {
+        int index = IndexOf(step.Id);
+        if (index < 0) throw new InvalidOperationException("Étape introuvable.");
+        return this with { Steps = Steps.SetItem(index, step) };
+    }
+
+    /// <summary>Removes a step. References to it are kept and reported by <see cref="Diagnose"/>, never rewritten.</summary>
+    internal StrategyDocument RemoveStep(Guid stepId) => this with { Steps = Steps.RemoveAll(step => step.Id == stepId) };
+
+    internal StrategyDocument MoveStep(Guid stepId, int newIndex)
+    {
+        int index = IndexOf(stepId);
+        if (index < 0) throw new InvalidOperationException("Étape introuvable.");
+        newIndex = Math.Clamp(newIndex, 0, Steps.Length - 1);
+        var step = Steps[index];
+        return this with { Steps = Steps.RemoveAt(index).Insert(newIndex, step) };
+    }
+
+    /// <summary>Steps whose conditions refer to <paramref name="stepId"/>.</summary>
+    internal IEnumerable<StrategyStep> StepsReferring(Guid stepId) => Steps.Where(step =>
+        Terms(step).Any(term => term.Occurrence is { Selector: StrategyOccurrenceSelector.Step } reference &&
+            reference.StepId == stepId));
+
+    /// <summary>Patterns used by the strategy, as triggers or as references.</summary>
+    internal IEnumerable<Guid> PatternIds() => Steps.Select(step => step.PatternId).OfType<Guid>()
+        .Concat(Steps.SelectMany(Terms).Select(term => term.Occurrence?.PatternId).OfType<Guid>())
+        .Where(id => id != Guid.Empty).Distinct();
+
+    private static IEnumerable<StrategyTerm> Terms(StrategyStep step) =>
+        step.Validation.Comparisons().Concat(step.Invalidation.Comparisons())
+            .SelectMany(comparison => comparison.Left.Nodes().Concat(comparison.Right.Nodes()));
+
+    /// <summary>
+    /// Independent copy with new identifiers for the strategy and its steps; references
+    /// between steps follow the new identifiers.
+    /// </summary>
+    internal StrategyDocument Duplicate(string name)
+    {
+        var ids = Steps.ToDictionary(step => step.Id, _ => Guid.NewGuid());
+        StrategyTerm Remap(StrategyTerm term) => term.MapReferences(reference =>
+            reference.Selector == StrategyOccurrenceSelector.Step && ids.TryGetValue(reference.StepId, out var id)
+                ? reference with { StepId = id } : reference);
+        return this with
+        {
+            Id = Guid.NewGuid(), Name = name,
+            Steps = Steps.Select(step => step with
+            {
+                Id = ids[step.Id], Validation = step.Validation.Map(Remap), Invalidation = step.Invalidation.Map(Remap)
+            }).ToImmutableArray()
+        };
+    }
+
+    /// <summary>
+    /// Every problem that prevents execution: missing names, missing or invalid
+    /// patterns, drawings and steps, type errors, data unavailable in the chosen mode,
+    /// references to a later or deleted step and invalid delays. Nothing is repaired.
+    /// </summary>
+    internal IReadOnlyList<StrategyDiagnostic> Diagnose(IReadOnlyDictionary<Guid, PatternDocument> patterns,
+        PatternPresetLibrary presets)
+    {
+        var problems = new List<StrategyDiagnostic>();
+        if (string.IsNullOrWhiteSpace(Name)) problems.Add(new(null, "Nommez la stratégie."));
+        if (Steps.IsEmpty) problems.Add(new(null, "Ajoutez au moins une étape."));
+        if (Steps.Select(step => step.Id).Distinct().Count() != Steps.Length)
+            problems.Add(new(null, "Identifiants d'étapes dupliqués."));
+        var earlier = new List<StrategyStepInfo>();
+        foreach (var step in Steps)
+        {
+            void Report(string message) => problems.Add(new(step.Id, message));
+            if (string.IsNullOrWhiteSpace(step.Name)) Report("Nommez l'étape.");
+            if (!Enum.IsDefined(step.Mode) || !Enum.IsDefined(step.Signal) || !Enum.IsDefined(step.Conflict))
+                Report("Paramètre d'étape inconnu.");
+            if (step.PatternId is Guid patternId)
+            {
+                if (!patterns.ContainsKey(patternId))
+                    Report("Pattern déclencheur introuvable : il a été supprimé ou n'est plus valide.");
+                if (step.Mode != StrategyEvaluationMode.OnBarClose)
+                    Report("Un pattern est confirmé à la clôture : choisissez le mode « clôture ».");
+                if (step.Signal != StrategySignalKind.Event)
+                    Report("Une détection de pattern est un événement.");
+            }
+            else if (step.Validation.IsEmpty)
+                Report("Ajoutez une condition de validation ou un pattern déclencheur.");
+            if (step.Persistent && step.Validation.IsEmpty)
+                Report("Une étape persistante doit avoir une condition de validation à maintenir.");
+            if (step.Timeout.Problem() is string timeout) Report(timeout);
+            var scope = new StrategyReferenceScope(patterns, earlier.ToArray());
+            Check(step.Validation, "Validation");
+            Check(step.Invalidation, "Invalidation");
+            earlier.Add(step.Info);
+
+            void Check(StrategyCondition condition, string part)
+            {
+                foreach (var node in condition.Nodes())
+                {
+                    if (node.Comparison is not { } comparison) continue;
+                    try { StrategyExpressionEvaluator.Check(comparison, presets, step.Mode, scope); }
+                    catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException)
+                    {
+                        Report($"{part} · {error.Message}");
+                    }
+                }
+            }
+        }
+        return problems;
+    }
+}

@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions, temps, modes d'évaluation, objets et références (phases 2 à 6)
+### Strategy Builder — expressions, temps, modes d'évaluation, objets, références et interface (phases 2 à 7)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -235,6 +235,12 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   un pattern supprimé, un dessin absent, un champ de ligne appliqué à un rectangle
   et une référence à une étape supprimée, placée après ou qui ne retient pas ce
   pattern ; rien n'est remplacé silencieusement ;
+- interface (phase 7) : l'onglet « Stratégie » du panneau inférieur héberge
+  `StrategyBuilderView` (l'ancien éditeur OHLCV et son résultat Debug sont supprimés,
+  l'onglet « Résumé » est conservé). Une stratégie est une suite ordonnée d'étapes ;
+  une étape à pattern déclencheur est un événement confirmé à la clôture. Les
+  stratégies sont stockées dans `StrategyBuilder/Strategies/strategies.json` (dossier
+  de données local), séparément de la bibliothèque de patterns ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -256,6 +262,11 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyObjectSnapshot`, `StrategyOccurrence`, `IStrategyOccurrenceSource` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver une détection (clé, rang dans la série de la stratégie, disponibilité) et l'état copié de chacun de ses dessins ; fournir l'occurrence la plus récente disponible et l'état actuel d'un dessin. |
 | `StrategyLineExtension`, `StrategyLineGeometry` | `BacktestApp/Strategy/StrategyObjects.cs` | Prix d'une ligne à un instant `P1 + (P2 − P1) × (t − T1) / (T2 − T1)` en coordonnées métier, pente, extrêmes ; prolongement uniquement s'il est explicite ; aucune valeur pour une ligne verticale. Géométrie générale prête pour les lignes inclinées futures. |
 | `StrategyStepBinding`, `StrategyStepInfo`, `StrategyReferenceScope` | `BacktestApp/Strategy/StrategyObjects.cs` | Conserver ce qu'une étape validée laisse aux suivantes (instant, occurrence capturée) et décrire les patterns et étapes antérieures qu'une condition peut référencer, pour diagnostiquer toute référence manquante ou hors ordre. |
+| `StrategyTimeoutKind`, `StrategyTimeout`, `StrategyConflictPolicy` | `BacktestApp/Strategy/StrategyDocument.cs` | Durée maximale d'attente d'une étape en temps simulé (bougies, durée, date limite UTC, illimitée) et priorité explicite entre validation et invalidation simultanées (invalidation par défaut). |
+| `StrategyStep`, `StrategyDocument`, `StrategyDiagnostic` | `BacktestApp/Strategy/StrategyDocument.cs` | Stratégie nommée composée d'étapes ordonnées à identifiants stables (pattern déclencheur, signal, mode, validation, invalidation, délai, persistance) ; édition immuable, duplication avec nouveaux identifiants et diagnostic de toutes les références invalides sans réparation silencieuse. |
+| `StrategyDefinitionStore` | `BacktestApp/Strategy/StrategyDefinitionStore.cs` | Enregistrer les stratégies dans leur propre fichier JSON versionné, écrit atomiquement, sans copier ni modifier les patterns référencés. |
+| `StrategyEditorScope`, `StrategyTermEditor` | `BacktestApp/Views/StrategyTermEditor.cs` | Éditer récursivement une expression de stratégie ; les prix sont édités par `PatternTermEditor` inchangé, l'éditeur ajoute temps à fuseau explicite, instrument, occurrences, dessins et étapes. |
+| `StrategyBuilderView` | `BacktestApp/Views/StrategyBuilderView.cs` | Onglet « Stratégie » : créer, nommer, dupliquer, supprimer, enregistrer, charger, ajouter, modifier, supprimer et réordonner des étapes, arbres AND/OR/NOT, diagnostics visibles. Remplace l'ancien éditeur OHLCV (supprimé). |
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 
@@ -293,17 +304,6 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `SimulatedOrder` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Représenter immuablement un ordre simulé avec identité, type, direction, état, prix et résultat latent fixed-point. | Préserve les invariants : Market actif et fixe, Limit déplaçable uniquement tant qu'il est en attente. |
 | `CompletedSimulatedOrder` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver le type, l'entrée, la sortie, le résultat réalisé et la cause de fin d'un ordre actif. | Enregistre SL, TP, état invalide ou clôture manuelle après le retrait de l'overlay. |
 | `SimulatedOrderStatistics` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Exposer un instantané immuable des nombres et pourcentages SL, TP et invalides ainsi que de la valeur nette SL/TP fixed-point. | Permet à l'interface de présenter le bilan sans reparcourir l'historique des ordres à chaque pas de replay. |
-| `StrategyConditionField` | `BacktestApp/Controls/StrategyBuilder.cs` | Identifier les champs OHLCV utilisables par une expression. | Évite d'interpréter des libellés UI dans le moteur logique. |
-| `StrategyComparisonOperator` | `BacktestApp/Controls/StrategyBuilder.cs` | Encoder `<`, `>`, `<=`, `>=` et `=` indépendamment de leur affichage. | Fournit des comparaisons compactes et directement évaluables. |
-| `StrategyLogicalOperator` | `BacktestApp/Controls/StrategyBuilder.cs` | Distinguer les groupes logiques AND et OR. | Représente explicitement les parenthèses logiques imbriquées. |
-| `StrategyEvaluationContext` | `BacktestApp/Controls/StrategyBuilder.cs` | Fournir les valeurs OHLCV entières évaluées par un arbre de stratégie. | Conserve prix fixed-point et volume brut sans conversion pendant l'évaluation. |
-| `StrategyExpression` | `BacktestApp/Controls/StrategyBuilder.cs` | Définir le contrat immuable commun des nœuds de l'arbre logique. | Permet de composer récursivement feuilles et groupes sans branches UI. |
-| `StrategyComparisonExpression` | `BacktestApp/Controls/StrategyBuilder.cs` | Comparer un champ OHLCV à un seuil. | Porte une condition simple pouvant rester seule ou appartenir à tout groupe. |
-| `StrategyBetweenExpression` | `BacktestApp/Controls/StrategyBuilder.cs` | Vérifier qu'un champ appartient à un intervalle inclusif validé. | Modélise BETWEEN comme une feuille atomique avec deux bornes ordonnées. |
-| `StrategyGroupExpression` | `BacktestApp/Controls/StrategyBuilder.cs` | Regrouper et nommer récursivement des expressions avec AND ou OR. | Chaque groupe équivaut à une paire de parenthèses et peut contenir d'autres groupes. |
-| `StrategyDefinition` | `BacktestApp/Controls/StrategyBuilder.cs` | Représenter une stratégie nommée et la racine immuable de son expression. | La définition validée reste indépendante des modifications ultérieures de l'éditeur. |
-| `StrategyBuilder` | `BacktestApp/Controls/StrategyBuilder.cs` | Ajouter, éditer, déplacer, retirer, réinitialiser et valider des expressions dans n'importe quel groupe. | Reconstruit immuablement les branches modifiées, refuse les cycles et protège les instantanés créés. |
-| `StrategyTreeControl` | `BacktestApp/Controls/StrategyTreeControl.axaml.cs` | Rendre et réordonner l'arbre sous forme de groupes repliables, indentés, nommables et configurables AND/OR. | Isole la représentation récursive, la sélection et les intentions de glisser-déposer du moteur logique. |
 | `SimulatedOrderAxisKind` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Distinguer les axes enfants Stop Loss jaune et Take Profit vert. | Fournit une identité stable pour valider, déplacer ou supprimer chaque limite sans duplication. |
 | `SimulatedOrderAxis` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Conserver immuablement l'ordre parent, le rôle SL/TP et le prix fixed-point d'un axe auxiliaire. | Rend explicite la propriété des limites et permet leur suppression en cascade avec l'ordre bleu. |
 | `SimulatedOrderOverlay` | `BacktestApp/Controls/SimulatedOrderOverlay.cs` | Gérer, évaluer, rendre, déplacer et fermer les ordres et leurs limites à partir des prix OHLC déjà chargés. | Isole le cycle de vie des ordres sans recalculer les données de marché ni conserver des zones de clic obsolètes. |
@@ -315,7 +315,6 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `CvdChartControl` | `BacktestApp/Controls/CvdChartControl.cs` | Dessiner les bougies CVD, ses axes et son état de chargement, avec un Y autonome et le viewport X partagé. | Remplace le placeholder par un graphique performant qui ne parcourt que les bougies temporellement visibles. |
 | `CvdDatasetLoader` | `BacktestApp/Controls/CvdDatasetLoader.cs` | Lire séquentiellement les binaires MBO ou MBP-10 et produire la série CVD d'un unique instrument. | Raccorde le moteur CVD existant à l'interface sans JSON, sans mélange de schémas ni d'échéances. |
 | `CvdCandleAggregator` | `BacktestApp/Controls/CvdCandleAggregator.cs` | Agréger la série CVD de base à 1 seconde vers la timeframe d'affichage sans recalculer le cumul. | Évite toute relecture des volumineux binaires MBO/MBP-10 lors d'un changement de timeframe et permet d'annuler une projection obsolète. |
-| `StrategyBuilderControl` | `BacktestApp/Views/StrategyBuilderControl.axaml.cs` | Présenter l'édition d'un nom et d'une liste dynamique de conditions OHLCV. | Le composant graphique orchestre `StrategyBuilder` sans porter les futures règles d'exécution. |
 | `CvdSourceSchema` | `DatasetTool/CvdModels.cs` | Distinguer une source MBO d'une source MBP-10. | Interdit de cumuler deux schémas couvrant les mêmes transactions. |
 | `CvdResetMode` | `DatasetTool/CvdModels.cs` | Décrire les resets aucun, journalier, hebdomadaire, RTH, ETH ou personnalisé. | Rend la frontière de cumul explicite et testable. |
 | `CvdDisplayMode` | `DatasetTool/CvdModels.cs` | Choisir courbe de clôtures ou bougies OHLC. | Sépare la donnée CVD de son rendu. |
@@ -356,7 +355,6 @@ détachable inférieur est organisé en onglets, avec `Résumé` comme première
 | `OrderTicketControl` | Contrôle Avalonia dessiné et déplaçable qui présente, édite et valide un ticket Buy/Sell unique au-dessus du graphique. |
 | `DockableBottomPanelController` | Contrôleur du panneau inférieur pleine largeur, redimensionnable lorsqu'il est ancré et déplaçable lorsqu'il est détaché. |
 | `DockableWorkspacePanel` | Coque graphique réutilisée par les panneaux `WORKSPACE` et `INDICATORS`. |
-| `StrategyBuilderControl` | Éditeur graphique de stratégie qui produit une `StrategyDefinition` validée; `MainWindow` l'évalue sur la dernière bougie affichée et publie le résultat dans Debug. |
 | `IGraphIndicator` | Contrat commun d'alimentation, de remise à zéro et de rendu des indicateurs. |
 | `SessionHighLowIndicator` | Calcul et rendu des zones haut/bas de session. |
 | `SilverBulletIfvgTargetIndicator` | Calcul et rendu du scénario Silver Bullet, des IFVG, cibles et stops. |

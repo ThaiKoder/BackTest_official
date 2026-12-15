@@ -104,6 +104,14 @@ internal sealed record StrategyTerm(
     internal static StrategyTerm OccurrenceField(StrategyOccurrenceReference occurrence, StrategyObjectField field) =>
         new(StrategyTermKind.ObjectField, Occurrence: occurrence, Field: field);
 
+    /// <summary>Copy in which every occurrence reference of the tree is rewritten by <paramref name="map"/>.</summary>
+    internal StrategyTerm MapReferences(Func<StrategyOccurrenceReference, StrategyOccurrenceReference> map) => this with
+    {
+        Left = Left?.MapReferences(map),
+        Right = Right?.MapReferences(map),
+        Occurrence = Occurrence is { } reference ? map(reference) : null
+    };
+
     internal IEnumerable<StrategyTerm> Nodes()
     {
         yield return this;
@@ -191,6 +199,30 @@ internal sealed record StrategyCondition(Guid Id, StrategyComparison? Comparison
         new(Guid.NewGuid(), null, [.. children], UseOr: true);
 
     internal StrategyCondition Not() => this with { Negated = !Negated };
+
+    /// <summary>Empty AND group: no condition (always true).</summary>
+    internal static StrategyCondition None() => All();
+
+    internal bool IsEmpty => Comparison == null && Children.All(child => child.IsEmpty);
+
+    internal IEnumerable<StrategyCondition> Nodes() => Children.SelectMany(child => child.Nodes()).Prepend(this);
+
+    /// <summary>Copy in which the node having <paramref name="node"/>'s identifier is replaced.</summary>
+    internal StrategyCondition Replace(StrategyCondition node) => Id == node.Id ? node
+        : this with { Children = Children.Select(child => child.Replace(node)).ToImmutableArray() };
+
+    /// <summary>Copy without the node <paramref name="id"/> (the root itself is never removed).</summary>
+    internal StrategyCondition Remove(Guid id) => this with
+    {
+        Children = Children.Where(child => child.Id != id).Select(child => child.Remove(id)).ToImmutableArray()
+    };
+
+    /// <summary>Copy whose comparison terms are rewritten by <paramref name="map"/>.</summary>
+    internal StrategyCondition Map(Func<StrategyTerm, StrategyTerm> map) => this with
+    {
+        Comparison = Comparison is { } c ? c with { Left = map(c.Left), Right = map(c.Right) } : null,
+        Children = Children.Select(child => child.Map(map)).ToImmutableArray()
+    };
 
     internal IEnumerable<StrategyComparison> Comparisons() => Comparison != null
         ? [Comparison] : Children.SelectMany(child => child.Comparisons());

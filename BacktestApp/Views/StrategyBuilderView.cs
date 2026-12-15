@@ -1,0 +1,709 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
+using BacktestApp.Controls;
+using BacktestApp.Strategy;
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+
+namespace BacktestApp.Views;
+
+/// <summary>
+/// Strategy Builder tab: create, name, edit, duplicate, delete, save and load
+/// strategies, and add, edit, delete and reorder their steps. Conditions are
+/// AND/OR/NOT trees of typed comparisons whose price expressions are edited by
+/// Price Action Studio's own <see cref="PatternTermEditor"/>. Patterns are read from
+/// the saved library and never modified. Problems are listed, never repaired
+/// silently. The execution engine is not part of this view.
+/// </summary>
+internal sealed class StrategyBuilderView : UserControl
+{
+    private readonly StrategyDefinitionStore _store;
+    private readonly PatternDefinitionStore _patternStore;
+    private readonly PatternPresetLibrary _presets = new();
+    private Dictionary<Guid, PatternDocument> _patterns = [];
+    private int _invalidPatterns;
+    private IReadOnlyList<StrategyDocument> _saved = [];
+    private StrategyDocument? _current;
+    private bool _dirty;
+    private bool _deletePending;
+    private bool _syncing;
+
+    // Step being edited: working copy, and whether it is not in the strategy yet.
+    private StrategyStep? _step;
+    private bool _stepIsNew;
+
+    private readonly ListBox _list = new() { Name = "StrategyList", MinHeight = 120 };
+    private readonly TextBox _name = new() { Name = "StrategyNameInput", Watermark = "Nom de la stratégie", MinWidth = 220 };
+    private readonly TextBox _description = new() { Name = "StrategyDescriptionInput", Watermark = "Description (facultative)", MinWidth = 260 };
+    private readonly StackPanel _body = new() { Name = "StrategyBody", Spacing = 8, Margin = new Thickness(0, 0, 12, 12) };
+    private readonly TextBlock _status = new() { Name = "StrategyStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+    private readonly Button _save, _revert, _duplicate, _delete;
+
+    private sealed record Entry(Guid Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    internal StrategyBuilderView(StrategyDefinitionStore store, PatternDefinitionStore patterns)
+    {
+        _store = store;
+        _patternStore = patterns;
+        Name = "WorkspaceStrategyBuilder";
+        _save = ButtonFor("Enregistrer", Save, "SaveStrategyButton");
+        _revert = ButtonFor("Annuler les modifications", Revert, "RevertStrategyButton");
+        _duplicate = ButtonFor("Dupliquer", Duplicate, "DuplicateStrategyButton");
+        _delete = ButtonFor("Supprimer", Delete, "DeleteStrategyButton");
+
+        var left = new DockPanel { Width = 250, Margin = new Thickness(0, 0, 12, 0) };
+        var leftTop = new StackPanel { Spacing = 6, Children = { SectionTitle("STRATÉGIES"),
+            new WrapPanel { Children = { ButtonFor("Nouvelle", NewStrategy, "NewStrategyButton"), _duplicate, _delete } } } };
+        DockPanel.SetDock(leftTop, Avalonia.Controls.Dock.Top);
+        left.Children.Add(leftTop);
+        left.Children.Add(_list);
+
+        var header = new StackPanel
+        {
+            Spacing = 6, Margin = new Thickness(0, 0, 0, 8),
+            Children =
+            {
+                new WrapPanel { Children = { _name, _description, _save, _revert } },
+                _status
+            }
+        };
+        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
+        var right = new DockPanel
+        {
+            Children = { header, new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto } }
+        };
+        DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
+        Content = new DockPanel { Margin = new Thickness(10), Children = { left, right } };
+
+        _list.SelectionChanged += (_, _) => ListSelectionChanged();
+        _name.TextChanged += (_, _) => EditHeader(s => s with { Name = _name.Text ?? "" });
+        _description.TextChanged += (_, _) => EditHeader(s => s with { Description = _description.Text ?? "" });
+        AttachedToVisualTree += (_, _) => _patternStore.CatalogChanged += PatternsChanged;
+        DetachedFromVisualTree += (_, _) => _patternStore.CatalogChanged -= PatternsChanged;
+
+        LoadPatterns();
+        Reload(null);
+    }
+
+    // ───────────── test and integration surface ─────────────
+
+    internal StrategyDocument? Current => _current;
+    internal bool IsDirty => _dirty;
+    internal string Status => _status.Text ?? "";
+    internal IReadOnlyList<StrategyDiagnostic> Diagnostics =>
+        _current?.Diagnose(_patterns, _presets) ?? [];
+
+    // ───────────── helpers ─────────────
+
+    private static Button ButtonFor(string label, Action click, string? name = null)
+    {
+        var button = new Button { Content = label, Margin = new Thickness(3), Name = name };
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private static TextBlock SectionTitle(string text)
+    {
+        var block = new TextBlock { Text = text };
+        block.Classes.Add("section-title");
+        return block;
+    }
+
+    private static TextBlock Muted(string text)
+    {
+        var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+        block[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("Color.Text.Secondary");
+        return block;
+    }
+
+    private static TextBlock Problem(string text) =>
+        new() { Text = "⚠ " + text, Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+
+    private Border Card(Control content, string? name = null)
+    {
+        var border = new Border
+        {
+            Name = name, Child = content, Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1)
+        };
+        border[!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+        return border;
+    }
+
+    private void SetStatus(string text) => _status.Text = text;
+
+    private StrategyEditorScope ScopeFor(StrategyStep step)
+    {
+        var steps = _current?.Steps ?? [];
+        int index = steps.Select(s => s.Id).ToList().IndexOf(step.Id);
+        var earlier = (index < 0 ? steps : steps.Take(index)).Select(s => s.Info).ToArray();
+        return new(_presets, _patterns, earlier);
+    }
+
+    private string Describe(StrategyCondition condition, StrategyStep step)
+    {
+        var scope = ScopeFor(step);
+        return condition.IsEmpty ? "aucune" : condition.Describe(scope.Name);
+    }
+
+    // ───────────── patterns ─────────────
+
+    private void PatternsChanged()
+    {
+        LoadPatterns();
+        if (_step == null) ShowFlow();
+    }
+
+    private void LoadPatterns()
+    {
+        var patterns = new Dictionary<Guid, PatternDocument>();
+        _invalidPatterns = 0;
+        try
+        {
+            foreach (var entry in _patternStore.LoadAll())
+            {
+                try { patterns[entry.Id] = PatternDocument.Load(entry); }
+                catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error)) { _invalidPatterns++; }
+            }
+        }
+        catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error))
+        {
+            SetStatus($"Bibliothèque de patterns illisible : {error.Message}");
+        }
+        _patterns = patterns;
+    }
+
+    // ───────────── strategies ─────────────
+
+    private void Reload(Guid? select)
+    {
+        try { _saved = _store.LoadAll(); }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
+        {
+            _saved = [];
+            SetStatus($"Bibliothèque de stratégies illisible : {error.Message}");
+        }
+        _current = select is Guid id ? _saved.FirstOrDefault(s => s.Id == id) : _saved.FirstOrDefault();
+        _dirty = false;
+        _step = null;
+        RefreshList();
+        RefreshHeader();
+        ShowFlow();
+    }
+
+    private void RefreshList()
+    {
+        _syncing = true;
+        var entries = _saved.Select(s => new Entry(s.Id, s.Name)).ToList();
+        if (_current != null && !_saved.Any(s => s.Id == _current.Id))
+            entries.Insert(0, new(_current.Id, $"{_current.Name} (non enregistrée)"));
+        _list.ItemsSource = entries;
+        _list.SelectedItem = entries.FirstOrDefault(e => e.Id == _current?.Id);
+        _syncing = false;
+    }
+
+    private void RefreshHeader()
+    {
+        _syncing = true;
+        _name.Text = _current?.Name ?? "";
+        _description.Text = _current?.Description ?? "";
+        _syncing = false;
+        bool has = _current != null;
+        _name.IsEnabled = _description.IsEnabled = _duplicate.IsEnabled = _delete.IsEnabled = has;
+        _save.IsEnabled = _revert.IsEnabled = has && _dirty;
+        _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer";
+    }
+
+    private void ListSelectionChanged()
+    {
+        if (_syncing || _list.SelectedItem is not Entry entry || entry.Id == _current?.Id) return;
+        if (_dirty || _step != null)
+        {
+            RefreshList();
+            SetStatus("Enregistrez ou annulez les modifications avant de changer de stratégie.");
+            return;
+        }
+        _deletePending = false;
+        Reload(entry.Id);
+        SetStatus($"Stratégie chargée : {_current?.Name}.");
+    }
+
+    private bool Busy()
+    {
+        if (_step == null) return false;
+        SetStatus("Terminez ou annulez l'édition de l'étape.");
+        return true;
+    }
+
+    private void Change(StrategyDocument strategy)
+    {
+        _current = strategy;
+        _dirty = true;
+        _deletePending = false;
+        RefreshHeader();
+    }
+
+    private void EditHeader(Func<StrategyDocument, StrategyDocument> edit)
+    {
+        if (_syncing || _current == null) return;
+        Change(edit(_current));
+        RefreshList();
+        if (_step == null) ShowFlow();
+    }
+
+    internal void NewStrategy()
+    {
+        if (Busy()) return;
+        if (_dirty)
+        {
+            SetStatus("Enregistrez ou annulez les modifications avant de créer une stratégie.");
+            return;
+        }
+        Change(StrategyDocument.New("Nouvelle stratégie"));
+        RefreshList();
+        RefreshHeader();
+        ShowFlow();
+        SetStatus("Nouvelle stratégie : ajoutez des étapes puis enregistrez.");
+    }
+
+    private void Duplicate()
+    {
+        if (_current == null || Busy()) return;
+        if (_dirty)
+        {
+            SetStatus("Enregistrez ou annulez les modifications avant de dupliquer.");
+            return;
+        }
+        Change(_current.Duplicate($"{_current.Name} (copie)"));
+        RefreshList();
+        RefreshHeader();
+        ShowFlow();
+        SetStatus("Copie créée avec de nouveaux identifiants : enregistrez-la pour la conserver.");
+    }
+
+    private void Save()
+    {
+        if (_current == null || Busy()) return;
+        try
+        {
+            _store.Save(_current);
+            var id = _current.Id;
+            int problems = Diagnostics.Count;
+            Reload(id);
+            SetStatus(problems == 0 ? "Stratégie enregistrée." : $"Stratégie enregistrée avec {problems} anomalie(s) à corriger avant exécution.");
+        }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
+        {
+            SetStatus($"Enregistrement impossible : {error.Message}");
+        }
+    }
+
+    private void Revert()
+    {
+        if (_current == null) return;
+        _step = null;
+        var id = _current.Id;
+        Reload(_saved.Any(s => s.Id == id) ? id : null);
+        SetStatus("Modifications annulées.");
+    }
+
+    private void Delete()
+    {
+        if (_current == null || Busy()) return;
+        if (!_deletePending)
+        {
+            _deletePending = true;
+            RefreshHeader();
+            SetStatus($"Cliquez de nouveau pour supprimer définitivement « {_current.Name} ».");
+            return;
+        }
+        _deletePending = false;
+        try
+        {
+            string name = _current.Name;
+            if (_saved.Any(s => s.Id == _current.Id)) _store.Delete(_current.Id);
+            Reload(null);
+            SetStatus($"Stratégie supprimée : {name}.");
+        }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
+        {
+            SetStatus($"Suppression impossible : {error.Message}");
+        }
+    }
+
+    // ───────────── step flow ─────────────
+
+    private void ShowFlow()
+    {
+        _body.Children.Clear();
+        if (_current == null)
+        {
+            _body.Children.Add(Muted("Aucune stratégie. Cliquez sur « Nouvelle » pour en créer une."));
+            return;
+        }
+        var diagnostics = Diagnostics;
+        _body.Children.Add(diagnostics.Count == 0
+            ? Muted("Aucune anomalie. Le moteur d'exécution sera ajouté à la phase suivante.")
+            : new TextBlock
+            {
+                Text = $"{diagnostics.Count} anomalie(s) : la stratégie ne pourra pas être exécutée en l'état.",
+                Foreground = Brushes.IndianRed, FontWeight = FontWeight.SemiBold
+            });
+        foreach (var general in diagnostics.Where(d => d.StepId == null)) _body.Children.Add(Problem(general.Message));
+        if (_invalidPatterns > 0)
+            _body.Children.Add(Muted($"{_invalidPatterns} pattern(s) enregistré(s) illisible(s) ignoré(s)."));
+
+        var steps = _current.Steps;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            _body.Children.Add(StepCard(steps[i], i, diagnostics.Where(d => d.StepId == steps[i].Id).ToArray()));
+            _body.Children.Add(new TextBlock { Text = "↓", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center });
+        }
+        _body.Children.Add(Card(Muted("Exécution de la position (paramétrage à une phase ultérieure)")));
+        _body.Children.Add(ButtonFor("+ Ajouter une étape", () => EditStep(StrategyStep.New($"Étape {steps.Length + 1}"), true),
+            "AddStepButton"));
+    }
+
+    private string Trigger(StrategyStep step) => step.PatternId is Guid id
+        ? $"Déclencheur : pattern {(_patterns.TryGetValue(id, out var p) ? p.Name : "introuvable")} (événement confirmé à la clôture)"
+        : $"Signal : {(step.Signal == StrategySignalKind.Event ? "événement (devient vrai)" : "état (est vrai)")}";
+
+    private static string ModeLabel(StrategyEvaluationMode mode) => mode switch
+    {
+        StrategyEvaluationMode.OnBarOpen => "à l'ouverture",
+        StrategyEvaluationMode.OnTime => "à chaque avance du temps",
+        _ => "à la clôture"
+    };
+
+    private Control StepCard(StrategyStep step, int index, IReadOnlyList<StrategyDiagnostic> problems)
+    {
+        var panel = new StackPanel { Spacing = 3 };
+        panel.Children.Add(new TextBlock { Text = $"Étape {index + 1} — {step.Name}", FontWeight = FontWeight.SemiBold });
+        if (!string.IsNullOrWhiteSpace(step.Description)) panel.Children.Add(Muted(step.Description));
+        panel.Children.Add(Muted($"{Trigger(step)} · évaluation {ModeLabel(step.Mode)}"));
+        panel.Children.Add(new TextBlock { Text = $"Validation : {Describe(step.Validation, step)}", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = $"Invalidation : {Describe(step.Invalidation, step)}", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(Muted($"Délai : {step.Timeout.Describe()} · " +
+            (step.Persistent ? "persistante (doit rester vraie jusqu'à l'exécution)" : "acquise une fois validée") + " · " +
+            (step.Conflict == StrategyConflictPolicy.InvalidationFirst ? "conflit : invalidation prioritaire" : "conflit : validation prioritaire")));
+        var dependents = _current!.StepsReferring(step.Id).Select(s => s.Name).ToArray();
+        if (dependents.Length > 0) panel.Children.Add(Muted($"Référencée par : {string.Join(", ", dependents)}"));
+        foreach (var problem in problems) panel.Children.Add(Problem(problem.Message));
+        panel.Children.Add(new WrapPanel
+        {
+            Children =
+            {
+                ButtonFor("Modifier", () => EditStep(step, false), $"EditStep{index + 1}"),
+                ButtonFor("Monter", () => MoveStep(step, index - 1), $"MoveUpStep{index + 1}"),
+                ButtonFor("Descendre", () => MoveStep(step, index + 1), $"MoveDownStep{index + 1}"),
+                ButtonFor("Supprimer", () => RemoveStep(step), $"DeleteStep{index + 1}")
+            }
+        });
+        return Card(panel, $"StepCard{index + 1}");
+    }
+
+    private void MoveStep(StrategyStep step, int index)
+    {
+        if (_current == null || index < 0 || index >= _current.Steps.Length) return;
+        Change(_current.MoveStep(step.Id, index));
+        ShowFlow();
+        int problems = Diagnostics.Count;
+        SetStatus(problems == 0 ? "Étape déplacée." : $"Étape déplacée : {problems} anomalie(s) signalée(s), rien n'a été corrigé automatiquement.");
+    }
+
+    private void RemoveStep(StrategyStep step)
+    {
+        if (_current == null) return;
+        var dependents = _current.StepsReferring(step.Id).Where(s => s.Id != step.Id).Select(s => s.Name).ToArray();
+        Change(_current.RemoveStep(step.Id));
+        ShowFlow();
+        SetStatus(dependents.Length == 0 ? $"Étape supprimée : {step.Name}."
+            : $"Étape supprimée : {step.Name}. Références devenues invalides dans : {string.Join(", ", dependents)}.");
+    }
+
+    // ───────────── step editor ─────────────
+
+    private void EditStep(StrategyStep step, bool isNew)
+    {
+        _step = step;
+        _stepIsNew = isNew;
+        ShowStepEditor();
+    }
+
+    private static readonly (StrategyEvaluationMode Mode, string Label)[] Modes =
+    [
+        (StrategyEvaluationMode.OnBarClose, "À la clôture de N"),
+        (StrategyEvaluationMode.OnBarOpen, "À l'ouverture de N (seuls Open(N) et l'heure d'ouverture)"),
+        (StrategyEvaluationMode.OnTime, "À chaque avance du temps simulé")
+    ];
+
+    private void ShowStepEditor()
+    {
+        var step = _step!;
+        var scope = ScopeFor(step);
+        _body.Children.Clear();
+        _body.Children.Add(SectionTitle(_stepIsNew ? "NOUVELLE ÉTAPE" : "MODIFIER L'ÉTAPE"));
+
+        var name = new TextBox { Name = "StepNameInput", Text = step.Name, Watermark = "Nom de l'étape", MinWidth = 220 };
+        name.TextChanged += (_, _) => Update(s => s with { Name = name.Text ?? "" });
+        var description = new TextBox { Text = step.Description, Watermark = "Description (facultative)", MinWidth = 300 };
+        description.TextChanged += (_, _) => Update(s => s with { Description = description.Text ?? "" });
+        _body.Children.Add(new WrapPanel { Children = { name, description } });
+
+        var patternItems = new List<(Guid? Id, string Label)> { (null, "Aucun (conditions uniquement)") };
+        patternItems.AddRange(_patterns.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(p => ((Guid?)p.Sequence.Id, p.Name)));
+        if (step.PatternId is Guid missing && !_patterns.ContainsKey(missing))
+            patternItems.Add((missing, "Pattern introuvable (supprimé)"));
+        var pattern = new ComboBox
+        {
+            Name = "StepPatternInput", ItemsSource = patternItems.Select(p => p.Label).ToArray(), MinWidth = 240,
+            SelectedIndex = Math.Max(0, patternItems.FindIndex(p => p.Id == step.PatternId))
+        };
+        var signal = new ComboBox
+        {
+            ItemsSource = new[] { "État (la condition est vraie)", "Événement (la condition devient vraie)" },
+            SelectedIndex = step.Signal == StrategySignalKind.Event ? 1 : 0, IsEnabled = step.PatternId == null
+        };
+        var mode = new ComboBox
+        {
+            ItemsSource = Modes.Select(m => m.Label).ToArray(), SelectedIndex = Array.FindIndex(Modes, m => m.Mode == step.Mode),
+            IsEnabled = step.PatternId == null
+        };
+        pattern.SelectionChanged += (_, _) =>
+        {
+            if (_step == null) return;
+            var id = patternItems[Math.Max(0, pattern.SelectedIndex)].Id;
+            _step = _step! with
+            {
+                PatternId = id,
+                Signal = id != null ? StrategySignalKind.Event : _step.Signal,
+                Mode = id != null ? StrategyEvaluationMode.OnBarClose : _step.Mode
+            };
+            ShowStepEditor();
+        };
+        signal.SelectionChanged += (_, _) =>
+            Update(s => s with { Signal = signal.SelectedIndex == 1 ? StrategySignalKind.Event : StrategySignalKind.State });
+        mode.SelectionChanged += (_, _) => Update(s => s with { Mode = Modes[Math.Max(0, mode.SelectedIndex)].Mode });
+        _body.Children.Add(Row("Pattern déclencheur", pattern));
+        if (step.PatternId != null)
+            _body.Children.Add(Muted("Une détection de pattern est un événement confirmé à la clôture ; l'occurrence est retenue pour les étapes suivantes."));
+        _body.Children.Add(Row("Signal", signal));
+        _body.Children.Add(Row("Évaluation", mode));
+
+        var persistent = new CheckBox
+        {
+            Content = "Persistante : la validation doit rester vraie jusqu'à l'exécution (sinon elle reste acquise)",
+            IsChecked = step.Persistent
+        };
+        persistent.Click += (_, _) => Update(s => s with { Persistent = persistent.IsChecked == true });
+        _body.Children.Add(persistent);
+        var conflict = new ComboBox
+        {
+            ItemsSource = new[] { "Invalidation prioritaire", "Validation prioritaire" },
+            SelectedIndex = step.Conflict == StrategyConflictPolicy.ValidationFirst ? 1 : 0
+        };
+        conflict.SelectionChanged += (_, _) => Update(s => s with
+        {
+            Conflict = conflict.SelectedIndex == 1 ? StrategyConflictPolicy.ValidationFirst : StrategyConflictPolicy.InvalidationFirst
+        });
+        _body.Children.Add(Row("Validation et invalidation simultanées", conflict));
+        _body.Children.Add(TimeoutEditor(step.Timeout));
+
+        _body.Children.Add(SectionTitle("CONDITIONS DE VALIDATION"));
+        RenderCondition(_body, step.Validation, true, true, scope);
+        _body.Children.Add(SectionTitle("CONDITIONS D'INVALIDATION"));
+        _body.Children.Add(Muted("Vides : l'étape attend sans échouer. Une donnée indisponible ou une erreur n'invalide jamais la tentative."));
+        RenderCondition(_body, step.Invalidation, false, true, scope);
+
+        var preview = _current!.Steps.Any(s => s.Id == step.Id) ? _current.ReplaceStep(step)
+            : _current.AddStep(step);
+        foreach (var problem in preview.Diagnose(_patterns, _presets).Where(d => d.StepId == step.Id))
+            _body.Children.Add(Problem(problem.Message));
+        _body.Children.Add(new WrapPanel
+        {
+            Children =
+            {
+                ButtonFor("Annuler", () => { _step = null; ShowFlow(); }, "CancelStepButton"),
+                ButtonFor(_stepIsNew ? "Ajouter l'étape" : "Appliquer", ApplyStep, "ApplyStepButton")
+            }
+        });
+    }
+
+    private void Update(Func<StrategyStep, StrategyStep> edit)
+    {
+        if (_step != null) _step = edit(_step);
+    }
+
+    private static Control Row(string label, Control input) => new StackPanel
+    {
+        Orientation = Orientation.Horizontal, Spacing = 8,
+        Children = { new TextBlock { Text = label, Width = 260, VerticalAlignment = VerticalAlignment.Center }, input }
+    };
+
+    private Control TimeoutEditor(StrategyTimeout timeout)
+    {
+        var kinds = new[] { "Illimité", "Bougies", "Durée (minutes)", "Jusqu'au (UTC, aaaa-mm-jj hh:mm)" };
+        var kind = new ComboBox { ItemsSource = kinds, SelectedIndex = (int)timeout.Kind };
+        var value = new NumericUpDown { Minimum = 0, Width = 140 };
+        var until = new TextBox { Width = 170, Watermark = "aaaa-mm-jj hh:mm" };
+        void Load()
+        {
+            if (_step == null) return;
+            var current = _step.Timeout;
+            value.IsVisible = current.Kind is StrategyTimeoutKind.Bars or StrategyTimeoutKind.Duration;
+            until.IsVisible = current.Kind == StrategyTimeoutKind.Until;
+            value.Value = current.Kind switch
+            {
+                StrategyTimeoutKind.Bars => current.Value,
+                StrategyTimeoutKind.Duration => current.Value / 60_000_000_000m,
+                _ => value.Value
+            };
+            if (current.Kind == StrategyTimeoutKind.Until) until.Text = StrategyTime.FormatUtc(current.Value).Replace(" UTC", "");
+        }
+        Load();
+        kind.SelectionChanged += (_, _) =>
+        {
+            var selected = (StrategyTimeoutKind)Math.Max(0, kind.SelectedIndex);
+            Update(s => s with { Timeout = new(selected, selected == StrategyTimeoutKind.Bars ? 10 :
+                selected == StrategyTimeoutKind.Duration ? 30 * 60_000_000_000L : 0) });
+            Load();
+        };
+        value.ValueChanged += (_, _) =>
+        {
+            if (_step == null) return;
+            var current = _step.Timeout;
+            decimal amount = value.Value ?? 0;
+            if (current.Kind == StrategyTimeoutKind.Bars) _step = _step with { Timeout = current with { Value = (long)amount } };
+            else if (current.Kind == StrategyTimeoutKind.Duration)
+                _step = _step with { Timeout = current with { Value = (long)(amount * 60_000_000_000m) } };
+        };
+        until.TextChanged += (_, _) =>
+        {
+            if (_step?.Timeout.Kind != StrategyTimeoutKind.Until) return;
+            if (DateTime.TryParseExact(until.Text?.Trim(), ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"],
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var utc))
+                _step = _step with { Timeout = new(StrategyTimeoutKind.Until, StrategyTime.FromLocal(utc, StrategyTime.Utc)) };
+            else _step = _step with { Timeout = new(StrategyTimeoutKind.Until, -1) };
+        };
+        return Row("Durée maximale d'attente (temps simulé)", new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, Children = { kind, value, until }
+        });
+    }
+
+    private void ApplyStep()
+    {
+        if (_current == null || _step == null) return;
+        var step = _step with { Name = _step.Name.Trim() };
+        if (step.Timeout.Kind == StrategyTimeoutKind.Until && step.Timeout.Value < 0)
+        {
+            SetStatus("Date limite invalide : format aaaa-mm-jj hh:mm (UTC).");
+            return;
+        }
+        Change(_stepIsNew ? _current.AddStep(step) : _current.ReplaceStep(step));
+        _step = null;
+        ShowFlow();
+        int problems = Diagnostics.Count(d => d.StepId == step.Id);
+        SetStatus(problems == 0 ? $"Étape « {step.Name} » appliquée." : $"Étape « {step.Name} » appliquée avec {problems} anomalie(s).");
+    }
+
+    // ───────────── condition trees ─────────────
+
+    private void SetCondition(bool validation, StrategyCondition root)
+    {
+        _step = validation ? _step! with { Validation = root } : _step! with { Invalidation = root };
+        ShowStepEditor();
+    }
+
+    private void RenderCondition(Panel parent, StrategyCondition node, bool validation, bool isRoot, StrategyEditorScope scope)
+    {
+        StrategyCondition Root() => validation ? _step!.Validation : _step!.Invalidation;
+        var row = new WrapPanel();
+        parent.Children.Add(row);
+        var not = new CheckBox { Content = "NOT", IsChecked = node.Negated, Margin = new Thickness(3) };
+        not.Click += (_, _) => SetCondition(validation, Root().Replace(node with { Negated = not.IsChecked == true }));
+        row.Children.Add(not);
+        string part = validation ? "Validation" : "Invalidation";
+        if (node.Comparison is { } comparison)
+        {
+            row.Children.Add(new TextBlock
+            {
+                Text = comparison.Describe(scope.Name), VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 700, Margin = new Thickness(3)
+            });
+            row.Children.Add(ButtonFor("Modifier", () => EditComparison(validation, node.Id, node, scope)));
+            row.Children.Add(ButtonFor("Supprimer", () => SetCondition(validation, Root().Remove(node.Id))));
+            return;
+        }
+        var operation = new ComboBox { ItemsSource = new[] { "AND", "OR" }, SelectedIndex = node.UseOr ? 1 : 0, Margin = new Thickness(3) };
+        operation.SelectionChanged += (_, _) => SetCondition(validation, Root().Replace(node with { UseOr = operation.SelectedIndex == 1 }));
+        row.Children.Add(operation);
+        row.Children.Add(ButtonFor("+ Comparaison", () => EditComparison(validation, node.Id, null, scope),
+            isRoot ? $"Add{part}ComparisonButton" : null));
+        row.Children.Add(ButtonFor("+ Groupe", () => SetCondition(validation,
+            Root().Replace(node with { Children = node.Children.Add(StrategyCondition.None()) }))));
+        if (!isRoot) row.Children.Add(ButtonFor("Supprimer le groupe", () => SetCondition(validation, Root().Remove(node.Id))));
+        var panel = new StackPanel { Spacing = 2 };
+        var border = new Border { BorderThickness = new Thickness(2, 0, 0, 1), Padding = new Thickness(16, 4), Child = panel };
+        border[!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+        parent.Children.Add(border);
+        if (node.Children.IsEmpty) panel.Children.Add(Muted(isRoot ? "Aucune condition." : "Groupe vide (vrai)."));
+        foreach (var child in node.Children) RenderCondition(panel, child, validation, false, scope);
+    }
+
+    private void EditComparison(bool validation, Guid target, StrategyCondition? existing, StrategyEditorScope scope)
+    {
+        var step = _step!;
+        _body.Children.Clear();
+        _body.Children.Add(SectionTitle(validation ? "COMPARAISON DE VALIDATION" : "COMPARAISON D'INVALIDATION"));
+        _body.Children.Add(Muted("Entrée et N désignent ici la même bougie : la bougie évaluée · décalage vers le passé · chaque lecture calendaire porte son fuseau explicite."));
+        var editor = new StrategyTermEditor(scope);
+        _body.Children.Add(new TextBlock { Text = "Expression gauche" });
+        var left = editor.AddTerm(_body, existing?.Comparison?.Left ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Close)));
+        var op = new ComboBox
+        {
+            Name = "ComparisonOperatorInput", ItemsSource = StrategyComparison.Operators,
+            SelectedItem = existing?.Comparison?.Operator ?? ">", Width = 100
+        };
+        _body.Children.Add(op);
+        _body.Children.Add(new TextBlock { Text = "Expression droite" });
+        var right = editor.AddTerm(_body, existing?.Comparison?.Right ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Open)));
+        var error = new TextBlock { Name = "ComparisonError", Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
+        _body.Children.Add(error);
+        _body.Children.Add(new WrapPanel
+        {
+            Children =
+            {
+                ButtonFor("Retour", ShowStepEditor, "CancelComparisonButton"),
+                ButtonFor("Valider la comparaison", () =>
+                {
+                    try
+                    {
+                        var comparison = new StrategyComparison(left(true), (string)op.SelectedItem!, right(true));
+                        StrategyExpressionEvaluator.Check(comparison, scope.Presets, step.Mode, scope.References);
+                        StrategyCondition Root() => validation ? _step!.Validation : _step!.Invalidation;
+                        var root = existing != null
+                            ? Root().Replace(existing with { Comparison = comparison })
+                            : Root().Replace(Root().Nodes().First(n => n.Id == target) is var group
+                                ? group with { Children = group.Children.Add(StrategyCondition.Leaf(comparison)) } : group);
+                        SetCondition(validation, root);
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+                    {
+                        error.Text = exception.Message;
+                    }
+                }, "ApplyComparisonButton")
+            }
+        });
+    }
+}
