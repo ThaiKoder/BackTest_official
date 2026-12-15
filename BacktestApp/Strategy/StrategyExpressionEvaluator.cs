@@ -9,61 +9,6 @@ using static BacktestApp.Strategy.StrategyValueKind;
 namespace BacktestApp.Strategy;
 
 /// <summary>
-/// What a strategy may read at one simulated instant: the simulated clock, the
-/// closed bars (N = the latest closed bar) and the instrument. The wall clock of
-/// the computer is never read. Prices are computed by the existing Price Action
-/// Studio evaluator over the same closed bars.
-/// </summary>
-internal sealed class StrategyMarketContext
-{
-    private Func<int, PriceActionCandle> _read = _ => default;
-
-    internal StrategyMarketContext(PatternPresetLibrary presets, FuturesInstrument instrument, long barDurationNanoseconds)
-    {
-        ArgumentNullException.ThrowIfNull(presets);
-        ArgumentNullException.ThrowIfNull(instrument);
-        if (barDurationNanoseconds <= 0) throw new ArgumentOutOfRangeException(nameof(barDurationNanoseconds));
-        Presets = presets;
-        Instrument = instrument;
-        BarDurationNanoseconds = barDurationNanoseconds;
-        // A one-candle sequence: price terms are evaluated relative to N, offsets reach N − x.
-        Prices = PatternPreviewEvaluator.ForMarket(CandleSequencePreview.Create(0), presets, offset => _read(offset));
-        Prices.BeginClosedBar(-1, -1);
-    }
-
-    internal PatternPresetLibrary Presets { get; }
-    internal FuturesInstrument Instrument { get; }
-    internal long BarDurationNanoseconds { get; }
-    internal PatternPreviewEvaluator Prices { get; }
-    internal long CurrentTimeNanoseconds { get; private set; }
-    internal int ClosedCount { get; private set; }
-
-    /// <summary>
-    /// Moves to a simulated instant. <paramref name="barsAgo"/>(0) is the latest
-    /// closed bar N. A bar whose close lies after <paramref name="currentTimeNanoseconds"/>
-    /// is refused: it would expose future data.
-    /// </summary>
-    internal void MoveTo(long currentTimeNanoseconds, int closedCount, Func<int, PriceActionCandle> barsAgo)
-    {
-        ArgumentNullException.ThrowIfNull(barsAgo);
-        if (closedCount < 0) throw new ArgumentOutOfRangeException(nameof(closedCount));
-        if (closedCount > 0 && CloseTimeOf(barsAgo(0)) > currentTimeNanoseconds)
-            throw new InvalidOperationException("La bougie N n'est pas encore clôturée à l'instant simulé.");
-        CurrentTimeNanoseconds = currentTimeNanoseconds;
-        ClosedCount = closedCount;
-        _read = barsAgo;
-        // Clears the price caches: values are only reused within one instant.
-        Prices.BeginClosedBar(closedCount - 1, closedCount - 1);
-    }
-
-    internal PriceActionCandle? ClosedBar(int barsAgo) =>
-        barsAgo >= 0 && barsAgo < ClosedCount ? _read(barsAgo) : null;
-
-    /// <summary>Last nanosecond covered by a bar, the same convention as pattern confirmations and the replay cutoff.</summary>
-    internal long CloseTimeOf(PriceActionCandle bar) => checked(bar.TimestampNanoseconds + BarDurationNanoseconds - 1);
-}
-
-/// <summary>
 /// Type-checks and evaluates strategy expressions and conditions. Results reuse
 /// <see cref="PatternResult{T}"/>: a value, an evaluation error, or an
 /// unavailable datum (<c>Missing</c>), which callers must keep distinct.
@@ -77,6 +22,8 @@ internal sealed class StrategyExpressionEvaluator
 
     private readonly StrategyMarketContext _context;
     private readonly Dictionary<Guid, PatternResult<bool>> _results = [];
+    // Run-time guard of the bar-opening rule, computed once per price expression.
+    private readonly Dictionary<PatternTerm, bool> _availableAtOpen = new(ReferenceEqualityComparer.Instance);
 
     internal StrategyExpressionEvaluator(StrategyMarketContext context) =>
         _context = context ?? throw new ArgumentNullException(nameof(context));
@@ -86,14 +33,20 @@ internal sealed class StrategyExpressionEvaluator
 
     // ───────────────────────────── Type checking ─────────────────────────────
 
-    /// <summary>Validates a condition tree before any evaluation; throws with an explicit message.</summary>
-    internal static void Check(StrategyCondition condition, PatternPresetLibrary presets)
+    /// <summary>
+    /// Validates a condition tree before any evaluation; throws with an explicit
+    /// message. With <see cref="StrategyEvaluationMode.OnBarOpen"/>, any reading of
+    /// N other than its open price or open time is refused.
+    /// </summary>
+    internal static void Check(StrategyCondition condition, PatternPresetLibrary presets,
+        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose)
     {
-        if (condition.Comparison is { } comparison) Check(comparison, presets);
-        else foreach (var child in condition.Children) Check(child, presets);
+        if (condition.Comparison is { } comparison) Check(comparison, presets, mode);
+        else foreach (var child in condition.Children) Check(child, presets, mode);
     }
 
-    internal static void Check(StrategyComparison comparison, PatternPresetLibrary presets)
+    internal static void Check(StrategyComparison comparison, PatternPresetLibrary presets,
+        StrategyEvaluationMode mode = StrategyEvaluationMode.OnBarClose)
     {
         if (!StrategyComparison.Operators.Contains(comparison.Operator))
             throw new InvalidOperationException($"Opérateur inconnu : {comparison.Operator}.");
@@ -102,7 +55,19 @@ internal sealed class StrategyExpressionEvaluator
         if (left.Kind != right.Kind)
             throw new InvalidOperationException($"Comparaison impossible entre {left} et {right}.");
         StrategyType.MergeZones(left.Zone, right.Zone);
+        if (mode == StrategyEvaluationMode.OnBarOpen)
+            foreach (var node in comparison.Left.Nodes().Concat(comparison.Right.Nodes()))
+                if (UnavailableAtOpen(node, presets) is string reason) throw new InvalidOperationException(reason);
     }
+
+    /// <summary>Why a node cannot be evaluated when N has just opened, or null if it can.</summary>
+    private static string? UnavailableAtOpen(StrategyTerm node, PatternPresetLibrary presets) => node switch
+    {
+        { Kind: CloseTime, Offset: 0 } => "À l'ouverture, CloseTime(N) n'existe pas encore.",
+        { Kind: Price, Price: { } price } when !StrategyPriceReads.AvailableAtOpen(price, presets) =>
+            $"À l'ouverture, seul Open(N) est disponible pour N : {price.Describe(presets.Resolve)}.",
+        _ => null
+    };
 
     internal static StrategyType TypeOf(StrategyTerm term, PatternPresetLibrary presets)
     {
@@ -283,7 +248,10 @@ internal sealed class StrategyExpressionEvaluator
             case DayOfWeekConstant: return StrategyValue.OfDayOfWeek(term.Day ?? throw new InvalidOperationException("Jour absent."));
             case Price:
             {
-                var price = _context.Prices.Number(term.Price ?? throw new InvalidOperationException("Prix absent."), 0);
+                var expression = term.Price ?? throw new InvalidOperationException("Prix absent.");
+                if (_context.IsBarOpening && !AvailableAtOpen(expression))
+                    throw new UnavailableException("Seul Open(N) existe à l'ouverture de N.");
+                var price = _context.Prices.Number(expression, 0);
                 if (price.Value is decimal value) return StrategyValue.OfNumber(value);
                 throw price.Missing ? new UnavailableException(price.Error ?? "Prix indisponible.")
                     : new InvalidOperationException(price.Error ?? "Prix invalide.");
@@ -291,8 +259,10 @@ internal sealed class StrategyExpressionEvaluator
             case CurrentTime: return StrategyValue.OfTimestamp(_context.CurrentTimeNanoseconds);
             case OpenTime or CloseTime:
             {
-                var bar = _context.ClosedBar(term.Offset) ??
+                var bar = _context.Bar(term.Offset) ??
                     throw new UnavailableException($"Historique insuffisant pour N − {term.Offset}.");
+                if (term.Kind == CloseTime && _context.IsForming(term.Offset))
+                    throw new UnavailableException("La bougie N n'est pas encore clôturée.");
                 return StrategyValue.OfTimestamp(term.Kind == OpenTime ? bar.TimestampNanoseconds : _context.CloseTimeOf(bar));
             }
             case TickSize:
@@ -318,6 +288,13 @@ internal sealed class StrategyExpressionEvaluator
             };
         }
         return Combine(term.Kind, left, Calculate(term.Right!));
+    }
+
+    private bool AvailableAtOpen(PatternTerm expression)
+    {
+        if (!_availableAtOpen.TryGetValue(expression, out bool available))
+            _availableAtOpen[expression] = available = StrategyPriceReads.AvailableAtOpen(expression, _context.Presets);
+        return available;
     }
 
     private static StrategyValue Read(StrategyTermKind reading, StrategyValue instant, string zone)

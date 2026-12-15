@@ -465,7 +465,15 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   types prix/instant/durée, durées entre événements, horloge simulée, bougie future
   refusée, historique insuffisant classé indisponible, presets réutilisés, sources
   de l'instrument, logique à trois valeurs, erreurs numériques et libellés.
-  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~StrategyExpressionTests`.
+  `StrategyEvaluationTests` couvre les modes d'évaluation : fenêtre horaire vraie dès
+  l'ouverture de 09:30, pattern temporel sans OHLC ni bougie, lectures de N refusées à
+  l'ouverture (High, Close, presets Body/ATR, moyenne incluant N, CloseTime) et rendues
+  indisponibles à l'exécution, analyse des presets ancrés, bougie précédente non
+  clôturée refusée, détecteur de pattern identique à la détection du graphique,
+  sans dessin, déterministe, avec rang des horodatages égaux, refus à l'ouverture,
+  état déjà vrai au démarrage, réarmement d'un état sur deux séances, événement ni
+  rétroactif ni réutilisé, recul du registre d'événements et blocs de conditions.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~BackTestApp.Strategy`.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et
   du CVD, ainsi que l'arrêt complet du panneau lorsque sa liste devient vide.

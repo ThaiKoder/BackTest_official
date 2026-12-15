@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions typées et temps (phase 2)
+### Strategy Builder — expressions typées, temps et modes d'évaluation (phases 2 et 3)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -201,6 +201,14 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 - `CloseTime(N)` est la dernière nanoseconde de la bougie (même convention que
   les confirmations de patterns et la limite du Replay) ;
 - `StrategyMarketContext.MoveTo` refuse une bougie N non encore clôturée à l'instant simulé ;
+- modes d'évaluation (phase 3) : à la clôture (N clôturée), à l'ouverture (seuls
+  `Open(N)` et `OpenTime(N)` existent, refus à la validation et indisponibilité à
+  l'exécution pour toute autre lecture de N) ou à chaque avance du temps simulé.
+  Pas d'évaluation intrabougie sans données de ticks. Les patterns de Price Action
+  Studio restent des événements confirmés à la clôture ; les conditions temporelles
+  personnalisées sont des blocs du Strategy Builder ;
+- un événement se consomme une fois et jamais avant l'activation de l'étape (même
+  instant permis pour la cascade) ; un état se réarme quand il redevient faux ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -211,8 +219,14 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyTime` | `BacktestApp/Strategy/StrategyValue.cs` | Convertir un instant UTC simulé dans un fuseau nommé (réutilise `CvdTimeZones`), lister les fuseaux pris en charge et formater instants, heures et durées. |
 | `StrategyTermKind`, `StrategyTerm` | `BacktestApp/Strategy/StrategyTerm.cs` | Arbre d'expression immuable de la stratégie : constantes typées, temps simulé, temps des bougies, instrument, lectures calendaires et opérations. Les prix encapsulent un `PatternTerm` sans recopier ses calculs. |
 | `StrategyComparison`, `StrategyCondition` | `BacktestApp/Strategy/StrategyTerm.cs` | Comparaison typée et groupes AND/OR/NOT identifiés, de même forme que `PatternRule`, pour les étapes de stratégie. |
-| `StrategyMarketContext` | `BacktestApp/Strategy/StrategyExpressionEvaluator.cs` | Exposer à un instant simulé l'horloge, les bougies clôturées, l'instrument et l'évaluateur de prix existant ; refuser toute bougie non clôturée. |
-| `StrategyExpressionEvaluator` | `BacktestApp/Strategy/StrategyExpressionEvaluator.cs` | Vérifier les types et les fuseaux avant exécution, puis évaluer expressions et conditions en distinguant valeur, erreur et indisponibilité. |
+| `StrategyMarketContext` | `BacktestApp/Strategy/StrategyMarketContext.cs` | Exposer à un instant simulé l'horloge, les bougies, l'instrument et l'évaluateur de prix existant. Deux instants : clôture (N clôturée) et ouverture (N vient de s'ouvrir, seule son ouverture existe). Refuser toute bougie non clôturée. |
+| `StrategyExpressionEvaluator` | `BacktestApp/Strategy/StrategyExpressionEvaluator.cs` | Vérifier les types, les fuseaux et la disponibilité selon le mode avant exécution, puis évaluer expressions et conditions en distinguant valeur, erreur et indisponibilité. |
+| `StrategyEvaluationMode` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Distinguer l'évaluation à la clôture, à l'ouverture et à chaque avance du temps simulé. |
+| `StrategyPriceReads` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Déterminer les champs de N lus par une expression de prix (presets, ancrages, moyennes) pour refuser à l'ouverture toute lecture autre que Open(N). |
+| `StrategySignalKind`, `StrategyStateLatch` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Distinguer événement et état ; réarmer un état sur front (retour à faux), sans réarmement par une donnée indisponible. |
+| `StrategyEventKey`, `StrategyEvent`, `StrategyEventLedger` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Identifier une détection de façon déterministe, interdire sa réutilisation et toute validation rétroactive, oublier les consommations postérieures lors d'un recul du Replay. |
+| `StrategyConditionBlock` | `BacktestApp/Strategy/StrategyEvaluation.cs` | Bloc de conditions nommé et réutilisable créé par l'utilisateur (par exemple une fenêtre horaire), avec son mode d'évaluation. |
+| `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 
 ### Types existants enregistrés
 
