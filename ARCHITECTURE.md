@@ -185,6 +185,35 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
+### Strategy Builder — expressions typées et temps (phase 2)
+
+Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
+n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
+un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réutilisent
+`PatternResult<T>` (valeur, erreur, donnée indisponible). Règles :
+
+- l'horloge est le temps simulé en UTC (ns) ; l'heure de l'ordinateur n'est jamais lue ;
+- un instant et une durée sont absolus. Seules les lectures calendaires (heure,
+  minute, seconde, jour, jour de la semaine, date, heure de la journée) et les
+  constantes d'heure ou de date portent un fuseau, **toujours explicite** (`[UTC]`,
+  `[America/New_York]`…). La conversion passe par `TimeZoneInfo` (heure d'été, dates
+  de changement européennes et américaines). Deux fuseaux différents ne se combinent pas ;
+- `CloseTime(N)` est la dernière nanoseconde de la bougie (même convention que
+  les confirmations de patterns et la limite du Replay) ;
+- `StrategyMarketContext.MoveTo` refuse une bougie N non encore clôturée à l'instant simulé ;
+- les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
+  un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
+  (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
+
+| Type | Fichier | Responsabilité et justification |
+|---|---|---|
+| `StrategyValueKind`, `StrategyType`, `StrategyValue` | `BacktestApp/Strategy/StrategyValue.cs` | Typer les valeurs d'une stratégie (nombre, instant, durée, heure de la journée, date, jour de la semaine) et leur fuseau éventuel, pour interdire les mélanges sans signification. |
+| `StrategyTime` | `BacktestApp/Strategy/StrategyValue.cs` | Convertir un instant UTC simulé dans un fuseau nommé (réutilise `CvdTimeZones`), lister les fuseaux pris en charge et formater instants, heures et durées. |
+| `StrategyTermKind`, `StrategyTerm` | `BacktestApp/Strategy/StrategyTerm.cs` | Arbre d'expression immuable de la stratégie : constantes typées, temps simulé, temps des bougies, instrument, lectures calendaires et opérations. Les prix encapsulent un `PatternTerm` sans recopier ses calculs. |
+| `StrategyComparison`, `StrategyCondition` | `BacktestApp/Strategy/StrategyTerm.cs` | Comparaison typée et groupes AND/OR/NOT identifiés, de même forme que `PatternRule`, pour les étapes de stratégie. |
+| `StrategyMarketContext` | `BacktestApp/Strategy/StrategyExpressionEvaluator.cs` | Exposer à un instant simulé l'horloge, les bougies clôturées, l'instrument et l'évaluateur de prix existant ; refuser toute bougie non clôturée. |
+| `StrategyExpressionEvaluator` | `BacktestApp/Strategy/StrategyExpressionEvaluator.cs` | Vérifier les types et les fuseaux avant exécution, puis évaluer expressions et conditions en distinguant valeur, erreur et indisponibilité. |
+
 ### Types existants enregistrés
 
 | Type | Projet et fichier | Responsabilité | Justification |

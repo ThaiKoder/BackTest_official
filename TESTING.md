@@ -458,6 +458,14 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   du paquet `Avalonia.Controls.ColorPicker`, la fenêtre s'ouvrait vide.
   `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
+- `StrategyExpressionTests` (sans interface) couvre les expressions typées du
+  Strategy Builder : fenêtre 09:30–11:00 New York avant et après le passage à l'heure
+  d'été américaine, écart Paris/New York entre les deux changements d'heure, date et
+  jour de la semaine selon le fuseau, fuseau explicite obligatoire et mélange refusé,
+  types prix/instant/durée, durées entre événements, horloge simulée, bougie future
+  refusée, historique insuffisant classé indisponible, presets réutilisés, sources
+  de l'instrument, logique à trois valeurs, erreurs numériques et libellés.
+  Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter FullyQualifiedName~StrategyExpressionTests`.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
   Lucide `ChartNoAxesCombined`, l'ajout et le retrait séparés d'un overlay FVG et
   du CVD, ainsi que l'arrêt complet du panneau lorsque sa liste devient vide.
