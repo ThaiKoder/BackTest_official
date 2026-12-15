@@ -567,6 +567,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   incompatibles, extension incrémentale, recul puis reconstruction identique,
   jours UTC de 24 h lors d'un changement d'heure, refus d'un timeframe
   indisponible. Filtre : `FullyQualifiedName~BackTestApp.Timeframes`.
+- `TimeframeClockTests` (phase 3) : ordre déterministe des clôtures et ouvertures
+  simultanées indépendant de l'ordre de déclaration, bougie supérieure ni close ni
+  lisible avant sa fin, bougie en formation limitée aux prix observés, ouverture
+  réduite au prix d'ouverture, clôture d'un seau sans sa dernière bougie au premier
+  instant suivant, événements inférieurs tous produits et supérieurs non répétés,
+  recul puis reprise identique sans duplication, refus des entrées indisponibles ou
+  désordonnées.
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

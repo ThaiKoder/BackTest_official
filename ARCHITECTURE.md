@@ -401,6 +401,7 @@ convertisseur et le Replay.
 | `CandleAggregator` | `BacktestApp/Timeframes/TimeframeSeries.cs` | Agrégation incrémentale OHLCV de bougies de base clôturées, seau en formation distinct, aucune bougie inventée. |
 | `TimeframeSeries` | `BacktestApp/Timeframes/TimeframeSeries.cs` | Bougies clôturées d'un timeframe, nombre de bougies clôturées à un instant (aucune bougie future), troncature pour le recul. |
 | `ITimeframeBaseSource`, `TimeframeSeriesCache` | `BacktestApp/Timeframes/TimeframeSeriesCache.cs` | Lire la série de base ; partager une série par clé entre tous ses consommateurs, l'étendre incrémentalement, la couper au recul, l'invalider par source ou par timeframe inutilisé. |
+| `TimeframeEventKind`, `TimeframeEvent`, `TimeframeClock` | `BacktestApp/Timeframes/TimeframeClock.cs` | Horloge commune : avance sur la série de base uniquement, produit à chaque instant les clôtures puis les ouvertures de chaque timeframe dans un ordre déterministe, expose la bougie en formation limitée à ce qui est observé, constate une clôture tardive au premier instant suivant et revient en arrière sans dupliquer d'événement. |
 | `ReplayTimelineBaseSource` | `BacktestApp/Controls/ReplayTimelineBaseSource.cs` | Adapter le lecteur existant `ReplayTimeline` (série la plus fine du dataset) au cache, indépendamment du timeframe affiché. |
 
 ### Système de fenêtres

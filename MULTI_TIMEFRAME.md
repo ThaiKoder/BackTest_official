@@ -88,3 +88,15 @@ complétées au fil du développement.
   (delta, volumes agressifs) ne sont pas agrégées : `CandleAggregator` reste le point
   d'extension.
 - Tests : `TimeframeSeriesTests` (10).
+
+### Phase 3 — Synchronisation temporelle
+
+- `TimeframeClock` : horloge unique dérivée de la série de base. Chaque bougie de
+  base produit son instant d'ouverture (clôtures tardives, puis ouvertures) et son
+  instant de clôture. Les séries de chaque timeframe ne reçoivent une bougie qu'à
+  sa clôture ; `Forming` ne montre que les prix observés.
+- Ordre déterministe : clôtures avant ouvertures, petits timeframes d'abord.
+- Recul : `Rewind(n)` restaure exactement l'état après `n` bougies de base.
+- Limite : sans données plus fines que la base, une bougie de base est atomique ;
+  aucune trajectoire intrabougie n'est reconstruite.
+- Tests : `TimeframeClockTests` (7).
