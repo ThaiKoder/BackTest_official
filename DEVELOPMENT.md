@@ -366,6 +366,9 @@ de conserver des différences révisables.
   « Exécuter sur le Replay » lance le backtest visuel à partir du curseur : chaque pas
   Next, Play ou Previous met à jour le moteur, l'état de la tentative et les marqueurs
   du graphique ; Previous supprime ce qui suit le nouvel instant sans recalcul.
+  Le journal liste les tentatives (500 au plus), leurs transitions et leur position,
+  affiche statistiques, entonnoir et motifs d'échec, filtre l'affichage par résultat
+  et centre le graphique sur une tentative lorsqu'elle est dans la fenêtre chargée.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

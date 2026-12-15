@@ -21,7 +21,7 @@ namespace BacktestApp.Views;
 /// the saved library and never modified. Problems are listed, never repaired
 /// silently. The execution engine is not part of this view.
 /// </summary>
-internal sealed class StrategyBuilderView : UserControl
+internal sealed partial class StrategyBuilderView : UserControl
 {
     private readonly StrategyDefinitionStore _store;
     private readonly PatternDefinitionStore _patternStore;
@@ -366,6 +366,7 @@ internal sealed class StrategyBuilderView : UserControl
         }
         var diagnostics = Diagnostics;
         _body.Children.Add(RunCard(diagnostics.Count == 0));
+        if (JournalCard() is { } journal) _body.Children.Add(journal);
         _body.Children.Add(diagnostics.Count == 0
             ? Muted("Aucune anomalie : la stratégie peut être exécutée.")
             : new TextBlock
@@ -515,6 +516,7 @@ internal sealed class StrategyBuilderView : UserControl
     {
         if (Session == null) return;
         Session.Changed -= RefreshRun;
+        _lastRun = (Session.Runner.Strategy, Session.Runner.Close());
         Session = null;
         SetStatus("Exécution arrêtée.");
         if (_step == null) ShowFlow();
@@ -535,6 +537,7 @@ internal sealed class StrategyBuilderView : UserControl
             int index = _body.Children.IndexOf(card);
             _body.Children[index] = RunCard(true);
         }
+        RefreshJournal();
     }
 
     // ───────────── position ─────────────

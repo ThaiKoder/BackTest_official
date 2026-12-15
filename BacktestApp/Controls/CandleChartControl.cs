@@ -342,6 +342,21 @@ public sealed partial class CandleChartControl : Control, IDisposable
     internal long ActiveCandleDurationNanoseconds =>
         checked(GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond);
 
+    /// <summary>
+    /// Centres the view on an instant of the loaded window without moving the replay
+    /// cursor. Returns false when the instant is outside the loaded or visible bars.
+    /// </summary>
+    internal bool CenterOnTimestamp(long timestampNs)
+    {
+        int last = GetLastDisplayedCandleIndex();
+        if (_ringCount <= 0 || last < 0 || timestampNs < RingTsAtLogical(0) ||
+            timestampNs > RingTsAtLogical(last) + ActiveCandleDurationNanoseconds)
+            return false;
+        _centerTimeSec = TsNsToEpochSeconds(timestampNs);
+        InvalidateVisual();
+        return true;
+    }
+
     /// <summary>Close time of the last closed bar under the replay cursor, if any.</summary>
     internal long? ReplayCutoffNanoseconds => _replayState.VisibleThroughTimestampNs;
 

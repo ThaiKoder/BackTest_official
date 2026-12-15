@@ -177,6 +177,50 @@ public sealed class StrategyBuilderViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void RunJournal_ShowsStatisticsFiltersAndNavigatesToTheChart()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var bars = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Closes(99, 99.5m, 101, 99, 101.5m, 99);
+            long minute = TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.Minute;
+            int visible = 1;
+            view.ReplaySource = () => new StrategyReplayInput(bars.Take(visible).ToArray(), minute);
+            long? navigated = null;
+            view.NavigateToTime = time => { navigated = time; return true; };
+            int redraws = 0;
+            view.SessionChanged += () => redraws++;
+
+            Click(view, "NewStrategyButton");
+            AddStepWithDefaultComparison(view, "Haussière");
+            Click(view, "StartRunButton");
+            visible = bars.Length;
+            view.SyncReplay();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, view.Session!.Runner.Attempts.Count);
+            Assert.StartsWith("2 tentative(s)", Find<TextBlock>(view, "StatisticsSummary").Text);
+
+            var list = Find<ListBox>(view, "AttemptList");
+            Assert.Equal(2, list.ItemCount);
+            list.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, view.HighlightedAttempt);
+            Click(view, "ShowAttemptOnChartButton");
+            Assert.Equal(view.Session.Runner.Attempts[0].StartedAtNanoseconds, navigated);
+
+            view.SetMarkerFilter(StrategyMarkerFilter.All & ~StrategyMarkerFilter.Completed);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, Find<ListBox>(view, "AttemptList").ItemCount);
+            Assert.True(redraws >= 3);
+
+            Click(view, "StopRunButton");
+            Assert.NotNull(view.Results);
+            Assert.NotNull(Find<Border>(view, "JournalCard"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void InvalidComparisons_AreRefusedWithAnExplicitMessage()
     {
         var (window, view) = Open();

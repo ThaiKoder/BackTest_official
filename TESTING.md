@@ -506,6 +506,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   avant, le recul du Replay et la reprise identique à une exécution continue ;
   `StrategyReplayIntegrationTests` lance une stratégie depuis l'onglet dans la vraie
   fenêtre, avance et recule le Replay par ses boutons et vérifie le calque du graphique.
+  `StrategyStatisticsTests` vérifie les quatre résultats principaux, l'entonnoir, les
+  motifs d'échec et les statistiques financières (ordre de sortie, drawdown, profit
+  factor, espérance, RR moyen, cas vides).
   `StrategyDocumentTests` vérifie une stratégie séquentielle valide, le diagnostic
   sans réparation après déplacement ou suppression d'étape, les patterns, dessins,
   modes et délais invalides, la duplication avec nouveaux identifiants, l'aller-retour
@@ -525,7 +528,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   étape à pattern déclencheur issue de la bibliothèque, diagnostic après
   suppression du pattern sans réécriture de la référence ; refus explicite d'une
   comparaison mal typée ;
-  configuration, refus et retrait de la position.
+  configuration, refus et retrait de la position ; journal d'une exécution
+  (statistiques, sélection, navigation vers le graphique, filtres).
 - La suppression complète vérifie la double confirmation UI, le retour sur NQ,
   la libération puis la disparition des `.bin`, de l'index et des caches, la
   protection des chemins extérieurs et la conservation du JSON source.

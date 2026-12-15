@@ -96,6 +96,7 @@ namespace BacktestApp.Views
                 ? new StrategyReplayInput(chart.CaptureClosedHistory(), chart.ActiveCandleDurationNanoseconds)
                 : null;
             _strategyBuilder.SessionChanged += ApplyStrategyLayer;
+            _strategyBuilder.NavigateToTime = timestamp => _chart?.CenterOnTimestamp(timestamp) == true;
             _bottomWorkspace = new DockableBottomPanelController(
                 this,
                 MainLayout,
