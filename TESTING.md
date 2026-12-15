@@ -428,6 +428,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   mouvement de souris, déplacement avec CTRL, annulation par clic droit (sans menu
   contextuel) et Échap, axes ignorés, sélection, Suppr (hors champ de saisie), menu
   contextuel, stabilité après zoom/pan/Replay et rendu sans exception.
+  `ManualDrawingCompatibilityTests` couvre l'indépendance vis-à-vis des patterns
+  (limite d'occurrences, nouvelles occurrences par avancement du Replay, retrait du
+  pattern, suppression réciproque), le changement de timeframe et de dataset
+  pendant un dessin ou un déplacement, CTRL gauche et droite simultanés, la perte
+  de focus réelle de la fenêtre, et l'absence d'interception des raccourcis CTRL.
   `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône

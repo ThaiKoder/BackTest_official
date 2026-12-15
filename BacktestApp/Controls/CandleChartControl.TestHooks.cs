@@ -50,7 +50,7 @@ public sealed partial class CandleChartControl
                 "Le répertoire doit être configuré avant le chargement des données.");
 
         _dataDirectory = path;
-        _manual.SetContext(path);
+        _manual.SetContext(System.IO.Path.GetFullPath(path));
     }
 
     internal void Test_InitializeFilesAndCandlesMode()

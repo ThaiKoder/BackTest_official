@@ -496,7 +496,8 @@ namespace BacktestApp.Views
                     !_chart.SwitchTimeframe(
                         _defaultDataDirectory,
                         "1m",
-                        preserveReplayState: false))
+                        preserveReplayState: false,
+                        drawingContext: _defaultDataDirectory))
                 {
                     throw new InvalidDataException(
                         "The default dataset could not be loaded before deletion.");
@@ -547,7 +548,8 @@ namespace BacktestApp.Views
                 if (_chart is not null && !_chart.SwitchTimeframe(
                         choice.Directory,
                         choice.BaseInterval.Slug,
-                        preserveReplayState: false))
+                        preserveReplayState: false,
+                        drawingContext: choice.Directory))
                     throw new InvalidDataException("The selected dataset is incomplete or unavailable.");
 
                 _activeBaseDirectory = choice.Directory;

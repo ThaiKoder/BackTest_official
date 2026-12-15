@@ -73,9 +73,12 @@ registre.
   sélection d'un objet 6 px (ou épaisseur/2 + 3), point de contrôle 9 px, accroche
   14 px. Elles ne dépendent ni du zoom ni de l'échelle de prix.
 - **Contexte de données** : chaque ligne porte la clé du dataset (répertoire de
-  données). Un changement de dataset annule les états temporaires et n'expose que
-  les lignes de ce dataset ; un changement de timeframe annule les états
-  temporaires mais conserve les lignes (même temps, même prix). Le Replay ne
+  base). `CandleChartControl.SwitchTimeframe` ne change de contexte que si
+  `drawingContext` est fourni (`MainWindow` le fait pour un changement de dataset ;
+  les caches de timeframe vivent dans d'autres répertoires et ne changent donc pas
+  le contexte). Un changement de dataset n'expose que les lignes de ce dataset ; tout
+  changement, y compris de timeframe, annule dessin, déplacement et accroche en
+  cours, mais un changement de timeframe conserve les lignes (même temps, même prix). Le Replay ne
   modifie jamais les lignes ; `CreatedAtDataTimestampNs` mémorise la borne de
   données disponible à la création pour le futur backtest.
 - **Persistance** : aucun mécanisme de sauvegarde des dessins n'existe ; les lignes

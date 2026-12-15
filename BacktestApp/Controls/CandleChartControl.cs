@@ -139,7 +139,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
     internal bool SwitchTimeframe(
         string dataDirectory,
         string timeframeSlug,
-        bool preserveReplayState = true)
+        bool preserveReplayState = true,
+        string? drawingContext = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(timeframeSlug);
@@ -169,14 +170,17 @@ public sealed partial class CandleChartControl : Control, IDisposable
             centerTimeSec * MarketDataFormat.NanosecondsPerSecond,
             MidpointRounding.AwayFromZero));
 
+        // Les caches de timeframe vivent dans d'autres répertoires : seul un
+        // changement explicite de dataset (drawingContext) change le contexte des dessins.
         _manual.CancelInteraction();
+        if (drawingContext is not null)
+            _manual.SetContext(Path.GetFullPath(drawingContext));
         Dispose();
         _bins = null;
         _currentBinPath = null;
         _starts = Array.Empty<uint>();
         _ends = Array.Empty<uint>();
         _dataDirectory = fullDirectory;
-        _manual.SetContext(fullDirectory);
         _timeframeSlug = timeframeSlug;
         TimeframeDisplayName = GetTimeframeDisplayName(timeframeSlug);
         InitializeFilesAndCandlesMode();
@@ -479,7 +483,7 @@ public sealed partial class CandleChartControl : Control, IDisposable
         _snapSource = new SnapSource(this);
         _snapTimestampToX = SnapTimestampToX;
         _snapPriceToY = SnapPriceToY;
-        _manual.SetContext(_dataDirectory);
+        _manual.SetContext(Path.GetFullPath(_dataDirectory));
         _manual.Changed += OnManualChanged;
         AddHandler(ContextRequestedEvent, OnManualContextRequested, RoutingStrategies.Tunnel);
     }
