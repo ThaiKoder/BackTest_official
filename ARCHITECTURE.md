@@ -39,18 +39,30 @@ registre.
 - `MainWindow` orchestre les interactions de haut niveau. Elle ne doit pas porter
   les calculs métier, les formats de données ou les algorithmes de rendu.
 
-## Dessin manuel sur le graphique principal (étape 1 : outil Ligne)
+## Dessin manuel sur le graphique principal (étapes 1-2 : outils Ligne et Rectangle)
 
 - **Boutons** : `Ligne`, `Rectangle` et `RR` occupent la droite de la barre
-  `ReplayControlBar` (`DrawingToolsBar`). Seul `Ligne` est actif ; les deux autres
-  sont visibles mais désactivés jusqu'à leur développement.
+  `ReplayControlBar` (`DrawingToolsBar`). `Ligne` et `Rectangle` sont actifs ; `RR`
+  reste visible mais désactivé jusqu'à son développement. Un seul outil est actif à
+  la fois : en activer un autre abandonne proprement l'aperçu de l'ancien.
 - **Séparation des responsabilités** : `ManualDrawingController` porte l'état
-  (`Idle`, `DrawingLineAwaitingFirstPoint`, `DrawingLineAwaitingSecondPoint`,
-  `DraggingFirstPoint`, `DraggingSecondPoint`), la sélection, la suppression et le
+  (`Idle`, `DrawingAwaitingFirstPoint`, `DrawingAwaitingSecondPoint`, `Dragging`), la sélection, la suppression et le
   hit-testing sans dépendre du rendu. `CandleChartControl.ManualDrawing.cs` relie
   ces objets aux événements, aux conversions de coordonnées et au rendu existants ;
-  le rendu ne modifie jamais l'état. Rectangle et RR réutiliseront contrôleur,
-  accroche, distances et menu en ajoutant un type d'objet.
+  le rendu ne modifie jamais l'état. Chaque outil est un sous-type de `ManualObject`
+  (points de contrôle, `Reshape`, `BeginDrag`, test de proximité) et déclare ses
+  capacités par interfaces (`IManualStroked`, `IManualFilled`, `IManualLabeled`) ;
+  contrôleur, accroche, distances, rendu (`ManualObjectRenderer`) et menu
+  (`ManualObjectMenu`) sont communs. RR n'ajoutera qu'un type d'objet.
+- **Rectangle** : source de vérité unique = limites normalisées (début, fin, haut,
+  bas). Quatre points de contrôle (indices 0-3, opposé = 3 − i) ; le glissement
+  d'un coin recalcule la géométrie depuis (coin opposé fixe, souris), ce qui
+  renormalise sans saut au franchissement. Une géométrie dégénérée n'est jamais
+  validée (restaurée en fin de glissement). Le texte est dessiné sous le bord
+  inférieur, centré, et dérive de la géométrie. Modèle métier : `High`, `Low`,
+  `Height`, `Midpoint`, durée, quatre coins. Les rectangles de patterns sont des
+  objets automatiques distincts et protégés. Aucune persistance : les dessins
+  vivent en mémoire de session (limite documentée).
 - **Coordonnées** : un point est un `ChartPoint` (horodatage UTC en ns, prix en
   virgule fixe 1e-9), jamais un pixel. Les pixels sont recalculés à chaque rendu
   avec les transformations du graphique. Le positionnement libre est continu sur
@@ -131,11 +143,17 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `PriceActionManagerWindow` | `BacktestApp/Views/PriceActionManagerWindow.axaml(.cs)` | Héberger directement Pattern Builder dans la fenêtre redimensionnable Price Action Studio. |
 | `PreviousCandleCountWindow` | `BacktestApp/Views/PreviousCandleCountWindow.cs` | Saisir et valider le nombre non négatif de bougies historiques demandé depuis le menu contextuel de N. |
 | `CandlePreviewSettingsWindow` | `BacktestApp/Views/CandlePreviewSettingsWindow.cs` | Valider direction et OHLC, accéder aux comparaisons et aux conditions du pattern et annuler sans modifier la séquence. |
-| `ChartObjectOrigin`, `ManualDrawingKind`, `ManualLineDash` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type et le style de trait des objets graphiques, sans déduire ces propriétés d'une couleur ou d'un rendu. |
+| `ChartObjectOrigin`, `ManualDrawingKind`, `ManualHitKind` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type d'outil et la nature d'un impact (trait/intérieur), sans déduire ces propriétés d'une couleur ou d'un rendu. |
 | `ChartPoint` | `BacktestApp/Controls/ManualDrawing.cs` | Coordonnée métier (horodatage ns, prix fixe) indépendante des pixels et d'une bougie, extensible vers des références dynamiques. |
-| `ManualLineAppearance` | `BacktestApp/Controls/ManualDrawing.cs` | Propriétés purement visuelles immuables (couleur, épaisseur, trait), séparées de la géométrie. |
-| `ManualLine` | `BacktestApp/Controls/ManualDrawing.cs` | Segment manuel avec identifiant stable, contexte, deux points métier, disponibilité temporelle, pente et niveau à un instant pour le futur backtest. |
-| `ManualDrawingState`, `ManualDrawingHit`, `ManualDrawingController`, `ChartInteractionMetrics` | `BacktestApp/Controls/ManualDrawingController.cs` | Cycle de vie générique des objets manuels : outil, création en deux points, sélection, déplacement des extrémités, suppression, hit-testing et distances d'interaction centralisées. |
+| `ManualStroke`, `ManualFill`, `ManualText`, `StrokePattern` (via `StrokePatternExtensions`) | `BacktestApp/Controls/ManualDrawing.cs` | Styles visuels immuables partagés par Ligne et Rectangle (contour, fond, texte), séparés de la géométrie ; `StrokePattern` est aussi utilisé par les rectangles de patterns. |
+| `IManualStroked`, `IManualFilled`, `IManualLabeled`, `IManualDrag` | `BacktestApp/Controls/ManualDrawing.cs` | Capacités déclaratives (contour, fond, texte) et protocole de glissement d'un point de contrôle, pour éviter les tests de type dans contrôleur, menu et rendu. |
+| `ManualObject` | `BacktestApp/Controls/ManualDrawing.cs` | Base des objets manuels : identifiant stable, origine, contexte, points de contrôle, remodelage, validité géométrique et hit-test. |
+| `ManualLine` | `BacktestApp/Controls/ManualDrawing.cs` | Segment manuel avec deux points métier, pente et niveau à un instant pour le futur backtest. |
+| `ManualRectangle` | `BacktestApp/Controls/ManualDrawing.cs` | Rectangle manuel à limites normalisées, quatre coins déplaçables (opposé fixe), contour, fond, texte et mesures métier (High, Low, hauteur, milieu, durée). |
+| `ManualObjectFactory` | `BacktestApp/Controls/ManualDrawing.cs` | Créer un objet d'un type d'outil donné et valider ses deux points de création (ligne : points distincts ; rectangle : temps et prix distincts). |
+| `ManualObjectRenderer` | `BacktestApp/Controls/ManualObjectRenderer.cs` | Dessiner objets, sélection, points de contrôle, aperçu, texte et indicateur d'accroche avec caches de pinceaux ; ne modifie jamais l'état. |
+| `ManualObjectMenu` | `BacktestApp/Controls/ManualObjectMenu.cs` | Construire le menu contextuel selon les capacités de l'objet (contour, fond, opacité, texte, suppression), composants communs à Ligne et Rectangle. |
+| `ManualDrawingState`, `ManualDrawingHit`, `ManualDrawingController`, `ChartInteractionMetrics` | `BacktestApp/Controls/ManualDrawingController.cs` | Cycle de vie générique des objets manuels : outil actif unique, création en deux points, aperçu dynamique, sélection, glissement des points de contrôle, suppression, hit-testing et distances d'interaction centralisées. |
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 

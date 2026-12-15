@@ -112,12 +112,7 @@ public sealed partial class CandleChartControl
         var fill = style.ShowFill ? new SolidColorBrush(Color.Parse(style.Fill), style.FillOpacity / 100d) : null;
         var stroke = style.ShowBorder ? new Pen(
             new SolidColorBrush(Color.Parse(style.Border), style.BorderOpacity / 100d),
-            (double)style.Thickness, style.Stroke switch
-            {
-                StrokePattern.Dashed => new DashStyle([5, 3], 0),
-                StrokePattern.Dotted => new DashStyle([1, 2], 0),
-                _ => null
-            }) : null;
+            (double)style.Thickness, style.Stroke.ToDashStyle()) : null;
         return _rectangleBrushes[style] = (fill, stroke);
     }
 

@@ -1,4 +1,4 @@
-// Outils de dessin manuel : intégration au graphique principal (entrées, accroche, rendu, menu).
+﻿// Outils de dessin manuel : intégration au graphique principal (entrées, accroche, rendu, menu).
 
 using Avalonia;
 using Avalonia.Controls;
@@ -20,20 +20,24 @@ public sealed partial class CandleChartControl
     private readonly ManualDrawingController _manual = new();
     private readonly ChartModifierTracker _modifiers = new();
     private readonly SnapSource _snapSource;
-    private readonly Dictionary<ManualLineAppearance, Pen> _manualPens = new();
+    private readonly ManualObjectRenderer _manualRenderer = new();
+    private readonly Func<ChartPoint, Point> _manualToPixel;
+    private readonly ManualObjectMenu _manualMenuBuilder;
     private readonly Func<long, double> _snapTimestampToX;
     private readonly Func<long, double> _snapPriceToY;
     private Rect _snapPlot;
     private Point? _manualPointer;       // dernière position libre de la souris
     private CandleSnapHit? _manualSnap;  // point d'accroche ciblé (distinct de la position libre)
     private bool _suppressContextMenu;
-    private bool _manualToolWasActive;
+    private ManualDrawingKind? _manualActiveTool;
     private TopLevel? _manualKeyHost;
 
     /// <summary>Levé lorsque l'outil Ligne est activé ou désactivé.</summary>
     public event EventHandler? ManualToolStateChanged;
 
-    public bool IsLineToolActive => _manual.IsDrawing;
+    internal ManualDrawingKind? ActiveDrawingTool => _manual.ActiveTool;
+    public bool IsLineToolActive => _manual.ActiveTool == ManualDrawingKind.Line;
+    public bool IsRectangleToolActive => _manual.ActiveTool == ManualDrawingKind.Rectangle;
 
     internal ManualDrawingController Test_Manual => _manual;
     internal ChartModifierTracker Test_Modifiers => _modifiers;
@@ -51,16 +55,24 @@ public sealed partial class CandleChartControl
         public long Close(int index) => chart.GetC(index);
     }
 
-    /// <summary>Active l'outil Ligne, ou l'annule s'il est déjà actif.</summary>
-    public void ToggleLineTool()
+    public void ToggleLineTool() => ToggleDrawingTool(ManualDrawingKind.Line);
+
+    public void ToggleRectangleTool() => ToggleDrawingTool(ManualDrawingKind.Rectangle);
+
+    /// <summary>
+    /// Active l'outil, ou l'annule s'il est déjà actif. Activer un autre outil
+    /// abandonne proprement le dessin de l'ancien (aperçu et accroche compris).
+    /// </summary>
+    internal void ToggleDrawingTool(ManualDrawingKind kind)
     {
-        if (_manual.IsDrawing)
+        if (_manual.IsDrawing && _manual.ActiveTool == kind)
         {
             CancelManualInteraction();
             return;
         }
         IsRewindMode = false;
-        _manual.ActivateLineTool();
+        _manualSnap = null;
+        _manual.ActivateTool(kind);
         _manualPointer = _crosshair.IsVisible ? _crosshair.PointerPosition : null;
         RefreshManualPreview();
         Focus();
@@ -146,19 +158,18 @@ public sealed partial class CandleChartControl
 
         ChartPoint effective = ResolveEffectivePoint(pointer, plot);
         if (_manual.IsDragging) _manual.UpdateDrag(effective);
-        else if (_manual.State == ManualDrawingState.DrawingLineAwaitingSecondPoint)
+        else if (_manual.State == ManualDrawingState.DrawingAwaitingSecondPoint)
             _manual.SetPreview(effective);
         InvalidateVisual();
     }
 
     private void OnManualChanged()
     {
-        bool active = _manual.IsDrawing;
-        if (!active) Cursor = null;
+        if (!_manual.IsDrawing) Cursor = null;
         InvalidateVisual();
-        if (active != _manualToolWasActive)
+        if (_manual.ActiveTool != _manualActiveTool)
         {
-            _manualToolWasActive = active;
+            _manualActiveTool = _manual.ActiveTool;
             ManualToolStateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -184,7 +195,7 @@ public sealed partial class CandleChartControl
         _modifiers.SyncFromModifiers(e.KeyModifiers);
         _manualPointer = p;
         ChartPoint effective = ResolveEffectivePoint(p, plot);
-        ManualLine? created = _manual.CommitPoint(effective, CurrentDataTimestampNs());
+        ManualObject? created = _manual.CommitPoint(effective, CurrentDataTimestampNs());
         _manualSnap = null;
         if (_manual.IsDrawing) RefreshManualPreview();
         InvalidateVisual();
@@ -199,7 +210,7 @@ public sealed partial class CandleChartControl
         if (_manual.IsInteracting || !plot.Contains(p)) return false;
 
         ManualDrawingHit hit = _manual.HitTest(p, pt => ManualToPixel(pt, plot));
-        if (hit.IsControlPoint && _manual.BeginDrag(hit.Line!, hit.ControlPoint))
+        if (hit.IsControlPoint && _manual.BeginDrag(hit.Object!, hit.ControlPoint))
         {
             _modifiers.SyncFromModifiers(e.KeyModifiers);
             _manualPointer = p;
@@ -209,9 +220,9 @@ public sealed partial class CandleChartControl
             e.Handled = true;
             return true;
         }
-        if (hit.Line is not null)
+        if (hit.Object is not null)
         {
-            _manual.Select(hit.Line);
+            _manual.Select(hit.Object);
             Focus();
             e.Handled = true;
             return true;
@@ -273,10 +284,10 @@ public sealed partial class CandleChartControl
             if (plot.Contains(p))
             {
                 ManualDrawingHit hit = _manual.HitTest(p, pt => ManualToPixel(pt, plot));
-                if (hit.Line is not null)
+                if (hit.Object is not null)
                 {
-                    _manual.Select(hit.Line);
-                    ShowManualLineMenu(hit.Line);
+                    _manual.Select(hit.Object);
+                    ShowManualObjectMenu(hit.Object);
                     e.Handled = true;
                     return;
                 }
@@ -284,114 +295,17 @@ public sealed partial class CandleChartControl
         }
     }
 
-    private static readonly Color[] MenuColors =
+    private void ShowManualObjectMenu(ManualObject obj)
     {
-        Color.FromRgb(0x4D, 0xA3, 0xFF), Color.FromRgb(0xFF, 0xFF, 0xFF),
-        Color.FromRgb(0xF5, 0xC5, 0x42), Color.FromRgb(0xFF, 0x8A, 0x3D),
-        Color.FromRgb(0xFF, 0x5C, 0x5C), Color.FromRgb(0x3D, 0xD6, 0x8C),
-        Color.FromRgb(0xB3, 0x7B, 0xFF), Color.FromRgb(0x9A, 0xA5, 0xB1)
-    };
-
-    private void ShowManualLineMenu(ManualLine line)
-    {
-        var menu = new ContextMenu();
-        menu.Classes.Add("chart-context");
-
-        var styleItem = new MenuItem { Header = "Line style" };
-        foreach (ManualLineDash dash in Enum.GetValues<ManualLineDash>())
-        {
-            ManualLineDash value = dash;
-            var item = new MenuItem
-            {
-                Header = MenuPreview(line.Appearance.Color, 2, value, value.ToString(), line.Appearance.Dash == value)
-            };
-            item.Click += (_, _) => _manual.SetAppearance(line, line.Appearance with { Dash = value });
-            styleItem.Items.Add(item);
-        }
-        menu.Items.Add(styleItem);
-
-        var colorItem = new MenuItem { Header = "Color" };
-        foreach (Color color in MenuColors)
-        {
-            Color value = color;
-            var swatch = new Border
-            {
-                Width = 14, Height = 14, CornerRadius = new CornerRadius(3),
-                Background = new SolidColorBrush(value),
-                BorderThickness = new Thickness(line.Appearance.Color == value ? 2 : 0),
-                BorderBrush = Brushes.White
-            };
-            var item = new MenuItem { Header = swatch };
-            item.Click += (_, _) => _manual.SetAppearance(line, line.Appearance with { Color = value });
-            colorItem.Items.Add(item);
-        }
-        var custom = new MenuItem { Header = "Custom…" };
-        custom.Click += (_, _) => ShowManualColorPicker(line);
-        colorItem.Items.Add(custom);
-        menu.Items.Add(colorItem);
-
-        var thicknessItem = new MenuItem { Header = "Thickness" };
-        foreach (double thickness in ManualLineAppearance.Thicknesses)
-        {
-            double value = thickness;
-            var item = new MenuItem
-            {
-                Header = MenuPreview(line.Appearance.Color, value, ManualLineDash.Solid,
-                    $"{value:0} px", Math.Abs(line.Appearance.Thickness - value) < 1e-9)
-            };
-            item.Click += (_, _) => _manual.SetAppearance(line, line.Appearance with { Thickness = value });
-            thicknessItem.Items.Add(item);
-        }
-        menu.Items.Add(thicknessItem);
-
-        menu.Items.Add(new Separator());
-        var delete = new MenuItem { Header = "Delete" };
-        delete.Click += (_, _) => DeleteSelectedManualObject(line);
-        menu.Items.Add(delete);
-
+        ContextMenu menu = _manualMenuBuilder.Build(obj);
         Test_LastManualMenu = menu;
         menu.Open(this);
     }
 
-    private static Control MenuPreview(
-        Color color, double thickness, ManualLineDash dash, string text, bool current)
-    {
-        var line = new Line
-        {
-            StartPoint = new Point(0, 0), EndPoint = new Point(34, 0),
-            Stroke = new SolidColorBrush(color), StrokeThickness = thickness,
-            StrokeDashArray = dash switch
-            {
-                ManualLineDash.Dashed => new Avalonia.Collections.AvaloniaList<double> { 4, 3 },
-                ManualLineDash.Dotted => new Avalonia.Collections.AvaloniaList<double> { 1, 2 },
-                _ => null
-            },
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        return new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 8,
-            Children =
-            {
-                line,
-                new TextBlock { Text = current ? $"{text}  ✓" : text, VerticalAlignment = VerticalAlignment.Center }
-            }
-        };
-    }
-
-    private void ShowManualColorPicker(ManualLine line)
-    {
-        var view = new ColorView { Color = line.Appearance.Color, IsAlphaVisible = false, Width = 280 };
-        view.ColorChanged += (_, args) =>
-            _manual.SetAppearance(line, line.Appearance with { Color = Color.FromRgb(args.NewColor.R, args.NewColor.G, args.NewColor.B) });
-        var flyout = new Flyout { Content = view, Placement = PlacementMode.Pointer };
-        flyout.ShowAt(this);
-    }
-
     /// <summary>Point d'entrée unique de suppression (touche Suppr et menu).</summary>
-    private bool DeleteSelectedManualObject(ManualLine? line = null)
+    private bool DeleteSelectedManualObject(ManualObject? obj = null)
     {
-        bool deleted = line is null ? _manual.DeleteSelected() : _manual.Delete(line);
+        bool deleted = obj is null ? _manual.DeleteSelected() : _manual.Delete(obj);
         if (deleted) InvalidateVisual();
         return deleted;
     }
@@ -470,79 +384,11 @@ public sealed partial class CandleChartControl
     // =========================
     // Rendu (représente l'état, ne le modifie pas)
     // =========================
-    private Pen ManualPen(ManualLineAppearance appearance)
-    {
-        if (_manualPens.TryGetValue(appearance, out Pen? pen)) return pen;
-        DashStyle? dash = appearance.Dash switch
-        {
-            ManualLineDash.Dashed => new DashStyle(new double[] { 4, 3 }, 0),
-            ManualLineDash.Dotted => new DashStyle(new double[] { 1, 2.5 }, 0),
-            _ => null
-        };
-        pen = new Pen(new SolidColorBrush(appearance.Color), appearance.Thickness, dash,
-            appearance.Dash == ManualLineDash.Dotted ? PenLineCap.Round : PenLineCap.Flat);
-        _manualPens[appearance] = pen;
-        return pen;
-    }
-
     private void DrawManualDrawings(DrawingContext ctx, Rect plot)
     {
-        IReadOnlyList<ManualLine> lines = _manual.Lines;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            ManualLine line = lines[i];
-            Point a = ManualToPixel(line.First, plot);
-            Point b = ManualToPixel(line.Second, plot);
-            if (ReferenceEquals(line, _manual.Selected))
-            {
-                Color c = line.Appearance.Color;
-                ctx.DrawLine(
-                    new Pen(new SolidColorBrush(Color.FromArgb(70, c.R, c.G, c.B)),
-                        line.Appearance.Thickness + 6),
-                    a, b);
-            }
-            ctx.DrawLine(ManualPen(line.Appearance), a, b);
-        }
-
-        if (_manual.Selected is { } selected)
-        {
-            DrawControlPoint(ctx, ManualToPixel(selected.First, plot), selected.Appearance.Color);
-            DrawControlPoint(ctx, ManualToPixel(selected.Second, plot), selected.Appearance.Color);
-        }
-
-        if (_manual.PendingFirst is ChartPoint first)
-        {
-            Point a = ManualToPixel(first, plot);
-            if (_manual.Preview is ChartPoint preview)
-                ctx.DrawLine(ManualPen(ManualLineAppearance.Default), a, ManualToPixel(preview, plot));
-            DrawControlPoint(ctx, a, ManualLineAppearance.Default.Color);
-        }
-
-        if (_manualSnap is CandleSnapHit snap && _modifiers.IsControlDown && _manual.AcceptsSnap)
-            DrawSnapIndicator(ctx, snap);
-    }
-
-    private static void DrawControlPoint(DrawingContext ctx, Point center, Color color)
-    {
-        ctx.DrawEllipse(
-            new SolidColorBrush(Colors.White),
-            new Pen(new SolidColorBrush(color), 2),
-            center,
-            ChartInteractionMetrics.ControlPointDrawRadiusPx,
-            ChartInteractionMetrics.ControlPointDrawRadiusPx);
-    }
-
-    private static readonly Pen SnapPen = new(new SolidColorBrush(Color.FromRgb(0xFF, 0xD1, 0x4D)), 2);
-
-    private static void DrawSnapIndicator(DrawingContext ctx, CandleSnapHit snap)
-    {
-        if (snap.IsBodyBorder)
-        {
-            ctx.DrawLine(SnapPen, new Point(snap.BodyLeft, snap.Anchor.Y), new Point(snap.BodyRight, snap.Anchor.Y));
-        }
-        else
-        {
-            ctx.DrawEllipse(null, SnapPen, snap.Anchor, 6, 6);
-        }
+        _snapPlot = plot;
+        _manualRenderer.Draw(
+            ctx, _manual, _manualToPixel, _manualSnap,
+            _modifiers.IsControlDown && _manual.AcceptsSnap);
     }
 }

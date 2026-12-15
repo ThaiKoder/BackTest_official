@@ -14,7 +14,7 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 public sealed class DrawingToolsBarTests
 {
     [AvaloniaFact]
-    public void Replay_Bar_Hosts_Line_Rectangle_And_Rr_On_The_Right_With_Only_Line_Enabled()
+    public void Replay_Bar_Hosts_Line_Rectangle_And_Rr_On_The_Right_With_Rr_Still_Disabled()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
@@ -35,7 +35,7 @@ public sealed class DrawingToolsBarTests
             Assert.Equal([line, rectangle, rr], tools.Children.Cast<Button>());
             Assert.Equal(Avalonia.Controls.Dock.Right, DockPanel.GetDock(tools));
             Assert.True(line.IsEnabled);
-            Assert.False(rectangle.IsEnabled);
+            Assert.True(rectangle.IsEnabled);
             Assert.False(rr.IsEnabled);
             Assert.All([line, rectangle, rr], b => Assert.NotNull(ToolTip.GetTip(b)));
             // À droite des commandes de Replay existantes.
@@ -78,6 +78,44 @@ public sealed class DrawingToolsBarTests
             line.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             line.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.False(chart.IsLineToolActive);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Rectangle_Button_Activates_Its_Tool_And_Only_One_Tool_Is_Active_At_A_Time()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+        try
+        {
+            window = new MainWindow(data.DirectoryPath);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var line = window.FindControl<Button>("LineToolButton")!;
+            var rectangle = window.FindControl<Button>("RectangleToolButton")!;
+            CandleChartControl chart = window.AttachedChart!;
+
+            rectangle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(chart.IsRectangleToolActive);
+            Assert.Contains("active", rectangle.Classes);
+            Assert.DoesNotContain("active", line.Classes);
+
+            line.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // bascule directe sans clic intermédiaire
+            Assert.True(chart.IsLineToolActive);
+            Assert.False(chart.IsRectangleToolActive);
+            Assert.Contains("active", line.Classes);
+            Assert.DoesNotContain("active", rectangle.Classes);
+
+            line.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(chart.ActiveDrawingTool);
+            Assert.DoesNotContain("active", line.Classes);
         }
         finally
         {

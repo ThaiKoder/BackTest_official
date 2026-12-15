@@ -207,11 +207,17 @@ namespace BacktestApp.Views
         private void ToggleLineTool_Click(object? sender, RoutedEventArgs e) =>
             _chart?.ToggleLineTool();
 
+        private void ToggleRectangleTool_Click(object? sender, RoutedEventArgs e) =>
+            _chart?.ToggleRectangleTool();
+
         private void Chart_ManualToolStateChanged(object? sender, EventArgs e) =>
             RefreshLineToolButton();
 
-        private void RefreshLineToolButton() =>
+        private void RefreshLineToolButton()
+        {
             LineToolButton.Classes.Set("active", _chart?.IsLineToolActive == true);
+            RectangleToolButton.Classes.Set("active", _chart?.IsRectangleToolActive == true);
+        }
 
         public void ClickDebugPrevious(object? sender, RoutedEventArgs args)
         {

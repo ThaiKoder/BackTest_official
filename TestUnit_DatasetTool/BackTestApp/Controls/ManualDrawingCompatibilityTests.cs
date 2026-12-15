@@ -40,9 +40,9 @@ public sealed class ManualDrawingCompatibilityTests
 
     private static ManualLine AddLine(CandleChartControl chart, ChartPoint a, ChartPoint b)
     {
-        chart.Test_Manual.ActivateLineTool();
+        chart.Test_Manual.ActivateTool(ManualDrawingKind.Line);
         chart.Test_Manual.CommitPoint(a, 0);
-        return chart.Test_Manual.CommitPoint(b, 0)!;
+        return (ManualLine)chart.Test_Manual.CommitPoint(b, 0)!;
     }
 
     private static void Draw(CandleChartControl chart)
@@ -74,7 +74,7 @@ public sealed class ManualDrawingCompatibilityTests
                 new ChartPoint(records[5].Ts, records[5].Open),
                 new ChartPoint(records[9].Ts, records[9].High));
             ChartPoint first = line.First, second = line.Second;
-            ManualLineAppearance look = line.Appearance;
+            ManualStroke look = line.Stroke;
 
             using var indicators = new PatternChartIndicators(chart, store);
             var runtime = indicators.Add(id);
@@ -87,7 +87,7 @@ public sealed class ManualDrawingCompatibilityTests
             Draw(chart);
             indicators.SetMaxOccurrences(id, null);
             Draw(chart);
-            Assert.Same(line, Assert.Single(chart.Test_Manual.Lines));
+            Assert.Same(line, Assert.Single(chart.Test_Manual.Objects));
 
             // Nouvelle occurrence (avancement du Replay) : le tampon des occurrences change.
             chart.Test_SetReplayCutoff(records[6].Ts);
@@ -96,13 +96,13 @@ public sealed class ManualDrawingCompatibilityTests
             chart.Test_SetReplayCutoff(records[25].Ts);
             Draw(chart);
             Assert.NotEqual(early, runtime.Occurrences.Count);
-            Assert.Same(line, Assert.Single(chart.Test_Manual.Lines));
+            Assert.Same(line, Assert.Single(chart.Test_Manual.Objects));
 
             // Suppression du pattern : la ligne manuelle reste.
             indicators.Remove(id);
             Draw(chart);
-            Assert.Same(line, Assert.Single(chart.Test_Manual.Lines));
-            Assert.Equal((first, second, look), (line.First, line.Second, line.Appearance));
+            Assert.Same(line, Assert.Single(chart.Test_Manual.Objects));
+            Assert.Equal((first, second, look), (line.First, line.Second, line.Stroke));
             Assert.Equal(ChartObjectOrigin.Manual, line.Origin);
 
             // Réciproquement : supprimer la ligne ne modifie pas les occurrences détectées.
@@ -141,7 +141,7 @@ public sealed class ManualDrawingCompatibilityTests
             Assert.False(chart.IsLineToolActive);
             Assert.Null(chart.Test_Manual.PendingFirst);
             Assert.Null(chart.Test_ManualSnap);
-            Assert.Same(line, Assert.Single(chart.Test_Manual.Lines));
+            Assert.Same(line, Assert.Single(chart.Test_Manual.Objects));
 
             // Changement de dataset pendant un déplacement : état nettoyé, ligne non transférée.
             chart.Test_Manual.Select(line);
@@ -150,13 +150,13 @@ public sealed class ManualDrawingCompatibilityTests
             Assert.True(chart.SwitchTimeframe(b.DirectoryPath, "1m", preserveReplayState: false,
                 drawingContext: b.DirectoryPath));
             Assert.Equal(ManualDrawingState.Idle, chart.Test_Manual.State);
-            Assert.Empty(chart.Test_Manual.Lines);
+            Assert.Empty(chart.Test_Manual.Objects);
             Assert.Null(chart.Test_Manual.Selected);
             Assert.Equal(new ChartPoint(1_000_000_000L, 5), line.First);   // déplacement annulé
 
             Assert.True(chart.SwitchTimeframe(a.DirectoryPath, "1m", preserveReplayState: false,
                 drawingContext: a.DirectoryPath));
-            Assert.Same(line, Assert.Single(chart.Test_Manual.Lines));
+            Assert.Same(line, Assert.Single(chart.Test_Manual.Objects));
         }
         finally { window.Close(); }
     }
@@ -252,7 +252,7 @@ public sealed class ManualDrawingCompatibilityTests
         h.Release(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft);
 
         Assert.All(h.Keys, key => Assert.False(key.Handled));
-        Assert.Same(line, Assert.Single(h.Chart.Test_Manual.Lines));
+        Assert.Same(line, Assert.Single(h.Chart.Test_Manual.Objects));
         Assert.Equal((a, b), (line.First, line.Second));
         Assert.Same(line, h.Chart.Test_Manual.Selected);   // la sélection n'est pas modifiée non plus
         Assert.Null(h.Chart.Test_ManualSnap);              // aucune accroche affichée hors dessin

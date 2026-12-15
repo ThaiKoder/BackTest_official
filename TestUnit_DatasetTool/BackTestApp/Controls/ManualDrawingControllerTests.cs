@@ -22,7 +22,7 @@ public sealed class ManualDrawingControllerTests
 
     private static ManualLine Create(ManualDrawingController c, ChartPoint first, ChartPoint second)
     {
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
         Assert.Null(c.CommitPoint(first, 0));
         return Assert.IsType<ManualLine>(c.CommitPoint(second, 42));
     }
@@ -31,10 +31,10 @@ public sealed class ManualDrawingControllerTests
     public void Activating_The_Tool_Creates_Nothing_And_Waits_For_The_First_Point()
     {
         var c = NewController();
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
 
-        Assert.Equal(ManualDrawingState.DrawingLineAwaitingFirstPoint, c.State);
-        Assert.Empty(c.Lines);
+        Assert.Equal(ManualDrawingState.DrawingAwaitingFirstPoint, c.State);
+        Assert.Empty(c.Objects);
         Assert.Null(c.PendingFirst);
     }
 
@@ -46,7 +46,7 @@ public sealed class ManualDrawingControllerTests
 
         Assert.Equal(ManualDrawingState.Idle, c.State);
         Assert.Same(line, c.Selected);
-        Assert.Same(line, Assert.Single(c.Lines));
+        Assert.Same(line, Assert.Single(c.Objects));
         Assert.Equal(ChartObjectOrigin.Manual, line.Origin);
         Assert.Equal(A, line.First);
         Assert.Equal(B, line.Second);
@@ -60,12 +60,12 @@ public sealed class ManualDrawingControllerTests
     public void A_Second_Point_Identical_To_The_First_Is_Ignored()
     {
         var c = NewController();
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
         c.CommitPoint(A, 0);
 
         Assert.Null(c.CommitPoint(A, 0));
-        Assert.Empty(c.Lines);
-        Assert.Equal(ManualDrawingState.DrawingLineAwaitingSecondPoint, c.State);
+        Assert.Empty(c.Objects);
+        Assert.Equal(ManualDrawingState.DrawingAwaitingSecondPoint, c.State);
     }
 
     [Theory]
@@ -93,18 +93,18 @@ public sealed class ManualDrawingControllerTests
         var c = NewController();
         ManualLine existing = Create(c, A, B);
 
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
         Assert.True(c.CancelInteraction());
         Assert.Equal(ManualDrawingState.Idle, c.State);
 
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
         c.CommitPoint(A, 0);
         c.SetPreview(B);
         Assert.True(c.CancelInteraction());
         Assert.Null(c.PendingFirst);
         Assert.Null(c.Preview);
         Assert.Equal(ManualDrawingState.Idle, c.State);
-        Assert.Same(existing, Assert.Single(c.Lines));
+        Assert.Same(existing, Assert.Single(c.Objects));
         Assert.False(c.CancelInteraction());
     }
 
@@ -140,14 +140,14 @@ public sealed class ManualDrawingControllerTests
         foreach (double t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
             var onLine = new Point(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
-            Assert.Same(line, c.HitTest(onLine, ToPixel).Line);
+            Assert.Same(line, c.HitTest(onLine, ToPixel).Object);
         }
         var near = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2 + 4);
         var far = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2 + 40);
-        Assert.Same(line, c.HitTest(near, ToPixel).Line);
-        Assert.Null(c.HitTest(far, ToPixel).Line);
+        Assert.Same(line, c.HitTest(near, ToPixel).Object);
+        Assert.Null(c.HitTest(far, ToPixel).Object);
         // Au-delà des extrémités le segment n'est pas prolongé.
-        Assert.Null(c.HitTest(new Point(b.X + 80, b.Y), ToPixel).Line);
+        Assert.Null(c.HitTest(new Point(b.X + 80, b.Y), ToPixel).Object);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class ManualDrawingControllerTests
 
         c.Select(null);
         ManualDrawingHit unselected = c.HitTest(ToPixel(A), ToPixel);
-        Assert.Same(line, unselected.Line);
+        Assert.Same(line, unselected.Object);
         Assert.False(unselected.IsControlPoint);
     }
 
@@ -173,7 +173,7 @@ public sealed class ManualDrawingControllerTests
         ManualLine newer = Create(c, A, B);
         c.Select(null);
 
-        Assert.Same(newer, c.HitTest(new Point(ToPixel(A).X + 1, ToPixel(A).Y - 0.5), ToPixel).Line);
+        Assert.Same(newer, c.HitTest(new Point(ToPixel(A).X + 1, ToPixel(A).Y - 0.5), ToPixel).Object);
         Assert.NotSame(older, newer);
     }
 
@@ -185,11 +185,11 @@ public sealed class ManualDrawingControllerTests
         c.Select(null);
         Point a = ToPixel(A), b = ToPixel(B);
         var probe = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2 + 9);
-        Assert.Null(c.HitTest(probe, ToPixel).Line);
+        Assert.Null(c.HitTest(probe, ToPixel).Object);
 
-        c.SetAppearance(line, line.Appearance with { Thickness = 20 });
+        c.SetStroke(line, line.Stroke with { Thickness = 20 });
 
-        Assert.Same(line, c.HitTest(probe, ToPixel).Line);
+        Assert.Same(line, c.HitTest(probe, ToPixel).Object);
         Assert.Equal(A, line.First);
         Assert.Equal(B, line.Second);
     }
@@ -203,14 +203,14 @@ public sealed class ManualDrawingControllerTests
         var moved = new ChartPoint(2_000_000_000L, 111_000_000_000L);
 
         Assert.True(c.BeginDrag(line, 0));
-        Assert.Equal(ManualDrawingState.DraggingFirstPoint, c.State);
+        Assert.Equal(ManualDrawingState.Dragging, c.State);
         Assert.True(c.UpdateDrag(moved));
         Assert.True(c.EndDrag());
 
         Assert.Equal(moved, line.First);
         Assert.Equal(B, line.Second);
         Assert.Equal(id, line.Id);
-        Assert.Single(c.Lines);
+        Assert.Single(c.Objects);
 
         Assert.True(c.BeginDrag(line, 1));
         c.UpdateDrag(A);
@@ -241,11 +241,11 @@ public sealed class ManualDrawingControllerTests
         Guid id = line.Id;
 
         var red = Avalonia.Media.Color.FromRgb(255, 0, 0);
-        c.SetAppearance(line, line.Appearance with { Color = red, Thickness = 5, Dash = ManualLineDash.Dotted });
+        c.SetStroke(line, line.Stroke with { Color = red, Thickness = 5, Pattern = StrokePattern.Dotted });
 
-        Assert.Equal(red, line.Appearance.Color);
-        Assert.Equal(5, line.Appearance.Thickness);
-        Assert.Equal(ManualLineDash.Dotted, line.Appearance.Dash);
+        Assert.Equal(red, line.Stroke.Color);
+        Assert.Equal(5, line.Stroke.Thickness);
+        Assert.Equal(StrokePattern.Dotted, line.Stroke.Pattern);
         Assert.Equal(A, line.First);
         Assert.Equal(B, line.Second);
         Assert.Equal(id, line.Id);
@@ -258,10 +258,10 @@ public sealed class ManualDrawingControllerTests
         ManualLine one = Create(c, A, B);
         ManualLine two = Create(c, A, B);
 
-        c.SetAppearance(one, one.Appearance with { Thickness = 4 });
+        c.SetStroke(one, one.Stroke with { Thickness = 4 });
 
-        Assert.Equal(4, one.Appearance.Thickness);
-        Assert.Equal(ManualLineAppearance.Default, two.Appearance);
+        Assert.Equal(4, one.Stroke.Thickness);
+        Assert.Equal(ManualStroke.Default, two.Stroke);
     }
 
     [Fact]
@@ -273,11 +273,11 @@ public sealed class ManualDrawingControllerTests
 
         Assert.True(c.DeleteSelected());
 
-        Assert.Same(keep, Assert.Single(c.Lines));
+        Assert.Same(keep, Assert.Single(c.Objects));
         Assert.Null(c.Selected);
-        Assert.DoesNotContain(remove, c.Lines);
+        Assert.DoesNotContain(remove, c.Objects);
         Assert.False(c.DeleteSelected());   // rien de sélectionné : aucune suppression
-        Assert.Single(c.Lines);
+        Assert.Single(c.Objects);
     }
 
     [Fact]
@@ -285,11 +285,11 @@ public sealed class ManualDrawingControllerTests
     {
         var c = NewController();
         Create(c, A, B);
-        var foreign = new ManualLine(Guid.NewGuid(), "nq", A, B, 0, ManualLineAppearance.Default);
+        var foreign = new ManualLine(Guid.NewGuid(), "nq", A, B, 0, ManualStroke.Default);
 
         Assert.False(c.Delete(foreign));
         Assert.False(c.Delete(null));
-        Assert.Single(c.Lines);
+        Assert.Single(c.Objects);
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public sealed class ManualDrawingControllerTests
         c.BeginDrag(line, 0);
 
         Assert.False(c.Delete(line));
-        Assert.Single(c.Lines);
+        Assert.Single(c.Objects);
     }
 
     [Fact]
@@ -308,17 +308,17 @@ public sealed class ManualDrawingControllerTests
     {
         var c = NewController();
         Create(c, A, B);
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
         c.CommitPoint(A, 0);
 
         Assert.True(c.SetContext("es"));
         Assert.Equal(ManualDrawingState.Idle, c.State);
         Assert.Null(c.PendingFirst);
         Assert.Null(c.Selected);
-        Assert.Empty(c.Lines);
+        Assert.Empty(c.Objects);
 
         c.SetContext("nq");
-        Assert.Single(c.Lines);
+        Assert.Single(c.Objects);
         Assert.False(c.SetContext("nq"));
     }
 
@@ -327,7 +327,7 @@ public sealed class ManualDrawingControllerTests
     {
         var c = NewController();
         Assert.False(c.AcceptsSnap);
-        c.ActivateLineTool();
+        c.ActivateTool(ManualDrawingKind.Line);
         Assert.True(c.AcceptsSnap);
         c.CancelInteraction();
         ManualLine line = Create(c, A, B);

@@ -598,8 +598,8 @@
                   Classes="terminal-icon"
                   Width="30"
                   Height="30"
-                  IsEnabled="False"
-                  ToolTip.Tip="Rectangle (coming soon)"
+                  Click="ToggleRectangleTool_Click"
+                  ToolTip.Tip="Rectangle: draw a box with two clicks (hold Ctrl to snap to candles, right-click or Esc to cancel)"
                   AutomationProperties.Name="Rectangle drawing tool">
             <Rectangle Width="14" Height="10"
                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5"

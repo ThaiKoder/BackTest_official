@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Input;
 using System;
 using System.Collections.Generic;
@@ -85,56 +85,53 @@ internal sealed class ChartModifierTracker
 internal enum ManualDrawingState
 {
     Idle,
-    DrawingLineAwaitingFirstPoint,
-    DrawingLineAwaitingSecondPoint,
-    DraggingFirstPoint,
-    DraggingSecondPoint
+    DrawingAwaitingFirstPoint,
+    DrawingAwaitingSecondPoint,
+    Dragging
 }
 
-internal readonly record struct ManualDrawingHit(ManualLine? Line, int ControlPoint)
+internal readonly record struct ManualDrawingHit(ManualObject? Object, int ControlPoint)
 {
     public static readonly ManualDrawingHit None = new(null, -1);
-    public bool IsControlPoint => Line is not null && ControlPoint >= 0;
+    public bool IsControlPoint => Object is not null && ControlPoint >= 0;
 }
 
 /// <summary>
-/// Cycle de vie des objets manuels : outil actif, création en deux points,
-/// sélection, déplacement des extrémités, suppression et hit-testing. Ne
-/// connaît ni le rendu ni les événements Avalonia ; les conversions de
-/// coordonnées lui sont fournies. Conçu pour accueillir d'autres outils
-/// (Rectangle, RR) sans dupliquer ces mécanismes.
+/// Cycle de vie commun à tous les objets manuels : outil actif, création en
+/// deux points, sélection unique, déplacement d'un point de contrôle,
+/// modification du style, suppression et hit-testing. Ne connaît ni le rendu ni
+/// les événements Avalonia ; les conversions de coordonnées lui sont fournies.
+/// La géométrie propre à chaque type est portée par <see cref="ManualObject"/>.
 /// </summary>
 internal sealed class ManualDrawingController
 {
-    private readonly Dictionary<string, List<ManualLine>> _byContext = new(StringComparer.Ordinal);
-    private List<ManualLine> _lines = new();
-    private ChartPoint _dragOrigin;
+    private readonly Dictionary<string, List<ManualObject>> _byContext = new(StringComparer.Ordinal);
+    private List<ManualObject> _objects = new();
+    private IManualDrag? _drag;
 
     public event Action? Changed;
 
     public string ContextKey { get; private set; } = string.Empty;
     public ManualDrawingState State { get; private set; } = ManualDrawingState.Idle;
-    public ManualLine? Selected { get; private set; }
+    public ManualDrawingKind? ActiveTool { get; private set; }
+    public ManualObject? Selected { get; private set; }
     public ChartPoint? PendingFirst { get; private set; }
     public ChartPoint? Preview { get; private set; }
 
-    public IReadOnlyList<ManualLine> Lines => _lines;
+    /// <summary>Objet en cours de création (hors collection) ; devient l'objet définitif au second point.</summary>
+    public ManualObject? PreviewObject { get; private set; }
 
-    public bool IsDrawing => State is ManualDrawingState.DrawingLineAwaitingFirstPoint
-        or ManualDrawingState.DrawingLineAwaitingSecondPoint;
-    public bool IsDragging => State is ManualDrawingState.DraggingFirstPoint
-        or ManualDrawingState.DraggingSecondPoint;
+    public int DraggedControlPoint { get; private set; } = -1;
+
+    public IReadOnlyList<ManualObject> Objects => _objects;
+
+    public bool IsDrawing => State is ManualDrawingState.DrawingAwaitingFirstPoint
+        or ManualDrawingState.DrawingAwaitingSecondPoint;
+    public bool IsDragging => State == ManualDrawingState.Dragging;
     public bool IsInteracting => State != ManualDrawingState.Idle;
 
     /// <summary>Vrai si un point en cours de création/déplacement peut s'accrocher.</summary>
     public bool AcceptsSnap => IsDrawing || IsDragging;
-
-    public int DraggedEndpoint => State switch
-    {
-        ManualDrawingState.DraggingFirstPoint => 0,
-        ManualDrawingState.DraggingSecondPoint => 1,
-        _ => -1
-    };
 
     /// <summary>
     /// Change le contexte de données. Les états temporaires sont annulés ; les
@@ -145,24 +142,27 @@ internal sealed class ManualDrawingController
         if (string.Equals(ContextKey, contextKey, StringComparison.Ordinal)) return false;
         CancelInteraction();
         Selected = null;
-        if (!_byContext.TryGetValue(contextKey, out List<ManualLine>? lines))
+        if (!_byContext.TryGetValue(contextKey, out List<ManualObject>? objects))
         {
-            lines = new List<ManualLine>();
-            _byContext[contextKey] = lines;
+            objects = new List<ManualObject>();
+            _byContext[contextKey] = objects;
         }
-        _lines = lines;
+        _objects = objects;
         ContextKey = contextKey;
         Changed?.Invoke();
         return true;
     }
 
-    public bool ActivateLineTool()
+    /// <summary>Active un outil ; tout dessin ou déplacement précédent est proprement abandonné.</summary>
+    public bool ActivateTool(ManualDrawingKind kind)
     {
         if (IsDragging) CancelDrag();
         PendingFirst = null;
         Preview = null;
+        PreviewObject = null;
         Selected = null;
-        State = ManualDrawingState.DrawingLineAwaitingFirstPoint;
+        ActiveTool = kind;
+        State = ManualDrawingState.DrawingAwaitingFirstPoint;
         Changed?.Invoke();
         return true;
     }
@@ -174,6 +174,8 @@ internal sealed class ManualDrawingController
         if (IsDragging) CancelDrag();
         PendingFirst = null;
         Preview = null;
+        PreviewObject = null;
+        ActiveTool = null;
         State = ManualDrawingState.Idle;
         Changed?.Invoke();
         return true;
@@ -183,82 +185,82 @@ internal sealed class ManualDrawingController
     {
         if (Preview == point) return;
         Preview = point;
+        if (point is ChartPoint p && PendingFirst is ChartPoint first) PreviewObject?.Reshape(first, p);
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// Valide un point. Au premier point : mémorise. Au second : crée la ligne,
-    /// la sélectionne et quitte l'outil. Un second point identique au premier est ignoré.
+    /// Valide un point. Au premier point : mémorise. Au second : finalise l'objet,
+    /// le sélectionne et quitte l'outil. Un second point qui donnerait une géométrie
+    /// invalide pour ce type d'outil est ignoré.
     /// </summary>
-    public ManualLine? CommitPoint(ChartPoint point, long dataTimestampNs)
+    public ManualObject? CommitPoint(ChartPoint point, long dataTimestampNs)
     {
         switch (State)
         {
-            case ManualDrawingState.DrawingLineAwaitingFirstPoint:
+            case ManualDrawingState.DrawingAwaitingFirstPoint:
                 PendingFirst = point;
                 Preview = point;
-                State = ManualDrawingState.DrawingLineAwaitingSecondPoint;
+                PreviewObject = ManualObjectFactory.Create(ActiveTool!.Value, ContextKey, point, point);
+                State = ManualDrawingState.DrawingAwaitingSecondPoint;
                 Changed?.Invoke();
                 return null;
-            case ManualDrawingState.DrawingLineAwaitingSecondPoint:
-                if (PendingFirst is not ChartPoint first || first == point) return null;
-                var line = new ManualLine(
-                    Guid.NewGuid(), ContextKey, first, point,
-                    dataTimestampNs, ManualLineAppearance.Default);
-                _lines.Add(line);
-                Selected = line;
+            case ManualDrawingState.DrawingAwaitingSecondPoint:
+                if (PendingFirst is not ChartPoint first || PreviewObject is null ||
+                    !ManualObjectFactory.AreValidPoints(ActiveTool!.Value, first, point))
+                    return null;
+                ManualObject created = PreviewObject;
+                created.Reshape(first, point);
+                created.CreatedAtDataTimestampNs = dataTimestampNs;
+                _objects.Add(created);
+                Selected = created;
                 PendingFirst = null;
                 Preview = null;
+                PreviewObject = null;
+                ActiveTool = null;
                 State = ManualDrawingState.Idle;
                 Changed?.Invoke();
-                return line;
+                return created;
             default:
                 return null;
         }
     }
 
-    public void Select(ManualLine? line)
+    public void Select(ManualObject? obj)
     {
-        if (ReferenceEquals(Selected, line)) return;
-        Selected = line;
+        if (ReferenceEquals(Selected, obj)) return;
+        Selected = obj;
         Changed?.Invoke();
     }
 
-    public bool BeginDrag(ManualLine line, int endpoint)
+    public bool BeginDrag(ManualObject obj, int controlPoint)
     {
-        if (State != ManualDrawingState.Idle || endpoint is < 0 or > 1 || !_lines.Contains(line))
+        if (State != ManualDrawingState.Idle || controlPoint < 0 || controlPoint >= obj.ControlPointCount ||
+            !_objects.Contains(obj))
             return false;
-        Selected = line;
-        _dragOrigin = endpoint == 0 ? line.First : line.Second;
-        State = endpoint == 0
-            ? ManualDrawingState.DraggingFirstPoint
-            : ManualDrawingState.DraggingSecondPoint;
+        Selected = obj;
+        _drag = obj.BeginDrag(controlPoint);
+        DraggedControlPoint = controlPoint;
+        State = ManualDrawingState.Dragging;
         Changed?.Invoke();
         return true;
     }
 
-    /// <summary>Déplace uniquement l'extrémité saisie ; l'identité de la ligne est conservée.</summary>
+    /// <summary>Déplace uniquement le point saisi ; l'identité de l'objet est conservée.</summary>
     public bool UpdateDrag(ChartPoint point)
     {
-        if (!IsDragging || Selected is null) return false;
-        if (State == ManualDrawingState.DraggingFirstPoint)
-        {
-            if (Selected.First == point) return false;
-            Selected.First = point;
-        }
-        else
-        {
-            if (Selected.Second == point) return false;
-            Selected.Second = point;
-        }
+        if (!IsDragging || _drag is null) return false;
+        _drag.Move(point);
         Changed?.Invoke();
         return true;
     }
 
+    /// <summary>Valide le déplacement ; une géométrie dégénérée est refusée et l'origine restaurée.</summary>
     public bool EndDrag()
     {
         if (!IsDragging) return false;
-        State = ManualDrawingState.Idle;
+        if (Selected is { IsGeometryValid: false }) _drag?.Cancel();
+        ClearDrag();
         Changed?.Invoke();
         return true;
     }
@@ -266,18 +268,36 @@ internal sealed class ManualDrawingController
     /// <summary>Restaure la position d'origine (perte de capture, changement de contexte).</summary>
     public bool CancelDrag()
     {
-        if (!IsDragging || Selected is null) return false;
-        if (State == ManualDrawingState.DraggingFirstPoint) Selected.First = _dragOrigin;
-        else Selected.Second = _dragOrigin;
-        State = ManualDrawingState.Idle;
+        if (!IsDragging) return false;
+        _drag?.Cancel();
+        ClearDrag();
         Changed?.Invoke();
         return true;
     }
 
-    public bool SetAppearance(ManualLine line, ManualLineAppearance appearance)
+    private void ClearDrag()
     {
-        if (!_lines.Contains(line) || line.Appearance == appearance) return false;
-        line.Appearance = appearance;
+        _drag = null;
+        DraggedControlPoint = -1;
+        State = ManualDrawingState.Idle;
+    }
+
+    // Les trois modifications de style suivent le même chemin : l'objet doit appartenir
+    // au contexte actif et posséder la capacité correspondante.
+    public bool SetStroke(ManualObject obj, ManualStroke stroke) =>
+        obj is IManualStroked s && Owns(obj) && s.Stroke != stroke && Apply(() => s.Stroke = stroke);
+
+    public bool SetFill(ManualObject obj, ManualFill fill) =>
+        obj is IManualFilled s && Owns(obj) && s.Fill != fill && Apply(() => s.Fill = fill);
+
+    public bool SetText(ManualObject obj, ManualText text) =>
+        obj is IManualLabeled s && Owns(obj) && s.Text != text && Apply(() => s.Text = text);
+
+    private bool Owns(ManualObject obj) => _objects.Contains(obj);
+
+    private bool Apply(Action change)
+    {
+        change();
         Changed?.Invoke();
         return true;
     }
@@ -286,12 +306,12 @@ internal sealed class ManualDrawingController
     /// Mécanisme unique de suppression (touche Suppr et menu). Refuse tout
     /// objet qui n'est pas d'origine manuelle ou qui n'appartient pas au contexte actif.
     /// </summary>
-    public bool Delete(ManualLine? line)
+    public bool Delete(ManualObject? obj)
     {
-        if (line is null || line.Origin != ChartObjectOrigin.Manual) return false;
+        if (obj is null || obj.Origin != ChartObjectOrigin.Manual) return false;
         if (IsInteracting) return false;
-        if (!_lines.Remove(line)) return false;
-        if (ReferenceEquals(Selected, line)) Selected = null;
+        if (!_objects.Remove(obj)) return false;
+        if (ReferenceEquals(Selected, obj)) Selected = null;
         Changed?.Invoke();
         return true;
     }
@@ -299,32 +319,37 @@ internal sealed class ManualDrawingController
     public bool DeleteSelected() => Delete(Selected);
 
     /// <summary>
-    /// Priorité : points de contrôle de l'objet sélectionné, puis lignes de la
-    /// plus récente (au-dessus) à la plus ancienne.
+    /// Priorité : points de contrôle de l'objet sélectionné, puis traits (du plus
+    /// récent au plus ancien), puis surfaces intérieures. Une surface n'empêche
+    /// donc jamais de toucher un trait qu'elle contient.
     /// </summary>
     public ManualDrawingHit HitTest(Point pixel, Func<ChartPoint, Point> toPixel)
     {
         if (Selected is { } selected)
         {
             double r = ChartInteractionMetrics.ControlPointHitRadiusPx;
-            Point a = toPixel(selected.First);
-            Point b = toPixel(selected.Second);
-            double da = Distance(pixel, a);
-            double db = Distance(pixel, b);
-            if (da <= r || db <= r)
-                return new ManualDrawingHit(selected, da <= db ? 0 : 1);
+            int best = -1;
+            double bestDistance = r;
+            for (int i = 0; i < selected.ControlPointCount; i++)
+            {
+                double d = Distance(pixel, toPixel(selected.ControlPoint(i)));
+                if (d <= bestDistance)
+                {
+                    best = i;
+                    bestDistance = d;
+                }
+            }
+            if (best >= 0) return new ManualDrawingHit(selected, best);
         }
 
-        for (int i = _lines.Count - 1; i >= 0; i--)
+        ManualObject? interior = null;
+        for (int i = _objects.Count - 1; i >= 0; i--)
         {
-            ManualLine line = _lines[i];
-            double tolerance = Math.Max(
-                ChartInteractionMetrics.ObjectHitTolerancePx,
-                line.Appearance.Thickness / 2 + 3);
-            double d = DistanceToSegment(pixel, toPixel(line.First), toPixel(line.Second));
-            if (d <= tolerance) return new ManualDrawingHit(line, -1);
+            ManualHitKind kind = _objects[i].HitTest(pixel, toPixel);
+            if (kind == ManualHitKind.Stroke) return new ManualDrawingHit(_objects[i], -1);
+            if (kind == ManualHitKind.Interior) interior ??= _objects[i];
         }
-        return ManualDrawingHit.None;
+        return interior is null ? ManualDrawingHit.None : new ManualDrawingHit(interior, -1);
     }
 
     internal static double Distance(Point a, Point b)

@@ -483,6 +483,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
         _snapSource = new SnapSource(this);
         _snapTimestampToX = SnapTimestampToX;
         _snapPriceToY = SnapPriceToY;
+        _manualToPixel = point => ManualToPixel(point, _snapPlot);
+        _manualMenuBuilder = new ManualObjectMenu(_manual, this, obj => DeleteSelectedManualObject(obj));
         _manual.SetContext(Path.GetFullPath(_dataDirectory));
         _manual.Changed += OnManualChanged;
         AddHandler(ContextRequestedEvent, OnManualContextRequested, RoutingStrategies.Tunnel);

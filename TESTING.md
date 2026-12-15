@@ -433,6 +433,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   pattern, suppression réciproque), le changement de timeframe et de dataset
   pendant un dessin ou un déplacement, CTRL gauche et droite simultanés, la perte
   de focus réelle de la fenêtre, et l'absence d'interception des raccourcis CTRL.
+  `ManualRectangleTests` (modèle et contrôleur) et `ManualRectangleChartTests`
+  (headless, via `TestInfrastructure/ManualDrawingHarness`) couvrent le Rectangle :
+  quatre orientations, aperçu dynamique, annulation, rectangle nul refusé, coin
+  glissé avec coin opposé fixe et franchissement, accroche CTRL sur chaque coin,
+  bascule de CTRL sans mouvement, limite du Replay, sélection bord/intérieur,
+  ligne dans un rectangle, menu (contour, fond, opacité, texte), Suppr hors champ
+  de saisie, stabilité zoom/pan/Replay et rendu sans exception.
   `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône
