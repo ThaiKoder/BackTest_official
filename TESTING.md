@@ -442,7 +442,7 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   de saisie, stabilité zoom/pan/Replay et rendu sans exception.
   `ManualRiskRewardTests` (modèle, sans interface, plus hit-test et disposition du
   libellé) et `ManualRiskRewardChartTests` (headless) couvrent le RR : création à un
-  clic à 250 ticks et ratio 1:1, aperçu, annulation, tick invalide, quatre coins avec
+  clic à 25 ticks et ratio 1:1, aperçu, annulation, tick invalide, quatre coins avec
   la souris, entrée par point central ou ligne, cadenas (capture du ratio exact,
   1:1, 1:2, 1:2.5, 1:3, ratio inférieur à 1, rattrapage de cotation sans dérive sur
   de nombreux déplacements), changement de direction, valorisation NQ/MNQ/ES/GC,
@@ -450,6 +450,9 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   coin verrouillé, correction non annoncée comme exacte), Replay et rendu sans
   exception. Les tests sur MNQ, ES et GC utilisent des `FuturesInstrument` de test :
   l'application ne connaît que NQ.
+  `ManualObjectMoveTests` vérifie le déplacement de l'objet entier pour Ligne,
+  Rectangle et RR (translation exacte, annulation, tick, souris réelle, clic simple
+  sans effet, absence d'accroche).
   `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `IndicatorManagementTests` impose un démarrage sans aucun indicateur, l'icône

@@ -136,7 +136,7 @@ public sealed partial class CandleChartControl
     {
         ChartPoint free = FreePointAt(mouse, plot);
         _manualSnap = null;
-        if (_modifiers.IsControlDown && _manual.AcceptsSnap && _windowLoaded > 0)
+        if (_modifiers.IsControlDown && _manual.AcceptsSnap && !_manual.IsMoving && _windowLoaded > 0)
         {
             _snapPlot = plot;
             var clamped = new Point(
@@ -247,7 +247,14 @@ public sealed partial class CandleChartControl
         }
         if (hit.Object is not null)
         {
+            // Sélection puis saisie de l'objet entier : un simple clic ne le déplace pas.
             _manual.Select(hit.Object);
+            if (_manual.BeginMove(hit.Object, FreePointAt(p, plot)))
+            {
+                _modifiers.SyncFromModifiers(e.KeyModifiers);
+                _manualPointer = p;
+                e.Pointer.Capture(this);
+            }
             Focus();
             e.Handled = true;
             return true;

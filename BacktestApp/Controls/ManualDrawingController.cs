@@ -288,6 +288,24 @@ internal sealed class ManualDrawingController
         Changed?.Invoke();
     }
 
+    /// <summary>Valeur de <see cref="DraggedControlPoint"/> pendant le déplacement d'un objet entier.</summary>
+    public const int MoveHandle = -2;
+
+    public bool IsMoving => IsDragging && DraggedControlPoint == MoveHandle;
+
+    /// <summary>Saisit l'objet entier au point donné : tout objet manuel peut être déplacé.</summary>
+    public bool BeginMove(ManualObject obj, ChartPoint grab)
+    {
+        if (State != ManualDrawingState.Idle || !_objects.Contains(obj)) return false;
+        Selected = obj;
+        _drag = obj.BeginMove(grab);
+        DraggedControlPoint = MoveHandle;
+        LastDragExact = true;
+        State = ManualDrawingState.Dragging;
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool BeginDrag(ManualObject obj, int controlPoint)
     {
         if (State != ManualDrawingState.Idle || controlPoint < 0 || controlPoint >= obj.ControlPointCount ||

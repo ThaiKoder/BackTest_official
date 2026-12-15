@@ -49,12 +49,13 @@ registre.
   hit-testing sans dépendre du rendu. `CandleChartControl.ManualDrawing.cs` relie
   ces objets aux événements, aux conversions de coordonnées et au rendu existants ;
   le rendu ne modifie jamais l'état. Chaque outil est un sous-type de `ManualObject`
-  (points de contrôle, `Reshape`, `BeginDrag`, test de proximité) et déclare ses
+  (points de contrôle, `Reshape`, `BeginDrag`, `BeginMove`, test de proximité) et déclare ses
   capacités par interfaces (`IManualStroked`, `IManualFilled`, `IManualLabeled`) ;
   contrôleur, accroche, distances, rendu (`ManualObjectRenderer`) et menu
   (`ManualObjectMenu`) sont communs. Le nombre de clics dépend de l'outil
   (`ManualObjectFactory.PointsRequired` : 2 pour Ligne et Rectangle, 1 pour RR) ;
   le contrôleur fournit pour tous le même cycle aperçu, validation et annulation.
+- **Déplacement de l'objet entier** : caractéristique commune. Saisir le corps d'un objet (trait, surface, zone du RR) le sélectionne et le translate (`ManualObject.BeginMove`, `ManualDrawingController.BeginMove`) ; la translation est recalculée depuis la géométrie d'origine (aucune dérive), annulable, sans accroche CTRL, et alignée sur le tick pour le RR. Un clic simple ne déplace rien.
 - **Rectangle** : source de vérité unique = limites normalisées (début, fin, haut,
   bas). Quatre points de contrôle (indices 0-3, opposé = 3 − i) ; le glissement
   d'un coin recalcule la géométrie depuis (coin opposé fixe, souris), ce qui
@@ -66,13 +67,13 @@ registre.
   vivent en mémoire de session (limite documentée).
 - **RR (Risk/Reward)** : `ManualRiskReward` est un type d'objet à part entière,
   sans lien d'héritage avec le Rectangle (il n'implémente pas `IManualFilled` : il
-  porte deux remplissages, un trait de contour, un trait d'entrée, une couleur de
+  porte deux remplissages, un trait d'entrée (pas de contour extérieur), une couleur de
   libellé et le texte facultatif, tous immuables et propres à l'objet). Source de
   vérité : limites temporelles, trois niveaux (entrée, stop, objectif) en virgule
   fixe, direction explicite, quantité, ratio verrouillé et `FuturesInstrument`.
   Hauteur, distances, ticks, ratio, gain et perte sont dérivés. Création à un clic :
   l'aperçu complet suit la souris (largeur initiale de dix intervalles du timeframe,
-  stop et objectif à 250 ticks de `FuturesInstrument.TickSizeFixed`, jamais en
+  stop et objectif à 25 ticks de `FuturesInstrument.TickSizeFixed`, jamais en
   points) ; une taille de tick invalide refuse la création (`CreationRefusal`).
   Cinq points de contrôle : quatre coins (le coin opposé reste fixe) et l'entrée,
   saisissable aussi par toute la ligne (`BodyDragHandle`). Un niveau ne franchit

@@ -78,7 +78,7 @@ public sealed class ManualRiskRewardTests
 
     // ------------------------------------------------------------------ création
     [Fact]
-    public void One_Click_Creates_A_Long_Rr_At_250_Ticks_With_A_1_To_1_Ratio()
+    public void One_Click_Creates_A_Long_Rr_At_25_Ticks_With_A_1_To_1_Ratio()
     {
         var c = NewController();
         c.ActivateTool(ManualDrawingKind.RiskReward);
@@ -93,10 +93,10 @@ public sealed class ManualRiskRewardTests
         Assert.Equal(42, rr.CreatedAtDataTimestampNs);
         Assert.Equal(RiskRewardDirection.Long, rr.Direction);
         Assert.Equal(Fx(21000), rr.EntryFixed);
-        Assert.Equal(Fx(20937.5m), rr.StopLossFixed);
-        Assert.Equal(Fx(21062.5m), rr.TakeProfitFixed);
-        Assert.Equal(250, rr.RiskTicks);
-        Assert.Equal(250, rr.RewardTicks);
+        Assert.Equal(Fx(20993.75m), rr.StopLossFixed);
+        Assert.Equal(Fx(21006.25m), rr.TakeProfitFixed);
+        Assert.Equal(25, rr.RiskTicks);
+        Assert.Equal(25, rr.RewardTicks);
         Assert.Equal(1.0, rr.RiskRewardRatio);
         Assert.False(rr.IsRiskRewardLocked);
         Assert.Equal(10 * F, rr.StartTimestampNs);
@@ -110,9 +110,9 @@ public sealed class ManualRiskRewardTests
     {
         ManualRiskReward rr = Create(NewController(direction: RiskRewardDirection.Short), 21000);
 
-        Assert.Equal(Fx(21062.5m), rr.StopLossFixed);
-        Assert.Equal(Fx(20937.5m), rr.TakeProfitFixed);
-        Assert.Equal(Fx(21062.5m), rr.HighFixed);
+        Assert.Equal(Fx(21006.25m), rr.StopLossFixed);
+        Assert.Equal(Fx(20993.75m), rr.TakeProfitFixed);
+        Assert.Equal(Fx(21006.25m), rr.HighFixed);
         Assert.True(rr.IsGeometryValid);
         Assert.Equal(1.0, rr.RiskRewardRatio);
     }
@@ -158,7 +158,7 @@ public sealed class ManualRiskRewardTests
         c.SetPreview(P(10, 100));
         var preview = Assert.IsType<ManualRiskReward>(c.PreviewObject);
         Assert.Equal(Fx(100), preview.EntryFixed);
-        Assert.Equal(250, preview.RiskTicks);
+        Assert.Equal(25, preview.RiskTicks);
 
         c.SetPreview(P(30, 120));
         Assert.Same(preview, c.PreviewObject);
@@ -342,12 +342,12 @@ public sealed class ManualRiskRewardTests
         ManualRiskReward rr = Create(c, 100);
         (long sl, long tp, long s, long e) = (rr.StopLossFixed, rr.TakeProfitFixed, rr.StartTimestampNs, rr.EndTimestampNs);
 
-        Drag(c, rr, ManualRiskReward.EntryHandle, new ChartPoint(999 * F, Fx(110)));
+        Drag(c, rr, ManualRiskReward.EntryHandle, new ChartPoint(999 * F, Fx(104)));
 
-        Assert.Equal(Fx(110), rr.EntryFixed);
+        Assert.Equal(Fx(104), rr.EntryFixed);
         Assert.Equal((sl, tp, s, e), (rr.StopLossFixed, rr.TakeProfitFixed, rr.StartTimestampNs, rr.EndTimestampNs));
-        Assert.Equal(Fx(110) - sl, rr.RiskFixed);
-        Assert.Equal(tp - Fx(110), rr.RewardFixed);
+        Assert.Equal(Fx(104) - sl, rr.RiskFixed);
+        Assert.Equal(tp - Fx(104), rr.RewardFixed);
 
         // Au-delà des extrémités : bloquée à un tick.
         Drag(c, rr, ManualRiskReward.EntryHandle, P(0, 1000));
@@ -580,14 +580,14 @@ public sealed class ManualRiskRewardTests
     // ------------------------------------------------------------------ finances
     [Theory]
     [MemberData(nameof(FinancialCases))]
-    public void Initial_250_Tick_Position_Is_Valued_With_The_Instrument(
+    public void Initial_25_Tick_Position_Is_Valued_With_The_Instrument(
         string symbol, decimal riskDistance, decimal expectedMoney)
     {
         FuturesInstrument instrument = symbol switch { "NQ" => Nq, "MNQ" => Mnq, "ES" => Es, _ => Gc };
         ManualRiskReward rr = CreateWith(instrument, 2000);
 
-        Assert.Equal(250m, rr.RiskTicks);
-        Assert.Equal(250m, rr.RewardTicks);
+        Assert.Equal(25m, rr.RiskTicks);
+        Assert.Equal(25m, rr.RewardTicks);
         Assert.Equal(riskDistance, rr.RiskDistance);
         Assert.Equal(riskDistance, rr.RewardDistance);
         Assert.Equal(expectedMoney, rr.PotentialLoss);
@@ -598,10 +598,10 @@ public sealed class ManualRiskRewardTests
 
     public static TheoryData<string, decimal, decimal> FinancialCases() => new()
     {
-        { "NQ", 62.5m, 1250m },
-        { "MNQ", 62.5m, 125m },
-        { "ES", 62.5m, 3125m },
-        { "GC", 25m, 2500m }
+        { "NQ", 6.25m, 125m },
+        { "MNQ", 6.25m, 12.5m },
+        { "ES", 6.25m, 312.5m },
+        { "GC", 2.5m, 250m }
     };
 
     [Fact]
@@ -614,8 +614,8 @@ public sealed class ManualRiskRewardTests
 
         c.Update(rr, r => r.Quantity = 3);
 
-        Assert.Equal(3750m, rr.PotentialLoss);
-        Assert.Equal(3750m, rr.PotentialGain);
+        Assert.Equal(375m, rr.PotentialLoss);
+        Assert.Equal(375m, rr.PotentialGain);
         Assert.Equal((sl, tp, entry, ratio), (rr.StopLossFixed, rr.TakeProfitFixed, rr.EntryFixed, rr.RiskRewardRatio));
         Assert.True(rr.IsRiskRewardLocked);
         Assert.Throws<ArgumentOutOfRangeException>(() => rr.Quantity = 0);
@@ -630,11 +630,11 @@ public sealed class ManualRiskRewardTests
 
         Assert.Null(rr.PotentialLoss);
         Assert.Null(rr.PotentialGain);
-        Assert.Equal(250m, rr.RiskTicks);
+        Assert.Equal(25m, rr.RiskTicks);
         string[] lines = RiskRewardFormatter.Lines(rr);
         Assert.Contains("montant indisponible", lines[2]);
         Assert.Contains("montant indisponible", lines[3]);
-        Assert.Contains("250 ticks", lines[2]);
+        Assert.Contains("25 ticks", lines[2]);
         Assert.Contains("RR 1:1.00", lines[0]);
     }
 
@@ -647,17 +647,17 @@ public sealed class ManualRiskRewardTests
         string[] lines = RiskRewardFormatter.Lines(rr);
         Assert.Equal("LONG — RR 1:1.00 — 1 contrat", lines[0]);
         Assert.Equal("Entrée : 21 000.00", lines[1]);
-        Assert.Equal("SL : 20 937.50 | 250 ticks (62.5 pts) | -1 250 USD", lines[2]);
-        Assert.Equal("TP : 21 062.50 | 250 ticks (62.5 pts) | +1 250 USD", lines[3]);
+        Assert.Equal("SL : 20 993.75 | 25 ticks (6.25 pts) | -125 USD", lines[2]);
+        Assert.Equal("TP : 21 006.25 | 25 ticks (6.25 pts) | +125 USD", lines[3]);
 
         c.Update(rr, r => { r.Quantity = 2; r.ChangeDirection(RiskRewardDirection.Short); });
         lines = RiskRewardFormatter.Lines(rr);
         Assert.Equal("SHORT — RR 1:1.00 — 2 contrats", lines[0]);
-        Assert.Equal("SL : 21 062.50 | 250 ticks (62.5 pts) | -2 500 USD", lines[2]);
-        Assert.Equal("TP : 20 937.50 | 250 ticks (62.5 pts) | +2 500 USD", lines[3]);
+        Assert.Equal("SL : 21 006.25 | 25 ticks (6.25 pts) | -250 USD", lines[2]);
+        Assert.Equal("TP : 20 993.75 | 25 ticks (6.25 pts) | +250 USD", lines[3]);
 
-        Drag(c, rr, ManualRiskReward.EntryHandle, P(0, 21010));
-        Assert.Equal("Entrée : 21 010.00", RiskRewardFormatter.Lines(rr)[1]);
+        Drag(c, rr, ManualRiskReward.EntryHandle, P(0, 21003));
+        Assert.Equal("Entrée : 21 003.00", RiskRewardFormatter.Lines(rr)[1]);
     }
 
     [Fact]
@@ -695,16 +695,15 @@ public sealed class ManualRiskRewardTests
 
         c.Update(a, r => r.GainFill = r.GainFill with { Color = Colors.Yellow, Opacity = 0.5 });
         c.Update(a, r => r.EntryStroke = r.EntryStroke with { Thickness = 4 });
-        c.SetStroke(a, a.Stroke with { Pattern = StrokePattern.Dashed });
+        Assert.False(a is IManualStroked);   // le RR n'a pas de contour
         c.SetText(a, new ManualText("note", Colors.Red));
 
         Assert.Equal(RiskRewardDefaults.GainFill, b.GainFill);
         Assert.Equal(RiskRewardDefaults.LossFill, a.LossFill);
         Assert.Equal(RiskRewardDefaults.EntryStroke, b.EntryStroke);
-        Assert.Equal(ManualStroke.Default, b.Stroke);
         Assert.Equal(ManualText.Default, b.Text);
         // La géométrie financière est inchangée par le style.
-        Assert.Equal(250m, a.RiskTicks);
+        Assert.Equal(25m, a.RiskTicks);
         Assert.Equal(1.0, a.RiskRewardRatio);
     }
 

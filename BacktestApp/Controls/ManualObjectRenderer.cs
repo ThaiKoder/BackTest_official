@@ -109,13 +109,12 @@ internal sealed class ManualObjectRenderer
         if (upperFill.Opacity > 0) ctx.DrawRectangle(FillFor(upperFill), null, upper);
         if (lowerFill.Opacity > 0) ctx.DrawRectangle(FillFor(lowerFill), null, lower);
 
-        if (selected) ctx.DrawRectangle(null, Halo(rr.Stroke), outer);
-        ctx.DrawRectangle(null, PenFor(rr.Stroke), outer);
+        if (selected) ctx.DrawLine(Halo(rr.EntryStroke), new Point(outer.Left, entryY), new Point(outer.Right, entryY));
         ctx.DrawLine(PenFor(rr.EntryStroke), new Point(outer.Left, entryY), new Point(outer.Right, entryY));
 
         ctx.DrawText(TextFor(new ManualText(string.Join('\n', layout.Lines), rr.LabelColor)), layout.Label.TopLeft);
         DrawLockButton(ctx, layout.LockButton, rr.IsRiskRewardLocked, rr.LabelColor);
-        DrawCustomText(ctx, rr.Text, outer, rr.Stroke.Thickness);
+        DrawCustomText(ctx, rr.Text, outer, 0);
     }
 
     private static readonly IBrush ButtonBackground = new SolidColorBrush(Color.FromArgb(200, 0x1B, 0x20, 0x28));

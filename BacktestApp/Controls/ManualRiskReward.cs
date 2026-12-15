@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Media;
 using MarketData.Core;
 using System;
@@ -14,8 +14,8 @@ internal enum RiskRewardDirection
 /// <summary>Valeurs par défaut de création du RR, centralisées.</summary>
 internal static class RiskRewardDefaults
 {
-    public const int StopLossTicks = 250;
-    public const int TakeProfitTicks = 250;
+    public const int StopLossTicks = 25;
+    public const int TakeProfitTicks = 25;
 
     /// <summary>Largeur initiale en intervalles de bougies du timeframe affiché.</summary>
     public const int WidthInCandles = 10;
@@ -49,7 +49,7 @@ internal sealed record ManualCreationSettings(
 /// (entrée, stop, objectif), direction, quantité et verrouillage du ratio. Hauteur,
 /// distances, ticks, ratio et montants sont toujours dérivés. Ne déclenche aucun ordre.
 /// </summary>
-internal sealed class ManualRiskReward : ManualObject, IManualStroked, IManualLabeled
+internal sealed class ManualRiskReward : ManualObject, IManualLabeled
 {
     // Indices : coins comme le Rectangle (0 haut-gauche, 1 haut-droite, 2 bas-gauche, 3 bas-droite), 4 = entrée.
     public const int TopLeft = 0, TopRight = 1, BottomLeft = 2, BottomRight = 3, EntryHandle = 4;
@@ -85,8 +85,7 @@ internal sealed class ManualRiskReward : ManualObject, IManualStroked, IManualLa
     public double? LockedRiskRewardRatio { get; private set; }
     public bool IsRiskRewardLocked => LockedRiskRewardRatio.HasValue;
 
-    // Propriétés graphiques propres à cet objet (instances immuables, jamais partagées par valeur mutable).
-    public ManualStroke Stroke { get; set; } = ManualStroke.Default;
+    // Propriétés graphiques propres à cet objet (instances immuables). Le RR n'a pas de contour.
     public ManualFill GainFill { get; set; } = RiskRewardDefaults.GainFill;
     public ManualFill LossFill { get; set; } = RiskRewardDefaults.LossFill;
     public ManualStroke EntryStroke { get; set; } = RiskRewardDefaults.EntryStroke;
@@ -192,6 +191,30 @@ internal sealed class ManualRiskReward : ManualObject, IManualStroked, IManualLa
 
     // ---- Manipulation -------------------------------------------------------
     public override IManualDrag BeginDrag(int controlPoint) => new Drag(this, controlPoint);
+
+    /// <summary>Translation de l'objet entier ; le décalage de prix reste un multiple du tick.</summary>
+    public override IManualDrag BeginMove(ChartPoint grab)
+    {
+        (long s, long e, long entry, long sl, long tp) =
+            (StartTimestampNs, EndTimestampNs, EntryFixed, StopLossFixed, TakeProfitFixed);
+        long tick = Instrument.TickSizeFixed;
+        return new Translation(
+            grab,
+            (t, p) =>
+            {
+                StartTimestampNs = s + t;
+                EndTimestampNs = e + t;
+                EntryFixed = entry + p;
+                StopLossFixed = sl + p;
+                TakeProfitFixed = tp + p;
+            },
+            () =>
+            {
+                (StartTimestampNs, EndTimestampNs) = (s, e);
+                (EntryFixed, StopLossFixed, TakeProfitFixed) = (entry, sl, tp);
+            },
+            dp => (long)Math.Round(dp / (double)tick, MidpointRounding.AwayFromZero) * tick);
+    }
 
     /// <summary>Niveau (stop ou objectif) que possède un coin : le haut est l'objectif d'un Long, le stop d'un Short.</summary>
     private bool CornerOwnsTakeProfit(int corner) =>

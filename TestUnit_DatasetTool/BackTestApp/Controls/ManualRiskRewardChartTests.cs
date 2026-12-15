@@ -78,8 +78,8 @@ public sealed class ManualRiskRewardChartTests
 
         var preview = Assert.IsType<ManualRiskReward>(h.Chart.Test_Manual.PreviewObject);
         Assert.Empty(h.Chart.Test_Manual.Objects);
-        Assert.Equal(250m, preview.RiskTicks);
-        Assert.Equal(250m, preview.RewardTicks);
+        Assert.Equal(25m, preview.RiskTicks);
+        Assert.Equal(25m, preview.RewardTicks);
 
         h.Move(new Point(click.X + 30, click.Y - 40));
         Assert.Same(preview, h.Chart.Test_Manual.PreviewObject);   // suit la souris, sans nouvel objet
@@ -93,8 +93,8 @@ public sealed class ManualRiskRewardChartTests
         Assert.Null(h.Chart.Test_Manual.PreviewObject);
         Assert.InRange(rr.EntryFixed, 104 * Fixed, 106 * Fixed);
         Assert.Equal(0, rr.EntryFixed % TickFixed);
-        Assert.Equal(250m, rr.RiskTicks);
-        Assert.Equal(250m, rr.RewardTicks);
+        Assert.Equal(25m, rr.RiskTicks);
+        Assert.Equal(25m, rr.RewardTicks);
         Assert.Equal(1.0, rr.RiskRewardRatio);
         Assert.Equal(RiskRewardDirection.Long, rr.Direction);
         Assert.False(rr.IsRiskRewardLocked);
@@ -159,8 +159,8 @@ public sealed class ManualRiskRewardChartTests
 
         Assert.Equal(110 * Fixed, rr.EntryFixed);
         Assert.Equal(Candles[0].Ts, rr.StartTimestampNs);
-        Assert.Equal(110 * Fixed - 250 * TickFixed, rr.StopLossFixed);   // SL/TP : 250 ticks de l'entrée, sans autre accroche
-        Assert.Equal(110 * Fixed + 250 * TickFixed, rr.TakeProfitFixed);
+        Assert.Equal(110 * Fixed - 25 * TickFixed, rr.StopLossFixed);   // SL/TP : 25 ticks de l'entrée, sans autre accroche
+        Assert.Equal(110 * Fixed + 25 * TickFixed, rr.TakeProfitFixed);
 
         // Sans CTRL, aucune accroche : la position suit la souris à ~3 pixels près.
         ManualRiskReward free = PlaceRr(h, h.Near(1, 115));
@@ -199,7 +199,7 @@ public sealed class ManualRiskRewardChartTests
         Point from = Handle(h, rr, corner);
         ChartPoint before = rr.ControlPoint(corner);
 
-        Drag(h, from, new Point(from.X + (left ? 30 : -30), from.Y + (top ? 40 : -40)));
+        Drag(h, from, new Point(from.X + (left ? -30 : 30), from.Y + (top ? -40 : 40)));   // vers l'extérieur
 
         ChartPoint after = rr.ControlPoint(corner);
         Assert.NotEqual(before.TimestampNs, after.TimestampNs);
@@ -262,14 +262,14 @@ public sealed class ManualRiskRewardChartTests
 
         // Par le point central, avec un mouvement horizontal parasite.
         Point center = Handle(h, rr, ManualRiskReward.EntryHandle);
-        Drag(h, center, new Point(center.X + 60, center.Y - 40));
+        Drag(h, center, new Point(center.X + 60, center.Y - 8));
         Assert.Equal((sl, tp, s, e), (rr.StopLossFixed, rr.TakeProfitFixed, rr.StartTimestampNs, rr.EndTimestampNs));
         long afterHandle = rr.EntryFixed;
-        Assert.InRange(afterHandle, 105 * Fixed + 10 * Fixed, 105 * Fixed + 22 * Fixed);   // ~16 points plus haut
+        Assert.InRange(afterHandle, 105 * Fixed + 3 * Fixed / 2, 105 * Fixed + 5 * Fixed);   // ~3 points plus haut
 
         // Par la ligne, loin du point central.
         Point onLine = new(Handle(h, rr, ManualRiskReward.TopLeft).X + 40, h.Chart.Test_ManualToPixel(new ChartPoint(rr.StartTimestampNs, rr.EntryFixed)).Y);
-        Drag(h, onLine, new Point(onLine.X - 25, onLine.Y + 20));
+        Drag(h, onLine, new Point(onLine.X - 25, onLine.Y + 6));
         Assert.True(rr.EntryFixed < afterHandle);
         Assert.Equal((sl, tp, s, e), (rr.StopLossFixed, rr.TakeProfitFixed, rr.StartTimestampNs, rr.EndTimestampNs));
         Assert.True(rr.IsGeometryValid);
@@ -336,7 +336,7 @@ public sealed class ManualRiskRewardChartTests
         ManualRiskReward other = PlaceRr(h, h.PixelOf(0, 100));
         ManualRiskReward target = PlaceRr(h, h.PixelOf(1, 108));
         Point inside = new((Handle(h, target, 0).X + Handle(h, target, 3).X) / 2,
-                           Handle(h, target, 0).Y + 30);
+                           Handle(h, target, 0).Y + 10);
 
         RightClick(h, inside);
 
@@ -344,7 +344,7 @@ public sealed class ManualRiskRewardChartTests
         MenuItem[] items = h.Chart.Test_LastManualMenu!.Items.OfType<MenuItem>().ToArray();
         string[] headers = items.Select(i => (string)i.Header!).ToArray();
         Assert.Equal(
-            ["Direction", "Quantity", "Outline style", "Outline color", "Outline thickness",
+            ["Direction", "Quantity",
              "Gain zone color", "Gain zone opacity", "Loss zone color", "Loss zone opacity",
              "Entry line style", "Entry line color", "Entry line thickness", "Label color",
              "Add text…", "Text color", "Delete"],
@@ -361,10 +361,10 @@ public sealed class ManualRiskRewardChartTests
         Click("Direction", 1);   // Short
         Assert.Equal(RiskRewardDirection.Short, target.Direction);
         Assert.Equal(entryPrice, target.EntryFixed);
-        Assert.Equal(250m, target.RiskTicks);
+        Assert.Equal(25m, target.RiskTicks);
         Click("Quantity", 3);    // 5
         Assert.Equal(5, target.Quantity);
-        Assert.Equal(6250m, target.PotentialLoss);
+        Assert.Equal(625m, target.PotentialLoss);
         Click("Gain zone color", 2);
         Click("Gain zone opacity", 4);
         Click("Loss zone opacity", 0);
@@ -407,7 +407,7 @@ public sealed class ManualRiskRewardChartTests
         Assert.Null(h.Chart.Test_Manual.Selected);
 
         h.Chart.Test_Manual.Select(a);
-        Point inside = new((Handle(h, a, 0).X + Handle(h, a, 3).X) / 2, Handle(h, a, 0).Y + 30);
+        Point inside = new((Handle(h, a, 0).X + Handle(h, a, 3).X) / 2, Handle(h, a, 0).Y + 10);
         RightClick(h, inside);
         MenuItem delete = h.Chart.Test_LastManualMenu!.Items.OfType<MenuItem>().Single(i => (string)i.Header! == "Delete");
         delete.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));

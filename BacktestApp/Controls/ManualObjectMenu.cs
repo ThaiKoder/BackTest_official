@@ -27,7 +27,7 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
     {
         var menu = new ContextMenu();
         menu.Classes.Add("chart-context");
-        bool outlined = obj is ManualRectangle or ManualRiskReward;
+        bool outlined = obj is ManualRectangle;
 
         if (obj is ManualRiskReward rr) AddRiskRewardSettings(menu, rr);
 

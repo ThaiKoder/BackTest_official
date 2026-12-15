@@ -118,6 +118,12 @@ internal abstract class ManualObject
 
     public abstract IManualDrag BeginDrag(int controlPoint);
 
+    /// <summary>
+    /// Déplacement de l'objet entier (caractéristique commune à tous les objets dessinés) :
+    /// la translation est recalculée depuis la position d'origine à chaque point, sans dérive.
+    /// </summary>
+    public abstract IManualDrag BeginMove(ChartPoint grab);
+
     /// <summary>Faux pour une géométrie dégénérée, tolérée pendant un déplacement mais jamais validée.</summary>
     public virtual bool IsGeometryValid => true;
 
@@ -172,6 +178,19 @@ internal sealed class ManualLine : ManualObject, IManualStroked
     }
 
     public override IManualDrag BeginDrag(int controlPoint) => new Drag(this, controlPoint);
+
+    public override IManualDrag BeginMove(ChartPoint grab)
+    {
+        (ChartPoint first, ChartPoint second) = (First, Second);
+        return new Translation(
+            grab,
+            (t, p) =>
+            {
+                First = new ChartPoint(first.TimestampNs + t, first.PriceFixed + p);
+                Second = new ChartPoint(second.TimestampNs + t, second.PriceFixed + p);
+            },
+            () => (First, Second) = (first, second));
+    }
 
     public override ManualHitKind HitTest(Point pixel, Func<ChartPoint, Point> toPixel) =>
         ManualDrawingController.DistanceToSegment(pixel, toPixel(First), toPixel(Second)) <= HitTolerance
@@ -288,6 +307,17 @@ internal sealed class ManualRectangle : ManualObject, IManualStroked, IManualFil
         LowFixed = Math.Min(first.PriceFixed, second.PriceFixed);
     }
 
+    public override IManualDrag BeginMove(ChartPoint grab)
+    {
+        ChartPoint topLeft = ControlPoint(TopLeft), bottomRight = ControlPoint(BottomRight);
+        return new Translation(
+            grab,
+            (t, p) => Reshape(
+                new ChartPoint(topLeft.TimestampNs + t, topLeft.PriceFixed + p),
+                new ChartPoint(bottomRight.TimestampNs + t, bottomRight.PriceFixed + p)),
+            () => Reshape(topLeft, bottomRight));
+    }
+
     /// <summary>Le coin opposé reste fixe ; la géométrie est recalculée depuis (opposé, souris).</summary>
     public override IManualDrag BeginDrag(int controlPoint) => new Drag(this, ControlPoint(3 - controlPoint));
 
@@ -308,6 +338,27 @@ internal sealed class ManualRectangle : ManualObject, IManualStroked, IManualFil
 
         public void Cancel() => rectangle.Reshape(_topLeft, _bottomRight);
     }
+}
+
+/// <summary>
+/// Déplacement d'un objet entier : décalage (temps, prix) entre le point saisi et la souris,
+/// appliqué à la géométrie d'origine. <paramref name="priceStep"/> permet d'aligner le décalage
+/// de prix (grille de cotation).
+/// </summary>
+internal sealed class Translation(
+    ChartPoint grab,
+    Action<long, long> apply,
+    Action restore,
+    Func<long, long>? priceStep = null) : IManualDrag
+{
+    public bool Move(ChartPoint point)
+    {
+        long dp = point.PriceFixed - grab.PriceFixed;
+        apply(point.TimestampNs - grab.TimestampNs, priceStep?.Invoke(dp) ?? dp);
+        return true;
+    }
+
+    public void Cancel() => restore();
 }
 
 /// <summary>Géométrie de sélection partagée par les objets rectangulaires.</summary>
