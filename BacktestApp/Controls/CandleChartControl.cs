@@ -323,8 +323,32 @@ public sealed partial class CandleChartControl : Control, IDisposable
         }
     }
 
+    /// <summary>
+    /// Optional strategy layer (markers, steps, positions) drawn above the indicators.
+    /// Prices are in display units; the layer owns its data and never reads the ring.
+    /// </summary>
+    internal Action<DrawingContext, Rect, Func<long, double>, Func<decimal, double>>? StrategyLayer
+    {
+        get => _strategyLayer;
+        set
+        {
+            _strategyLayer = value;
+            InvalidateVisual();
+        }
+    }
+
+    private Action<DrawingContext, Rect, Func<long, double>, Func<decimal, double>>? _strategyLayer;
+
+    internal long ActiveCandleDurationNanoseconds =>
+        checked(GetActiveCandleDurationSeconds() * MarketDataFormat.NanosecondsPerSecond);
+
+    /// <summary>Close time of the last closed bar under the replay cursor, if any.</summary>
+    internal long? ReplayCutoffNanoseconds => _replayState.VisibleThroughTimestampNs;
+
     private void DrawIndicators(DrawingContext ctx, Rect plot)
     {
+        _strategyLayer?.Invoke(ctx, plot, ts => WorldTimeToScreenX(TsNsToEpochSeconds(ts), plot),
+            price => PriceToY((double)(price * MarketDataFormat.FixedPointScale), plot));
         for (int i = 0; i < _indicators.Count; i++)
         {
             _indicators[i].Render(

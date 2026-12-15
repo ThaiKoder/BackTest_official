@@ -96,6 +96,20 @@ internal sealed class StrategyBuilderView : UserControl
 
     // ───────────── test and integration surface ─────────────
 
+    /// <summary>Closed bars of the chart under the replay cursor; null when no chart is open.</summary>
+    internal Func<StrategyReplayInput?>? ReplaySource { get; set; }
+
+    /// <summary>Visual backtest in progress, if any.</summary>
+    internal StrategyReplaySession? Session { get; private set; }
+
+    internal StrategyMarkerFilter MarkerFilter { get; private set; } = StrategyMarkerFilter.All;
+
+    /// <summary>Attempt selected in the journal, drawn even when filtered out.</summary>
+    internal int? HighlightedAttempt { get; private set; }
+
+    /// <summary>Raised when a run starts or stops, and when the markers to draw change.</summary>
+    internal event Action? SessionChanged;
+
     internal StrategyDocument? Current => _current;
     internal bool IsDirty => _dirty;
     internal string Status => _status.Text ?? "";
@@ -351,8 +365,9 @@ internal sealed class StrategyBuilderView : UserControl
             return;
         }
         var diagnostics = Diagnostics;
+        _body.Children.Add(RunCard(diagnostics.Count == 0));
         _body.Children.Add(diagnostics.Count == 0
-            ? Muted("Aucune anomalie. Le moteur d'exécution sera ajouté à la phase suivante.")
+            ? Muted("Aucune anomalie : la stratégie peut être exécutée.")
             : new TextBlock
             {
                 Text = $"{diagnostics.Count} anomalie(s) : la stratégie ne pourra pas être exécutée en l'état.",
@@ -428,6 +443,98 @@ internal sealed class StrategyBuilderView : UserControl
         ShowFlow();
         SetStatus(dependents.Length == 0 ? $"Étape supprimée : {step.Name}."
             : $"Étape supprimée : {step.Name}. Références devenues invalides dans : {string.Join(", ", dependents)}.");
+    }
+
+    // ───────────── visual backtest ─────────────
+
+    private Control RunCard(bool executable)
+    {
+        var panel = new StackPanel { Spacing = 4 };
+        panel.Children.Add(new TextBlock { Text = "Backtest visuel sur le Replay", FontWeight = FontWeight.SemiBold });
+        var buttons = new WrapPanel();
+        if (Session == null)
+        {
+            var start = ButtonFor("Exécuter sur le Replay", StartRun, "StartRunButton");
+            start.IsEnabled = executable;
+            buttons.Children.Add(start);
+            panel.Children.Add(Muted(executable
+                ? "Démarre après la dernière bougie clôturée sous le curseur du Replay ; les bougies précédentes servent d'historique."
+                : "Corrigez les anomalies pour exécuter la stratégie."));
+        }
+        else
+        {
+            buttons.Children.Add(ButtonFor("Arrêter", StopRun, "StopRunButton"));
+            panel.Children.Add(new TextBlock { Name = "RunStatus", Text = RunSummary(), TextWrapping = TextWrapping.Wrap });
+        }
+        panel.Children.Add(buttons);
+        return Card(panel, "RunCard");
+    }
+
+    private string RunSummary()
+    {
+        if (Session is not { } session) return "";
+        var runner = session.Runner;
+        var steps = runner.Strategy.Steps;
+        int index = runner.ActiveStepIndex;
+        string waiting = runner.State.Current is { } current && current.AllStepsValidated(steps.Length)
+            ? $"Tentative {current.Number} : position en cours"
+            : runner.State.Current is { } active ? $"Tentative {active.Number} : attend l'étape {index + 1} — {steps[index].Name}"
+            : $"En attente de l'étape 1 — {steps[0].Name}";
+        var attempts = runner.Attempts;
+        return $"{waiting} · {runner.BarCount} bougie(s) · {attempts.Count} tentative(s) · " +
+            $"{attempts.Count(a => a.IsInvalid)} invalide(s) · {attempts.Count(a => a.Outcome == StrategyAttemptOutcome.TakeProfit)} TP · " +
+            $"{attempts.Count(a => a.Outcome == StrategyAttemptOutcome.StopLoss)} SL";
+    }
+
+    internal void StartRun()
+    {
+        if (_current == null || Session != null || Busy()) return;
+        if (ReplaySource?.Invoke() is not { } input)
+        {
+            SetStatus("Ouvrez un graphique pour exécuter la stratégie sur le Replay.");
+            return;
+        }
+        var strategy = _current;
+        try
+        {
+            Session = StrategyReplaySession.Start((duration, from) => new StrategyRunner(strategy, _patterns, _presets,
+                FuturesInstrument.Nq, duration) { EvaluateFromNanoseconds = from }, input);
+        }
+        catch (InvalidOperationException error)
+        {
+            SetStatus(error.Message);
+            return;
+        }
+        Session.Changed += RefreshRun;
+        SetStatus($"Exécution de « {strategy.Name} » : avancez le Replay.");
+        ShowFlow();
+        SessionChanged?.Invoke();
+    }
+
+    internal void StopRun()
+    {
+        if (Session == null) return;
+        Session.Changed -= RefreshRun;
+        Session = null;
+        SetStatus("Exécution arrêtée.");
+        if (_step == null) ShowFlow();
+        SessionChanged?.Invoke();
+    }
+
+    /// <summary>Follows the Replay: called after each step, play tick or navigation of the chart.</summary>
+    internal void SyncReplay()
+    {
+        if (Session == null || ReplaySource?.Invoke() is not { } input) return;
+        Session.Sync(input.Closed);
+    }
+
+    private void RefreshRun()
+    {
+        if (_body.Children.OfType<Border>().FirstOrDefault(b => b.Name == "RunCard") is { } card)
+        {
+            int index = _body.Children.IndexOf(card);
+            _body.Children[index] = RunCard(true);
+        }
     }
 
     // ───────────── position ─────────────

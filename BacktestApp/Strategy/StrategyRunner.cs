@@ -118,6 +118,12 @@ internal sealed class StrategyRunner
         _context = new StrategyMarketContext(presets, instrument, barDurationNanoseconds) { Occurrences = _feed };
     }
 
+    /// <summary>
+    /// First simulated instant at which steps are evaluated. Earlier bars only warm up
+    /// the history (N − x, pattern detections) and never create attempts.
+    /// </summary>
+    internal long EvaluateFromNanoseconds { get; init; } = long.MinValue;
+
     internal StrategyDocument Strategy => _strategy;
     internal int BarCount => _feed.Bars.Count;
     internal IReadOnlyList<PriceActionCandle> Bars => _feed.Bars;
@@ -140,7 +146,7 @@ internal sealed class StrategyRunner
         var state = State;
         _context.MoveToBarOpen(bar.TimestampNanoseconds, bar.Open, closed, i => bars[closed - 1 - i]);
         state = Instant(state, true, [], closed);
-        if (_strategy.Position is { } plan)
+        if (_strategy.Position is { } plan && bar.TimestampNanoseconds >= EvaluateFromNanoseconds)
             state = StrategyExecution.Process(state, bar, closed, plan, _context.Instrument, _context.BarDurationNanoseconds);
 
         var detected = _feed.Append(bar);
@@ -194,6 +200,7 @@ internal sealed class StrategyRunner
     {
         var at = new Instant_(this, atOpen, detected, bar);
         long now = _context.CurrentTimeNanoseconds;
+        if (now < EvaluateFromNanoseconds) return state;
         Bind(state.Current);
         at.Evaluator = new StrategyExpressionEvaluator(_context);
 

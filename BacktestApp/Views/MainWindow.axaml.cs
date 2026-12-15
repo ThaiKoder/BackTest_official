@@ -42,6 +42,7 @@ namespace BacktestApp.Views
         private readonly Dictionary<string, IGraphIndicator> _activeGraphIndicators =
             new(StringComparer.OrdinalIgnoreCase);
         private PriceActionManagerWindow? _priceActionManager;
+        private readonly StrategyBuilderView _strategyBuilder;
 
         private static readonly string[] ReplaySpeeds =
         [
@@ -87,9 +88,14 @@ namespace BacktestApp.Views
                 Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             _patterns = PatternDefinitionStore.Shared(priceActionStorageDirectory);
             InitializeComponent();
-            StrategyBuilderTab.Content = new StrategyBuilderView(
+            _strategyBuilder = new StrategyBuilderView(
                 new StrategyDefinitionStore(priceActionStorageDirectory),
                 _patterns);
+            StrategyBuilderTab.Content = _strategyBuilder;
+            _strategyBuilder.ReplaySource = () => _chart is { } chart
+                ? new StrategyReplayInput(chart.CaptureClosedHistory(), chart.ActiveCandleDurationNanoseconds)
+                : null;
+            _strategyBuilder.SessionChanged += ApplyStrategyLayer;
             _bottomWorkspace = new DockableBottomPanelController(
                 this,
                 MainLayout,
@@ -182,6 +188,7 @@ namespace BacktestApp.Views
             var patterns = new PatternChartIndicators(_chart, _patterns);
             patterns.Changed += RefreshActiveIndicatorViews;
             RefreshActiveIndicatorViews();
+            ApplyStrategyLayer();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
         }
 
@@ -232,6 +239,7 @@ namespace BacktestApp.Views
             }
 
             _chart.LoadPrevious();
+            SyncStrategy();
         }
 
 
@@ -244,6 +252,7 @@ namespace BacktestApp.Views
             }
 
             _chart.LoadNext();
+            SyncStrategy();
         }
 
 
@@ -262,8 +271,28 @@ namespace BacktestApp.Views
             AdvanceReplay(1);
         }
 
-        private bool AdvanceReplay(int direction) =>
-            _chart?.StepReplay(direction) == true;
+        private bool AdvanceReplay(int direction)
+        {
+            bool advanced = _chart?.StepReplay(direction) == true;
+            SyncStrategy();
+            return advanced;
+        }
+
+        private void SyncStrategy()
+        {
+            _strategyBuilder.SyncReplay();
+            _chart?.InvalidateVisual();
+        }
+
+        private void ApplyStrategyLayer()
+        {
+            if (_chart == null) return;
+            var view = _strategyBuilder;
+            _chart.StrategyLayer = view.Session is { } session
+                ? (context, plot, timeToX, priceToY) => StrategyChartLayer.Render(
+                    context, plot, timeToX, priceToY, session.Runner, view.MarkerFilter, view.HighlightedAttempt)
+                : null;
+        }
 
 
         public void ToggleRewind(object? sender, RoutedEventArgs args)

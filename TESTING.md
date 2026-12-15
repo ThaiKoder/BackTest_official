@@ -502,6 +502,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   PnL), la vente, les refus (côté, RR minimum, SL indisponible, gap), l'ordre limite
   exécuté puis expiré, l'absence de nouvelle tentative pendant une position, le recul
   identique et le diagnostic, la duplication et l'enregistrement du plan.
+  `StrategyReplaySessionTests` vérifie le préchauffage sans tentative, le suivi en
+  avant, le recul du Replay et la reprise identique à une exécution continue ;
+  `StrategyReplayIntegrationTests` lance une stratégie depuis l'onglet dans la vraie
+  fenêtre, avance et recule le Replay par ses boutons et vérifie le calque du graphique.
   `StrategyDocumentTests` vérifie une stratégie séquentielle valide, le diagnostic
   sans réparation après déplacement ou suppression d'étape, les patterns, dessins,
   modes et délais invalides, la duplication avec nouveaux identifiants, l'aller-retour

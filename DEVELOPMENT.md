@@ -363,6 +363,9 @@ de conserver des différences révisables.
   automatiquement. La carte « Exécution de la position » configure la direction,
   l'entrée (marché à l'ouverture suivante ou limite), le SL, le TP (expression ou
   RR), la quantité, le RR minimum et l'expiration de la limite.
+  « Exécuter sur le Replay » lance le backtest visuel à partir du curseur : chaque pas
+  Next, Play ou Previous met à jour le moteur, l'état de la tentative et les marqueurs
+  du graphique ; Previous supprime ce qui suit le nouvel instant sans recalcul.
 - Les étiquettes portées par les axes utilisent `ChartAxisLabelRenderer`. Les
   variantes standard, accentuée, neutre, jaune et verte prennent exactement la
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement

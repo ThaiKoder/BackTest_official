@@ -185,7 +185,7 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 
-### Strategy Builder — expressions, temps, modes d'évaluation, objets, références, interface, moteur séquentiel et exécution (phases 2 à 11)
+### Strategy Builder — expressions, temps, modes d'évaluation, objets, références, interface, moteur séquentiel, exécution et Replay (phases 2 à 12)
 
 Espace `BacktestApp.Strategy`, sans aucune dépendance Avalonia. Price Action Studio
 n'est pas modifié : les prix (OHLC, presets, N − x) sont des feuilles qui encapsulent
@@ -263,6 +263,14 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   déclenchement limite, SL/TP et SL+TP dans la même bougie (= résultat ambigu). PnL
   via `FuturesInstrument.CalculatePnl`. Aucun ordre n'agit avant la bougie suivante ;
   une seule position par tentative, et aucune nouvelle tentative tant qu'elle est ouverte ;
+- backtest visuel (phase 12) : « Exécuter sur le Replay » crée un `StrategyRunner` dont
+  l'évaluation commence après la dernière bougie clôturée sous le curseur (les 500
+  bougies précédentes servent d'historique). `MainWindow` appelle
+  `StrategyBuilderView.SyncReplay` après chaque pas, tick de lecture ou navigation ;
+  `StrategyReplaySession` ajoute les bougies nouvellement clôturées ou recule le moteur.
+  Le graphique n'est lu que pour savoir quelles bougies sont clôturées
+  (`CaptureClosedHistory`) ; le dessin passe par le crochet `CandleChartControl.StrategyLayer`
+  (`StrategyChartLayer` : étapes numérotées, croix d'invalidation, zones RR de la position) ;
 - les groupes AND/OR/NOT suivent une logique à trois valeurs : un faux décide un AND,
   un vrai décide un OR, sinon une erreur ou une donnée indisponible se propage
   (l'erreur l'emporte). Le résultat de chaque nœud reste consultable.
@@ -293,6 +301,8 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyRunnerState`, `StrategyRunner` | `BacktestApp/Strategy/StrategyRunner.cs` | Moteur séquentiel : activation, validation successive et en cascade, événements et états, invalidations, persistance, délais, réinitialisation et réarmement ; état conservé par bougie pour le recul du Replay. |
 | `StrategyDirection`, `StrategyEntryKind`, `StrategyPositionPlan` | `BacktestApp/Strategy/StrategyDocument.cs` | Paramètres de construction de la position d'une stratégie, enregistrés avec elle et diagnostiqués comme les étapes. |
 | `StrategyPositionStatus`, `StrategyPosition`, `StrategyExecution` | `BacktestApp/Strategy/StrategyExecution.cs` | Construire, valider, exécuter et clôturer la position d'une tentative avec le moteur `SimulatedOrderOverlay` existant, en gardant le lien tentative → position. |
+| `StrategyReplayInput`, `StrategyReplaySession`, `StrategyRunnerFactory` | `BacktestApp/Strategy/StrategyReplaySession.cs` | Aligner un moteur de stratégie sur le Replay (avance et recul) à partir des seules bougies clôturées, avec une période de préchauffage sans tentative. |
+| `StrategyMarkerFilter`, `StrategyChartLayer` | `BacktestApp/Views/StrategyChartLayer.cs` | Dessiner sur le graphique les étapes validées, les invalidations, les refus et les positions (zones TP/SL, entrée) d'une exécution, filtrés par résultat. |
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 
