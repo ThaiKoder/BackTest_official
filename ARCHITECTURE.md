@@ -386,6 +386,23 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyPatternFeed` | `BacktestApp/Strategy/StrategyPatternFeed.cs` | Détecter les patterns de la stratégie sur sa propre série clôturée avec une `PatternRectangleSession` dédiée (API existante), indépendante du tampon, du rendu et de la limite d'affichage du graphique ; conserver toutes les occurrences et revenir en arrière. |
 | `StrategyPatternDetector` | `BacktestApp/Strategy/StrategyPatternDetector.cs` | Évaluer un pattern enregistré de Price Action Studio à la clôture, sans dessin ni tampon de graphique, avec le même évaluateur que le graphique, et produire des événements identifiés. |
 
+### Multi-timeframe — séries, horloge, instances et stratégies
+
+Espace `BacktestApp.Timeframes`, sans dépendance Avalonia. Règles et phases :
+[MULTI_TIMEFRAME.md](MULTI_TIMEFRAME.md). Un timeframe reste un
+`CandleIntervalSpec` (définition unique) ; les séries sont construites par
+agrégation de la série de base du dataset, alignée sur l'UTC comme le
+convertisseur et le Replay.
+
+| Type | Fichier | Responsabilité et justification |
+|---|---|---|
+| `TimeframeAvailability`, `TimeframeChoice`, `TimeframeCatalog` | `BacktestApp/Timeframes/TimeframeCatalog.cs` | Liste standard S1 … D1 (W1 et MN1 signalés indisponibles), libellés courts `M15`, disponibilité motivée par rapport à la série de base. Seul point de définition des choix offerts par les sélecteurs. |
+| `TimeframeSeriesKey` | `BacktestApp/Timeframes/TimeframeSeries.cs` | Identité complète d'une série (source, base, intervalle, origine, alignement) : deux séries incompatibles ne sont jamais partagées. |
+| `CandleAggregator` | `BacktestApp/Timeframes/TimeframeSeries.cs` | Agrégation incrémentale OHLCV de bougies de base clôturées, seau en formation distinct, aucune bougie inventée. |
+| `TimeframeSeries` | `BacktestApp/Timeframes/TimeframeSeries.cs` | Bougies clôturées d'un timeframe, nombre de bougies clôturées à un instant (aucune bougie future), troncature pour le recul. |
+| `ITimeframeBaseSource`, `TimeframeSeriesCache` | `BacktestApp/Timeframes/TimeframeSeriesCache.cs` | Lire la série de base ; partager une série par clé entre tous ses consommateurs, l'étendre incrémentalement, la couper au recul, l'invalider par source ou par timeframe inutilisé. |
+| `ReplayTimelineBaseSource` | `BacktestApp/Controls/ReplayTimelineBaseSource.cs` | Adapter le lecteur existant `ReplayTimeline` (série la plus fine du dataset) au cache, indépendamment du timeframe affiché. |
+
 ### Système de fenêtres
 
 | Type | Fichier | Responsabilité et justification |

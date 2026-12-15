@@ -73,3 +73,18 @@ Espace `BacktestApp.Timeframes` (sans Avalonia) :
 
 Chaque phase est livrée par un commit distinct. Les sections suivantes sont
 complétées au fil du développement.
+
+### Phase 2 — Gestion commune des séries temporelles
+
+- `TimeframeCatalog` : choix standard et disponibilité motivée. Un timeframe plus
+  fin que la base ou non multiple est indisponible, jamais remplacé.
+- `CandleAggregator`, `TimeframeSeries`, `TimeframeSeriesCache` : agrégation
+  incrémentale alignée UTC, partage par `TimeframeSeriesKey`, extension et recul.
+- `ReplayTimelineBaseSource` : lecture de la série de base via `ReplayTimeline`.
+- Limites : un seau partiel en début de plage (premier fichier commençant au milieu
+  d'un seau) est conservé, comme dans les caches convertis ; D1 suit le jour UTC
+  (pas la session CME de 18 h, heure de New York) ; un intervalle sans transaction
+  ne produit aucune bougie (pas de bougie plate générée). Les données Order Flow
+  (delta, volumes agressifs) ne sont pas agrégées : `CandleAggregator` reste le point
+  d'extension.
+- Tests : `TimeframeSeriesTests` (10).
