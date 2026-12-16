@@ -220,12 +220,12 @@ public sealed class PriceActionPatternStorageTests
             Dispatcher.UIThread.RunJobs();
             var list = Find<ListBox>().Single();
             var filter = Find<ComboBox>().Single(c => Equals(c.SelectedItem, "Toutes les catégories"));
-            var name = Find<TextBox>().Single();
+            var name = Find<TextBox>().Single(t => t.Watermark == "Nom de catégorie");
             name.Text = "  Retournement  ";
             Press("Créer une catégorie");
             Press("Classer la sélection");
             filter.SelectedItem = "Retournement";
-            Assert.Contains("A   ·   4 bougies", Assert.IsType<string>(Assert.Single(list.Items)));
+            Assert.Contains("A   ·   4 bougies", Assert.IsType<PatternLibraryEntry>(Assert.Single(list.Items)).ToString());
             name.Text = "Reprise";
             Press("Renommer la catégorie filtrée");
             Assert.Equal(before, storage.LoadAll());
@@ -240,9 +240,9 @@ public sealed class PriceActionPatternStorageTests
             Assert.Equal(current.Sequence.Id, Assert.Single(reopened.LoadPatternCategories()["Reprise"]));
             filter.SelectedItem = "Toutes les catégories";
             Find<CheckBox>().Single().IsChecked = true;
-            Assert.Contains("B   ·   1 bougie", Assert.IsType<string>(list.Items[0]));
+            Assert.Contains("B   ·   1 bougie", Assert.IsType<PatternLibraryEntry>(list.Items[0]).ToString());
             filter.SelectedItem = "Sans catégorie";
-            Assert.Contains("B   ·   1 bougie", Assert.IsType<string>(Assert.Single(list.Items)));
+            Assert.Contains("B   ·   1 bougie", Assert.IsType<PatternLibraryEntry>(Assert.Single(list.Items)).ToString());
         }
         finally { dialog.Close(); }
     }

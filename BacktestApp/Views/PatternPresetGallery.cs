@@ -4,7 +4,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
 using BacktestApp.Controls;
 using System;
 using System.Collections.Generic;
@@ -59,9 +58,7 @@ internal sealed class PatternPresetGallery : UserControl
         DockPanel.SetDock(_search, Avalonia.Controls.Dock.Top);
         Content = new DockPanel { Children = { _search, scroll } };
         // States come from styles only: a local value would override them.
-        Styles.Add(TileStyle("preset-tile", new SolidColorBrush(ChartPalette.Surface), Brushes.Transparent));
-        Styles.Add(TileStyle(":pointerover", new SolidColorBrush(ChartPalette.Accent, 0.16), null));
-        Styles.Add(TileStyle("selected", new SolidColorBrush(ChartPalette.Accent, 0.24), new SolidColorBrush(ChartPalette.AnnotationAccent)));
+        GalleryTile.AddStyles(Styles);
         Rebuild();
     }
 
@@ -122,16 +119,6 @@ internal sealed class PatternPresetGallery : UserControl
         Rebuild();
     }
 
-    private static Style TileStyle(string state, IBrush background, IBrush? border)
-    {
-        var style = new Style(x => state == "preset-tile"
-            ? x.OfType<Border>().Class(state)
-            : x.OfType<Border>().Class("preset-tile").Class(state));
-        style.Setters.Add(new Setter(Border.BackgroundProperty, background));
-        if (border != null) style.Setters.Add(new Setter(Border.BorderBrushProperty, border));
-        return style;
-    }
-
     private void Rebuild()
     {
         var builder = new PatternIllustrationBuilder(_library);
@@ -164,26 +151,7 @@ internal sealed class PatternPresetGallery : UserControl
             Illustration = thumbnail,
             Height = ThumbnailHeight
         };
-        var name = new TextBlock
-        {
-            Text = item.Name,
-            FontSize = 11,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 4, 0, 0)
-        };
-        var tile = new Border
-        {
-            Classes = { "preset-tile" },
-            Width = TileWidth,
-            Margin = new Thickness(0, 0, 8, 8),
-            Padding = new Thickness(6, 6, 6, 5),
-            CornerRadius = Application.Current?.FindResource("Radius.Control") is CornerRadius radius ? radius : new CornerRadius(5),
-            BorderThickness = new Thickness(2),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new StackPanel { Children = { drawing, name } }
-        };
+        var tile = GalleryTile.Create(drawing, item.Name, TileWidth);
         tile.PointerReleased += (_, e) =>
         {
             if (e.InitialPressMouseButton != MouseButton.Left || Unavailable(tile) != null) return;

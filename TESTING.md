@@ -91,6 +91,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   priorités et parenthèses, les groupes explicites, les littéraux signés, les
   références `N-X`/`E-X` (jamais lues comme une soustraction), les diagnostics
   localisés, les opérateurs Unicode, l'autocomplétion et la validation existante.
+- `PatternLibraryGalleryTests` vérifie les vignettes de la bibliothèque de
+  patterns (bougies enregistrées, couleurs bleue, verte et rouge selon la
+  direction, légende de l'aperçu), la recherche par nom ou catégorie, le pattern
+  en cours, la définition illisible signalée, le classement par le menu de
+  tuile et le chargement au clavier.
 - `PatternExpressionEditorTests` construit `(Avg * 2 + 5) * 6 + N-1.Low` au
   clavier, à la souris sur la grille et sur le graphique, puis l'enregistre ;
   vérifie l'insertion au curseur ou sur la sélection, l'annulation, la barre
@@ -631,7 +636,7 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 Le socle Price Action se valide de façon ciblée avec :
 
 ```powershell
-dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~PatternExpression|FullyQualifiedName~CandleChartNavigationTests"
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~PatternExpression|FullyQualifiedName~PatternLibraryGallery|FullyQualifiedName~CandleChartNavigationTests"
 ```
 
 Les tests couvrent la surface et les interactions, le solveur, les calculs
