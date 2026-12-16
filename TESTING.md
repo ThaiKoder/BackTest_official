@@ -663,8 +663,10 @@ sans trade, côté inconnu, passage de session Globex).
   résumé de sélection, « Placer après… », retouches numériques ; en-tête glissé
   au-delà d'une autre étape qui change l'ordre d'exécution (liste comprise) en une
   action annulable ; carte glissée dans la liste qui change l'ordre et replace le
-  graphique, simple clic qui sélectionne sans déplacer, vrai clic sur un bouton
-  icône Lucide qui exécute sa commande sans glisser.
+  graphique (cartes qui glissent pendant le geste, rien de modifié avant le
+  relâchement), simple clic qui sélectionne sans déplacer, vrai clic sur un
+  bouton icône Lucide qui exécute sa commande sans glisser ; badges de
+  comparaisons de mêmes niveaux jamais superposés.
   Filtre : `FullyQualifiedName~StrategyScenario`.
 - `TimeframeSeriesTests` (multi-timeframe, phase 2) : libellés et disponibilité
   (plus fin que la base, non multiple, W1/MN1, aucun dataset), règles OHLCV,

@@ -166,15 +166,24 @@ réécrit jamais une condition sans action explicite.
   références devenues invalides sont signalées. Les flèches entre en-têtes
   suivent l'ordre métier.
 - Dans la liste sous le graphique, une carte d'étape se **glisse verticalement**
-  (clic n'importe où sur la carte hors boutons, poignée ⋮⋮) : un repère montre la
-  nouvelle place, le relâchement change l'ordre. Un simple clic sélectionne
-  l'étape. Ses commandes sont des icônes Lucide (Modifier, Monter, Descendre,
-  Voir sur le graphique, Supprimer) avec infobulle. Après un changement d'ordre
+  (clic n'importe où sur la carte hors boutons, poignée ⋮⋮) : elle suit le
+  pointeur au-dessus des autres, les cartes qu'elle dépasse glissent (animation)
+  pour ouvrir sa nouvelle place, et au relâchement elle s'y pose en douceur. Un
+  simple clic sélectionne l'étape. Ses commandes sont des icônes Lucide
+  (Modifier, Voir sur le graphique, Supprimer) avec infobulle ; il n'y a plus de
+  boutons Monter / Descendre (le menu d'étape du graphique les garde). Après un changement d'ordre
   par la liste, l'étape déplacée reprend son placement automatique sur le
   graphique ; si des positions manuelles contredisent encore l'ordre, toutes
   sont remises en placement automatique.
 - Une étape horaire (fenêtre `TimeOfDay`) est une zone qui contient les étapes
   suivantes. Deux étapes dessinées sur la même période sont signalées.
+
+- **Textes sans chevauchement** : badges de comparaison, libellés d'objets, de
+  fenêtre horaire, du RR, des niveaux et marqueurs de simulation sont placés
+  après le dessin, par priorité (RR, simulation, comparaisons, libellés), chacun à
+  la première place libre près de son point ; un texte déplacé garde un trait
+  vers son point. Les noms de bougies (N, N-1…) sont masqués plutôt que
+  superposés.
 
 ### 4.2 Bougies et retouches (phase 5, exigence Both)
 

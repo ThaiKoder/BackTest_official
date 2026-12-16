@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -40,6 +42,27 @@ public sealed class StrategyBuilderViewTests : IDisposable
         return (window, view);
     }
 
+    /// <summary>Real drag of a step card above another one in the list.</summary>
+    private static void DragCard(Window window, StrategyBuilderView view, string card, string above)
+    {
+        Point Middle(string name)
+        {
+            var border = Find<Border>(view, name);
+            border.BringIntoView();
+            Dispatcher.UIThread.RunJobs();
+            return border.TranslatePoint(new Point(border.Bounds.Width / 3, border.Bounds.Height / 2), window)!.Value;
+        }
+        var from = Middle(card);
+        var to = Middle(above) - new Point(0, 20);
+        from = Middle(card);
+        window.MouseMove(from, Avalonia.Input.RawInputModifiers.None);
+        window.MouseDown(from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.MouseMove(new Point(from.X, (from.Y + to.Y) / 2), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+        window.MouseMove(to, Avalonia.Input.RawInputModifiers.LeftMouseButton);
+        window.MouseUp(to, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
+
     private static void AddStepWithDefaultComparison(StrategyBuilderView view, string name)
     {
         Click(view, "AddStepButton");
@@ -69,7 +92,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
             Assert.True(view.IsDirty);
             Assert.NotNull(Find<Border>(view, "StepCard2"));
 
-            Click(view, "MoveUpStep2");
+            DragCard(window, view, "StepCard2", "StepCard1");
             Assert.Equal(["Confirmation", "Bougie haussière"], view.Current!.Steps.Select(s => s.Name));
             Click(view, "SaveStrategyButton");
             Assert.False(view.IsDirty);

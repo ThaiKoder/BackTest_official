@@ -1,11 +1,14 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Automation;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
 using BacktestApp.Timeframes;
@@ -498,14 +501,10 @@ internal sealed partial class StrategyBuilderView : UserControl
             Children =
             {
                 IconButton("Modifier", LucideIconNames.Pencil, () => EditStep(step, false), $"EditStep{index + 1}"),
-                IconButton("Monter (ordre d'exécution)", LucideIconNames.ArrowUp, () => MoveStep(step, index - 1), $"MoveUpStep{index + 1}"),
-                IconButton("Descendre (ordre d'exécution)", LucideIconNames.ArrowDown, () => MoveStep(step, index + 1), $"MoveDownStep{index + 1}"),
                 IconButton("Voir sur le graphique", LucideIconNames.Crosshair, () => { SelectStep(step.Id, true); _chart.FitStep(step.Id); }, $"ShowStep{index + 1}"),
                 IconButton("Supprimer", LucideIconNames.Trash2, () => RemoveStep(step), $"DeleteStep{index + 1}")
             }
         };
-        ((Button)commands.Children[1]).IsEnabled = index > 0;
-        ((Button)commands.Children[2]).IsEnabled = index < _current!.Steps.Length - 1;
         Grid.SetColumn(name, 1);
         Grid.SetColumn(commands, 2);
         title.Children.Add(grip);
@@ -551,6 +550,8 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     // ───────────── reordering the list by dragging a card ─────────────
 
+    private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(170);
+
     private sealed class CardDrag(Border card, StrategyStep step, int index, Point origin)
     {
         internal Border Card { get; } = card;
@@ -559,6 +560,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         internal Point Origin { get; } = origin;
         internal bool Moving { get; set; }
         internal int Target { get; set; } = index;
+        internal double Offset { get; set; }
     }
 
     private CardDrag? _cardDrag;
@@ -566,23 +568,48 @@ internal sealed partial class StrategyBuilderView : UserControl
     private Border[] StepCards() => _body.Children.OfType<Border>()
         .Where(b => b.Name?.StartsWith("StepCard", StringComparison.Ordinal) == true).ToArray();
 
+    /// <summary>Vertical translation of a card, animated or immediate (the dragged card follows the pointer).</summary>
+    private static TranslateTransform Slide(Border card, bool animated)
+    {
+        if (card.RenderTransform is not TranslateTransform transform)
+            card.RenderTransform = transform = new TranslateTransform();
+        transform.Transitions = animated
+            ? [new DoubleTransition { Property = TranslateTransform.YProperty, Duration = SlideDuration, Easing = new CubicEaseOut() }]
+            : null;
+        return transform;
+    }
+
+    /// <summary>
+    /// The dragged card follows the pointer above the others; the cards it passes slide by its own height (plus the
+    /// gap between cards) to open its new place, so the list shows the result before the button is released.
+    /// </summary>
     private void DragCard(Border card, Point at)
     {
         if (_cardDrag is not { } drag || drag.Card != card) return;
         if (!drag.Moving && Math.Abs(at.Y - drag.Origin.Y) < 6) return;
-        drag.Moving = true;
-        card.Opacity = 0.55;
-        card.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
-        // New index: the number of other cards whose middle is above the pointer.
-        var others = StepCards().Where(c => c != card).ToArray();
-        drag.Target = others.Count(c => c.Bounds.Y + c.Bounds.Height / 2 < at.Y);
-        for (int i = 0; i < others.Length; i++)
+        if (!drag.Moving)
         {
-            bool marked = drag.Target != drag.Index && i == (drag.Target > drag.Index ? drag.Target - 1 : drag.Target);
-            others[i].BorderThickness = marked
-                ? (drag.Target > drag.Index ? new Thickness(1, 1, 1, 3) : new Thickness(1, 3, 1, 1)) : new Thickness(1);
-            if (marked) others[i].BorderBrush = new SolidColorBrush(ChartPalette.AnnotationAccent);
-            else others[i][!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+            drag.Moving = true;
+            card.ZIndex = 10;
+            card.Opacity = 0.92;
+            card.BoxShadow = BoxShadows.Parse("0 6 18 0 #80000000");
+            card.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
+        }
+        var cards = StepCards();
+        drag.Offset = at.Y - drag.Origin.Y;
+        Slide(card, false).Y = drag.Offset;
+        double center = card.Bounds.Center.Y + drag.Offset;
+        var others = cards.Where(c => c != card).ToArray();
+        drag.Target = others.Count(c => c.Bounds.Center.Y < center);
+        // Distance between two consecutive slots: the card's height and the separator below it.
+        double gap = card.Bounds.Height + (cards.Length > 1 ? cards[1].Bounds.Top - cards[0].Bounds.Bottom : 8);
+        for (int i = 0; i < cards.Length; i++)
+        {
+            if (cards[i] == card) continue;
+            double shift = drag.Index < drag.Target && i > drag.Index && i <= drag.Target ? -gap
+                : drag.Index > drag.Target && i >= drag.Target && i < drag.Index ? gap : 0;
+            var transform = Slide(cards[i], true);
+            if (transform.Y != shift) transform.Y = shift;
         }
         SetStatus(drag.Target == drag.Index ? "Relâchez pour laisser l'étape à sa place."
             : $"Relâchez pour placer « {drag.Step.Name} » en position {drag.Target + 1}.");
@@ -592,23 +619,40 @@ internal sealed partial class StrategyBuilderView : UserControl
     {
         if (_cardDrag is not { } drag) return;
         _cardDrag = null;
-        if (drag.Moving && drag.Target != drag.Index) MoveStep(drag.Step, drag.Target);
-        else ResetCards(drag.Card);
+        if (!drag.Moving || drag.Target == drag.Index)
+        {
+            SettleCards(drag.Card);
+            return;
+        }
+        // Where the dragged card is drawn now, so that its new card starts there and settles into its slot.
+        double visualTop = drag.Card.Bounds.Top + drag.Offset;
+        MoveStep(drag.Step, drag.Target);
+        _body.UpdateLayout();
+        if (StepCards().FirstOrDefault(c => c.Tag is Guid id && id == drag.Step.Id) is not { } moved) return;
+        Slide(moved, false).Y = visualTop - moved.Bounds.Top;
+        moved.ZIndex = 10;
+        Dispatcher.UIThread.Post(() =>
+        {
+            Slide(moved, true).Y = 0;
+            moved.ZIndex = 0;
+        }, DispatcherPriority.Render);
     }
 
     private void EndCardDrag()
     {
         if (_cardDrag is not { } drag) return;
         _cardDrag = null;
-        ResetCards(drag.Card);
+        SettleCards(drag.Card);
     }
 
-    private void ResetCards(Border dragged)
+    /// <summary>Back to rest: every card slides to its own place.</summary>
+    private void SettleCards(Border dragged)
     {
         dragged.Opacity = 1;
+        dragged.BoxShadow = default;
+        dragged.ZIndex = 0;
         dragged.Cursor = new Cursor(StandardCursorType.Hand);
-        foreach (var card in StepCards().Where(c => c != dragged))
-            card[!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+        foreach (var card in StepCards()) Slide(card, true).Y = 0;
         SelectStep(_selectedStep, true); // Restores the selection border.
     }
 

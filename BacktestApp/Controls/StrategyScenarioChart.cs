@@ -485,6 +485,10 @@ internal sealed class StrategyScenarioChart : Control
         }
         if (!_fitted && Bounds.Width > 0) FitAll();
         var plot = Plot;
+        _labels.Clear();
+        var banner = PatternAnnotationRenderer.Text(ModeText + (View.TimeAxis == StrategyTimeAxisMode.Compressed ? " · temps compressé" : ""),
+            10, ChartPalette.Text);
+        var bannerBox = new Rect(6, plot.Bottom - banner.Height - 3, banner.Width, banner.Height);
         using (context.PushClip(plot))
         {
             if (View.Grid) Grid(context, plot);
@@ -495,13 +499,100 @@ internal sealed class StrategyScenarioChart : Control
             Characteristics(context);
             TradeLevels(context, plot);
             Simulation(context, plot);
+            // Texts last, above every drawing, and never on top of each other.
+            PlaceLabels(context, plot, [bannerBox]);
         }
         Axes(context, plot);
         Headers(context);
-        var banner = PatternAnnotationRenderer.Text(ModeText + (View.TimeAxis == StrategyTimeAxisMode.Compressed ? " · temps compressé" : ""),
-            10, ChartPalette.Text);
-        context.DrawText(banner, new Point(6, plot.Bottom - banner.Height - 3));
+        context.DrawText(banner, bannerBox.TopLeft);
     }
+
+    // ───────────── labels ─────────────
+
+    /// <param name="Priority">Lower first: placed closest to its anchor.</param>
+    /// <param name="Movable">False: the label is dropped rather than moved when its place is taken (candle names).</param>
+    private sealed record LabelRequest(int Priority, Rect Preferred, Point? Anchor, Action<DrawingContext, Rect> Draw,
+        bool Movable = true, Action<Rect>? Placed = null);
+
+    private readonly List<LabelRequest> _labels = [];
+
+    private const int PriorityTrade = 1, PriorityMark = 2, PriorityLink = 3, PriorityText = 4, PriorityCandle = 5, PriorityHover = 6;
+
+    private void Label(int priority, Rect preferred, Point? anchor, Action<DrawingContext, Rect> draw, bool movable = true,
+        Action<Rect>? placed = null) => _labels.Add(new(priority, preferred, anchor, draw, movable, placed));
+
+    /// <summary>Text in a rounded box (or plain when <paramref name="background"/> is null), placed without overlap.</summary>
+    private void TextLabel(int priority, string text, Point at, Color foreground, Color? background, double size = 10,
+        Point? anchor = null, double maxWidth = 0, bool movable = true, Action<Rect>? placed = null)
+    {
+        var formatted = PatternAnnotationRenderer.Text(text, size, foreground);
+        if (maxWidth > 0)
+        {
+            formatted.MaxTextWidth = maxWidth;
+            formatted.MaxLineCount = 2;
+            formatted.Trimming = TextTrimming.CharacterEllipsis;
+        }
+        double pad = background == null ? 0 : 4;
+        var box = new Rect(at.X, at.Y, formatted.Width + 2 * pad, formatted.Height + (background == null ? 0 : 2));
+        Label(priority, box, anchor, (context, rect) =>
+        {
+            if (background is Color color) context.DrawRectangle(new SolidColorBrush(color, 0.92), null, rect, 3, 3);
+            else context.DrawRectangle(new SolidColorBrush(ChartPalette.Background, 0.7), null, rect.Inflate(1), 2, 2);
+            context.DrawText(formatted, new Point(rect.X + pad, rect.Y + (background == null ? 0 : 1)));
+        }, movable, placed);
+    }
+
+    /// <summary>
+    /// Greedy placement: each label, by priority, takes the first free place among its preferred box shifted
+    /// down and up by its own height, then beside it; a moved label keeps a thin line to its anchor.
+    /// </summary>
+    private void PlaceLabels(DrawingContext context, Rect plot, IEnumerable<Rect> reserved)
+    {
+        var taken = new List<Rect>(reserved);
+        var area = plot.Deflate(2);
+        foreach (var label in _labels.OrderBy(l => l.Priority).ToArray())
+        {
+            Rect? found = null;
+            foreach (var candidate in Candidates(label.Preferred, label.Movable))
+            {
+                var rect = Inside(candidate, area);
+                if (taken.Any(t => t.Inflate(1).Intersects(rect))) continue;
+                found = rect;
+                break;
+            }
+            if (found is not Rect place)
+            {
+                if (!label.Movable) continue;
+                place = Inside(label.Preferred, area); // Nowhere free: keep its own place.
+            }
+            taken.Add(place);
+            if (label.Anchor is Point anchor && Distance(place.Center, label.Preferred.Center) > 2)
+            {
+                var edge = new Point(Math.Clamp(anchor.X, place.Left, place.Right), Math.Clamp(anchor.Y, place.Top, place.Bottom));
+                context.DrawLine(new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.55), 1), anchor, edge);
+            }
+            label.Draw(context, place);
+            label.Placed?.Invoke(place);
+        }
+    }
+
+    private static IEnumerable<Rect> Candidates(Rect preferred, bool movable)
+    {
+        yield return preferred;
+        if (!movable) yield break;
+        double step = preferred.Height + 3;
+        foreach (double dx in new[] { 0, preferred.Width + 6 })
+            for (int k = 1; k <= 10; k++)
+            {
+                if (dx > 0 && k == 1) yield return preferred.Translate(new Vector(dx, 0));
+                yield return preferred.Translate(new Vector(dx, k * step));
+                yield return preferred.Translate(new Vector(dx, -k * step));
+            }
+    }
+
+    private static Rect Inside(Rect rect, Rect area) => new(
+        Math.Clamp(rect.X, area.Left, Math.Max(area.Left, area.Right - rect.Width)),
+        Math.Clamp(rect.Y, area.Top, Math.Max(area.Top, area.Bottom - rect.Height)), rect.Width, rect.Height);
 
     private void Grid(DrawingContext context, Rect plot)
     {
@@ -564,7 +655,7 @@ internal sealed class StrategyScenarioChart : Control
             {
                 context.FillRectangle(new SolidColorBrush(ChartPalette.AnnotationAccent, selected ? 0.10 : 0.05), zone);
                 if (step.Window != null)
-                    Text(context, step.Window, new Point(left + 4, plot.Top + 4), ChartPalette.Text, 10);
+                    TextLabel(PriorityText, step.Window, new Point(left + 4, plot.Top + 4), ChartPalette.Text, null);
             }
             else if (selected) context.FillRectangle(new SolidColorBrush(accent, 0.08), zone);
             var pen = new Pen(new SolidColorBrush(selected ? ChartPalette.AnnotationAccent : ChartPalette.Surface, selected ? 0.9 : 1), 1,
@@ -608,8 +699,9 @@ internal sealed class StrategyScenarioChart : Control
             if (View.Detailed && _unitWidth * (_axis.ToUnit(candle.EndNanoseconds) - _axis.ToUnit(candle.OpenNanoseconds)) > 18)
             {
                 string label = candle.BarsAgo == 0 ? "N" : $"N-{candle.BarsAgo}";
-                var text = PatternAnnotationRenderer.Text(label, 9, ChartPalette.Text);
-                context.DrawText(text, new Point(x - text.Width / 2, Plot.Bottom - text.Height - 2));
+                var size = PatternAnnotationRenderer.Text(label, 9, ChartPalette.Text);
+                TextLabel(PriorityCandle, label, new Point(x - size.Width / 2, Plot.Bottom - size.Height - 2), ChartPalette.Text, null, 9,
+                    movable: false);
             }
         }
     }
@@ -646,7 +738,7 @@ internal sealed class StrategyScenarioChart : Control
                     context.DrawRectangle(null, new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity * 0.4), 1, new DashStyle([4, 3], 0)), extension);
                 }
             }
-            if (View.Detailed) Text(context, o.Label, new Point(left + 3, y1 - 13), ChartPalette.Text, 9);
+            if (View.Detailed) TextLabel(PriorityText, o.Label, new Point(left + 3, y1 - 14), ChartPalette.Text, null, 9, new Point(left + 3, y1));
         }
     }
 
@@ -724,15 +816,12 @@ internal sealed class StrategyScenarioChart : Control
         string state = link.Holds switch { true => "✓", false => "✗", _ => "?" };
         string text = View.Detailed ? $"{state} {link.Text}" : $"{state} {link.Comparison.Operator}";
         if (link.Invalidation) text = "⊘ " + text;
-        var formatted = PatternAnnotationRenderer.Text(text, 10, ChartPalette.OnAccent);
-        formatted.MaxTextWidth = 320;
-        formatted.MaxLineCount = 2;
-        formatted.Trimming = TextTrimming.CharacterEllipsis;
+        var size = PatternAnnotationRenderer.Text(text, 10, ChartPalette.OnAccent);
+        size.MaxTextWidth = 320;
+        size.MaxLineCount = 2;
         var background = link.Holds == false ? ChartPalette.Negative : ChartPalette.Accent;
-        var box = new Rect(anchor.X, anchor.Y - formatted.Height / 2, formatted.Width + 8, formatted.Height + 2);
-        _linkBoxes.Add((box, link));
-        context.DrawRectangle(new SolidColorBrush(background, 0.9), null, box, 3, 3);
-        context.DrawText(formatted, new Point(box.X + 4, box.Y + 1));
+        TextLabel(PriorityLink, text, new Point(anchor.X, anchor.Y - (size.Height + 2) / 2), ChartPalette.OnAccent, background,
+            anchor: new Point(anchor.X - 4, anchor.Y), maxWidth: 320, placed: box => _linkBoxes.Add((box, link)));
     }
 
     private void Characteristics(DrawingContext context)
@@ -770,10 +859,9 @@ internal sealed class StrategyScenarioChart : Control
             }
             PatternAnnotationRenderer.DrawPoint(context, position, 4.5);
             string label = point == PendingPoint ? "① " + point.Annotation.Label : string.Join(" · ", _hover?.Names ?? [point.Annotation.Label]);
-            var formatted = PatternAnnotationRenderer.Text(label, 10, ChartPalette.OnAccent);
-            var box = new Rect(position.X + 8, position.Y - formatted.Height - 6, formatted.Width + 6, formatted.Height);
-            context.DrawRectangle(new SolidColorBrush(ChartPalette.Accent, 0.92), null, box, 3, 3);
-            context.DrawText(formatted, new Point(box.X + 3, box.Y));
+            var size = PatternAnnotationRenderer.Text(label, 10, ChartPalette.OnAccent);
+            TextLabel(PriorityHover, label, new Point(position.X + 8, position.Y - size.Height - 8), ChartPalette.OnAccent, ChartPalette.Accent,
+                anchor: position);
         }
     }
 
@@ -787,9 +875,10 @@ internal sealed class StrategyScenarioChart : Control
                 if (price is decimal level)
                 {
                     context.DrawLine(new Pen(Brushes.White, 1, new DashStyle([4, 3], 0)), new Point(left, Y(level)), new Point(right, Y(level)));
-                    Text(context, $"{name} {level:0.##}", new Point(left + 3, Y(level) - 13), ChartPalette.Text, 10);
+                    TextLabel(PriorityTrade, $"{name} {level:0.##}", new Point(left + 3, Y(level) - 14), ChartPalette.Text, null,
+                        anchor: new Point(left + 3, Y(level)));
                 }
-            Text(context, trade.Note, new Point(left + 3, plot.Top + 4), ChartPalette.Text, 10);
+            TextLabel(PriorityText, trade.Note, new Point(left + 3, plot.Top + 4), ChartPalette.Text, null);
             return;
         }
         if (_dragging && _pressHit is { Kind: HitKind.Level, Level: { } moved })
@@ -818,9 +907,9 @@ internal sealed class StrategyScenarioChart : Control
         lines.Insert(1, trade.FromEngine ? "Niveaux calculés par le moteur (simulation)" : "Niveaux illustratifs du déclencheur");
         if (trade.IsCoherent == false) lines.Add("⚠ SL ou TP du mauvais côté de l'entrée");
         var label = PatternAnnotationRenderer.Text(string.Join('\n', lines), 10, Colors.White);
-        double top = Math.Min(entryY, Math.Min(stopY, targetY)) - label.Height - 6;
-        context.DrawRectangle(new SolidColorBrush(ChartPalette.Surface, 0.92), null, new Rect(left, top, label.Width + 8, label.Height + 4), 3, 3);
-        context.DrawText(label, new Point(left + 4, top + 2));
+        double top = Math.Min(entryY, Math.Min(stopY, targetY)) - label.Height - 8;
+        TextLabel(PriorityTrade, string.Join('\n', lines), new Point(left, top), Colors.White, ChartPalette.Surface,
+            anchor: new Point(left, Math.Min(entryY, Math.Min(stopY, targetY))));
     }
 
     private void Simulation(DrawingContext context, Rect plot)
@@ -830,10 +919,7 @@ internal sealed class StrategyScenarioChart : Control
             double x = X(mark.TimeNanoseconds);
             var color = mark.Failure ? ChartPalette.Negative : ChartPalette.Positive;
             context.DrawLine(new Pen(new SolidColorBrush(color, 0.8), 1.2, new DashStyle([2, 2], 0)), new Point(x, plot.Top), new Point(x, plot.Bottom));
-            var text = PatternAnnotationRenderer.Text(mark.Text, 10, Colors.White);
-            var box = new Rect(x + 2, plot.Top + 18, text.Width + 6, text.Height + 2);
-            context.DrawRectangle(new SolidColorBrush(color, 0.85), null, box, 3, 3);
-            context.DrawText(text, new Point(box.X + 3, box.Y + 1));
+            TextLabel(PriorityMark, mark.Text, new Point(x + 2, plot.Top + 18), Colors.White, color, anchor: new Point(x, plot.Top + 18));
         }
     }
 

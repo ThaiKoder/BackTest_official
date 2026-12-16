@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
@@ -205,7 +206,19 @@ public sealed class StrategyScenarioViewTests : IDisposable
             var first = Middle("StepCard1");
             third = Middle("StepCard3");
             Assert.True(first.Y > 0 && third.Y < window.Height, $"cartes hors fenêtre : {first} {third}");
-            Drag(window, third, first - new Point(0, 30));
+            // While the card is held, it follows the pointer and the cards it passes slide down to open its place.
+            window.MouseMove(third, RawInputModifiers.None);
+            window.MouseDown(third, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(new Point(third.X, (third.Y + first.Y) / 2), RawInputModifiers.LeftMouseButton);
+            window.MouseMove(first - new Point(0, 30), RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("en position 1", view.Status);
+            Assert.True(((TranslateTransform)Find<Border>(view, "StepCard3").RenderTransform!).Y < 0);
+            Assert.True(((TranslateTransform)Find<Border>(view, "StepCard1").RenderTransform!).Y > 0);
+            Assert.True(((TranslateTransform)Find<Border>(view, "StepCard2").RenderTransform!).Y > 0);
+            Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id)); // Nothing changes before the release.
+            window.MouseUp(first - new Point(0, 30), MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
 
             Assert.Equal([c, a, b], view.Current!.Steps.Select(s => s.Id));
             Assert.Equal("Étape 1 — C", Name(view, "StepCard1"));
@@ -223,14 +236,43 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Assert.Equal(b, view.SelectedStepId);
             Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
 
-            // A real click on an icon button of a card runs its command, never a drag.
-            var up = Find<Button>(view, "MoveUpStep2");
-            Assert.False(up.Content is string);   // Lucide icon, label kept as tooltip.
-            Assert.Equal("Monter (ordre d'exécution)", ToolTip.GetTip(up));
-            Assert.False(Find<Button>(view, "MoveUpStep1").IsEnabled);
-            var at = up.TranslatePoint(new Point(up.Bounds.Width / 2, up.Bounds.Height / 2), window)!.Value;
+            // The card commands are Lucide icons, without up/down buttons: a real click runs the command, never a drag.
+            Assert.Empty(view.GetLogicalDescendants().OfType<Button>().Where(x => x.Name?.StartsWith("MoveUpStep") == true ||
+                x.Name?.StartsWith("MoveDownStep") == true));
+            var show = Find<Button>(view, "ShowStep3");
+            var card3 = Find<Border>(view, "StepCard3");
+            card3.BringIntoView(new Rect(0, 0, card3.Bounds.Width, card3.Bounds.Height + 40)); // Whole card, clear of the scroll bar.
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(show.Content is string);
+            Assert.Equal("Voir sur le graphique", ToolTip.GetTip(show));
+            var at = show.TranslatePoint(new Point(show.Bounds.Width / 2, show.Bounds.Height / 2), window)!.Value;
             Tap(window, at);
-            Assert.Equal([b, a, c], view.Current!.Steps.Select(s => s.Id));
+            Assert.Equal(c, view.SelectedStepId);
+            Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ComparisonBadgesOnTheSameCandles_NeverOverlap()
+    {
+        // Five comparisons between the same levels: without placement their badges are drawn at the same place.
+        var step = When("Dense", StrategyCondition.All(
+            Cmp(P(Close), ">", P(Low)), Cmp(P(Close), ">=", P(Low)), Cmp(P(Close), "!=", P(Low)),
+            Cmp(P(Low), "<", P(Close)), Cmp(P(Low), "<=", P(Close))));
+        var strategy = StrategyDocument.New("Dense") with { Steps = [step] };
+        var (window, view) = Open(strategy);
+        try
+        {
+            view.ScenarioChart.FitAll();
+            view.ScenarioChart.ZoomX(0.25); // Zoomed out: everything is close.
+            Dispatcher.UIThread.RunJobs();
+            var boxes = view.Scenario!.Links.Select(l => view.ScenarioChart.LinkBox(l.ConditionId)).ToArray();
+            Assert.Equal(5, boxes.Length);
+            Assert.All(boxes, b => Assert.NotNull(b));
+            for (int i = 0; i < boxes.Length; i++)
+                for (int j = i + 1; j < boxes.Length; j++)
+                    Assert.False(boxes[i]!.Value.Intersects(boxes[j]!.Value), $"badges {i} et {j} superposés");
         }
         finally { window.Close(); }
     }
