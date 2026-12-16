@@ -249,7 +249,7 @@ internal sealed class ManualDrawingController
             case ManualDrawingState.DrawingAwaitingFirstPoint:
                 PendingFirst = point;
                 Preview = point;
-                PreviewObject = ManualObjectFactory.Create(ActiveTool!.Value, ContextKey, point, point);
+                PreviewObject = ManualObjectFactory.Create(ActiveTool!.Value, ContextKey, point, point, CreationSettings);
                 State = ManualDrawingState.DrawingAwaitingSecondPoint;
                 Changed?.Invoke();
                 return null;
@@ -296,7 +296,7 @@ internal sealed class ManualDrawingController
     /// <summary>Saisit l'objet entier au point donné : tout objet manuel peut être déplacé.</summary>
     public bool BeginMove(ManualObject obj, ChartPoint grab)
     {
-        if (State != ManualDrawingState.Idle || !_objects.Contains(obj)) return false;
+        if (State != ManualDrawingState.Idle || IsLocked(obj) || !_objects.Contains(obj)) return false;
         Selected = obj;
         _drag = obj.BeginMove(grab);
         DraggedControlPoint = MoveHandle;
@@ -309,7 +309,7 @@ internal sealed class ManualDrawingController
     public bool BeginDrag(ManualObject obj, int controlPoint)
     {
         if (State != ManualDrawingState.Idle || controlPoint < 0 || controlPoint >= obj.ControlPointCount ||
-            !_objects.Contains(obj))
+            IsLocked(obj) || !_objects.Contains(obj))
             return false;
         Selected = obj;
         _drag = obj.BeginDrag(controlPoint);
@@ -377,6 +377,12 @@ internal sealed class ManualDrawingController
     /// <summary>Verrouille ou déverrouille le ratio d'un RR sans modifier ses niveaux.</summary>
     public bool ToggleRatioLock(ManualRiskReward rr) =>
         Update(rr, r => r.SetRatioLocked(!r.IsRiskRewardLocked));
+
+    /// <summary>Verrouille ou déverrouille un objet verrouillable (aucun effet sur sa géométrie).</summary>
+    public bool ToggleLock(ManualObject obj) =>
+        obj is IManualLockable lockable && Owns(obj) && !IsInteracting && Apply(() => lockable.IsLocked = !lockable.IsLocked);
+
+    private static bool IsLocked(ManualObject obj) => obj is IManualLockable { IsLocked: true };
 
     private bool Owns(ManualObject obj) => _objects.Contains(obj);
 

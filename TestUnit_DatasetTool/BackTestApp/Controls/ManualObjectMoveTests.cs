@@ -39,6 +39,7 @@ public sealed class ManualObjectMoveTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public void Every_Object_Type_Moves_As_A_Whole_And_Keeps_Its_Shape(int toolIndex)
     {
         var kind = (ManualDrawingKind)toolIndex;
@@ -69,6 +70,7 @@ public sealed class ManualObjectMoveTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public void Cancelling_A_Move_Restores_The_Exact_Original_Geometry(int toolIndex)
     {
         var kind = (ManualDrawingKind)toolIndex;
@@ -120,6 +122,7 @@ public sealed class ManualObjectMoveTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public void Dragging_The_Body_With_The_Mouse_Moves_The_Object_And_A_Plain_Click_Does_Not(int toolIndex)
     {
         var kind = (ManualDrawingKind)toolIndex;
@@ -132,6 +135,7 @@ public sealed class ManualObjectMoveTests
         {
             ManualDrawingKind.Line => h.DrawLine(h.PixelOf(0, 100), h.PixelOf(1, 115)),
             ManualDrawingKind.Rectangle => h.DrawRectangle(h.PixelOf(0, 95, 0), h.PixelOf(1, 115, -40)),
+            ManualDrawingKind.Fibonacci => h.Draw(ManualDrawingKind.Fibonacci, h.PixelOf(0, 95), h.PixelOf(1, 115)),
             _ => PlaceRr(h)
         };
         h.Click(new Point(5, 5));   // désélection
@@ -178,6 +182,10 @@ public sealed class ManualObjectMoveTests
         {
             case ManualLine line:
                 return new Point((Px(line.First).X * 3 + Px(line.Second).X) / 4, (Px(line.First).Y * 3 + Px(line.Second).Y) / 4);
+            case ManualFibonacci fib:
+                // Niveau 0.236, aux trois quarts de la largeur : ni ancrage, ni ligne de tendance.
+                Point a = Px(fib.First), b = Px(fib.Second);
+                return new Point(a.X + (b.X - a.X) * 0.75, h.Chart.Test_PriceToY(fib.PriceAt(0.236)));
             case ManualRectangle r:
                 return new Point((Px(r.ControlPoint(0)).X + Px(r.ControlPoint(3)).X) / 2 + 10,
                                  (Px(r.ControlPoint(0)).Y + Px(r.ControlPoint(3)).Y) / 2 + 5);

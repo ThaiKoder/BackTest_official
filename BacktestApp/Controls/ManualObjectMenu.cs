@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using System;
@@ -30,6 +31,7 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         bool outlined = obj is ManualRectangle;
 
         if (obj is ManualRiskReward rr) AddRiskRewardSettings(menu, rr);
+        if (obj is ManualFibonacci fib) AddFibonacciSettings(menu, fib);
 
         if (obj is IManualStroked stroked)
         {
@@ -41,18 +43,19 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         {
             menu.Items.Add(ColorItem("Fill color", filled.Fill.Color,
                 color => manual.SetFill(obj, filled.Fill with { Color = color })));
-            menu.Items.Add(OpacityItem("Fill opacity", () => filled.Fill, fill => manual.SetFill(obj, fill)));
+            menu.Items.Add(OpacityItem("Fill opacity", () => filled.Fill.Opacity,
+                opacity => manual.SetFill(obj, filled.Fill with { Opacity = opacity })));
         }
         if (obj is ManualRiskReward zones)
         {
             menu.Items.Add(ColorItem("Gain zone color", zones.GainFill.Color,
                 color => manual.Update(zones, r => r.GainFill = r.GainFill with { Color = color })));
-            menu.Items.Add(OpacityItem("Gain zone opacity", () => zones.GainFill,
-                fill => manual.Update(zones, r => r.GainFill = fill)));
+            menu.Items.Add(OpacityItem("Gain zone opacity", () => zones.GainFill.Opacity,
+                opacity => manual.Update(zones, r => r.GainFill = r.GainFill with { Opacity = opacity })));
             menu.Items.Add(ColorItem("Loss zone color", zones.LossFill.Color,
                 color => manual.Update(zones, r => r.LossFill = r.LossFill with { Color = color })));
-            menu.Items.Add(OpacityItem("Loss zone opacity", () => zones.LossFill,
-                fill => manual.Update(zones, r => r.LossFill = fill)));
+            menu.Items.Add(OpacityItem("Loss zone opacity", () => zones.LossFill.Opacity,
+                opacity => manual.Update(zones, r => r.LossFill = r.LossFill with { Opacity = opacity })));
             AddStrokeItems(menu, "Entry line style", "Entry line color", "Entry line thickness",
                 () => zones.EntryStroke, stroke => manual.Update(zones, r => r.EntryStroke = stroke));
             menu.Items.Add(ColorItem("Label color", zones.LabelColor,
@@ -68,6 +71,12 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         }
 
         menu.Items.Add(new Separator());
+        if (obj is IManualLockable lockable)
+        {
+            var toggle = new MenuItem { Header = lockable.IsLocked ? "Unlock" : "Lock" };
+            toggle.Click += (_, _) => manual.ToggleLock(obj);
+            menu.Items.Add(toggle);
+        }
         var remove = new MenuItem { Header = "Delete" };
         remove.Click += (_, _) => delete(obj);
         menu.Items.Add(remove);
@@ -98,8 +107,131 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         menu.Items.Add(quantity);
     }
 
+    /// <summary>
+    /// Niveaux (chacun : visibilité, ratio, trait, opacité, ratio et prix affichés) et réglages
+    /// globaux du Fibonacci. Chaque commande remplace le style immuable via le contrôleur.
+    /// </summary>
+    private void AddFibonacciSettings(ContextMenu menu, ManualFibonacci fib)
+    {
+        void Set(Func<FibonacciStyle, FibonacciStyle> change) => manual.Update(fib, f => f.Style = change(f.Style));
+        FibonacciStyle style = fib.Style;
+
+        var levels = new MenuItem { Header = "Levels" };
+        for (int i = 0; i < style.Levels.Length; i++) levels.Items.Add(LevelItem(fib, i, Set));
+        levels.Items.Add(new Separator());
+        var add = new MenuItem { Header = "Add level…" };
+        add.Click += (_, _) => ShowRatioEditor(string.Empty, ratio => Set(s => s with
+        {
+            Levels = s.Levels.Add(new FibonacciLevel(ratio, true,
+                new ManualStroke(FibonacciStyle.ColorForNewLevel(s.Levels.Length), 1, StrokePattern.Solid)))
+        }));
+        levels.Items.Add(add);
+        var reset = new MenuItem { Header = "Reset default levels" };
+        reset.Click += (_, _) => Set(s => s with { Levels = FibonacciStyle.DefaultLevels });
+        levels.Items.Add(reset);
+        menu.Items.Add(levels);
+
+        var extend = new MenuItem { Header = "Extend lines" };
+        foreach (FibonacciExtension value in Enum.GetValues<FibonacciExtension>())
+        {
+            FibonacciExtension chosen = value;
+            extend.Items.Add(Choice(chosen.ToString(), style.Extension == chosen, () => Set(s => s with { Extension = chosen })));
+        }
+        menu.Items.Add(extend);
+
+        menu.Items.Add(Check("Reverse", style.Reversed, v => Set(s => s with { Reversed = v })));
+        menu.Items.Add(Check("Fill between levels", style.FillBetweenLevels, v => Set(s => s with { FillBetweenLevels = v })));
+        menu.Items.Add(OpacityItem("Fill opacity", () => fib.Style.FillOpacity, v => Set(s => s with { FillOpacity = v })));
+
+        var labels = new MenuItem { Header = "Labels position" };
+        foreach (FibonacciLabelHorizontal value in Enum.GetValues<FibonacciLabelHorizontal>())
+        {
+            FibonacciLabelHorizontal chosen = value;
+            labels.Items.Add(Choice(chosen.ToString(), style.LabelHorizontal == chosen,
+                () => Set(s => s with { LabelHorizontal = chosen })));
+        }
+        labels.Items.Add(new Separator());
+        foreach (FibonacciLabelVertical value in Enum.GetValues<FibonacciLabelVertical>())
+        {
+            FibonacciLabelVertical chosen = value;
+            labels.Items.Add(Choice(chosen.ToString(), style.LabelVertical == chosen,
+                () => Set(s => s with { LabelVertical = chosen })));
+        }
+        menu.Items.Add(labels);
+
+        var trend = new MenuItem { Header = "Trend line" };
+        trend.Items.Add(Check("Visible", style.ShowTrendLine, v => Set(s => s with { ShowTrendLine = v })));
+        AddStrokeItems(trend, "Style", "Color", "Thickness",
+            () => fib.Style.TrendLineStroke, stroke => Set(s => s with { TrendLineStroke = stroke }));
+        menu.Items.Add(trend);
+    }
+
+    private MenuItem LevelItem(ManualFibonacci fib, int index, Action<Func<FibonacciStyle, FibonacciStyle>> set)
+    {
+        FibonacciLevel level = fib.Style.Levels[index];
+        void SetLevel(Func<FibonacciLevel, FibonacciLevel> change) => set(s => index < s.Levels.Length
+            ? s with { Levels = s.Levels.SetItem(index, change(s.Levels[index])) }
+            : s);
+        FibonacciLevel Current() => index < fib.Style.Levels.Length ? fib.Style.Levels[index] : level;
+
+        var item = new MenuItem
+        {
+            Header = Preview(level.Stroke.Color, 2, level.Stroke.Pattern,
+                FibonacciLevel.FormatRatio(level.Ratio) + (level.Enabled ? string.Empty : "  (hidden)"), false)
+        };
+        item.Items.Add(Check("Visible", level.Enabled, v => SetLevel(l => l with { Enabled = v })));
+        var ratio = new MenuItem { Header = "Ratio…" };
+        ratio.Click += (_, _) => ShowRatioEditor(FibonacciLevel.FormatRatio(Current().Ratio),
+            value => SetLevel(l => l with { Ratio = value }));
+        item.Items.Add(ratio);
+        AddStrokeItems(item, "Line style", "Color", "Thickness",
+            () => Current().Stroke, stroke => SetLevel(l => l with { Stroke = stroke }));
+        item.Items.Add(OpacityItem("Opacity", () => Current().Opacity, v => SetLevel(l => l with { Opacity = v })));
+        item.Items.Add(Check("Show ratio", level.ShowRatio, v => SetLevel(l => l with { ShowRatio = v })));
+        item.Items.Add(Check("Show price", level.ShowPrice, v => SetLevel(l => l with { ShowPrice = v })));
+        item.Items.Add(new Separator());
+        var remove = new MenuItem { Header = "Remove level" };
+        remove.Click += (_, _) => set(s => index < s.Levels.Length ? s with { Levels = s.Levels.RemoveAt(index) } : s);
+        item.Items.Add(remove);
+        return item;
+    }
+
+    private static MenuItem Check(string header, bool value, Action<bool> set)
+    {
+        var item = new MenuItem { Header = value ? $"{header}  ✓" : header };
+        item.Click += (_, _) => set(!value);
+        return item;
+    }
+
+    private static MenuItem Choice(string header, bool current, Action apply)
+    {
+        var item = new MenuItem { Header = current ? $"{header}  ✓" : header };
+        item.Click += (_, _) => apply();
+        return item;
+    }
+
+    /// <summary>Saisie d'un ratio (négatif ou supérieur à 1 accepté), validée par Entrée ; une saisie invalide est signalée.</summary>
+    private void ShowRatioEditor(string initial, Action<double> apply)
+    {
+        var box = new TextBox { Text = initial, Width = 160, Watermark = "Ratio, e.g. 1.618 or -0.27" };
+        var flyout = new Flyout { Content = box, Placement = PlacementMode.Pointer };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            if (FibonacciLevel.TryParseRatio(box.Text, out double ratio))
+            {
+                apply(ratio);
+                flyout.Hide();
+            }
+            else box.BorderBrush = Brushes.OrangeRed;
+        };
+        flyout.Opened += (_, _) => box.Focus();
+        flyout.ShowAt(anchor);
+    }
+
     private void AddStrokeItems(
-        ContextMenu menu, string styleHeader, string colorHeader, string thicknessHeader,
+        ItemsControl menu, string styleHeader, string colorHeader, string thicknessHeader,
         Func<ManualStroke> get, Action<ManualStroke> set)
     {
         menu.Items.Add(PatternItem(styleHeader, get, set));
@@ -140,15 +272,15 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         return item;
     }
 
-    private static MenuItem OpacityItem(string header, Func<ManualFill> get, Action<ManualFill> set)
+    private static MenuItem OpacityItem(string header, Func<double> get, Action<double> set)
     {
         var item = new MenuItem { Header = header };
         foreach (double opacity in ManualFill.Opacities)
         {
             double value = opacity;
-            bool current = Math.Abs(get().Opacity - value) < 1e-9;
+            bool current = Math.Abs(get() - value) < 1e-9;
             var entry = new MenuItem { Header = current ? $"{value:P0}  ✓" : $"{value:P0}" };
-            entry.Click += (_, _) => set(get() with { Opacity = value });
+            entry.Click += (_, _) => set(value);
             item.Items.Add(entry);
         }
         return item;

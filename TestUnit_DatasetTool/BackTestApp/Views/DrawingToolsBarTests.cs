@@ -14,7 +14,7 @@ namespace TestUnit_DatasetTool.BackTestApp.Views;
 public sealed class DrawingToolsBarTests
 {
     [AvaloniaFact]
-    public void Replay_Bar_Hosts_Line_Rectangle_And_Rr_On_The_Right_All_Enabled()
+    public void Replay_Bar_Hosts_Line_Rectangle_Rr_And_Fibonacci_On_The_Right_All_Enabled()
     {
         using var data = new TemporaryBinaryDataset();
         data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
@@ -30,14 +30,16 @@ public sealed class DrawingToolsBarTests
             var line = window.FindControl<Button>("LineToolButton")!;
             var rectangle = window.FindControl<Button>("RectangleToolButton")!;
             var rr = window.FindControl<Button>("RiskRewardToolButton")!;
+            var fibonacci = window.FindControl<Button>("FibonacciToolButton")!;
 
             Assert.Same(bar, tools.FindAncestorOfType<Border>());
-            Assert.Equal([line, rectangle, rr], tools.Children.Cast<Button>());
+            Assert.Equal([line, rectangle, rr, fibonacci], tools.Children.Cast<Button>());
             Assert.Equal(Avalonia.Controls.Dock.Right, DockPanel.GetDock(tools));
             Assert.True(line.IsEnabled);
             Assert.True(rectangle.IsEnabled);
             Assert.True(rr.IsEnabled);
-            Assert.All([line, rectangle, rr], b => Assert.NotNull(ToolTip.GetTip(b)));
+            Assert.True(fibonacci.IsEnabled);
+            Assert.All([line, rectangle, rr, fibonacci], b => Assert.NotNull(ToolTip.GetTip(b)));
             // À droite des commandes de Replay existantes.
             var replay = window.FindControl<Button>("PlayButton")!;
             Assert.True(
@@ -127,6 +129,17 @@ public sealed class DrawingToolsBarTests
             Assert.True(chart.IsRectangleToolActive);
             rr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             rr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Null(chart.ActiveDrawingTool);
+
+            var fibonacci = window.FindControl<Button>("FibonacciToolButton")!;
+            fibonacci.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(chart.IsFibonacciToolActive);
+            Assert.Contains("active", fibonacci.Classes);
+            rr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));   // bascule directe vers un autre outil
+            Assert.False(chart.IsFibonacciToolActive);
+            Assert.DoesNotContain("active", fibonacci.Classes);
+            fibonacci.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            fibonacci.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Null(chart.ActiveDrawingTool);
         }
         finally

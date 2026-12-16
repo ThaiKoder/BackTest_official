@@ -39,6 +39,7 @@ public sealed partial class CandleChartControl
     public bool IsLineToolActive => _manual.ActiveTool == ManualDrawingKind.Line;
     public bool IsRectangleToolActive => _manual.ActiveTool == ManualDrawingKind.Rectangle;
     public bool IsRiskRewardToolActive => _manual.ActiveTool == ManualDrawingKind.RiskReward;
+    public bool IsFibonacciToolActive => _manual.ActiveTool == ManualDrawingKind.Fibonacci;
 
     internal ManualDrawingController Test_Manual => _manual;
     internal ChartModifierTracker Test_Modifiers => _modifiers;
@@ -61,6 +62,8 @@ public sealed partial class CandleChartControl
     public void ToggleRectangleTool() => ToggleDrawingTool(ManualDrawingKind.Rectangle);
 
     public void ToggleRiskRewardTool() => ToggleDrawingTool(ManualDrawingKind.RiskReward);
+
+    public void ToggleFibonacciTool() => ToggleDrawingTool(ManualDrawingKind.Fibonacci);
 
     /// <summary>
     /// Réglages de création du RR : instrument affiché (seul NQ est géré), largeur initiale
@@ -442,7 +445,6 @@ public sealed partial class CandleChartControl
         _manualRenderer.Draw(
             ctx, _manual, _manualToPixel, _manualSnap,
             _modifiers.IsControlDown && _manual.AcceptsSnap,
-            plot.Left,
-            plot.Top);
+            plot);
     }
 }

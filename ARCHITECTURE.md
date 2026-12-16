@@ -93,10 +93,10 @@ registre.
   « modifié ». Le gestionnaire des presets applique chaque modification
   immédiatement et l'enregistre dans l'historique d'annulation.
 
-## Dessin manuel sur le graphique principal (étapes 1-3 : outils Ligne, Rectangle et RR)
+## Dessin manuel sur le graphique principal (étapes 1-4 : outils Ligne, Rectangle, RR et Fibonacci)
 
-- **Boutons** : `Ligne`, `Rectangle` et `RR` occupent la droite de la barre
-  `ReplayControlBar` (`DrawingToolsBar`). Les trois outils sont actifs. Un seul outil est actif à
+- **Boutons** : `Ligne`, `Rectangle`, `RR` et `Fibonacci` occupent la droite de la barre
+  `ReplayControlBar` (`DrawingToolsBar`). Les quatre outils sont actifs. Un seul outil est actif à
   la fois : en activer un autre abandonne proprement l'aperçu de l'ancien.
 - **Séparation des responsabilités** : `ManualDrawingController` porte l'état
   (`Idle`, `DrawingAwaitingFirstPoint`, `DrawingAwaitingSecondPoint`, `Dragging`), la sélection, la suppression et le
@@ -107,7 +107,7 @@ registre.
   capacités par interfaces (`IManualStroked`, `IManualFilled`, `IManualLabeled`) ;
   contrôleur, accroche, distances, rendu (`ManualObjectRenderer`) et menu
   (`ManualObjectMenu`) sont communs. Le nombre de clics dépend de l'outil
-  (`ManualObjectFactory.PointsRequired` : 2 pour Ligne et Rectangle, 1 pour RR) ;
+  (`ManualObjectFactory.PointsRequired` : 2 pour Ligne, Rectangle et Fibonacci, 1 pour RR) ;
   le contrôleur fournit pour tous le même cycle aperçu, validation et annulation.
 - **Déplacement de l'objet entier** : caractéristique commune. Saisir le corps d'un objet (trait, surface, zone du RR) le sélectionne et le translate (`ManualObject.BeginMove`, `ManualDrawingController.BeginMove`) ; la translation est recalculée depuis la géométrie d'origine (aucune dérive), annulable, sans accroche CTRL, et alignée sur le tick pour le RR. Un clic simple ne déplace rien.
 - **Rectangle** : source de vérité unique = limites normalisées (début, fin, haut,
@@ -138,6 +138,26 @@ registre.
   (`cible 1:x`). Le cadenas est une commande graphique (`ManualObjectCommand`)
   prioritaire au hit-test ; sa position et celle du libellé viennent de
   `RiskRewardLayout`, partagée par rendu et hit-test. Le RR ne crée aucun ordre.
+- **Fibonacci Retracement** : `ManualFibonacci` est un objet manuel à part entière
+  (aucun héritage d'un autre outil). Source de vérité : deux ancrages `ChartPoint`
+  (plages de prix et de temps non nulles). Le prix d'un ratio est toujours dérivé :
+  0 au second ancrage, 1 au premier (convention TradingView, haussier si le second
+  est au-dessus), linéaire au-delà (ratios négatifs ou supérieurs à 1) ; l'inversion
+  échange ces références. Paramètres immuables `FibonacciStyle` (niveaux
+  `FibonacciLevel` : visibilité, ratio, trait, opacité, ratio et prix affichés ;
+  prolongement gauche/droite, remplissage entre niveaux consécutifs et son opacité,
+  position des libellés, ligne de tendance et son trait, inversion), remplacés en
+  bloc via `ManualDrawingController.Update`. Les niveaux par défaut sont 0, 0.236,
+  0.382, 0.5, 0.618, 0.705, 0.786 et 1. L'ordre des niveaux actifs et les libellés
+  (décimales de l'instrument) sont mis en cache dans l'objet et recalculés seulement
+  si ancrages ou style changent ; le rendu ne fait que convertir les prix en pixels.
+  Hit-test : niveau actif (étendu à l'infini du côté prolongé), ligne de tendance,
+  puis intérieur si le fond est affiché. Deux points de contrôle (les ancrages) ;
+  saisir un niveau, la ligne de tendance ou le fond déplace l'ensemble.
+- **Verrouillage** : capacité `IManualLockable`, implémentée par le seul Fibonacci.
+  Un objet verrouillé reste sélectionnable, modifiable par son menu et supprimable,
+  mais `BeginDrag` et `BeginMove` le refusent ; ses points de contrôle sont gris.
+  Les autres outils ne sont pas verrouillables et leur comportement est inchangé.
 - **Valorisation** : `FuturesInstrument` (taille et valeur du tick, devise) porte la
   conversion prix/ticks et le PnL ; `NqFuturesContract` en délègue le calcul, de sorte
   que ordres simulés et RR partagent la même formule. Seul NQ est connu de
@@ -173,9 +193,15 @@ registre.
   modifie jamais les lignes ; `CreatedAtDataTimestampNs` mémorise la borne de
   données disponible à la création pour le futur backtest.
 - **Persistance** : aucun mécanisme de sauvegarde des dessins n'existe ; les lignes
-  vivent le temps de l'instance du graphique (non persistées entre sessions).
+  vivent le temps de l'instance du graphique (non persistées entre sessions). Le
+  Fibonacci dispose d'un contrat JSON versionné (`ManualFibonacciSerialization` :
+  ancrages, identifiant, contexte, verrouillage et tous les paramètres, conventions
+  de `PatternDocument`) prêt pour un futur stockage des dessins, mais non branché.
 - **Menu contextuel** : un clic droit sur une ligne ouvre son menu (style, couleur,
-  épaisseur, suppression) à la place du menu du graphique ; pendant un dessin ou un
+  épaisseur, suppression) à la place du menu du graphique ; celui du Fibonacci expose
+  un sous-menu par niveau (visibilité, ratio saisi, style, couleur, épaisseur,
+  opacité, ratio et prix affichés, suppression), l'ajout d'un niveau personnalisé, la
+  réinitialisation, les réglages globaux, puis « Lock »/« Unlock » ; pendant un dessin ou un
   déplacement, le clic droit annule et n'ouvre aucun menu.
 
 ## Registre des types ajoutés depuis l'adoption de cette règle
@@ -233,17 +259,20 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartObjectOrigin`, `ManualDrawingKind`, `ManualHitKind`, `ManualObjectCommand` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type d'outil et la nature d'un impact (trait/intérieur), sans déduire ces propriétés d'une couleur ou d'un rendu. |
 | `ChartPoint` | `BacktestApp/Controls/ManualDrawing.cs` | Coordonnée métier (horodatage ns, prix fixe) indépendante des pixels et d'une bougie, extensible vers des références dynamiques. |
 | `ManualStroke`, `ManualFill`, `ManualText`, `StrokePattern` (via `StrokePatternExtensions`) | `BacktestApp/Controls/ManualDrawing.cs` | Styles visuels immuables partagés par Ligne et Rectangle (contour, fond, texte), séparés de la géométrie ; `StrokePattern` est aussi utilisé par les rectangles de patterns. |
-| `IManualStroked`, `IManualFilled`, `IManualLabeled`, `IManualDrag` | `BacktestApp/Controls/ManualDrawing.cs` | Capacités déclaratives (contour, fond, texte) et protocole de glissement d'un point de contrôle, pour éviter les tests de type dans contrôleur, menu et rendu. |
+| `IManualStroked`, `IManualFilled`, `IManualLabeled`, `IManualLockable`, `IManualDrag` | `BacktestApp/Controls/ManualDrawing.cs` | Capacités déclaratives (contour, fond, texte, verrouillage) et protocole de glissement d'un point de contrôle, pour éviter les tests de type dans contrôleur, menu et rendu. |
 | `ManualObject` | `BacktestApp/Controls/ManualDrawing.cs` | Base des objets manuels : identifiant stable, origine, contexte, points de contrôle, remodelage, validité géométrique et hit-test. |
 | `ManualLine` | `BacktestApp/Controls/ManualDrawing.cs` | Segment manuel avec deux points métier, pente et niveau à un instant pour le futur backtest. |
 | `ManualRectangle` | `BacktestApp/Controls/ManualDrawing.cs` | Rectangle manuel à limites normalisées, quatre coins déplaçables (opposé fixe), contour, fond, texte et mesures métier (High, Low, hauteur, milieu, durée). |
 | `ManualObjectFactory`, `ManualGeometryHit` | `BacktestApp/Controls/ManualDrawing.cs` | Créer un objet d'un type d'outil (nombre de clics requis, prérequis du RR) et valider ses points de création ; test de bord/intérieur rectangulaire partagé par Rectangle et RR. |
 | `RiskRewardDirection`, `RiskRewardDefaults`, `ManualCreationSettings`, `ManualRiskReward` | `BacktestApp/Controls/ManualRiskReward.cs` | Position potentielle Risk/Reward : modèle métier (niveaux, direction, quantité, verrouillage du ratio), manipulation des cinq points de contrôle et valeurs par défaut centralisées ; réglages d'instrument et de largeur fournis par le graphique. `FromLevels` construit le même objet à partir de niveaux calculés (déclencheur RR du scénario de stratégie). |
+| `FibonacciExtension`, `FibonacciLabelHorizontal`, `FibonacciLabelVertical`, `FibonacciLevel`, `FibonacciStyle` | `BacktestApp/Controls/ManualFibonacci.cs` | Paramètres immuables du Fibonacci : niveaux (ratio libre, visibilité, trait, opacité, libellés) et réglages globaux ; niveaux par défaut et saisie validée d'un ratio. |
+| `ManualFibonacci` | `BacktestApp/Controls/ManualFibonacci.cs` | Fibonacci Retracement : deux ancrages, prix des niveaux dérivés (haussier, baissier, inversé), caches de l'ordre des niveaux et des libellés, hit-test des niveaux prolongés, de la ligne de tendance et du fond, verrouillage. |
+| `ManualFibonacciSerialization` | `BacktestApp/Controls/ManualFibonacciSerialization.cs` | Contrat JSON versionné d'un Fibonacci et de son style (aller-retour exact, ratios et versions invalides refusés), en attente d'un stockage des dessins. |
 | `RiskRewardFormatter`, `RiskRewardLayout` | `BacktestApp/Controls/RiskRewardPresentation.cs` | Libellé financier dérivé du modèle et disposition en pixels du libellé et du cadenas, partagés par le rendu et le hit-testing. |
 | `FuturesInstrument` | `BacktestApp/Controls/FuturesInstrument.cs` | Taille et valeur du tick, devise, alignement sur la grille, conversion en ticks, valorisation et formatage monétaire, partagés par les ordres simulés et le RR. |
-| `ManualObjectRenderer` | `BacktestApp/Controls/ManualObjectRenderer.cs` | Dessiner objets, sélection, points de contrôle, aperçu, texte et indicateur d'accroche avec caches de pinceaux ; ne modifie jamais l'état. |
-| `ManualObjectMenu` | `BacktestApp/Controls/ManualObjectMenu.cs` | Construire le menu contextuel selon les capacités de l'objet (contour, fond, opacité, texte, suppression), composants communs à Ligne et Rectangle. |
-| `ManualDrawingState`, `ManualDrawingHit`, `ManualDrawingController`, `ChartInteractionMetrics` | `BacktestApp/Controls/ManualDrawingController.cs` | Cycle de vie générique des objets manuels : outil actif unique, création en deux points, aperçu dynamique, sélection, glissement des points de contrôle, suppression, hit-testing et distances d'interaction centralisées. |
+| `ManualObjectRenderer` | `BacktestApp/Controls/ManualObjectRenderer.cs` | Dessiner objets (dont bandes, niveaux prolongés jusqu'au bord du tracé et libellés du Fibonacci), sélection, points de contrôle, aperçu, texte et indicateur d'accroche avec caches de stylos, pinceaux et textes indexés par valeur ; ne modifie jamais l'état. |
+| `ManualObjectMenu` | `BacktestApp/Controls/ManualObjectMenu.cs` | Construire le menu contextuel selon les capacités de l'objet (contour, fond, opacité, texte, verrouillage, suppression), composants communs à tous les outils, réglages propres au RR et au Fibonacci. |
+| `ManualDrawingState`, `ManualDrawingHit`, `ManualDrawingController`, `ChartInteractionMetrics` | `BacktestApp/Controls/ManualDrawingController.cs` | Cycle de vie générique des objets manuels : outil actif unique, création en deux points, aperçu dynamique, sélection, glissement des points de contrôle (refusé pour un objet verrouillé), verrouillage, suppression, hit-testing et distances d'interaction centralisées. |
 | `ChartModifierTracker` | `BacktestApp/Controls/ManualDrawingController.cs` | Suivre CTRL gauche/droite, se recaler sur les modificateurs réels et se réinitialiser à la perte de focus. |
 | `CandleSnapKind`, `ICandleSnapSource`, `CandleSnapHit`, `CandleSnapResolver` | `BacktestApp/Controls/CandleSnapResolver.cs` | Résoudre le point d'accroche OHLC pertinent autour de la souris sur les seules bougies affichées, sans dépendance au rendu. |
 

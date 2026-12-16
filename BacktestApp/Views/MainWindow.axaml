@@ -637,6 +637,26 @@
                     Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" />
             </Canvas>
           </Button>
+          <Button x:Name="FibonacciToolButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="30"
+                  Click="ToggleFibonacciTool_Click"
+                  ToolTip.Tip="Fibonacci Retracement: two clicks from the swing start to its end (hold Ctrl to snap to candles, right-click or Esc to cancel)"
+                  AutomationProperties.Name="Fibonacci retracement drawing tool">
+            <Canvas Width="16" Height="16">
+              <Line StartPoint="1,2" EndPoint="15,2"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" />
+              <Line StartPoint="1,6" EndPoint="15,6"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" />
+              <Line StartPoint="1,9.5" EndPoint="15,9.5"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" />
+              <Line StartPoint="1,14" EndPoint="15,14"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2" />
+              <Line StartPoint="2,14" EndPoint="14,2"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1" StrokeDashArray="2,1.5" />
+            </Canvas>
+          </Button>
         </StackPanel>
         <StackPanel DockPanel.Dock="Left"
                     Margin="10,0,0,0"

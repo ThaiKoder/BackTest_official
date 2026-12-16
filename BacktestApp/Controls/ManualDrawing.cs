@@ -17,7 +17,8 @@ internal enum ManualDrawingKind
 {
     Line,
     Rectangle,
-    RiskReward
+    RiskReward,
+    Fibonacci
 }
 
 /// <summary>Commande graphique interactive portée par un objet.</summary>
@@ -71,6 +72,9 @@ internal sealed record ManualText(string Content, Color Color)
 internal interface IManualStroked { ManualStroke Stroke { get; set; } }
 internal interface IManualFilled { ManualFill Fill { get; set; } }
 internal interface IManualLabeled { ManualText Text { get; set; } }
+
+/// <summary>Objet verrouillable : verrouillé, il reste sélectionnable mais ni ses points ni lui-même ne se déplacent.</summary>
+internal interface IManualLockable { bool IsLocked { get; set; } }
 
 /// <summary>Manipulation d'un point de contrôle en cours (déplacement ou annulation).</summary>
 internal interface IManualDrag
@@ -401,14 +405,19 @@ internal static class ManualObjectFactory
             ManualDrawingKind.RiskReward => settings is { CanCreateRiskReward: true }
                 ? new ManualRiskReward(Guid.NewGuid(), contextKey, settings, first)
                 : null,
+            ManualDrawingKind.Fibonacci => new ManualFibonacci(Guid.NewGuid(), contextKey, first, second, 0,
+                settings?.Instrument.PriceDecimals() ?? 2),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
-    /// <summary>Ligne : points distincts. Rectangle : largeur et hauteur non nulles (aucune taille minimale).</summary>
+    /// <summary>
+    /// Ligne : points distincts. Rectangle et Fibonacci : plages temporelle et de prix non
+    /// nulles (aucune taille minimale).
+    /// </summary>
     public static bool AreValidPoints(ManualDrawingKind kind, ChartPoint first, ChartPoint second) => kind switch
     {
         ManualDrawingKind.Line => first != second,
-        ManualDrawingKind.Rectangle =>
+        ManualDrawingKind.Rectangle or ManualDrawingKind.Fibonacci =>
             first.TimestampNs != second.TimestampNs && first.PriceFixed != second.PriceFixed,
         _ => false
     };

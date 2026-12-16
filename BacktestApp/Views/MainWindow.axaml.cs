@@ -231,6 +231,9 @@ namespace BacktestApp.Views
         private void ToggleRiskRewardTool_Click(object? sender, RoutedEventArgs e) =>
             _chart?.ToggleRiskRewardTool();
 
+        private void ToggleFibonacciTool_Click(object? sender, RoutedEventArgs e) =>
+            _chart?.ToggleFibonacciTool();
+
         private void Chart_ManualToolStateChanged(object? sender, EventArgs e) =>
             RefreshLineToolButton();
 
@@ -239,6 +242,7 @@ namespace BacktestApp.Views
             LineToolButton.Classes.Set("active", _chart?.IsLineToolActive == true);
             RectangleToolButton.Classes.Set("active", _chart?.IsRectangleToolActive == true);
             RiskRewardToolButton.Classes.Set("active", _chart?.IsRiskRewardToolActive == true);
+            FibonacciToolButton.Classes.Set("active", _chart?.IsFibonacciToolActive == true);
         }
 
         public void ClickDebugPrevious(object? sender, RoutedEventArgs args)

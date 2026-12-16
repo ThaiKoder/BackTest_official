@@ -529,13 +529,24 @@ sans trade, côté inconnu, passage de session Globex).
   coin verrouillé, correction non annoncée comme exacte), Replay et rendu sans
   exception. Les tests sur MNQ, ES et GC utilisent des `FuturesInstrument` de test :
   l'application ne connaît que NQ.
+  `ManualFibonacciTests` (modèle, contrôleur et sérialisation, sans interface) et
+  `ManualFibonacciChartTests` (headless) couvrent le Fibonacci : niveaux par défaut,
+  prix des niveaux en haussier, baissier et inversé (ratios négatifs et supérieurs à
+  1), recalcul au déplacement d'un ancrage, libellés et leur cache, décimales de
+  l'instrument, ordre des niveaux actifs, saisie de ratio, hit-test (niveaux,
+  prolongement, ligne de tendance, fond), plusieurs Fibonacci, aperçu, plages nulles
+  refusées, verrouillage, géométrie dégénérée restaurée, modification ciblée,
+  aller-retour JSON et rejets ; à la souris : création dans les deux sens avec
+  correspondance pixel, zoom et défilement, glissement d'un ancrage et du corps,
+  menu (niveaux, réglages globaux, verrouillage), Échap, clic droit, Suppr et rendu
+  sans exception.
   `ManualObjectMoveTests` vérifie le déplacement de l'objet entier pour Ligne,
-  Rectangle et RR (translation exacte, annulation, tick, souris réelle, clic simple
-  sans effet, absence d'accroche).
+  Rectangle, RR et Fibonacci (translation exacte, annulation, tick, souris réelle,
+  clic simple sans effet, absence d'accroche).
   `ManualObjectColorPickerTests` vérifie que le thème de l'application fournit
   un modèle au `ColorView` du choix de couleur « Custom… ». Sans le `StyleInclude`
   du paquet `Avalonia.Controls.ColorPicker`, la fenêtre s'ouvrait vide.
-  `DrawingToolsBarTests` vérifie la position et l'état des trois boutons. Le
+  `DrawingToolsBarTests` vérifie la position et l'état des quatre boutons. Le
   rendu réel Skia, le curseur et les menus ne sont pas observés par ces tests.
 - `StrategyExpressionTests` (sans interface) couvre les expressions typées du
   Strategy Builder : fenêtre 09:30–11:00 New York avant et après le passage à l'heure
