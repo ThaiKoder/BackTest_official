@@ -204,6 +204,32 @@ public sealed class ManualFibonacciChartTests
     }
 
     [AvaloniaFact]
+    public void Hovering_Any_Drawn_Object_Shows_The_Hand_Cursor_Locked_Or_Not()
+    {
+        using var h = new ManualDrawingHarness();
+        ManualFibonacci fib = DrawFib(h, h.PixelOf(0, 95), h.PixelOf(1, 112));
+        ManualLine line = h.DrawLine(h.PixelOf(1, 100, 80), h.PixelOf(2, 108));
+        Rect plot = h.Chart.Test_GetPlotRect();
+        Point empty = new(plot.Left + 15, plot.Top + 15);
+        Point onLine = new((h.Chart.Test_ManualToPixel(line.First).X + h.Chart.Test_ManualToPixel(line.Second).X) / 2,
+                           (h.Chart.Test_ManualToPixel(line.First).Y + h.Chart.Test_ManualToPixel(line.Second).Y) / 2);
+
+        h.Move(empty);
+        Assert.Null(h.Chart.Cursor);
+        h.Move(LevelPoint(h, fib, 0.5));
+        Assert.NotNull(h.Chart.Cursor);   // main sur un niveau
+        h.Move(onLine);
+        Assert.NotNull(h.Chart.Cursor);
+
+        h.Chart.Test_Manual.ToggleLock(line);
+        h.Move(empty);
+        h.Move(onLine);
+        Assert.NotNull(h.Chart.Cursor);   // verrouillé : toujours la main
+        h.Move(empty);
+        Assert.Null(h.Chart.Cursor);
+    }
+
+    [AvaloniaFact]
     public void Escape_And_Right_Click_Cancel_Creation_And_Delete_Removes_The_Selection()
     {
         using var h = new ManualDrawingHarness();

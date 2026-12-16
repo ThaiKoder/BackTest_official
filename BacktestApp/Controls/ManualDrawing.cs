@@ -73,9 +73,6 @@ internal interface IManualStroked { ManualStroke Stroke { get; set; } }
 internal interface IManualFilled { ManualFill Fill { get; set; } }
 internal interface IManualLabeled { ManualText Text { get; set; } }
 
-/// <summary>Objet verrouillable : verrouillé, il reste sélectionnable mais ni ses points ni lui-même ne se déplacent.</summary>
-internal interface IManualLockable { bool IsLocked { get; set; } }
-
 /// <summary>Manipulation d'un point de contrôle en cours (déplacement ou annulation).</summary>
 internal interface IManualDrag
 {
@@ -113,6 +110,12 @@ internal abstract class ManualObject
     /// ou dernière bougie) : l'objet n'était pas connu avant cet instant.
     /// </summary>
     public long CreatedAtDataTimestampNs { get; internal set; }
+
+    /// <summary>
+    /// Verrouillage commun à tous les objets : un objet verrouillé reste sélectionnable,
+    /// modifiable par son menu et supprimable, mais ni ses points ni lui-même ne se déplacent.
+    /// </summary>
+    public bool IsLocked { get; set; }
 
     public abstract int ControlPointCount { get; }
     public abstract ChartPoint ControlPoint(int index);

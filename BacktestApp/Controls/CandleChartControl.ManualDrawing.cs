@@ -16,6 +16,7 @@ namespace BacktestApp.Controls;
 public sealed partial class CandleChartControl
 {
     private static readonly Cursor DrawingCursor = new(StandardCursorType.Cross);
+    private static readonly Cursor HoverCursor = new(StandardCursorType.Hand);
 
     private readonly ManualDrawingController _manual = new();
     private readonly ChartModifierTracker _modifiers = new();
@@ -268,13 +269,19 @@ public sealed partial class CandleChartControl
 
     internal string? Test_HoverTooltip { get; private set; }
 
-    /// <summary>Infobulle du cadenas du RR lorsqu'il est survolé hors interaction.</summary>
-    private void UpdateManualHoverTooltip(Point p, Rect plot)
+    /// <summary>
+    /// Survol hors interaction : curseur main sur tout objet dessiné (verrouillé ou non, mêmes
+    /// priorités de détection que le clic) et infobulle du cadenas du RR.
+    /// </summary>
+    private void UpdateManualHover(Point p, Rect plot)
     {
         string? tip = null;
-        if (!_manual.IsInteracting && plot.Contains(p))
+        if (!_manual.IsInteracting)
         {
-            ManualDrawingHit hit = _manual.HitTest(p, pt => ManualToPixel(pt, plot));
+            ManualDrawingHit hit = plot.Contains(p)
+                ? _manual.HitTest(p, pt => ManualToPixel(pt, plot))
+                : ManualDrawingHit.None;
+            Cursor = hit.Object is not null ? HoverCursor : null;
             if (hit is { Command: ManualObjectCommand.ToggleRatioLock, Object: ManualRiskReward rr })
                 tip = RiskRewardFormatter.LockTooltip(rr.IsRiskRewardLocked);
         }
@@ -285,12 +292,12 @@ public sealed partial class CandleChartControl
 
     private bool TryHandleManualMove(PointerEventArgs e, Point p, Rect plot)
     {
-        UpdateManualHoverTooltip(p, plot);
+        UpdateManualHover(p, plot);
         if (!_manual.AcceptsSnap) return false;
         _modifiers.SyncFromModifiers(e.KeyModifiers);
         _manualPointer = p;
         RefreshManualPreview();
-        Cursor = _manual.IsDrawing && plot.Contains(p) ? DrawingCursor : null;
+        Cursor = _manual.IsDrawing && plot.Contains(p) ? DrawingCursor : _manual.IsDragging ? HoverCursor : null;
         return _manual.IsDragging;
     }
 
@@ -319,7 +326,7 @@ public sealed partial class CandleChartControl
         if (_manual.IsSinglePointTool && _manual.State == ManualDrawingState.DrawingAwaitingFirstPoint)
             _manual.SetPreview(null);
         if (_manualSnap is not null) _manualSnap = null;
-        if (_manual.IsDrawing) Cursor = null;
+        if (!_manual.IsDragging) Cursor = null;
     }
 
     // =========================

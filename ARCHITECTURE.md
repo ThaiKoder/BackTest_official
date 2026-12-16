@@ -154,10 +154,14 @@ registre.
   Hit-test : niveau actif (étendu à l'infini du côté prolongé), ligne de tendance,
   puis intérieur si le fond est affiché. Deux points de contrôle (les ancrages) ;
   saisir un niveau, la ligne de tendance ou le fond déplace l'ensemble.
-- **Verrouillage** : capacité `IManualLockable`, implémentée par le seul Fibonacci.
-  Un objet verrouillé reste sélectionnable, modifiable par son menu et supprimable,
-  mais `BeginDrag` et `BeginMove` le refusent ; ses points de contrôle sont gris.
-  Les autres outils ne sont pas verrouillables et leur comportement est inchangé.
+- **Verrouillage** : propriété commune `ManualObject.IsLocked` (Ligne, Rectangle, RR
+  et Fibonacci), basculée par « Lock »/« Unlock » du menu via
+  `ManualDrawingController.ToggleLock`. Un objet verrouillé reste sélectionnable,
+  modifiable par son menu et supprimable, mais `BeginDrag` et `BeginMove` le refusent ;
+  ses points de contrôle sont gris. Le cadenas de ratio du RR est un réglage distinct.
+- **Curseur** : survoler un objet (mêmes priorités de détection que le clic, verrouillé
+  ou non) affiche le curseur main hors dessin ; pendant un glissement il reste en main,
+  en création c'est la croix, sinon le curseur par défaut.
 - **Valorisation** : `FuturesInstrument` (taille et valeur du tick, devise) porte la
   conversion prix/ticks et le PnL ; `NqFuturesContract` en délègue le calcul, de sorte
   que ordres simulés et RR partagent la même formule. Seul NQ est connu de
@@ -259,8 +263,8 @@ des lectures de marché distinctes de la série de prévisualisation.
 | `ChartObjectOrigin`, `ManualDrawingKind`, `ManualHitKind`, `ManualObjectCommand` | `BacktestApp/Controls/ManualDrawing.cs` | Distinguer l'origine, le type d'outil et la nature d'un impact (trait/intérieur), sans déduire ces propriétés d'une couleur ou d'un rendu. |
 | `ChartPoint` | `BacktestApp/Controls/ManualDrawing.cs` | Coordonnée métier (horodatage ns, prix fixe) indépendante des pixels et d'une bougie, extensible vers des références dynamiques. |
 | `ManualStroke`, `ManualFill`, `ManualText`, `StrokePattern` (via `StrokePatternExtensions`) | `BacktestApp/Controls/ManualDrawing.cs` | Styles visuels immuables partagés par Ligne et Rectangle (contour, fond, texte), séparés de la géométrie ; `StrokePattern` est aussi utilisé par les rectangles de patterns. |
-| `IManualStroked`, `IManualFilled`, `IManualLabeled`, `IManualLockable`, `IManualDrag` | `BacktestApp/Controls/ManualDrawing.cs` | Capacités déclaratives (contour, fond, texte, verrouillage) et protocole de glissement d'un point de contrôle, pour éviter les tests de type dans contrôleur, menu et rendu. |
-| `ManualObject` | `BacktestApp/Controls/ManualDrawing.cs` | Base des objets manuels : identifiant stable, origine, contexte, points de contrôle, remodelage, validité géométrique et hit-test. |
+| `IManualStroked`, `IManualFilled`, `IManualLabeled`, `IManualDrag` | `BacktestApp/Controls/ManualDrawing.cs` | Capacités déclaratives (contour, fond, texte) et protocole de glissement d'un point de contrôle, pour éviter les tests de type dans contrôleur, menu et rendu. |
+| `ManualObject` | `BacktestApp/Controls/ManualDrawing.cs` | Base des objets manuels : identifiant stable, origine, contexte, verrouillage, points de contrôle, remodelage, validité géométrique et hit-test. |
 | `ManualLine` | `BacktestApp/Controls/ManualDrawing.cs` | Segment manuel avec deux points métier, pente et niveau à un instant pour le futur backtest. |
 | `ManualRectangle` | `BacktestApp/Controls/ManualDrawing.cs` | Rectangle manuel à limites normalisées, quatre coins déplaçables (opposé fixe), contour, fond, texte et mesures métier (High, Low, hauteur, milieu, durée). |
 | `ManualObjectFactory`, `ManualGeometryHit` | `BacktestApp/Controls/ManualDrawing.cs` | Créer un objet d'un type d'outil (nombre de clics requis, prérequis du RR) et valider ses points de création ; test de bord/intérieur rectangulaire partagé par Rectangle et RR. |

@@ -104,7 +104,7 @@ internal sealed record FibonacciStyle(
 /// donc recalculés dès qu'un ancrage change. Convention TradingView : le niveau 0 est
 /// au second point, le niveau 1 au premier ; l'inversion échange ces références.
 /// </summary>
-internal sealed class ManualFibonacci : ManualObject, IManualLockable
+internal sealed class ManualFibonacci : ManualObject
 {
     public const int FirstAnchor = 0, SecondAnchor = 1;
 
@@ -142,8 +142,6 @@ internal sealed class ManualFibonacci : ManualObject, IManualLockable
         get => _style;
         set => _style = value ?? throw new ArgumentNullException(nameof(value));
     }
-
-    public bool IsLocked { get; set; }
 
     public override ManualDrawingKind Kind => ManualDrawingKind.Fibonacci;
     public override int ControlPointCount => 2;

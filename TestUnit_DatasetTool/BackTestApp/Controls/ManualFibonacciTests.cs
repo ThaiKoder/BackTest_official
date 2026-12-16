@@ -259,14 +259,39 @@ public sealed class ManualFibonacciTests
         Assert.Empty(c.Objects);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Every_Object_Type_Can_Be_Locked_Which_Blocks_Moves_And_Anchor_Drags(int toolIndex)
+    {
+        var kind = (ManualDrawingKind)toolIndex;
+        var c = NewController();
+        c.ActivateTool(kind);
+        c.CommitPoint(P(10, 100), 0);
+        ManualObject obj = kind == ManualDrawingKind.RiskReward ? c.Objects[^1] : c.CommitPoint(P(30, 120), 0)!;
+        (long, long)[] Geometry() =>
+            Enumerable.Range(0, obj.ControlPointCount).Select(i => (obj.ControlPoint(i).TimestampNs, obj.ControlPoint(i).PriceFixed)).ToArray();
+        (long, long)[] before = Geometry();
+
+        Assert.True(c.ToggleLock(obj));
+        Assert.True(obj.IsLocked);
+        Assert.False(c.BeginMove(obj, P(20, 110)));
+        Assert.False(c.BeginDrag(obj, 0));
+        Assert.Equal(before, Geometry());
+
+        Assert.True(c.ToggleLock(obj));
+        Assert.True(c.BeginMove(obj, P(20, 110)));
+        c.CancelDrag();
+        Assert.True(c.ToggleLock(obj));
+        Assert.True(c.Delete(obj));   // un objet verrouillé reste supprimable
+    }
+
     [Fact]
-    public void Lock_Is_Refused_For_Objects_Without_The_Capability_Or_Outside_The_Context()
+    public void Lock_Is_Refused_Outside_The_Active_Context()
     {
         var c = NewController();
-        c.ActivateTool(ManualDrawingKind.Line);
-        c.CommitPoint(P(0, 1), 0);
-        ManualObject line = c.CommitPoint(P(1, 2), 0)!;
-        Assert.False(c.ToggleLock(line));
         Assert.False(c.ToggleLock(Fib(100, 200)));
     }
 

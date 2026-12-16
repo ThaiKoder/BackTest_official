@@ -292,7 +292,7 @@ public sealed class ManualRectangleChartTests
         MenuItem[] items = h.Chart.Test_LastManualMenu!.Items.OfType<MenuItem>().ToArray();
         Assert.Equal(
             ["Outline style", "Outline color", "Outline thickness", "Fill color", "Fill opacity",
-             "Add text…", "Text color", "Delete"],
+             "Add text…", "Text color", "Lock", "Delete"],
             items.Select(i => (string)i.Header!).ToArray());
 
         void Click(MenuItem item) => item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));

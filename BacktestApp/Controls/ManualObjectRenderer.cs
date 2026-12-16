@@ -41,7 +41,7 @@ internal sealed class ManualObjectRenderer
 
         if (manual.Selected is { } selected)
         {
-            Color pointColor = selected is IManualLockable { IsLocked: true }
+            Color pointColor = selected.IsLocked
                 ? LockedPointColor
                 : (selected as IManualStroked)?.Stroke.Color ?? ManualStroke.Default.Color;
             for (int i = 0; i < selected.ControlPointCount; i++)

@@ -347,7 +347,7 @@ public sealed class ManualRiskRewardChartTests
             ["Direction", "Quantity",
              "Gain zone color", "Gain zone opacity", "Loss zone color", "Loss zone opacity",
              "Entry line style", "Entry line color", "Entry line thickness", "Label color",
-             "Add text…", "Text color", "Delete"],
+             "Add text…", "Text color", "Lock", "Delete"],
             headers);
 
         void Click(string header, int entry)

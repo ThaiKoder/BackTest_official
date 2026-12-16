@@ -405,7 +405,7 @@ public sealed class ManualLineChartTests
         Assert.Same(target, h.Chart.Test_Manual.Selected);
         ContextMenu menu = Assert.IsType<ContextMenu>(h.Chart.Test_LastManualMenu);
         string[] headers = menu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
-        Assert.Equal(["Line style", "Color", "Thickness", "Delete"], headers);
+        Assert.Equal(["Line style", "Color", "Thickness", "Lock", "Delete"], headers);
 
         menu.Items.OfType<MenuItem>().Last().RaiseEvent(
             new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));

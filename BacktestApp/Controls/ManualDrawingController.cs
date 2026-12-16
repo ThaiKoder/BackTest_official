@@ -378,11 +378,11 @@ internal sealed class ManualDrawingController
     public bool ToggleRatioLock(ManualRiskReward rr) =>
         Update(rr, r => r.SetRatioLocked(!r.IsRiskRewardLocked));
 
-    /// <summary>Verrouille ou déverrouille un objet verrouillable (aucun effet sur sa géométrie).</summary>
+    /// <summary>Verrouille ou déverrouille un objet du contexte actif (aucun effet sur sa géométrie).</summary>
     public bool ToggleLock(ManualObject obj) =>
-        obj is IManualLockable lockable && Owns(obj) && !IsInteracting && Apply(() => lockable.IsLocked = !lockable.IsLocked);
+        Owns(obj) && !IsInteracting && Apply(() => obj.IsLocked = !obj.IsLocked);
 
-    private static bool IsLocked(ManualObject obj) => obj is IManualLockable { IsLocked: true };
+    private static bool IsLocked(ManualObject obj) => obj.IsLocked;
 
     private bool Owns(ManualObject obj) => _objects.Contains(obj);
 

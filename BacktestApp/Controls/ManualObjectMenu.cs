@@ -71,12 +71,9 @@ internal sealed class ManualObjectMenu(ManualDrawingController manual, Control a
         }
 
         menu.Items.Add(new Separator());
-        if (obj is IManualLockable lockable)
-        {
-            var toggle = new MenuItem { Header = lockable.IsLocked ? "Unlock" : "Lock" };
-            toggle.Click += (_, _) => manual.ToggleLock(obj);
-            menu.Items.Add(toggle);
-        }
+        var toggle = new MenuItem { Header = obj.IsLocked ? "Unlock" : "Lock" };
+        toggle.Click += (_, _) => manual.ToggleLock(obj);
+        menu.Items.Add(toggle);
         var remove = new MenuItem { Header = "Delete" };
         remove.Click += (_, _) => delete(obj);
         menu.Items.Add(remove);
