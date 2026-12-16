@@ -11,8 +11,7 @@
       <TextBlock Text="Select a trading date"
                  FontSize="18"
                  FontWeight="SemiBold" />
-      <TextBlock x:Name="IntroText"
-                 Text="Choose a day and a UTC time. The chart moves only when data is available at or after that time."
+      <TextBlock Text="Choose a day and a UTC time. The chart moves only when data is available at or after that time."
                  FontSize="11"
                  Foreground="{DynamicResource Color.Text.Secondary}"
                  TextWrapping="Wrap" />
@@ -25,8 +24,7 @@
               SelectionMode="SingleDate" />
 
     <StackPanel Grid.Row="2" Spacing="6">
-      <TextBlock x:Name="TimeLabel"
-                 Text="TIME (UTC)"
+      <TextBlock Text="TIME (UTC)"
                  FontSize="11"
                  FontWeight="SemiBold"
                  Foreground="{DynamicResource Color.Text.Secondary}" />

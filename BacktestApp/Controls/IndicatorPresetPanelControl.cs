@@ -193,14 +193,11 @@ public sealed class IndicatorPresetPanelControl : Control
         if (!(spacing > 0)) return;
         double left = _timeViewport.CenterTimeSec - plot.Width / 2 * _timeViewport.SecondsPerPixel;
         double step = new[] { 60.0, 300, 900, 1800, 3600, 7200, 14400, 43200, 86400, 604800 }.FirstOrDefault(s => s >= spacing, 2_592_000);
-        TimeZoneInfo zone = _timeViewport.TimeZone;
-        double first = ChartAxisValueFormatter.AlignTickDown(left, step, zone);
-        if (first < left) first = ChartAxisValueFormatter.NextTick(first, step, zone);
-        for (double t = first; ; t = ChartAxisValueFormatter.NextTick(t, step, zone))
+        for (double t = Math.Ceiling(left / step) * step; ; t += step)
         {
             double x = TimeToX((long)(t * MarketDataFormat.NanosecondsPerSecond), plot);
             if (x > plot.Right) break;
-            var time = ChartAxisValueFormatter.ToDisplayTime(t, zone);
+            var time = DateTimeOffset.FromUnixTimeSeconds((long)t).UtcDateTime;
             DrawText(context, time.ToString(step >= 86400 ? "dd/MM" : "HH:mm", CultureInfo.InvariantCulture), new Point(x - 14, plot.Bottom + 4),
                 ChartPalette.Text, 10);
         }

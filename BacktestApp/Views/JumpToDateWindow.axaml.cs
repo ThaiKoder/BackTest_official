@@ -20,8 +20,7 @@ public partial class JumpToDateWindow : PopupWindow<DateTime?>
         DateOnly firstDate,
         DateOnly lastDate,
         DateOnly selectedDate,
-        TimeOnly selectedTime,
-        string timeZoneName = "UTC")
+        TimeOnly selectedTime)
     {
         if (lastDate < firstDate)
             throw new ArgumentOutOfRangeException(nameof(lastDate));
@@ -29,9 +28,6 @@ public partial class JumpToDateWindow : PopupWindow<DateTime?>
             selectedDate = firstDate;
 
         InitializeComponent();
-        IntroText.Text = $"Choose a day and a {timeZoneName} time (the chart's time zone). " +
-            "The chart moves only when data is available at or after that time.";
-        TimeLabel.Text = $"TIME ({timeZoneName})";
         DateCalendar.DisplayDateStart = firstDate.ToDateTime(TimeOnly.MinValue);
         DateCalendar.DisplayDateEnd = lastDate.ToDateTime(TimeOnly.MinValue);
         DateCalendar.DisplayDate = selectedDate.ToDateTime(TimeOnly.MinValue);
@@ -50,8 +46,7 @@ public partial class JumpToDateWindow : PopupWindow<DateTime?>
 
         DateOnly date = DateOnly.FromDateTime(DateCalendar.SelectedDate.Value);
         TimeOnly time = TimeOnly.FromTimeSpan(JumpTimePicker.SelectedTime.Value);
-        // Wall-clock time in the chart's display zone; the caller converts it to UTC.
-        CloseWith(date.ToDateTime(time, DateTimeKind.Unspecified));
+        CloseWith(date.ToDateTime(time, DateTimeKind.Utc));
     }
 
     private void Cancel_Click(object? sender, RoutedEventArgs e)

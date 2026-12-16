@@ -236,7 +236,7 @@ public sealed partial class CandleChartControl
     {
         int hoverIndex = _crosshair.HoveredCandleIndex;
         string? label = hoverIndex >= 0 && hoverIndex < _windowLoaded
-            ? FormatCrosshairDate(GetTs(hoverIndex), _timeViewport.TimeZone)
+            ? FormatCrosshairDate(GetTs(hoverIndex))
             : null;
         _crosshair.RenderXAxisLabel(ctx, plot, GetCrosshairX(plot), label);
     }
@@ -253,11 +253,11 @@ public sealed partial class CandleChartControl
             FormatYAxisLabel(YToPrice(y, plot)));
     }
 
-    internal static string FormatCrosshairDate(long timestampNs, TimeZoneInfo? zone = null)
+    internal static string FormatCrosshairDate(long timestampNs)
     {
         long seconds = timestampNs / MarketDataFormat.NanosecondsPerSecond;
         return ChartAxisValueFormatter.FormatTimestamp(
-            ChartAxisValueFormatter.ToDisplayTime(seconds, zone ?? TimeZoneInfo.Utc));
+            DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime);
     }
 
     private int GetXAxisStepSeconds()
@@ -274,6 +274,11 @@ public sealed partial class CandleChartControl
         return XAxisStepsSec[XAxisStepsSec.Length - 1];
     }
 
+    private static double AlignTimeDown(double timeSec, int stepSec)
+    {
+        return Math.Floor(timeSec / stepSec) * stepSec;
+    }
+
     private void UpdateXAxisTicks(Rect plot)
     {
         _xTickCount = 0;
@@ -282,8 +287,7 @@ public sealed partial class CandleChartControl
         double leftTime = ScreenXToWorldTime(plot.Left, plot);
         double rightTime = ScreenXToWorldTime(plot.Right, plot);
 
-        TimeZoneInfo zone = _timeViewport.TimeZone;
-        double t = ChartAxisValueFormatter.AlignTickDown(leftTime, _xTickStepSec, zone);
+        double t = AlignTimeDown(leftTime, _xTickStepSec);
 
         while (t <= rightTime + _xTickStepSec && _xTickCount < MaxAxisTicks)
         {
@@ -296,13 +300,17 @@ public sealed partial class CandleChartControl
                 _xTickCount++;
             }
 
-            t = ChartAxisValueFormatter.NextTick(t, _xTickStepSec, zone);
+            t += _xTickStepSec;
         }
     }
 
-    internal static string FormatXAxisLabel(double timeSec, int stepSec, TimeZoneInfo? zone = null) =>
-        ChartAxisValueFormatter.FormatTimestamp(
-            ChartAxisValueFormatter.ToDisplayTime(timeSec, zone ?? TimeZoneInfo.Utc));
+    internal static string FormatXAxisLabel(double timeSec, int stepSec)
+    {
+        DateTime utc = DateTimeOffset
+            .FromUnixTimeSeconds((long)timeSec)
+            .UtcDateTime;
+        return ChartAxisValueFormatter.FormatTimestamp(utc);
+    }
 
     private void DrawYAxisSimple(DrawingContext ctx, Rect plot, Pen axisPen, IBrush labelBrush)
     {
@@ -335,7 +343,7 @@ public sealed partial class CandleChartControl
             double x = _xTickPixels[i];
             double timeSec = _xTickTimes[i];
 
-            string label = FormatXAxisLabel(timeSec, _xTickStepSec, _timeViewport.TimeZone);
+            string label = FormatXAxisLabel(timeSec, _xTickStepSec);
             var text = new FormattedText(
                 label,
                 CultureInfo.InvariantCulture,

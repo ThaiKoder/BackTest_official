@@ -511,18 +511,17 @@ public sealed class CvdChartControl : Control, IDisposable
         if (step <= 0) step = TimeStepsSeconds[^1];
         double left = ScreenXToTime(plot.Left, plot);
         double right = ScreenXToTime(plot.Right, plot);
-        TimeZoneInfo zone = _timeViewport.TimeZone;
-        double time = ChartAxisValueFormatter.AlignTickDown(left, step, zone);
+        double time = Math.Floor(left / step) * step;
         while (time <= right + step)
         {
             double x = TimeToScreenX(time, plot);
             if (x >= plot.Left && x <= plot.Right)
             {
                 context.DrawLine(GridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-                var text = CreateText(CandleChartControl.FormatXAxisLabel(time, step, zone));
+                var text = CreateText(CandleChartControl.FormatXAxisLabel(time, step));
                 context.DrawText(text, new Point(x - text.Width / 2, plot.Bottom + 5));
             }
-            time = ChartAxisValueFormatter.NextTick(time, step, zone);
+            time += step;
         }
     }
 

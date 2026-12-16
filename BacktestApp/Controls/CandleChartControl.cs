@@ -34,20 +34,6 @@ public sealed partial class CandleChartControl : Control, IDisposable
 
     public ChartTimeViewport TimeViewport => _timeViewport;
 
-    /// <summary>
-    /// Zone of the dates on the time axis and crosshair (UTC by default, the time of the data).
-    /// The aligned CVD and indicator panels share it through <see cref="TimeViewport"/>.
-    /// </summary>
-    public TimeZoneInfo DisplayTimeZone
-    {
-        get => _timeViewport.TimeZone;
-        set
-        {
-            _timeViewport.SetTimeZone(value);
-            InvalidateVisual();
-        }
-    }
-
     public static readonly StyledProperty<string> TimeframeDisplayNameProperty =
         AvaloniaProperty.Register<CandleChartControl, string>(
             nameof(TimeframeDisplayName),

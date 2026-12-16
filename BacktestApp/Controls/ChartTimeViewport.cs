@@ -9,27 +9,11 @@ public sealed class ChartTimeViewport
 {
     private double _centerTimeSec;
     private double _secondsPerPixel = 0.5;
-    private TimeZoneInfo _timeZone = TimeZoneInfo.Utc;
 
     public event EventHandler? Changed;
 
     public double CenterTimeSec => _centerTimeSec;
     public double SecondsPerPixel => _secondsPerPixel;
-
-    /// <summary>
-    /// Zone in which the aligned charts show dates and hours. Market data stays in UTC: this only
-    /// changes the display. UTC by default, the time of the data.
-    /// </summary>
-    public TimeZoneInfo TimeZone => _timeZone;
-
-    public void SetTimeZone(TimeZoneInfo timeZone)
-    {
-        ArgumentNullException.ThrowIfNull(timeZone);
-        if (string.Equals(_timeZone.Id, timeZone.Id, StringComparison.Ordinal))
-            return;
-        _timeZone = timeZone;
-        Changed?.Invoke(this, EventArgs.Empty);
-    }
 
     public void Set(double centerTimeSec, double secondsPerPixel)
     {
