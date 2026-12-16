@@ -9,7 +9,20 @@ namespace BacktestApp.Controls;
 internal enum PatternExpressionTokenKind
 {
     Number, Percent, Operator, OpenParen, CloseParen, Comma, Function, Anchor, Price, Preset,
-    Parameter, Tracking, Unknown, Error
+    Parameter, Tracking, Unknown, Error,
+    // Used by the Indicator Preset scripts only.
+    Variable, Keyword, Comment
+}
+
+/// <summary>
+/// Text services of an expression language, as needed by the shared editor field
+/// (<see cref="Views.ExpressionTextEditor"/>): highlighting tokens and input suggestions.
+/// </summary>
+internal interface IExpressionLanguage
+{
+    IReadOnlyList<PatternExpressionToken> Tokenize(string text);
+
+    IReadOnlyList<PatternExpressionCompletion> Complete(string text, int caret);
 }
 
 /// <summary>One lexical unit of an expression, with its span in the text.</summary>
@@ -41,7 +54,7 @@ internal sealed record PatternExpressionCompletion(string Label, string Insert, 
 /// <c>Low</c> alone for E), presets by name or <c>[any name]</c>, <c>+ - * /</c>, <c>30%</c>, unary
 /// minus, <c>abs sign min max avg</c> and <c>param(name, default)</c>.
 /// </remarks>
-internal sealed class PatternExpressionSyntax
+internal sealed class PatternExpressionSyntax : IExpressionLanguage
 {
     internal static readonly PatternTermKind[] PriceKinds = [Open, High, Low, Close];
     internal static readonly string[] Functions = ["abs", "sign", "min", "max", "avg", "param"];
@@ -523,4 +536,8 @@ internal sealed class PatternExpressionSyntax
     /// <summary>Name as written in an expression: a price as is, a preset quoted when needed.</summary>
     internal static string Token(PatternTermKind kind, string name) =>
         PriceKinds.Contains(kind) ? kind.ToString() : Quote(name);
+
+    IReadOnlyList<PatternExpressionToken> IExpressionLanguage.Tokenize(string text) => Tokenize(text);
+
+    IReadOnlyList<PatternExpressionCompletion> IExpressionLanguage.Complete(string text, int caret) => Complete(text, caret);
 }

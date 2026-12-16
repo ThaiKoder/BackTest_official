@@ -1,0 +1,1012 @@
+{
+  "formatVersion": 1,
+  "presets": [
+    {
+      "id": "4065ee28-a404-5d01-bd0d-f1b047d13d91",
+      "name": "SMA",
+      "description": "Moyenne simple : somme glissante divisée par la période.",
+      "category": "Moyennes et lissages",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "14",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "sma = SUM(Source, Length) / Length",
+      "outputs": [
+        {
+          "name": "SMA",
+          "expression": "sma",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "f040ae89-f343-5d64-aa63-64c257f1d455",
+      "name": "EMA",
+      "description": "Moyenne exponentielle (alpha = 2 / (Length + 1)), initialisée par la SMA des Length premières valeurs.",
+      "category": "Moyennes et lissages",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "14",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "// Valeur précédente de la moyenne (récursion temporelle)\nprevious = PREV(ema, 1)\nema = IF(IS_VALID(previous),\n    previous + 2 / (Length + 1) * (Source - previous),\n    SMA(Source, Length))",
+      "outputs": [
+        {
+          "name": "EMA",
+          "expression": "ema",
+          "kind": "Line",
+          "color": "#F5A524",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "8bc9ed0b-cc3a-543c-875a-0a4880fda528",
+      "name": "RMA",
+      "description": "Moyenne de Wilder : (précédente × (Length − 1) + Source) / Length, initialisée par la SMA.",
+      "category": "Moyennes et lissages",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "14",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "previous = PREV(rma, 1)\nrma = IF(IS_VALID(previous),\n    (previous * (Length - 1) + Source) / Length,\n    SMA(Source, Length))",
+      "outputs": [
+        {
+          "name": "RMA",
+          "expression": "rma",
+          "kind": "Line",
+          "color": "#A78BFA",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "11cd970c-ec7c-55ad-8eb7-e3d875056dbe",
+      "name": "CHANGE",
+      "description": "Variation sur Length périodes : Source − PREV(Source, Length).",
+      "category": "Séries temporelles",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "1",
+          "description": "Nombre de bougies",
+          "minimum": 0,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "change = Source - PREV(Source, Length)",
+      "outputs": [
+        {
+          "name": "Change",
+          "expression": "change",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "CHANGE",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "85138ba2-3754-5229-b525-5b105613af53",
+      "name": "ROC",
+      "description": "Variation en pourcentage sur Length périodes.",
+      "category": "Séries temporelles",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "1",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "past = PREV(Source, Length)\nroc = SAFE_DIVIDE(100 * (Source - past), past, NA)",
+      "outputs": [
+        {
+          "name": "ROC",
+          "expression": "roc",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "ROC",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "025c7bc1-980d-510b-b2e7-59d466601057",
+      "name": "STDEV",
+      "description": "Écart-type glissant : racine de la variance (VAR).",
+      "category": "Statistiques",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "20",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "stdev = SQRT(VAR(Source, Length))",
+      "outputs": [
+        {
+          "name": "STDEV",
+          "expression": "stdev",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "STDEV",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "6569c064-4c18-5afa-8a0d-183b727a2f7a",
+      "name": "NORMALIZE",
+      "description": "Position de Source entre Lower (0) et Upper (1).",
+      "category": "Statistiques",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Lower",
+          "type": "Series",
+          "default": "LOWEST(Low, 20)",
+          "description": "Borne basse"
+        },
+        {
+          "name": "Upper",
+          "type": "Series",
+          "default": "HIGHEST(High, 20)",
+          "description": "Borne haute"
+        }
+      ],
+      "script": "normalized = SAFE_DIVIDE(Source - Lower, Upper - Lower, NA)",
+      "outputs": [
+        {
+          "name": "Normalized",
+          "expression": "normalized",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "NORMALIZE",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "5962bc09-0237-5a3b-bbaa-ab49600300b7",
+      "name": "WEIGHTED_AVG",
+      "description": "Moyenne pondérée cumulative depuis la dernière réinitialisation.",
+      "category": "Statistiques",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Weight",
+          "type": "Series",
+          "default": "Volume",
+          "description": "Poids"
+        },
+        {
+          "name": "Reset",
+          "type": "ResetPeriod",
+          "default": "Session",
+          "description": "Période de réinitialisation, ou condition"
+        }
+      ],
+      "script": "average = SAFE_DIVIDE(CUMSUM(Source * Weight, Reset), CUMSUM(Weight, Reset), NA)",
+      "outputs": [
+        {
+          "name": "Average",
+          "expression": "average",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "ffbde0c4-1d3d-5f46-9bd8-aae3c1620cc9",
+      "name": "WEIGHTED_VAR",
+      "description": "Variance pondérée cumulative depuis la dernière réinitialisation.",
+      "category": "Statistiques",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Weight",
+          "type": "Series",
+          "default": "Volume",
+          "description": "Poids"
+        },
+        {
+          "name": "Reset",
+          "type": "ResetPeriod",
+          "default": "Session",
+          "description": "Période de réinitialisation, ou condition"
+        }
+      ],
+      "script": "mean = WEIGHTED_AVG(Source, Weight, Reset)\nsquares = SAFE_DIVIDE(CUMSUM(Source * Source * Weight, Reset), CUMSUM(Weight, Reset), NA)\nvariance = MAX(squares - mean * mean, 0)",
+      "outputs": [
+        {
+          "name": "Variance",
+          "expression": "variance",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "WEIGHTED_VAR",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "16cf1ad7-5676-5a18-9bd5-75f1ccf6d6b9",
+      "name": "WEIGHTED_STDEV",
+      "description": "Écart-type pondéré cumulatif.",
+      "category": "Statistiques",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Weight",
+          "type": "Series",
+          "default": "Volume",
+          "description": "Poids"
+        },
+        {
+          "name": "Reset",
+          "type": "ResetPeriod",
+          "default": "Session",
+          "description": "Période de réinitialisation, ou condition"
+        }
+      ],
+      "script": "stdev = SQRT(WEIGHTED_VAR(Source, Weight, Reset))",
+      "outputs": [
+        {
+          "name": "STDEV",
+          "expression": "stdev",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "WEIGHTED_STDEV",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "3b4bb464-9e25-5ff0-a973-146233db4601",
+      "name": "Delta",
+      "description": "Volume acheteur agressif moins volume vendeur agressif.",
+      "category": "Données dérivées",
+      "parameters": [],
+      "script": "delta = BuyVolume - SellVolume",
+      "outputs": [
+        {
+          "name": "Delta",
+          "expression": "delta",
+          "kind": "Histogram",
+          "color": "#2DD4BF",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "Delta",
+          "fillTo": "",
+          "colorCondition": "delta < 0",
+          "alternateColor": "#EF4444"
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "d2896c9e-2cea-5553-96fc-923796c5bab7",
+      "name": "HL2",
+      "description": "(High + Low) / 2",
+      "category": "Données dérivées",
+      "parameters": [],
+      "script": "hl2 = (High + Low) / 2",
+      "outputs": [
+        {
+          "name": "HL2",
+          "expression": "hl2",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "4b9bef29-0fcd-5fec-a3dd-798bc7706b3b",
+      "name": "HLC3",
+      "description": "(High + Low + Close) / 3",
+      "category": "Données dérivées",
+      "parameters": [],
+      "script": "hlc3 = (High + Low + Close) / 3",
+      "outputs": [
+        {
+          "name": "HLC3",
+          "expression": "hlc3",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "ede648ff-b514-5144-aaf4-f98b619bffa2",
+      "name": "OHLC4",
+      "description": "(Open + High + Low + Close) / 4",
+      "category": "Données dérivées",
+      "parameters": [],
+      "script": "ohlc4 = (Open + High + Low + Close) / 4",
+      "outputs": [
+        {
+          "name": "OHLC4",
+          "expression": "ohlc4",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "05030605-2cbb-5938-bc30-7bb80f19b602",
+      "name": "MMA",
+      "description": "Modified Moving Average : lissage de Wilder (RMA) de la source.",
+      "category": "Indicateurs",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "14",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "mma = RMA(Source, Length)",
+      "outputs": [
+        {
+          "name": "MMA",
+          "expression": "mma",
+          "kind": "Line",
+          "color": "#F5A524",
+          "thickness": 2,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "e19af610-a280-5a16-8751-306db16f7306",
+      "name": "RSI",
+      "description": "Relative Strength Index de Wilder. Vaut 50 quand gains et pertes moyens sont tous deux nuls.",
+      "category": "Indicateurs",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "Length",
+          "type": "Integer",
+          "default": "14",
+          "description": "Nombre de bougies",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "change = CHANGE(Source, 1)\ngain = MAX(change, 0)\nloss = MAX(-change, 0)\navgGain = RMA(gain, Length)\navgLoss = RMA(loss, Length)\nrsi = SAFE_DIVIDE(\n    100 * avgGain,\n    avgGain + avgLoss,\n    50\n)",
+      "outputs": [
+        {
+          "name": "RSI",
+          "expression": "rsi",
+          "kind": "Line",
+          "color": "#A78BFA",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": "",
+          "scaleMinimum": 0,
+          "scaleMaximum": 100
+        },
+        {
+          "name": "Level70",
+          "expression": "70",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Level50",
+          "expression": "50",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Level30",
+          "expression": "30",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "a55359fe-c5e0-55d2-ac5f-52f5e33723c0",
+      "name": "Stochastic RSI",
+      "description": "Stochastique appliqué au preset RSI, lissé en K et D.",
+      "category": "Indicateurs",
+      "parameters": [
+        {
+          "name": "Source",
+          "type": "Series",
+          "default": "Close",
+          "description": "Série d'entrée"
+        },
+        {
+          "name": "RSILength",
+          "type": "Integer",
+          "default": "14",
+          "description": "Période du RSI",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        },
+        {
+          "name": "StochLength",
+          "type": "Integer",
+          "default": "14",
+          "description": "Période du stochastique",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        },
+        {
+          "name": "KLength",
+          "type": "Integer",
+          "default": "3",
+          "description": "Lissage de K",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        },
+        {
+          "name": "DLength",
+          "type": "Integer",
+          "default": "3",
+          "description": "Lissage de D",
+          "minimum": 1,
+          "maximum": 5000,
+          "step": 1
+        }
+      ],
+      "script": "rsi = RSI(Source, RSILength)\nlowest = LOWEST(rsi, StochLength)\nhighest = HIGHEST(rsi, StochLength)\nstoch = SAFE_DIVIDE(\n    100 * (rsi - lowest),\n    highest - lowest,\n    50\n)\nk = SMA(stoch, KLength)\nd = SMA(k, DLength)",
+      "outputs": [
+        {
+          "name": "K",
+          "expression": "k",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "Stoch RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": "",
+          "scaleMinimum": 0,
+          "scaleMaximum": 100
+        },
+        {
+          "name": "D",
+          "expression": "d",
+          "kind": "Line",
+          "color": "#F5A524",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "Stoch RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": "",
+          "scaleMinimum": 0,
+          "scaleMaximum": 100
+        },
+        {
+          "name": "Level80",
+          "expression": "80",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "Stoch RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Level50",
+          "expression": "50",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "Stoch RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Level20",
+          "expression": "20",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "Stoch RSI",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "11b486f1-dec7-5aae-a62e-d874618595fa",
+      "name": "VWAP",
+      "description": "Prix moyen pondéré par les volumes des transactions réelles (sommes exactes Price × Size), avec bandes d'écart-type pondéré.",
+      "category": "Indicateurs",
+      "parameters": [
+        {
+          "name": "Reset",
+          "type": "ResetPeriod",
+          "default": "Session",
+          "description": "Période de réinitialisation, ou condition"
+        },
+        {
+          "name": "BandMultiplier1",
+          "type": "Float",
+          "default": "1",
+          "description": "Multiplicateur de la bande 1",
+          "minimum": 0,
+          "maximum": 100,
+          "step": 0.5
+        },
+        {
+          "name": "BandMultiplier2",
+          "type": "Float",
+          "default": "2",
+          "description": "Multiplicateur de la bande 2",
+          "minimum": 0,
+          "maximum": 100,
+          "step": 0.5
+        },
+        {
+          "name": "BandMultiplier3",
+          "type": "Float",
+          "default": "3",
+          "description": "Multiplicateur de la bande 3",
+          "minimum": 0,
+          "maximum": 100,
+          "step": 0.5
+        }
+      ],
+      "script": "sumPV = CUMSUM(PriceVolume, Reset)\nsumV = CUMSUM(Volume, Reset)\nsumP2V = CUMSUM(PriceSquaredVolume, Reset)\nvwap = SAFE_DIVIDE(sumPV, sumV, NA)\nvariance = MAX(\n    SAFE_DIVIDE(sumP2V, sumV, NA)\n    - vwap * vwap,\n    0\n)\nsigma = SQRT(variance)",
+      "outputs": [
+        {
+          "name": "VWAP",
+          "expression": "vwap",
+          "kind": "Line",
+          "color": "#F5A524",
+          "thickness": 2,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Upper1",
+          "expression": "vwap + BandMultiplier1 * sigma",
+          "kind": "Line",
+          "color": "#2DD4BF",
+          "thickness": 1,
+          "opacity": 1.0,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Lower1",
+          "expression": "vwap - BandMultiplier1 * sigma",
+          "kind": "Line",
+          "color": "#2DD4BF",
+          "thickness": 1,
+          "opacity": 1.0,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Upper2",
+          "expression": "vwap + BandMultiplier2 * sigma",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1,
+          "opacity": 1.0,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Lower2",
+          "expression": "vwap - BandMultiplier2 * sigma",
+          "kind": "Line",
+          "color": "#4F8DF7",
+          "thickness": 1,
+          "opacity": 1.0,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Upper3",
+          "expression": "vwap + BandMultiplier3 * sigma",
+          "kind": "Line",
+          "color": "#A78BFA",
+          "thickness": 1,
+          "opacity": 1.0,
+          "lineStyle": "Dotted",
+          "visible": false,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Lower3",
+          "expression": "vwap - BandMultiplier3 * sigma",
+          "kind": "Line",
+          "color": "#A78BFA",
+          "thickness": 1,
+          "opacity": 1.0,
+          "lineStyle": "Dotted",
+          "visible": false,
+          "pane": "",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Band1Fill",
+          "expression": "vwap + BandMultiplier1 * sigma",
+          "kind": "FillBetween",
+          "color": "#2DD4BF",
+          "thickness": 1,
+          "opacity": 0.12,
+          "lineStyle": "Solid",
+          "visible": false,
+          "pane": "",
+          "fillTo": "vwap - BandMultiplier1 * sigma",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    },
+    {
+      "id": "51ef5868-e287-5783-ab38-9994aefc9136",
+      "name": "CVD",
+      "description": "Cumulative Volume Delta depuis le côté agressif réel des transactions. Le volume de côté inconnu n'a pas de direction et est compté à part.",
+      "category": "Indicateurs",
+      "parameters": [
+        {
+          "name": "Reset",
+          "type": "ResetPeriod",
+          "default": "Session",
+          "description": "Période de réinitialisation, ou condition"
+        }
+      ],
+      "script": "// Taille signée par le côté agressif ; Unknown ne reçoit aucune direction\nsignedSize = IF(Side == Buy, Size, IF(Side == Sell, -Size, 0))\ncvd = CUMSUM(signedSize, Reset)\n// Bougies : ouverture = valeur avant le premier trade de la bougie\ncandles = AGG_OHLC(cvd, cvd - signedSize)\nunknownSide = CUMSUM(UnknownVolume, Reset)",
+      "outputs": [
+        {
+          "name": "CVD",
+          "expression": "AGG_LAST(cvd)",
+          "kind": "Line",
+          "color": "#2DD4BF",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": true,
+          "pane": "CVD",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "Candles",
+          "expression": "candles",
+          "kind": "Candlestick",
+          "color": "#22C55E",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": false,
+          "pane": "CVD",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": "#EF4444"
+        },
+        {
+          "name": "Zero",
+          "expression": "0",
+          "kind": "HorizontalLine",
+          "color": "#9CA3AF",
+          "thickness": 1,
+          "opacity": 0.7,
+          "lineStyle": "Dashed",
+          "visible": true,
+          "pane": "CVD",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        },
+        {
+          "name": "UnknownVolume",
+          "expression": "unknownSide",
+          "kind": "Line",
+          "color": "#9CA3AF",
+          "thickness": 1.5,
+          "opacity": 1.0,
+          "lineStyle": "Solid",
+          "visible": false,
+          "pane": "CVD unknown",
+          "fillTo": "",
+          "colorCondition": "",
+          "alternateColor": ""
+        }
+      ],
+      "formatVersion": 1
+    }
+  ]
+}

@@ -10,6 +10,7 @@
   <ItemGroup>
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
+    <EmbeddedResource Include="IndicatorPresets\DefaultIndicatorPresets.json" />
   </ItemGroup>
 
   <ItemGroup>

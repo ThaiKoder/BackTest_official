@@ -338,6 +338,18 @@
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
                            StrokeThickness="1.5" />
           </Button>
+          <Button x:Name="IndicatorPresetButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="28"
+                  Click="IndicatorPresetButton_Click"
+                  ToolTip.Tip="Open Indicator Preset"
+                  AutomationProperties.Name="Open Indicator Preset">
+            <lucide:Lucide Icon="SquareFunction"
+                           Width="15" Height="15"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
           <StackPanel x:Name="TimeframeQuickButtons"
                       Orientation="Horizontal" />
         </StackPanel>

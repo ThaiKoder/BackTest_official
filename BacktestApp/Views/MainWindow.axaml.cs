@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using BacktestApp.Controls;
+using BacktestApp.IndicatorPresets;
 using BacktestApp.Indicators;
 using BacktestApp.Strategy;
 using BacktestApp.Timeframes;
@@ -1044,6 +1045,44 @@ namespace BacktestApp.Views
             flyout.Content = surface;
         }
 
+
+        private void IndicatorPresetButton_Click(object? sender, RoutedEventArgs e) =>
+            OpenIndicatorPresets();
+
+        private IndicatorPresetLibrary? _indicatorPresets;
+        private IndicatorPresetStore? _indicatorPresetStore = new();
+
+        private void OpenIndicatorPresets() =>
+            WindowManager.OpenOrActivate(this, nameof(IndicatorPresetWindow), () =>
+            {
+                if (_indicatorPresets is null)
+                {
+                    try { _indicatorPresets = _indicatorPresetStore!.Load(); }
+                    catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException or InvalidDataException
+                                                          or UnauthorizedAccessException)
+                    {
+                        // An unreadable library is never overwritten: this session works in memory on the defaults.
+                        Debug.WriteLine("Indicator presets unreadable: " + exception.Message);
+                        _indicatorPresets = new IndicatorPresetLibrary();
+                        _indicatorPresetStore = null;
+                    }
+                }
+                return new IndicatorPresetWindow(_indicatorPresets, _indicatorPresetStore, IndicatorPreviewSourceFromChart);
+            });
+
+        // Candles of the main chart (whole loaded contract file, up to the replay cursor) and their dataset.
+        private IndicatorPreviewSource? IndicatorPreviewSourceFromChart()
+        {
+            if (_chart is null) return null;
+            var candles = _chart.CaptureClosedFileHistory()
+                .Select(c => new IndicatorCandle(c.TimestampNanoseconds, (double)c.Open, (double)c.High, (double)c.Low, (double)c.Close, (double)c.Volume))
+                .ToArray();
+            if (candles.Length == 0) return null;
+            var dataset = DatasetSelector.SelectedItem as DatasetChoice;
+            string label = $"{dataset?.ToString() ?? "NQ"} · {_chart.TimeframeDisplayName}";
+            return new IndicatorPreviewSource(label, candles, _chart.ActiveCandleDurationNanoseconds,
+                dataset?.Directory, dataset?.SourceSchema);
+        }
 
         private void PriceActionButton_Click(object? sender, RoutedEventArgs e) =>
             OpenPriceActionManager();

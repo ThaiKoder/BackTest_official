@@ -234,6 +234,12 @@ de conserver des différences révisables.
   listés sous OHLCV; ceux à panneau sont listés dans leur panneau. Les deux listes
   réutilisent `ActiveIndicatorListControl`, se réduisent, plafonnent leur hauteur
   à 120 px et activent un défilement vertical au-delà.
+- Le bouton Lucide `SquareFunction`, placé après `Open Price Action Studio`, ouvre
+  l'unique fenêtre Indicator Preset ([INDICATOR_PRESET.md](INDICATOR_PRESET.md)).
+  Son aperçu reçoit les bougies clôturées du fichier chargé et le dataset
+  sélectionné, dont les magasins MBO/MBP-10 fournissent les trades à la demande.
+  Le champ de formule `ExpressionTextEditor` y est le même que celui du Math
+  Preset ; toute évolution du champ s'y fait une fois pour les deux éditeurs.
 - Le bouton `X` d'une ligne retire l'instance, reconstruit uniquement les
   indicateurs graphiques encore actifs et libère le chargement CVD lorsqu'il est
   supprimé. Sans indicateur à panneau, la ligne et le séparateur `INDICATORS`

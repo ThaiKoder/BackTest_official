@@ -41,6 +41,7 @@ horloge locale ou d'un ordre d'énumération du système de fichiers.
 | Fonctionnalités métier directes | Couvert | Conversion, validation, index, sessions, FVG, liquidité, Silver Bullet et navigation | Les futures fonctionnalités doivent ajouter leurs scénarios |
 | Appels publics `LoadNext()` / `LoadPrevious()` | Couvert | Aller-retour et restauration exacte de la fenêtre initiale | — |
 | Gestionnaires de navigation | Couvert | Fenêtre Avalonia headless, vrais boutons XAML `Previous`, `Rewind`, `Next`, `Jump to date`, reprise bidirectionnelle sans déplacer le centre temporel ni réinitialiser zoom ou axes | — |
+| Indicator Preset (moteur, presets fournis, trades, fenêtre) | Couvert | Références numériques MMA/SMA/EMA/RSI/Stoch RSI/VWAP/CVD, temps réel = historique sans double comptage, provisoire puis validé, fréquences, cycles, invalides, fenêtres contre calcul brut, réinitialisations et heure d'été, suppression puis reconstruction des presets fournis, extraction MBO/MBP-10 et cache, fenêtre (aperçu, catalogue, sauvegarde, trades) | Pas d'intégration au graphique principal ni de flux Replay temps réel ; rendu vérifié sans comparaison d'image |
 | Parcours UI complet | Partiel | Chargement et clics de navigation, y compris une régression de rendu découverte par le test | Pan/zoom et validation visuelle pixel par pixel |
 
 « Couvert » signifie que les invariants listés sont automatisés ; cela ne remplace
@@ -67,6 +68,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   rollover trimestriel, remplacement atomique, diagnostic de ligne et annulation.
 - `BinaryTimeframeConverterTests` : agrégation OHLCV, trous temporels,
   multi-conversion, doublons inter-fichiers, overflow et timeframes invalides.
+- `TradeTapeCacheTests` : extraction des trades (action `T`) des magasins MBP-10
+  et MBO avec leur propre disposition, côté agresseur B/A/N conservé, doublons
+  retirés, cache écrit à côté de la source et invalidé quand elle change,
+  sélection par symbole et intervalle, concaténation ordonnée.
 
 ### BacktestApp
 
@@ -230,6 +235,32 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   confinement d'une exception. Deux parcours du Pattern Builder vérifient qu'un
   résultat calculé sur une révision dépassée est ignoré et que les éditeurs liés
   au document se ferment lors d'une annulation.
+
+### BacktestApp — Indicator Preset
+
+Dossier `TestUnit_DatasetTool/BackTestApp/IndicatorPresets`, marché synthétique
+déterministe `IndicatorTestMarket` (trades puis bougies d'une minute, minutes
+sans trade, côté inconnu, passage de session Globex).
+
+- `IndicatorPresetReferenceTests` : presets fournis déclaratifs et compilés par
+  le moteur générique ; MMA, SMA, EMA, RSI (dont série plate = 50), Stochastic
+  RSI, VWAP et bandes avec réinitialisation de session, VWAP sans trades
+  (avertissement), CVD (côté réel, volume inconnu à part, bougies génériques) ;
+  temps réel identique à l'historique (tolérance 0) et RSI provisoire.
+- `IndicatorEngineTests` : compositions de la spécification
+  (`RSI(CVD(Session), 14)`, etc.), mélange de fréquences refusé, formules
+  invalides positionnées, récursion par `PREV` et cycles, division par zéro,
+  `NZ`, `IS_VALID`, logique à trois valeurs, fenêtres glissantes contre calcul
+  brut avec invalides, cumuls et réinitialisations, calendrier et heure d'été,
+  mutualisation, paramètres typés, suppression puis reconstruction des presets
+  fournis, renommage, restauration, persistance, pont Math Preset, coloration et
+  complétion, performance (plus de 900 000 trades en moins de 10 s).
+- `IndicatorPresetWindowTests` : aperçu avec panneau, dernier résultat valide
+  conservé pendant une formule invalide, catalogue (catégories, recherche,
+  tuiles indisponibles, insertion au curseur), suppression et rajout des presets
+  par défaut depuis la fenêtre, création et sauvegarde d'un indicateur
+  personnalisé, lecture des trades d'un magasin MBP-10 de dataset pour le CVD,
+  rendu de tous les types de tracé, ouverture unique depuis la barre principale.
 
 ### MarketData.Core — prévisualisation Price Action
 
@@ -680,6 +711,12 @@ détection sur données clôturées. Pour mesurer les coûts par clôture et par
 rendu, utiliser le filtre `FullyQualifiedName~ClosedBarCostsAndRenderCounters`
 avec `--logger "console;verbosity=detailed"`.
 
+L'Indicator Preset se valide avec :
+
+```powershell
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~IndicatorPresets|FullyQualifiedName~TradeTapeCacheTests"
+```
+
 Depuis la racine :
 
 ```powershell
@@ -721,7 +758,13 @@ commande complète ci-dessus pour distinguer réussites, échecs et tests ignor�
   et `StrategyBuilderViewTests.FastBacktest_RunsOffTheUiThread_SavesItsResultsAndMatchesTheVisualRun`)
   ont échoué ponctuellement lors d'exécutions complètes de la suite, puis ont
   réussi isolément et lors de quatre exécutions complètes consécutives.
-  Instabilité liée à la charge, à surveiller.
+  Instabilité liée à la charge, à surveiller. Constaté le 2026-12-16 :
+  `FastBacktest_RunsOffTheUiThread_SavesItsResultsAndMatchesTheVisualRun`
+  échoue systématiquement lorsqu'il est lancé **seul** (statut `FastStatus`
+  resté « en cours »), y compris sur la révision précédant l'Indicator Preset,
+  et réussit dans la suite complète. `CandleDirectionRenderingTests` (test
+  `[Fact]` lisant la palette) a échoué une fois dans la suite complète avec
+  « Call from invalid thread » : dépendance à l'ordre des tests Avalonia.
 - Automatiser pan/zoom et les contrôles de fenêtre si ces parcours deviennent
   fonctionnels, puis ajouter au besoin des captures de référence.
 - Employer un profileur natif pour mesurer mémoire et handles lors d'un test de
