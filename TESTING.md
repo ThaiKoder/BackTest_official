@@ -592,7 +592,11 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   patterns et liens `ObjectField`, plan de position illustré en RR (long et court,
   mêmes niveaux que `ManualRiskReward.FromLevels`), `StrategyCondition.And` sans
   changement de sens, duplication d'étape, série synthétique réagrégée exécutée
-  par le vrai `StrategyRunner`, stockage séparé de la disposition.
+  par le vrai `StrategyRunner`, stockage séparé de la disposition ; alignement
+  automatique (plus petite translation de l'étape la plus tardive, Delta ciblé
+  quand la translation ne suffit pas, bougie de contexte d'une étape à pattern
+  seule retouchée, première branche d'un OU, étape verrouillée signalée) et test
+  de performance (30 étapes construites et alignées sous 2 s).
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
   événements souris : glisser un en-tête ne change que la disposition (ordre et
   conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et
@@ -602,7 +606,13 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   patterns (nouvelle étape, condition supplémentaire) ; menu d'étape (duplication,
   suppression confirmée en deux temps qui nomme les dépendants) ; simulation sur le
   moteur réel puis retour en construction ; formule de prix (brouillon invalide
-  conservé, formule valide appliquée) et insertion au curseur.
+  conservé, formule valide appliquée) et insertion au curseur ; comparaison
+  modifiée, déplacée en invalidation et supprimée depuis son badge ; SL et TP
+  choisis sur une caractéristique puis niveaux glissés (constante, RR recalculé,
+  expression dynamique refusée) ; presets des patterns enregistrés insérés dans le
+  contexte choisi et réunion des presets sans conflit ; étape créée par double clic
+  ou par dépôt d'un pattern ; variante locale d'un pattern ; verrou d'aperçu et
+  résumé de sélection, « Placer après… », retouches numériques.
   Filtre : `FullyQualifiedName~StrategyScenario`.
 - `TimeframeSeriesTests` (multi-timeframe, phase 2) : libellés et disponibilité
   (plus fin que la base, non multiple, W1/MN1, aucun dataset), règles OHLCV,

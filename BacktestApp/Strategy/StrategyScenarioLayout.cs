@@ -20,16 +20,26 @@ internal sealed record StrategyCandleEdit(int BarsAgo, decimal DeltaY = 0, decim
     decimal DeltaUpperWick = 0, decimal DeltaLowerWick = 0, bool Inverted = false)
 {
     internal bool IsEmpty => DeltaY == 0 && DeltaBody == 0 && DeltaUpperWick == 0 && DeltaLowerWick == 0 && !Inverted;
+
+    /// <summary>Both retouches together (deltas added, orientations combined).</summary>
+    internal StrategyCandleEdit Plus(StrategyCandleEdit? other) => other == null ? this : this with
+    {
+        DeltaY = DeltaY + other.DeltaY, DeltaBody = DeltaBody + other.DeltaBody,
+        DeltaUpperWick = DeltaUpperWick + other.DeltaUpperWick, DeltaLowerWick = DeltaLowerWick + other.DeltaLowerWick,
+        Inverted = Inverted ^ other.Inverted
+    };
 }
 
 /// <summary>
 /// Presentation of one step on the scenario chart. <see cref="StartNanoseconds"/> is the illustrative
 /// open time of its oldest candle (null: placed automatically after the previous step);
 /// <see cref="ShiftY"/> translates every candle of the step (DeltaStepY); <see cref="PreviousCandles"/>
-/// shows more history than the conditions read. None of these values is a trading condition.
+/// shows more history than the conditions read. <see cref="Locked"/> protects the illustrative prices of
+/// the step from the automatic alignment of the scenario (a graphic lock, never a trading constraint).
+/// None of these values is a trading condition.
 /// </summary>
 internal sealed record StrategyStepLayout(Guid StepId, long? StartNanoseconds = null, decimal ShiftY = 0,
-    int? PreviousCandles = null, ImmutableArray<StrategyCandleEdit> Candles = default)
+    int? PreviousCandles = null, ImmutableArray<StrategyCandleEdit> Candles = default, bool Locked = false)
 {
     internal ImmutableArray<StrategyCandleEdit> Edits => Candles.IsDefault ? [] : Candles;
 
@@ -43,7 +53,7 @@ internal sealed record StrategyStepLayout(Guid StepId, long? StartNanoseconds = 
     /// <summary>Forgets the manual retouches and the translation, keeping the position on the time axis.</summary>
     internal StrategyStepLayout ResetPreview() => this with { ShiftY = 0, Candles = [] };
 
-    internal bool IsDefault => StartNanoseconds == null && ShiftY == 0 && PreviousCandles == null && Edits.IsEmpty;
+    internal bool IsDefault => StartNanoseconds == null && ShiftY == 0 && PreviousCandles == null && Edits.IsEmpty && !Locked;
 }
 
 /// <summary>How the time axis of the scenario chart is drawn. Business timestamps never change.</summary>
@@ -55,12 +65,20 @@ internal enum StrategyTimeAxisMode
     Compressed
 }
 
-/// <summary>Which comparisons the chart draws. A filter only hides drawings, never conditions.</summary>
-internal enum StrategyComparisonFilter { All, SelectedStep, None }
+/// <summary>
+/// Which comparisons the chart draws: all, those of the selected step, none, or those reading the selected
+/// candle. A filter only hides drawings, never conditions.
+/// </summary>
+internal enum StrategyComparisonFilter { All, SelectedStep, None, SelectedCandle }
 
-/// <summary>Display preferences of the scenario chart, saved with the layout.</summary>
+/// <summary>
+/// Display preferences of the scenario chart, saved with the layout. <see cref="ManualOnly"/> turns off the
+/// automatic alignment of the steps on their inter-step comparisons; <see cref="Grid"/> hides the
+/// decorative price grid (axes and data stay).
+/// </summary>
 internal sealed record StrategyScenarioView(StrategyTimeAxisMode TimeAxis = StrategyTimeAxisMode.Proportional,
-    bool Detailed = true, decimal PriceOffset = 0, StrategyComparisonFilter Comparisons = StrategyComparisonFilter.All);
+    bool Detailed = true, decimal PriceOffset = 0, StrategyComparisonFilter Comparisons = StrategyComparisonFilter.All,
+    bool ManualOnly = false, bool Grid = true);
 
 /// <summary>
 /// Graphic layout of a strategy, kept apart from <see cref="StrategyDocument"/>: it is saved in its own

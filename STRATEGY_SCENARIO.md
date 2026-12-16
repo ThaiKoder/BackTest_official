@@ -125,9 +125,9 @@ points de contrôle sont strictement identiques pour les trois types.
 | 5 | Retouches de bougies (4 Deltas, translation de l'étape) et réinitialisation | `CandleSequencePreview`, invariants OHLC |
 | 6–8 | Points bleus, comparaisons graphiques réelles, formule texte dans les stratégies | `PatternIllustrationBuilder`, `PatternExpressionSyntax`, `StrategyComparison` |
 | 7 | Étape depuis un pattern de la bibliothèque (grille) | `PatternIllustrationControl`, `GalleryTile` |
-| 9 | Rectangles et lignes des patterns sur le graphique commun | `PatternDocument.Rectangles` |
+| 9 | Rectangles et lignes des patterns affichés sur le graphique commun (leur création sur ce graphique est **exclue** à la demande de l'utilisateur) | `PatternDocument.Rectangles` |
 | 10 | Axe proportionnel ou compressé, bougies simultanées | `TimeframeCatalog` |
-| 11 | Solveur : Z3 par pattern, translation d'étape pour l'inter-étapes | `PatternGeometrySolver` |
+| 11 | Solveur : Z3 par pattern, alignement automatique (translation puis un Delta ciblé) pour illustrer les comparaisons | `PatternGeometrySolver` |
 | 12 | Ordre métier explicite, connexions, incohérence ordre/position | `StrategyDocument.MoveStep` |
 | 13 | Déclencheur et RR sur le graphique | `StrategyPositionPlan`, `FuturesInstrument` |
 | 14–15 | Persistance de la disposition, simulation sur le moteur réel | `StrategyRunner`, `StrategyFastBacktest` |
@@ -149,9 +149,15 @@ réécrit jamais une condition sans action explicite.
   une case. Les horodatages métier ne changent pas.
 - Molette : zoom horizontal ; Ctrl + molette : zoom vertical ; Maj + molette ou
   glisser le fond : déplacement. Boutons « Tout afficher » (touche F), « Centrer
-  l'étape », « Centrer le RR ». « Référence de prix » décale toute l'échelle.
+  l'étape », « Centrer la sélection » (bougie, caractéristique ou comparaison
+  sélectionnée), « Centrer le RR ». « Référence de prix » décale toute l'échelle ;
+  « Grille » affiche ou masque la grille.
 - Chaque étape a un en-tête « n · Nom · TF » (`*` : timeframe illustratif, `⚠` :
-  solveur en échec). Glisser l'en-tête déplace l'étape en X/Y (Maj : un seul axe) ;
+  solveur en échec, `⇅` : aperçu aligné automatiquement, `🔒` : aperçu verrouillé).
+  Les en-têtes sont répartis sur deux rangées pour qu'une zone horaire et les
+  étapes qu'elle contient restent lisibles. Sélectionner une étape résume dans la
+  barre d'état son type, son alignement, son verrou, ses retouches et ses limites
+  d'illustration. Glisser l'en-tête déplace l'étape en X/Y (Maj : un seul axe) ;
   la position est alignée sur le timeframe de l'étape, le prix arrondi au tick.
 - Déplacer une étape ne change **jamais** l'ordre d'exécution : les flèches entre
   en-têtes suivent l'ordre métier et deviennent rouges si l'ordre affiché diffère.
@@ -169,7 +175,20 @@ réécrit jamais une condition sans action explicite.
   poignées : mèche haute, mèche basse, corps (DeltaUpperWick, DeltaLowerWick,
   DeltaBody). Les OHLC restent valides et la direction configurée est conservée.
 - Menu de bougie (clic droit) : inverser l'orientation d'une bougie Both (elle
-  reste Both), réinitialiser, ajouter une bougie précédente, comparer.
+  reste Both), réinitialiser, ajouter une bougie précédente, **retouches
+  numériques** (DeltaY, corps, mèches au tick près), comparer.
+- **Alignement automatique** (case « Alignement auto », activée par défaut) : pour
+  chaque étape, dans l'ordre métier, les comparaisons obligatoires (branches ET ;
+  pour un OU, la première branche seulement ; les négations ne sont pas forcées)
+  fausses sur le dessin sont illustrées par la plus petite translation verticale
+  de l'étape la plus tardive (inter-étapes), puis si besoin par **un** Delta ciblé
+  (corps, puis mèche haute, puis mèche basse) d'une bougie lue par la comparaison.
+  Les bougies d'un pattern restent celles du solveur Z3 : seules les bougies de
+  contexte ajoutées avant lui (lues en N − x) sont retouchées. Une étape
+  **verrouillée** (menu d'étape) n'est jamais ajustée. Ce qui reste non
+  illustrable est signalé : la condition reste valide et sera évaluée par le
+  moteur. Les ajustements automatiques ne sont pas enregistrés et ne modifient
+  jamais une condition.
 - « Réinitialiser l'aperçu » efface retouches et translations sans toucher aux
   conditions.
 
@@ -177,7 +196,17 @@ réécrit jamais une condition sans action explicite.
 
 - Les caractéristiques (High, Low, Close, Body…) sont des points bleus ; une
   comparaison existante est tracée en tirets entre ses deux points, avec un badge
-  ✓ / ✗ / ? selon les prix illustratifs. Filtre : toutes, celles de l'étape, aucune.
+  ✓ / ✗ / ? selon les prix illustratifs. Filtre : toutes, celles de l'étape, celles
+  de la bougie sélectionnée, aucune.
+- Cliquer (ou clic droit sur) le badge d'une comparaison ouvre son menu : changer
+  l'opérateur, la passer en validation ou en invalidation, la supprimer (avec
+  confirmation de l'évaluateur), centrer. Hors mode Comparer, cliquer une
+  caractéristique ouvre un menu : comparer à partir d'ici, en faire le SL, le TP ou
+  l'entrée limite (avec décalage de 0, ±1 ou ±2 ticks), centrer.
+- **Presets…** affiche la galerie des presets (presets par défaut et presets
+  personnalisés des patterns enregistrés, sans doublon de nom : un conflit est
+  signalé et écarté) ; choisir un contexte N … N-5 puis un preset l'insère dans la
+  formule active de l'éditeur d'étape.
 - « + Étape » ouvre l'éditeur d'étape existant. Bouton **Comparer** (Échap pour
   annuler) : cliquer une caractéristique, puis une
   seconde, puis choisir l'opérateur (celui observé est proposé en premier) ou le
@@ -197,7 +226,10 @@ réécrit jamais une condition sans action explicite.
 ### 4.4 Patterns, objets et étapes (phases 7, 9, 12)
 
 - « + Pattern… » ouvre la galerie des patterns enregistrés (miniatures du même
-  moteur de rendu) : « Nouvelle étape » crée une étape déclenchée par ce pattern
+  moteur de rendu). Une miniature peut être **glissée** sur le graphique : l'étape
+  est créée à l'instant du dépôt. Un double clic sur le fond crée une étape à cet
+  instant (position illustrative ; aucune condition horaire n'est créée).
+  « Nouvelle étape » crée une étape déclenchée par ce pattern
   (référence, jamais copie) ; « Condition de l'étape » ajoute au pas sélectionné la
   condition « occurrence de ce pattern sur N » (une étape garde un seul pattern
   déclencheur, comme le moteur).
@@ -206,8 +238,11 @@ réécrit jamais une condition sans action explicite.
   comparables depuis une étape suivante (`ObjectField`).
 - Menu d'étape (clic droit sur l'en-tête) : Modifier (aussi double clic), Centrer,
   Dupliquer (nouveaux identifiants, placée après l'originale), Monter, Descendre,
-  Placer automatiquement, Ajouter une bougie précédente, Réinitialiser l'aperçu,
-  Supprimer (deux confirmations ; les étapes et la position qui la référencent
+  Placer automatiquement, Ajouter / Retirer une bougie précédente, Réinitialiser
+  l'aperçu, Verrouiller l'aperçu, **Placer après…** (connexion : change l'ordre
+  d'exécution réel), **Créer une variante locale du pattern** (copie enregistrée
+  sous un nouveau nom ; l'étape et ses références `Step[…]` passent à la variante,
+  l'original n'est pas modifié), Supprimer (deux confirmations ; les étapes et la position qui la référencent
   sont nommées et resteront signalées comme invalides).
 
 ### 4.5 Déclencheur et RR (phase 13)
@@ -217,6 +252,15 @@ illustré après la dernière étape par l'objet `ManualRiskReward` du graphique
 principal (entrée, SL, TP, ratio, montants NQ) : entrée au marché ≈ dernière
 clôture, entrée limite, TP par expression ou par RR. Les niveaux non calculables
 sur le scénario sont indiqués.
+
+Les niveaux se définissent aussi **sur le graphique** : le menu d'une
+caractéristique (ou d'un bord de rectangle) en fait le SL (un plan est créé si
+besoin, sens déduit de la dernière clôture, RR 2), le TP ou l'entrée limite, avec
+un décalage en ticks (`TickSize`). Glisser verticalement une ligne Entrée, SL ou
+TP : un niveau constant prend le prix déposé, un TP en mode RR recalcule le ratio ;
+un niveau défini par une expression dynamique ou une entrée au marché n'est pas
+modifié (message explicatif). Chaque modification passe par le diagnostic de la
+position.
 
 ### 4.6 Annuler, persistance, simulation (phases 14–15)
 
@@ -241,24 +285,44 @@ sur le scénario sont indiqués.
   devient la condition « occurrence sur N » (`BarTime == OpenTime(N)`).
 - Les bougies d'une étape sans pattern ne sont pas référençables depuis une autre
   étape ; seul son instant de validation l'est.
-- Le solveur Z3 travaille pattern par pattern ; entre étapes, seules les
-  translations manuelles (DeltaStepY) rapprochent les prix, sans ajustement
-  automatique pour satisfaire une comparaison inter-étapes.
+- Le solveur Z3 travaille pattern par pattern. L'alignement automatique entre
+  étapes ne translate que l'étape la plus tardive et n'essaie qu'**un** Delta
+  ciblé par comparaison ; un OU n'illustre que sa première branche. Un cas non
+  couvert est signalé comme non illustrable (la règle reste valide).
 - Les barres plates de remplissage de la simulation peuvent elles-mêmes valider un
   pattern sans condition ; la position reste ouverte faute de barres après le
   scénario (aucun prix futur n'est inventé au-delà de la marge finale).
-- Pas de lignes inclinées (décision D2), pas de glisser-déposer depuis la galerie
-  (boutons à la place), un seul instrument (NQ).
+- Pas de lignes inclinées (décision D2), un seul instrument (NQ).
+- **Phase 9 exclue** à la demande de l'utilisateur : pas de création de rectangle
+  ou de ligne directement sur le graphique de scénario (ni magnétisme Ctrl). Les
+  objets des patterns restent affichés et comparables.
+- **Créer un preset depuis une stratégie** (§71) n'est pas implémenté : les presets
+  sont enregistrés dans chaque pattern (`PatternDocument.Presets`), il n'existe pas
+  de bibliothèque globale. Il faudrait un magasin de presets partagé, versionné et
+  sa migration ; en attendant, un preset se crée dans Price Action Studio et
+  devient disponible dans le Strategy Builder via les patterns enregistrés.
+- Le mode backtest visuel sur données réelles reste celui du graphique principal
+  (Replay et journal existants) ; le graphique de scénario ne montre que la
+  simulation sur bougies synthétiques.
 - Les prix et heures du mode construction sont illustratifs.
-- Validation visuelle : couverte par des tests headless (événements souris réels,
-  rendu de la palette) ; aucune capture d'écran n'a été comparée manuellement.
 
 ## 6. Validation
 
 Build Debug de `BacktestApp` et du projet de tests sans erreur ; suite complète
-`dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj` : 918/918 réussis.
+`dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj` : 930/930 réussis.
 Tests dédiés : `StrategyScenarioTests`, `StrategyScenarioViewTests`,
-`CandleDirectionRenderingTests` (filtre `FullyQualifiedName~StrategyScenario`).
+`CandleDirectionRenderingTests` (filtre `FullyQualifiedName~StrategyScenario`),
+dont un test de performance (30 étapes construites et alignées, borne 2 s ;
+environ 0,2 s mesuré).
+
+Validation visuelle : en plus des tests headless (événements souris réels), le
+graphique a été rendu par Skia (Avalonia headless, `UseHeadlessDrawing = false`)
+sur l'exemple FVG de New York (séance, FVG M15, retour M5, confirmation M1, SL
+sous le FVG − 2 ticks, TP 2R) en construction, bougie sélectionnée et simulation,
+et les captures ont été inspectées. Elles ont fait corriger le chevauchement des
+en-têtes, la zone de gain du RR (rectangle de hauteur négative non dessiné) et
+l'absence de bougie de contexte pour une comparaison en N − 1 sur une étape à
+pattern. Ces captures ne sont pas des tests automatisés de non-régression.
 Corrections faites en chemin : un en-tête resynchronisé ne marque plus la
 stratégie modifiée au chargement (`TextChanged` différé d'Avalonia) ; supprimer une
 stratégie jamais exécutée n'échoue plus sur un dossier de résultats absent.

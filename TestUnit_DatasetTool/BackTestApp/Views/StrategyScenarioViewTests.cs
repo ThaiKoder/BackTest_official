@@ -378,4 +378,249 @@ public sealed class StrategyScenarioViewTests : IDisposable
         }
         finally { window.Close(); }
     }
+
+    private (PatternDocument Pattern, StrategyStep First, StrategyStep Second) ZoneThenReturn()
+    {
+        var pattern = SavePattern("FVG");
+        var first = StrategyStep.New("FVG") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var zone = pattern.Rectangles.Single();
+        var low = StrategyTerm.Object(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), zone.Id, StrategyObjectField.Bottom);
+        var second = When("Retour", Cmp(P(Close), ">=", low)) with { Timeframe = 300 };
+        return (pattern, first, second);
+    }
+
+    [AvaloniaFact]
+    public void AComparisonDrawnOnTheChartIsEditedMovedAndDeleted()
+    {
+        var (_, first, second) = ZoneThenReturn();
+        var (window, view) = Open(StrategyDocument.New("Édition") with { Steps = [first, second] });
+        try
+        {
+            var link = Assert.Single(view.Scenario!.Links);
+            // A click on its badge opens the comparison menu.
+            Dispatcher.UIThread.RunJobs();
+            var badge = view.ScenarioChart.LinkBox(link.ConditionId);
+            Assert.NotNull(badge);
+            Tap(window, OnWindow(view, window, badge!.Value.Center));
+            Assert.Contains(MenuItems(view), i => i.Header?.ToString() == "Supprimer la comparaison");
+            Choose(view, h => h == "Inverser les opérandes");
+            var inverted = view.Current!.Steps[1].Validation.Comparisons().Single();
+            Assert.Equal("<=", inverted.Operator);
+            Assert.Equal(StrategyTermKind.ObjectField, inverted.Left.Kind);
+
+            link = Assert.Single(view.Scenario!.Links);
+            Assert.Null(view.EditComparison(link, c => c with { Operator = "<" }));
+            Assert.Equal("<", view.Current!.Steps[1].Validation.Comparisons().Single().Operator);
+            Assert.Equal(link.ConditionId, Assert.Single(view.Scenario!.Links).ConditionId); // Same node, same identity.
+
+            view.MoveComparison(Assert.Single(view.Scenario!.Links));
+            Assert.Empty(view.Current!.Steps[1].Validation.Comparisons());
+            Assert.Single(view.Current.Steps[1].Invalidation.Comparisons());
+            Assert.True(Assert.Single(view.Scenario!.Links).Invalidation);
+
+            view.RemoveComparison(Assert.Single(view.Scenario!.Links));
+            Assert.Empty(view.Current!.Steps[1].Invalidation.Comparisons());
+            Assert.Single(view.Scenario!.Objects); // The rectangle it read is kept.
+            Assert.Equal(2, view.Current.Steps.Length);
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(view.Current!.Steps[1].Invalidation.Comparisons());
+
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void StopLossAndTakeProfitArePickedOnTheChart_AndDraggedLevelsRespectTheirExpressions()
+    {
+        var (pattern, first, second) = ZoneThenReturn();
+        var (window, view) = Open(StrategyDocument.New("Déclencheur") with { Steps = [first, second] });
+        try
+        {
+            var bottom = view.Scenario!.Objects.Single();
+            var point = new StrategyScenarioPoint(first.Id, 0,
+                new PatternAnnotation(PatternAnnotationKind.Level, 0, bottom.Bottom!.Value, bottom.Bottom.Value, "Bottom"), bottom.DrawingId);
+            Assert.NotNull(view.SetTradeLevel("TP", point, "Bottom")); // No trigger yet: the Stop Loss creates it.
+            Assert.Null(view.SetTradeLevel("SL", point, "Bottom", -2));
+
+            var plan = view.Current!.Position!;
+            Assert.Equal(StrategyDirection.Long, plan.Direction);
+            Assert.Equal(StrategyTermKind.Subtract, plan.StopLoss.Kind);
+            Assert.Equal(StrategyTermKind.ObjectField, plan.StopLoss.Left!.Kind);
+            Assert.Equal(first.Id, plan.StopLoss.Left.Occurrence!.StepId);
+            Assert.Equal(StrategyTermKind.TickSize, plan.StopLoss.Right!.Right!.Kind);
+            Assert.Equal(2m, plan.RiskReward);
+            Assert.Empty(view.Diagnostics);
+
+            var trade = view.ScenarioChart.Trade!;
+            Assert.True(trade.IsComplete);
+            Assert.Equal(bottom.Bottom - 2 * FuturesInstrument.Nq.TickSize, trade.StopLoss);
+            Assert.True(trade.IsCoherent);
+
+            // Dragging a TP expressed in R changes the ratio parameter; dragging a computed SL changes nothing.
+            view.ScenarioChart.FitTrade();
+            Dispatcher.UIThread.RunJobs();
+            var tp = OnWindow(view, window, view.ScenarioChart.TradeLevelPoint("TP")!.Value);
+            Drag(window, tp, tp - new Point(0, 40));
+            Assert.True(view.Current!.Position!.RiskReward > 2m);
+            Assert.Equal(plan.StopLoss, view.Current.Position.StopLoss);
+            string before = Json(view.Current);
+            view.MoveTradeLevel("SL", trade.StopLoss!.Value - 5);
+            Assert.Equal(before, Json(view.Current!));
+            Assert.Contains("dynamique", Find<TextBlock>(view, "ScenarioStatus").Text);
+            view.MoveTradeLevel("Entry", 1);
+            Assert.Contains("marché", Find<TextBlock>(view, "ScenarioStatus").Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void CustomPresetsOfSavedPatterns_AreOfferedAndInsertedInTheChosenContext()
+    {
+        var library = new PatternPresetLibrary();
+        var midpoint = new PatternPreset(Guid.NewGuid(), "Milieu", new PatternExpressionSyntax(library).Parse("(High + Low) / 2").Term!);
+        var pattern = Bullish("Avec preset") with { Presets = [.. library.Items, midpoint] };
+        pattern.Save(new PatternDefinitionStore(_root));
+        var (window, view) = Open(StrategyDocument.New("Presets") with { Steps = [When("A", StrategyCondition.All(CloseAbove(1)))] });
+        try
+        {
+            var panel = view.PresetPanel();
+            var gallery = panel.GetLogicalDescendants().OfType<PatternPresetGallery>().Single();
+            Assert.Contains(gallery.VisibleItems, i => i.Name == "Milieu");
+            Assert.False(view.InsertPreset("Milieu")); // No formula being edited: nothing is guessed.
+
+            Click(view, "EditStep1");
+            Click(view, "AddValidationComparisonButton");
+            var formula = view.GetLogicalDescendants().OfType<TextBox>().First(t => t.Name == "StrategyFormulaInput");
+            formula.Focus();
+            formula.Text = "";
+            Dispatcher.UIThread.RunJobs();
+            Find<ComboBox>(panel, "ScenarioPresetContextInput").SelectedIndex = 1;
+            Assert.True(view.InsertPreset("Milieu"));
+            Assert.Equal("N-1.Milieu", formula.Text);
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyComparisonButton");
+            Click(view, "ApplyStepButton");
+            var left = view.Current!.Steps[0].Validation.Comparisons().Last().Left;
+            Assert.Equal(midpoint.Id, left.Price!.Reference);
+            Assert.Equal(1, left.Price.Offset);
+            Assert.Empty(view.Diagnostics);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void PresetUnionKeepsDefaultsAndLeavesClashesOut()
+    {
+        var library = new PatternPresetLibrary();
+        var syntax = new PatternExpressionSyntax(library);
+        var a = new PatternPreset(Guid.NewGuid(), "Milieu", syntax.Parse("(High + Low) / 2").Term!);
+        var sameName = new PatternPreset(Guid.NewGuid(), "milieu", syntax.Parse("High").Term!);
+        var body = library.Items.Single(p => p.Name == "Body");
+        var adaptedDefault = body with { Expression = syntax.Parse("High - Low").Term! };
+        var merged = PatternPresetLibrary.Union([[a], [sameName], [adaptedDefault]], out int skipped);
+        Assert.Equal(1, skipped);
+        Assert.Contains(merged.Items, p => p.Id == a.Id);
+        Assert.DoesNotContain(merged.Items, p => p.Id == sameName.Id);
+        Assert.Equal(body, merged.Items.Single(p => p.Id == body.Id)); // A pattern's own adaptation stays in the pattern.
+        Assert.Equal(library.Items.Count() + 1, merged.Items.Count());
+    }
+
+    [AvaloniaFact]
+    public void StepsAreCreatedWhereTheUserClicksOrDropsAPattern()
+    {
+        var pattern = SavePattern("Signal");
+        var (window, view) = Open(StrategyDocument.New("Positions") with { Steps = [When("A", CloseAbove(1))] });
+        try
+        {
+            long at = view.Scenario!.End + 3_600_000_000_000L;
+            view.AddStepAt(at);
+            Find<TextBox>(view, "StepNameInput").Text = "Ici";
+            Click(view, "AddValidationComparisonButton");
+            Click(view, "ApplyComparisonButton");
+            Click(view, "ApplyStepButton");
+            var added = view.Current!.Steps[1];
+            Assert.Equal(at, view.Layout!.Step(added.Id).StartNanoseconds);
+            Assert.True(view.Scenario!.Step(added.Id)!.StartNanoseconds >= at);
+            Assert.Equal(Json(view.Current), Json(view.Current)); // No time condition was created.
+            Assert.DoesNotContain(added.Validation.Comparisons(), c => c.Left.Kind is StrategyTermKind.TimeOfDayOf or StrategyTermKind.CurrentTime);
+
+            var chart = view.ScenarioChart;
+            chart.DropPattern(pattern.Sequence.Id, new Point(chart.X(at + 7_200_000_000_000L), 200));
+            var dropped = view.Current!.Steps[2];
+            Assert.Equal(pattern.Sequence.Id, dropped.PatternId);
+            Assert.NotNull(view.Layout!.Step(dropped.Id).StartNanoseconds);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void AVariantSpecialisesThePatternLocally_AndTheOriginalIsUnchanged()
+    {
+        var (pattern, first, second) = ZoneThenReturn();
+        var (window, view) = Open(StrategyDocument.New("Variante") with { Steps = [first, second] });
+        try
+        {
+            var store = new PatternDefinitionStore(_root);
+            string original = Assert.Single(store.LoadAll()).Json;
+            view.CreateVariant(first.Id);
+            var saved = store.LoadAll();
+            Assert.Equal(2, saved.Count);
+            Assert.Equal(original, saved.Single(p => p.Id == pattern.Sequence.Id).Json);
+            var variant = saved.Single(p => p.Id != pattern.Sequence.Id);
+            Assert.Equal("FVG (variante)", variant.Name);
+            Assert.Equal(variant.Id, view.Current!.Steps[0].PatternId);
+            var reference = view.Current.Steps[1].Validation.Comparisons().Single().Right.Occurrence!;
+            Assert.Equal((first.Id, variant.Id), (reference.StepId, reference.PatternId));
+            Assert.Empty(view.Diagnostics);
+            Assert.Single(view.Scenario!.Objects);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void MenusLockTheIllustration_PlaceAStepAfterAnother_AndRetouchNumerically()
+    {
+        var pattern = SavePattern("Signal");
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var high = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(High));
+        var second = When("Cassure", Cmp(P(High), ">", high));
+        var third = When("Fin", CloseAbove(1));
+        var (window, view) = Open(StrategyDocument.New("Menus") with { Steps = [first, second, third] });
+        try
+        {
+            var chart = view.ScenarioChart;
+            Assert.True(Assert.Single(view.Scenario!.Links, l => l.OwnerStepId == second.Id).Holds); // Aligned automatically.
+            Assert.NotNull(view.Scenario.Step(second.Id)!.Adjustment);
+
+            Tap(window, OnWindow(view, window, chart.HeaderPoint(second.Id)), MouseButton.Right);
+            Choose(view, h => h.StartsWith("Verrouiller", StringComparison.Ordinal));
+            Assert.True(view.Layout!.Step(second.Id).Locked);
+            Assert.True(view.Scenario!.Step(second.Id)!.Locked);
+            Assert.Contains("aperçu verrouillé", view.Selection(second.Id));
+            Assert.False(Assert.Single(view.Scenario.Links, l => l.OwnerStepId == second.Id).Holds);
+
+            Find<CheckBox>(view, "ScenarioAutoAlignInput").IsChecked = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(view.Layout!.Display.ManualOnly);
+
+            Tap(window, OnWindow(view, window, chart.HeaderPoint(third.Id)), MouseButton.Right);
+            var placeAfter = MenuItems(view).Single(i => i.Header?.ToString()?.StartsWith("Placer après") == true);
+            var target = placeAfter.ItemsSource!.OfType<MenuItem>().Single(i => i.Header?.ToString() == "Après « 1 · Pattern »");
+            target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
+            chart.ContextMenu?.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Pattern", "Fin", "Cassure"], view.Current!.Steps.Select(s => s.Name));
+
+            var editor = view.RetouchEditor(third.Id, 0);
+            var window2 = new Window { Content = editor };
+            window2.Show();
+            Find<NumericUpDown>(editor, "RetouchDeltaBody").Value = 3;
+            Find<NumericUpDown>(editor, "RetouchDeltaY").Value = -2;
+            Click(editor, "RetouchApplyButton");
+            window2.Close();
+            Assert.Equal(new StrategyCandleEdit(0, DeltaY: -2, DeltaBody: 3), view.Layout!.Step(third.Id).Edit(0));
+        }
+        finally { window.Close(); }
+    }
 }

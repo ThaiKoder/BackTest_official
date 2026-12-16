@@ -28,7 +28,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private readonly StrategyResultStore _results;
     private Dictionary<Guid, DateTimeOffset> _patternVersions = [];
     private readonly PatternDefinitionStore _patternStore;
-    private readonly PatternPresetLibrary _presets = new();
+    private PatternPresetLibrary _presets = new();
     private Dictionary<Guid, PatternDocument> _patterns = [];
     private int _invalidPatterns;
     private IReadOnlyList<StrategyDocument> _saved = [];
@@ -226,6 +226,11 @@ internal sealed partial class StrategyBuilderView : UserControl
             SetStatus($"Bibliothèque de patterns illisible : {error.Message}");
         }
         _patterns = patterns;
+        // Custom presets live in the saved patterns: they are offered to every strategy (same identifiers).
+        _presets = PatternPresetLibrary.Union(patterns.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(p => p.Presets.AsEnumerable()), out int clashes);
+        if (clashes > 0)
+            SetStatus($"{clashes} pattern(s) ont des presets en conflit (même nom ou même identifiant) : ces presets ne sont pas proposés aux stratégies.");
         _patternVersions = versions;
     }
 
@@ -735,6 +740,7 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void EditStep(StrategyStep step, bool isNew)
     {
+        _pendingStart = null;
         _step = step;
         _stepIsNew = isNew;
         ShowStepEditor();
@@ -929,6 +935,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             return;
         }
         Change(_stepIsNew ? _current.AddStep(step) : _current.ReplaceStep(step));
+        if (_stepIsNew) PlaceNewStep(step.Id);
         _step = null;
         _selectedStep = step.Id;
         ShowFlow();

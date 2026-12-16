@@ -130,6 +130,47 @@ internal sealed class PatternPresetLibrary
         return library;
     }
 
+    /// <summary>
+    /// Default presets plus the custom presets saved with each source (the presets of every saved pattern),
+    /// so that a strategy can reuse them without recreating them. A preset that clashes with those already
+    /// merged (same identifier with another definition, same name) is left out; a source that becomes
+    /// invalid without it (reference to a missing preset) is skipped as a
+    /// whole when it cannot be validated; clashing presets are left out. Both are counted in
+    /// <paramref name="skipped"/>; nothing is renamed or rewritten.
+    /// </summary>
+    internal static PatternPresetLibrary Union(IEnumerable<IEnumerable<PatternPreset>> sources, out int skipped)
+    {
+        skipped = 0;
+        var merged = new List<PatternPreset>(Defaults.Values);
+        var library = FromDefinitions(merged, PatternRule.Group([]));
+        foreach (var source in sources)
+        {
+            var added = new List<PatternPreset>();
+            bool clash = false;
+            foreach (var preset in source)
+            {
+                if (merged.FirstOrDefault(p => p.Id == preset.Id) is { } known)
+                {
+                    // A pattern may adapt a default preset for itself: the strategy keeps the default one.
+                    if (known != preset && !Defaults.ContainsKey(preset.Id)) clash = true;
+                    continue;
+                }
+                if (merged.Concat(added).Any(p => string.Equals(p.Name.Trim(), preset.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    clash = true;
+                else added.Add(preset);
+            }
+            if (added.Count == 0) { if (clash) skipped++; continue; }
+            try
+            {
+                library = FromDefinitions(merged.Concat(added), PatternRule.Group([]));
+                merged.AddRange(added);
+                if (clash) skipped++;
+            }
+            catch (InvalidOperationException) { skipped++; }
+        }
+        return library;
+    }
+
     internal void Save(PatternPreset preset)
     {
         string name = preset.Name.Trim();

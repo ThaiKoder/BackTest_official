@@ -25,7 +25,9 @@ internal sealed record StrategyScenarioMark(long TimeNanoseconds, Guid? StepId, 
 /// </summary>
 internal sealed class StrategyScenarioChart : Control
 {
-    internal const double HeaderHeight = 34;
+    internal const double HeaderHeight = 46;
+    private const double HeaderRowHeight = 20;
+    private const int HeaderRows = 2;
     internal const double AxisHeight = 22;
     internal const double PriceAxisWidth = 64;
     private const double HitRadius = 7;
@@ -56,7 +58,21 @@ internal sealed class StrategyScenarioChart : Control
         ClipToBounds = true;
         Focusable = true;
         MinHeight = 260;
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            e.DragEffects = e.DataTransfer.Contains(PatternData) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        });
+        AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (e.DataTransfer.TryGetValue(PatternData) is string text && Guid.TryParse(text, out var id)) DropPattern(id, e.GetPosition(this));
+            e.Handled = true;
+        });
     }
+
+    /// <summary>Drop of a pattern at <paramref name="at"/>: the position only gives its illustrative start.</summary>
+    internal void DropPattern(Guid patternId, Point at) => PatternDropped?.Invoke(patternId, TimeAt(at.X));
 
     // ───────────── inputs ─────────────
 
@@ -124,6 +140,21 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>A characteristic was clicked: the point and every name sharing its position.</summary>
     internal event Action<StrategyScenarioPoint, IReadOnlyList<string>>? CharacteristicPicked;
 
+    /// <summary>A drawn comparison (its badge or its link) was clicked: the owner edits or deletes it.</summary>
+    internal event Action<StrategyScenarioLink>? LinkMenuRequested;
+
+    /// <summary>A level of the trigger (Entry, SL or TP) was dragged to a new illustrative price.</summary>
+    internal event Action<string, decimal>? TradeLevelMoved;
+
+    /// <summary>Double click on an empty place: illustrative instant and price where a new step may start.</summary>
+    internal event Action<long, decimal>? EmptyDoubleClicked;
+
+    /// <summary>A saved pattern was dropped on the chart (identifier, illustrative instant of the drop).</summary>
+    internal event Action<Guid, long>? PatternDropped;
+
+    /// <summary>Data format of a pattern dragged from a library towards the chart.</summary>
+    internal static readonly DataFormat<string> PatternData = DataFormat.CreateStringApplicationFormat("x-backtest-pattern");
+
     // ───────────── selection and camera commands ─────────────
 
     internal void SelectStep(Guid? stepId, bool notify = false)
@@ -158,6 +189,28 @@ internal sealed class StrategyScenarioChart : Control
     {
         if (_scenario?.Step(stepId) is not { } step) return;
         Fit(step.StartNanoseconds, step.EndNanoseconds, Prices(step));
+    }
+
+    /// <summary>Shows the selected candle, or the selected step.</summary>
+    internal void FitSelection()
+    {
+        if (SelectedCandle is { } selected && _scenario?.Step(selected.StepId)?.Candle(selected.BarsAgo) is { } candle)
+            Fit(candle.OpenNanoseconds - candle.DurationNanoseconds * 2, candle.EndNanoseconds + candle.DurationNanoseconds * 2,
+                (candle.Candle.Low, candle.Candle.High));
+        else if (SelectedStep is Guid step) FitStep(step);
+    }
+
+    /// <summary>Shows the candles and objects read by a comparison.</summary>
+    internal void FitLink(StrategyScenarioLink link)
+    {
+        if (_scenario == null) return;
+        var points = new[] { link.Left, link.Right }.OfType<StrategyScenarioPoint>().ToArray();
+        var candles = points.Select(p => _scenario.Step(p.StepId)?.Candle(p.BarsAgo)).OfType<StrategyScenarioCandle>().ToArray();
+        var steps = candles.Length == 0 ? _scenario.Step(link.OwnerStepId)?.Candles.ToArray() ?? [] : candles;
+        if (steps.Length == 0) return;
+        var prices = steps.SelectMany(c => new[] { c.Candle.Low, c.Candle.High })
+            .Concat(new[] { link.LeftValue, link.RightValue }.Where(_ => points.Any(p => p.Annotation.Kind == PatternAnnotationKind.Level)).OfType<decimal>()).ToArray();
+        Fit(steps.Min(c => c.OpenNanoseconds), steps.Max(c => c.EndNanoseconds), (prices.Min(), prices.Max()));
     }
 
     /// <summary>Shows the trigger and its levels.</summary>
@@ -244,17 +297,43 @@ internal sealed class StrategyScenarioChart : Control
         return (left, right, (left + right) / 2, body);
     }
 
-    private Rect HeaderRect(StrategyScenarioStep step)
+    private readonly Dictionary<string, double> _headerWidths = [];
+
+    private Rect HeaderRect(StrategyScenarioStep step) =>
+        HeaderRects().TryGetValue(step.StepId, out var rect) ? rect : default;
+
+    /// <summary>
+    /// Headers in rows: each header takes the first row where it does not cover another one, so a step
+    /// containing others (a time zone) and adjacent short steps stay readable. When every row is taken,
+    /// the header is pushed right of the last header of the least filled row.
+    /// </summary>
+    private Dictionary<Guid, Rect> HeaderRects()
     {
-        double left = X(step.StartNanoseconds), right = X(step.EndNanoseconds);
-        var text = Header(step);
-        double width = Math.Max(right - left, PatternAnnotationRenderer.Text(text, 11, Colors.White).Width + 14);
-        return new Rect(left, 4, width, HeaderHeight - 8);
+        var rects = new Dictionary<Guid, Rect>();
+        var rowRight = Enumerable.Repeat(double.NegativeInfinity, HeaderRows).ToArray();
+        foreach (var step in _scenario!.Steps.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index))
+        {
+            double left = X(step.StartNanoseconds), right = X(step.EndNanoseconds);
+            var text = Header(step);
+            if (!_headerWidths.TryGetValue(text, out double textWidth))
+                _headerWidths[text] = textWidth = PatternAnnotationRenderer.Text(text, 11, Colors.White).Width + 14;
+            double width = Math.Max(right - left, textWidth);
+            int row = Array.FindIndex(rowRight, r => r + 2 <= left);
+            if (row < 0)
+            {
+                row = Array.IndexOf(rowRight, rowRight.Min());
+                left = rowRight[row] + 2;
+            }
+            rowRight[row] = left + width;
+            rects[step.StepId] = new Rect(left, 4 + row * HeaderRowHeight, width, HeaderRowHeight - 3);
+        }
+        return rects;
     }
 
     private string Header(StrategyScenarioStep step) =>
         $"{step.Index + 1} · {step.Name} · {Timeframes.TimeframeCatalog.Label(step.TimeframeSeconds)}" +
-        (step.IllustrativeTimeframe ? "*" : "") + (step.Solver != null ? " ⚠" : "");
+        (step.IllustrativeTimeframe ? "*" : "") + (step.Solver != null ? " ⚠" : "") + (step.Adjustment != null ? " ⇅" : "") +
+        (step.Locked ? " 🔒" : "");
 
     /// <summary>Point to click to reach a characteristic of a drawn candle, in control coordinates.</summary>
     internal Point CharacteristicPoint(Guid stepId, int barsAgo, string name)
@@ -297,12 +376,31 @@ internal sealed class StrategyScenarioChart : Control
 
     // ───────────── hit testing ─────────────
 
-    private enum HitKind { Handle, Characteristic, Candle, Header, Zone, Empty }
+    private enum HitKind { Handle, Characteristic, Level, Link, Candle, Header, Zone, Empty }
 
     private sealed record Hit(HitKind Kind, Guid? StepId = null, int BarsAgo = 0, StrategyCandleHandle Handle = default,
-        StrategyScenarioPoint? Point = null, IReadOnlyList<string>? Names = null);
+        StrategyScenarioPoint? Point = null, IReadOnlyList<string>? Names = null, StrategyScenarioLink? Link = null,
+        string? Level = null);
 
-    /// <summary>Priority: control points, characteristics, candles, headers, step zones.</summary>
+    // Where the badges of the comparisons were drawn last: presentation geometry only, used for hit testing.
+    private readonly List<(Rect Box, StrategyScenarioLink Link)> _linkBoxes = [];
+
+    /// <summary>Badge of a drawn comparison, in control coordinates (tests and keyboard access).</summary>
+    internal Rect? LinkBox(Guid conditionId) => _linkBoxes.Where(b => b.Link.ConditionId == conditionId).Select(b => (Rect?)b.Box).FirstOrDefault();
+
+    /// <summary>Point on a level of the trigger (Entry, SL or TP), in control coordinates.</summary>
+    internal Point? TradeLevelPoint(string level) => _trade is { IsComplete: true } trade && LevelPrice(trade, level) is decimal price
+        ? new Point((X(trade.StartNanoseconds) + X(trade.EndNanoseconds)) / 2, Y(price)) : null;
+
+    private static decimal? LevelPrice(StrategyScenarioTrade trade, string level) => level switch
+    {
+        "Entry" => trade.Entry,
+        "SL" => trade.StopLoss,
+        "TP" => trade.TakeProfit,
+        _ => null
+    };
+
+    /// <summary>Priority: control points, characteristics, trigger levels, comparisons, candles, objects, headers, step zones.</summary>
     private Hit Find(Point p)
     {
         if (_scenario == null) return new(HitKind.Empty);
@@ -313,6 +411,11 @@ internal sealed class StrategyScenarioChart : Control
                 if (Distance(p, Handle(box, chosen.Candle, handle)) <= HandleSize)
                     return new(HitKind.Handle, selected.StepId, selected.BarsAgo, handle);
         }
+        if (_trade is { IsComplete: true } trade && p.X >= X(trade.StartNanoseconds) && p.X <= X(trade.EndNanoseconds))
+            foreach (var level in new[] { "SL", "TP", "Entry" })
+                if (LevelPrice(trade, level) is decimal price && Math.Abs(p.Y - Y(price)) <= 4) return new(HitKind.Level, Level: level);
+        foreach (var (box, link) in _linkBoxes)
+            if (box.Inflate(2).Contains(p)) return new(HitKind.Link, link.OwnerStepId, Link: link);
         foreach (var step in _scenario.Steps)
             foreach (var candle in step.Candles)
             {
@@ -357,8 +460,9 @@ internal sealed class StrategyScenarioChart : Control
                 return new(HitKind.Characteristic, o.StepId, 0, Point: new(o.StepId, 0, annotation, o.DrawingId),
                     Names: [field.ToString()]);
             }
+        var headers = HeaderRects();
         foreach (var step in _scenario.Steps.Reverse())
-            if (HeaderRect(step).Contains(p)) return new(HitKind.Header, step.StepId);
+            if (headers[step.StepId].Contains(p)) return new(HitKind.Header, step.StepId);
         foreach (var step in _scenario.Steps.Reverse())
             if (p.X >= X(step.StartNanoseconds) && p.X <= X(step.EndNanoseconds) && p.Y >= Plot.Top && p.Y <= Plot.Bottom)
                 return new(HitKind.Zone, step.StepId);
@@ -383,7 +487,7 @@ internal sealed class StrategyScenarioChart : Control
         var plot = Plot;
         using (context.PushClip(plot))
         {
-            Grid(context, plot);
+            if (View.Grid) Grid(context, plot);
             Zones(context, plot);
             Objects(context, plot);
             foreach (var step in _scenario.Steps) Candles(context, step);
@@ -580,12 +684,21 @@ internal sealed class StrategyScenarioChart : Control
         context.DrawLine(solid, new Point(x - 3, bottom), new Point(x + 3, bottom));
     }
 
+    private bool Shown(StrategyScenarioLink link) => View.Comparisons switch
+    {
+        StrategyComparisonFilter.None => false,
+        StrategyComparisonFilter.SelectedStep => link.OwnerStepId == SelectedStep,
+        StrategyComparisonFilter.SelectedCandle => SelectedCandle is { } c &&
+            new[] { link.Left, link.Right }.Any(p => p != null && p.DrawingId == null && p.StepId == c.StepId && p.BarsAgo == c.BarsAgo),
+        _ => true
+    };
+
     private void Links(DrawingContext context)
     {
-        if (View.Comparisons == StrategyComparisonFilter.None) return;
+        _linkBoxes.Clear();
         foreach (var link in _scenario!.Links)
         {
-            if (View.Comparisons == StrategyComparisonFilter.SelectedStep && link.OwnerStepId != SelectedStep) continue;
+            if (!Shown(link)) continue;
             if (!link.IsDrawable) continue;
             double opacity = link.Invalidation ? 0.6 : 1;
             var pen = new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, opacity), 1.4, new DashStyle([4, 3], 0));
@@ -617,6 +730,7 @@ internal sealed class StrategyScenarioChart : Control
         formatted.Trimming = TextTrimming.CharacterEllipsis;
         var background = link.Holds == false ? ChartPalette.Negative : ChartPalette.Accent;
         var box = new Rect(anchor.X, anchor.Y - formatted.Height / 2, formatted.Width + 8, formatted.Height + 2);
+        _linkBoxes.Add((box, link));
         context.DrawRectangle(new SolidColorBrush(background, 0.9), null, box, 3, 3);
         context.DrawText(formatted, new Point(box.X + 4, box.Y + 1));
     }
@@ -678,14 +792,26 @@ internal sealed class StrategyScenarioChart : Control
             Text(context, trade.Note, new Point(left + 3, plot.Top + 4), ChartPalette.Text, 10);
             return;
         }
+        if (_dragging && _pressHit is { Kind: HitKind.Level, Level: { } moved })
+        {
+            decimal delta = -(decimal)(_dragOffset.Y / _priceHeight);
+            trade = moved switch
+            {
+                "Entry" => trade with { Entry = trade.Entry + delta },
+                "SL" => trade with { StopLoss = trade.StopLoss + delta },
+                _ => trade with { TakeProfit = trade.TakeProfit + delta }
+            };
+        }
         long scale = MarketDataFormat.FixedPointScale;
         var rr = ManualRiskReward.FromLevels(FuturesInstrument.Nq,
             trade.Direction == StrategyDirection.Long ? RiskRewardDirection.Long : RiskRewardDirection.Short, trade.Quantity,
             trade.StartNanoseconds, trade.EndNanoseconds, (long)(trade.Entry!.Value * scale), (long)(trade.StopLoss!.Value * scale),
             (long)(trade.TakeProfit!.Value * scale));
         double entryY = Y(trade.Entry.Value), stopY = Y(trade.StopLoss.Value), targetY = Y(trade.TakeProfit.Value);
-        context.FillRectangle(new SolidColorBrush(rr.LossFill.Color, rr.LossFill.Opacity), new Rect(new Point(left, entryY), new Point(right, stopY)));
-        context.FillRectangle(new SolidColorBrush(rr.GainFill.Color, rr.GainFill.Opacity), new Rect(new Point(left, entryY), new Point(right, targetY)));
+        // Rect(Point, Point) keeps a negative height when the second point is above: build the zones top-down.
+        static Rect Band(double left, double right, double y1, double y2) => new(left, Math.Min(y1, y2), Math.Max(1, right - left), Math.Abs(y2 - y1));
+        context.FillRectangle(new SolidColorBrush(rr.LossFill.Color, rr.LossFill.Opacity), Band(left, right, entryY, stopY));
+        context.FillRectangle(new SolidColorBrush(rr.GainFill.Color, rr.GainFill.Opacity), Band(left, right, entryY, targetY));
         context.DrawLine(new Pen(new SolidColorBrush(rr.EntryStroke.Color), rr.EntryStroke.Thickness), new Point(left, entryY), new Point(right, entryY));
         foreach (var y in new[] { entryY, stopY, targetY }) PatternAnnotationRenderer.DrawPoint(context, new Point(left, y), 4);
         var lines = RiskRewardFormatter.Lines(rr).ToList();
@@ -714,16 +840,20 @@ internal sealed class StrategyScenarioChart : Control
     private void Headers(DrawingContext context)
     {
         var steps = _scenario!.Steps;
+        var headers = HeaderRects();
         // Business order: solid arrows between consecutive headers, red when the drawing order disagrees.
         for (int i = 1; i < steps.Length; i++)
         {
-            var from = HeaderRect(steps[i - 1]).Translate(new Vector(Offset(steps[i - 1]).X, 0));
-            var to = HeaderRect(steps[i]).Translate(new Vector(Offset(steps[i]).X, 0));
+            var from = headers[steps[i - 1].StepId].Translate(new Vector(Offset(steps[i - 1]).X, 0));
+            var to = headers[steps[i].StepId].Translate(new Vector(Offset(steps[i]).X, 0));
             bool disordered = steps[i].StartNanoseconds < steps[i - 1].StartNanoseconds;
             var pen = new Pen(new SolidColorBrush(disordered ? ChartPalette.Negative : ChartPalette.Text), 1.4);
             var a = new Point(from.Right, from.Center.Y);
             var b = new Point(to.Left, to.Center.Y);
-            if (to.Left < from.Right) (a, b) = (new Point(from.Center.X, from.Bottom), new Point(to.Center.X, to.Bottom));
+            if (to.Left < from.Right)
+                (a, b) = Math.Abs(to.Top - from.Top) > 1
+                    ? (new Point(from.Left + 8, from.Top < to.Top ? from.Bottom : from.Top), new Point(to.Left + 8, from.Top < to.Top ? to.Top : to.Bottom))
+                    : (new Point(from.Center.X, from.Bottom), new Point(to.Center.X, to.Bottom));
             context.DrawLine(pen, a, b);
             var direction = b - a;
             double length = Math.Max(1, Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y));
@@ -734,7 +864,7 @@ internal sealed class StrategyScenarioChart : Control
         }
         foreach (var step in steps)
         {
-            var rect = HeaderRect(step).Translate(new Vector(Offset(step).X, 0));
+            var rect = headers[step.StepId].Translate(new Vector(Offset(step).X, 0));
             bool selected = step.StepId == SelectedStep;
             context.DrawRectangle(new SolidColorBrush(selected ? ChartPalette.Accent : ChartPalette.Surface, 0.95),
                 new Pen(new SolidColorBrush(selected ? ChartPalette.AnnotationAccent : ChartPalette.Surface), 1), rect, 4, 4);
@@ -771,7 +901,8 @@ internal sealed class StrategyScenarioChart : Control
         var hit = Find(p);
         if (point.Properties.IsRightButtonPressed)
         {
-            if (hit.StepId is Guid step)
+            if (hit.Link is { } clicked) LinkMenuRequested?.Invoke(clicked);
+            else if (hit.StepId is Guid step)
             {
                 if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Handle && hit.Point?.DrawingId == null)
                 {
@@ -790,6 +921,12 @@ internal sealed class StrategyScenarioChart : Control
         if (e.ClickCount == 2 && hit.Kind is HitKind.Header && hit.StepId is Guid edit)
         {
             StepEditRequested?.Invoke(edit);
+            e.Handled = true;
+            return;
+        }
+        if (e.ClickCount == 2 && hit.Kind is HitKind.Empty or HitKind.Zone && Plot.Contains(p))
+        {
+            EmptyDoubleClicked?.Invoke(TimeAt(p.X), PriceAt(p.Y));
             e.Handled = true;
             return;
         }
@@ -815,7 +952,8 @@ internal sealed class StrategyScenarioChart : Control
                 {
                     HitKind.Handle => StandardCursorType.SizeNorthSouth,
                     HitKind.Header => StandardCursorType.SizeAll,
-                    HitKind.Characteristic or HitKind.Candle => StandardCursorType.Hand,
+                    HitKind.Level => StandardCursorType.SizeNorthSouth,
+                    HitKind.Characteristic or HitKind.Candle or HitKind.Link => StandardCursorType.Hand,
                     _ => StandardCursorType.Arrow
                 });
                 InvalidateVisual();
@@ -832,7 +970,8 @@ internal sealed class StrategyScenarioChart : Control
         else
         {
             _dragOffset = p - start;
-            if (hit.Kind == HitKind.Candle || hit.Kind == HitKind.Characteristic || hit.Kind == HitKind.Handle) _dragOffset = new Vector(0, _dragOffset.Y);
+            if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Handle or HitKind.Level or HitKind.Link)
+                _dragOffset = new Vector(0, _dragOffset.Y);
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && hit.Kind == HitKind.Header)
                 _dragOffset = Math.Abs(_dragOffset.X) > Math.Abs(_dragOffset.Y) ? new Vector(_dragOffset.X, 0) : new Vector(0, _dragOffset.Y);
             InvalidateVisual();
@@ -868,6 +1007,9 @@ internal sealed class StrategyScenarioChart : Control
                 case HitKind.Candle or HitKind.Characteristic when hit.StepId is Guid stepId && hit.Point?.DrawingId == null:
                     CandleEdited?.Invoke(stepId, new StrategyCandleEdit(hit.BarsAgo, DeltaY: deltaPrice));
                     break;
+                case HitKind.Level when hit.Level is { } level && _trade is { } trade && LevelPrice(trade, level) is decimal price:
+                    TradeLevelMoved?.Invoke(level, Round(price + deltaPrice));
+                    break;
                 case HitKind.Handle when hit.StepId is Guid stepId:
                     CandleEdited?.Invoke(stepId, hit.Handle switch
                     {
@@ -882,6 +1024,9 @@ internal sealed class StrategyScenarioChart : Control
         }
         switch (hit.Kind)
         {
+            case HitKind.Link when hit.Link != null:
+                LinkMenuRequested?.Invoke(hit.Link);
+                break;
             case HitKind.Characteristic when hit.Point != null:
                 if (hit.Point.DrawingId == null) SelectCandle(hit.Point.StepId, hit.Point.BarsAgo);
                 CharacteristicPicked?.Invoke(hit.Point, hit.Names ?? [hit.Point.Annotation.Label]);

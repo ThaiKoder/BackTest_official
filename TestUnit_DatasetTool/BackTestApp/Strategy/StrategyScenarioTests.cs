@@ -137,7 +137,8 @@ public sealed class StrategyScenarioTests : IDisposable
         var second = When("Cassure", Cmp(P(High), ">", acquired));
         var strategy = Strategy(first, second);
 
-        var scenario = Build(strategy, null, pattern);
+        var manual = StrategyScenarioLayout.For(strategy.Id) with { View = new(ManualOnly: true) };
+        var scenario = Build(strategy, manual, pattern);
         var link = Assert.Single(scenario.Links);
         Assert.Equal(second.Id, link.OwnerStepId);
         Assert.Equal(second.Id, link.Left!.StepId);
@@ -146,8 +147,7 @@ public sealed class StrategyScenarioTests : IDisposable
         Assert.Equal(link.LeftValue, scenario.Step(second.Id)!.Candles[^1].Candle.High);
         Assert.False(link.Holds); // Same default candles: High is not above the acquired High.
 
-        var layout = StrategyScenarioLayout.For(strategy.Id);
-        layout = layout.With(layout.Step(second.Id) with { ShiftY = 10 });
+        var layout = manual.With(manual.Step(second.Id) with { ShiftY = 10 });
         var raised = Assert.Single(Build(strategy, layout, pattern).Links);
         Assert.True(raised.Holds);
         Assert.Equal(raised.RightValue, link.RightValue); // The earlier step did not move.
@@ -160,12 +160,145 @@ public sealed class StrategyScenarioTests : IDisposable
         var body = new PatternPresetLibrary().Items.Single(p => p.Name == "Body");
         var step = When("Confirmation", Cmp(StrategyTerm.Of(new PatternTerm(Preset, Reference: body.Id)), ">",
             StrategyTerm.Binary(STK.Multiply, StrategyTerm.Of(new PatternTerm(Preset, Offset: 1, Reference: body.Id)), StrategyTerm.Const(1.5m))));
-        var link = Assert.Single(Build(Strategy(step)).Links);
+        var strategy = Strategy(step);
+        var link = Assert.Single(Build(strategy, StrategyScenarioLayout.For(strategy.Id) with { View = new(ManualOnly: true) }).Links);
         Assert.NotNull(link.Left);
         Assert.Null(link.Right);
         Assert.Equal(PatternAnnotationKind.Measure, link.Left!.Annotation.Kind);
         Assert.Equal(link.LeftValue * 1.5m, link.RightValue);
         Assert.Contains(">", link.Text);
+    }
+
+    [Fact]
+    public void InterStepComparisonsAreIllustratedByTheSmallestTranslationOfTheLaterStep()
+    {
+        var pattern = Bullish("Signal");
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var high = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(High));
+        var second = When("Cassure", Cmp(P(High), ">", high));
+        var strategy = Strategy(first, second);
+        var manual = Build(strategy, StrategyScenarioLayout.For(strategy.Id) with { View = new(ManualOnly: true) }, pattern);
+
+        var aligned = Build(strategy, null, pattern);
+        var link = Assert.Single(aligned.Links);
+        Assert.True(link.Holds);
+        Assert.Equal(link.RightValue + FuturesInstrument.Nq.TickSize, link.LeftValue); // One tick above, no more.
+        Assert.Equal(FuturesInstrument.Nq.TickSize, aligned.Step(second.Id)!.Adjustment!.ShiftY);
+        Assert.Empty(aligned.Step(second.Id)!.Adjustment!.Edits); // Translated, not deformed.
+        Assert.Equal(Prices(manual, first.Id), Prices(aligned, first.Id)); // The earlier step never moves.
+        Assert.Null(aligned.Step(first.Id)!.Adjustment);
+        // Deterministic, nothing accumulates: the same definition gives the same drawing.
+        Assert.Equal(Prices(aligned, second.Id), Prices(Build(strategy, null, pattern), second.Id));
+
+        // A compatible manual position is kept as it is.
+        var raised = StrategyScenarioLayout.For(strategy.Id);
+        raised = raised.With(raised.Step(second.Id) with { ShiftY = 10 });
+        Assert.Null(Build(strategy, raised, pattern).Step(second.Id)!.Adjustment);
+
+        // A graphic lock wins over the alignment: the comparison is reported, never removed.
+        var locked = StrategyScenarioLayout.For(strategy.Id);
+        locked = locked.With(locked.Step(second.Id) with { Locked = true });
+        var frozen = Build(strategy, locked, pattern);
+        Assert.False(Assert.Single(frozen.Links).Holds);
+        Assert.Contains(frozen.Problems, p => p.Contains("verrouillée"));
+        Assert.Single(strategy.Steps[1].Validation.Comparisons());
+    }
+
+    private static (int, decimal, decimal, decimal, decimal)[] Prices(StrategyScenario scenario, Guid step) =>
+        scenario.Step(step)!.Candles.Select(c => (c.BarsAgo, c.Candle.Open, c.Candle.High, c.Candle.Low, c.Candle.Close)).ToArray();
+
+    [Fact]
+    public void WhenTranslationCannotHelp_OneTargetedDeltaOfTheReadCandleChanges()
+    {
+        // Body > Body(N-1) × 1.5 : translating the step changes nothing, the body of N grows.
+        var body = new PatternPresetLibrary().Items.Single(p => p.Name == "Body");
+        var step = When("Confirmation", Cmp(StrategyTerm.Of(new PatternTerm(Preset, Reference: body.Id)), ">",
+            StrategyTerm.Binary(STK.Multiply, StrategyTerm.Of(new PatternTerm(Preset, Offset: 1, Reference: body.Id)), StrategyTerm.Const(1.5m))));
+        var strategy = Strategy(When("Avant", CloseAbove(0)), step);
+        var scenario = Build(strategy);
+        var link = Assert.Single(scenario.Links, l => l.OwnerStepId == step.Id);
+        Assert.True(link.Holds);
+        var adjustment = scenario.Step(step.Id)!.Adjustment!;
+        Assert.Equal(0, adjustment.ShiftY);
+        var edit = Assert.Single(adjustment.Edits);
+        Assert.Equal(0, edit.BarsAgo);
+        Assert.True(edit.DeltaBody > 0);
+        Assert.Equal((0m, 0m, 0m), (edit.DeltaY, edit.DeltaUpperWick, edit.DeltaLowerWick));
+        Assert.All(scenario.Step(step.Id)!.Candles, c => Assert.True(c.Candle.IsValid));
+        Assert.False(scenario.Step(step.Id)!.Candle(0)!.Edited); // Not a manual retouch.
+        Assert.Null(scenario.Step(strategy.Steps[0].Id)!.Adjustment);
+
+        // Across steps: a body larger than twice the body of an acquired pattern.
+        var pattern = Bullish("Signal");
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var acquiredBody = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(Preset, Reference: body.Id));
+        var wide = When("Large", Cmp(StrategyTerm.Of(new PatternTerm(Preset, Reference: body.Id)), ">",
+            StrategyTerm.Binary(STK.Multiply, acquiredBody, StrategyTerm.Const(2))));
+        var across = Build(Strategy(first, wide), null, pattern);
+        Assert.True(Assert.Single(across.Links).Holds);
+    }
+
+    [Fact]
+    public void APatternStepReadingBeforeItsPattern_GetsAContextCandle_AndOnlyThatCandleIsRetouched()
+    {
+        // Body(N) > Body(N-1) × 1.5 on a one-candle pattern: N-1 is a context candle, the pattern's own stays solved.
+        var body = Presets.Items.Single(p => p.Name == "Body");
+        var pattern = Bullish("Signal");
+        var step = StrategyStep.New("Confirmation") with
+        {
+            PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event,
+            Validation = StrategyCondition.All(Cmp(StrategyTerm.Of(new PatternTerm(Preset, Reference: body.Id)), ">",
+                StrategyTerm.Binary(STK.Multiply, StrategyTerm.Of(new PatternTerm(Preset, Offset: 1, Reference: body.Id)), StrategyTerm.Const(1.5m))))
+        };
+        var strategy = Strategy(step);
+        var manual = Build(strategy, StrategyScenarioLayout.For(strategy.Id) with { View = new(ManualOnly: true) }, pattern);
+        var scenario = Build(strategy, null, pattern);
+
+        Assert.Equal(2, scenario.Step(step.Id)!.Candles.Length);
+        Assert.True(Assert.Single(scenario.Links).Holds);
+        var edit = Assert.Single(scenario.Step(step.Id)!.Adjustment!.Edits);
+        Assert.Equal(1, edit.BarsAgo);
+        Assert.Equal(Prices(manual, step.Id)[^1], Prices(scenario, step.Id)[^1]); // N, solved by the pattern, unchanged.
+    }
+
+    [Fact]
+    public void ALongChainOfStepsIsBuiltAndAlignedQuickly()
+    {
+        // 30 steps: 15 patterns, each followed by a candle step whose Low must be above the acquired pattern High.
+        var pattern = Bullish("Signal");
+        var steps = new List<StrategyStep>();
+        for (int i = 0; i < 15; i++)
+        {
+            var source = StrategyStep.New($"Pattern {i}") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+            var high = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(source.Id, pattern.Sequence.Id), new PatternTerm(High));
+            steps.Add(source);
+            steps.Add(When($"Au-dessus {i}", StrategyCondition.All(Cmp(P(Low), ">", high), Cmp(P(Close, 1), ">", P(Open, 1)))));
+        }
+        var strategy = Strategy([.. steps]);
+        Build(strategy, null, pattern); // Warm-up (JIT).
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var scenario = Build(strategy, null, pattern);
+        clock.Stop();
+
+        Assert.Equal(30, scenario.Steps.Length);
+        Assert.All(scenario.Links, l => Assert.True(l.Holds));
+        Assert.True(clock.ElapsedMilliseconds < 2000, $"Construction et alignement de 30 étapes : {clock.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void AnOrConditionIllustratesItsFirstBranchOnly()
+    {
+        var pattern = Bullish("Signal");
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var high = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(High));
+        var low = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(Low));
+        var second = When("Sortie", StrategyCondition.Any(Cmp(P(Low), ">", high), Cmp(P(High), "<", low)));
+        var scenario = Build(Strategy(first, second), null, pattern);
+        var links = scenario.Links.Where(l => l.OwnerStepId == second.Id).ToArray();
+        Assert.True(links[0].Holds);
+        Assert.False(links[1].Holds); // The other branch stays an alternative, it is not forced.
+        Assert.Contains(scenario.Problems, p => p.Contains("branche 1"));
     }
 
     [Fact]
