@@ -41,7 +41,7 @@ horloge locale ou d'un ordre d'énumération du système de fichiers.
 | Fonctionnalités métier directes | Couvert | Conversion, validation, index, sessions, FVG, liquidité, Silver Bullet et navigation | Les futures fonctionnalités doivent ajouter leurs scénarios |
 | Appels publics `LoadNext()` / `LoadPrevious()` | Couvert | Aller-retour et restauration exacte de la fenêtre initiale | — |
 | Gestionnaires de navigation | Couvert | Fenêtre Avalonia headless, vrais boutons XAML `Previous`, `Rewind`, `Next`, `Jump to date`, reprise bidirectionnelle sans déplacer le centre temporel ni réinitialiser zoom ou axes | — |
-| Indicator Preset (moteur, presets fournis, trades, fenêtre) | Couvert | Références numériques MMA/SMA/EMA/RSI/Stoch RSI/VWAP/CVD, temps réel = historique sans double comptage, provisoire puis validé, fréquences, cycles, invalides, fenêtres contre calcul brut, réinitialisations et heure d'été, suppression puis reconstruction des presets fournis, extraction MBO/MBP-10 et cache, fenêtre (aperçu, catalogue, sauvegarde, trades) | Pas d'intégration au graphique principal ni de flux Replay temps réel ; rendu vérifié sans comparaison d'image |
+| Indicator Preset (moteur, presets fournis, trades, fenêtre) | Couvert | Références numériques MMA/SMA/EMA/RSI/Stoch RSI/VWAP/CVD, temps réel = historique sans double comptage, provisoire puis validé, fréquences, cycles, invalides, fenêtres contre calcul brut, réinitialisations et heure d'été, suppression puis reconstruction des presets fournis, extraction MBO/MBP-10 et cache, fenêtre (aperçu, catalogue, sauvegarde, trades), graphique principal (superposition, panneau synchronisé, suivi de la bibliothèque) | Pas de valeurs provisoires distinctes pour la bougie en formation du Replay ; rendu vérifié sans comparaison d'image |
 | Parcours UI complet | Partiel | Chargement et clics de navigation, y compris une régression de rendu découverte par le test | Pan/zoom et validation visuelle pixel par pixel |
 
 « Couvert » signifie que les invariants listés sont automatisés ; cela ne remplace
@@ -261,6 +261,12 @@ sans trade, côté inconnu, passage de session Globex).
   par défaut depuis la fenêtre, création et sauvegarde d'un indicateur
   personnalisé, lecture des trades d'un magasin MBP-10 de dataset pour le CVD,
   rendu de tous les types de tracé, ouverture unique depuis la barre principale.
+- `IndicatorPresetChartTests` : instance du graphique principal égale au moteur
+  et sans cumul d'un passage à l'autre, trades utilisés seulement sur les jours
+  couverts (jours manquants invalides et demandés une seule fois), ajout depuis
+  la fenêtre principale (superposition, panneau partageant le viewport du
+  graphique, suivi d'une modification de la bibliothèque, retrait), bouton
+  « Ajouter au graphique principal » de l'éditeur.
 
 ### MarketData.Core — prévisualisation Price Action
 

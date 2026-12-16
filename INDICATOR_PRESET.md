@@ -34,6 +34,35 @@ l'évalue en arrière-plan. Une formule invalide est signalée (position soulign
 message) et l'aperçu garde le **dernier résultat valide** avec la mention
 « Aperçu non à jour ».
 
+## Sur le graphique principal
+
+Deux accès : la section « INDICATOR PRESETS » du menu des indicateurs (un
+interrupteur par preset de la bibliothèque) et le bouton « Ajouter au graphique
+principal » de l'éditeur (preset enregistré). Chaque ajout crée une instance
+avec les paramètres par défaut du preset ; elle apparaît dans la liste des
+indicateurs actifs, où elle se retire et se règle (timeframe de calcul fixe ou
+celui du graphique) comme les autres indicateurs.
+
+- Les sorties sans panneau sont dessinées sur les bougies, à l'abscisse de
+  chaque bougie.
+- Les sorties à panneau (RSI, Stochastic RSI, CVD…) s'affichent dans l'onglet
+  « Indicator Presets » du panneau INDICATORS : un volet par nom de panneau,
+  axe horizontal partagé avec le graphique (déplacer ou zoomer l'un déplace
+  l'autre), axe vertical propre.
+- Le calcul suit le graphique : à chaque chargement, changement de timeframe ou
+  pas de Replay, le graphique remet l'instance à zéro et lui repasse ses bougies
+  affichées (le programme est recompilé, aucun état n'est conservé d'un passage
+  à l'autre).
+- Modifier ou supprimer un preset dans l'éditeur met à jour ses instances (et
+  celles des presets qui l'utilisent) ; un preset devenu invalide garde sa
+  version précédente sur le graphique.
+- Trades : un indicateur qui les lit demande les deux derniers jours UTC
+  affichés ; ils sont extraits du dataset sélectionné (MBO/MBP-10, cache
+  partagé avec l'éditeur, contrat le plus échangé de chaque jour), la
+  progression s'affiche dans la liste des indicateurs actifs. Les bougies des
+  autres jours ont des données transactionnelles invalides (pas d'activité
+  nulle inventée). Un changement de dataset abandonne les trades chargés.
+
 ## Base commune avec le Math Preset
 
 Le Math Preset (`PatternTerm`, décimal, une valeur par bougie, utilisé par le
@@ -185,9 +214,11 @@ presets fournis.
 
 ## Limites connues
 
-- Les indicateurs ne sont pas encore affichés dans le graphique principal ni
-  alimentés par le Replay en temps réel : l'aperçu de la fenêtre recalcule sur
-  les bougies clôturées. Le chemin incrémental existe et est testé.
+- Sur le graphique principal, une instance prend les paramètres par défaut de
+  son preset (pas de réglage de paramètres par instance) ; la bougie en
+  formation du Replay est traitée comme les autres indicateurs du graphique,
+  sans valeurs provisoires distinctes.
+- Trades limités aux deux derniers jours affichés sur le graphique principal.
 - Les états démarrent au début des bougies chargées (pas de préchauffage hors du
   fichier de contrat chargé).
 - Un seul axe vertical par panneau ; pas d'import/export de presets (le Math

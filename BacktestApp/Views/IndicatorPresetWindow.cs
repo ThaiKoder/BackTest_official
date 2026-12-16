@@ -80,6 +80,9 @@ internal sealed class IndicatorPresetWindow : PopupWindow
     /// <summary>Raised after a change was applied to the library (and written to the store).</summary>
     internal event Action? Changed;
 
+    /// <summary>« Ajouter au graphique principal » on a saved preset.</summary>
+    internal event Action<IndicatorPresetDefinition>? AddToChartRequested;
+
     internal IndicatorPresetWindow(IndicatorPresetLibrary library, IndicatorPresetStore? store, Func<IndicatorPreviewSource?> source)
     {
         _library = library;
@@ -360,6 +363,8 @@ internal sealed class IndicatorPresetWindow : PopupWindow
         _actions.Children.Add(ActionButton("Enregistrer", "IndicatorSave", () => Save()));
         _actions.Children.Add(ActionButton("Abandonner les modifications", "IndicatorDiscard", () => Open(_saved, _isNew)));
         if (!_isNew)
+            _actions.Children.Add(ActionButton("Ajouter au graphique principal", "IndicatorAddToChart", () => AddToChart()));
+        if (!_isNew)
         {
             _actions.Children.Add(ActionButton("Supprimer", "IndicatorDelete", () => Delete(_saved.Id)));
             if (_library.IsDefault(_saved.Id))
@@ -433,6 +438,24 @@ internal sealed class IndicatorPresetWindow : PopupWindow
             saved = true;
         });
         return saved;
+    }
+
+    /// <summary>Adds the saved preset to the main chart; unsaved changes must be saved first.</summary>
+    internal bool AddToChart()
+    {
+        if (_isNew || IsDirty)
+        {
+            _error.Text = "Enregistrez le preset avant de l'ajouter au graphique principal.";
+            return false;
+        }
+        if (AddToChartRequested == null)
+        {
+            _error.Text = "Aucun graphique principal n'est relié à cette fenêtre.";
+            return false;
+        }
+        _error.Text = "";
+        AddToChartRequested(_saved);
+        return true;
     }
 
     internal bool Delete(Guid id)
@@ -775,11 +798,11 @@ internal sealed class IndicatorPresetWindow : PopupWindow
         }
         var visible = new CheckBox { Content = "Visible", IsChecked = o.Visible };
         visible.IsCheckedChanged += (_, _) => Update(x => x with { Visible = visible.IsChecked == true });
-        var swatch = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(IndicatorPreviewChart.ParseColor(o.Color, ChartPalette.Accent)) };
+        var swatch = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(IndicatorSeriesRenderer.ParseColor(o.Color, ChartPalette.Accent)) };
         var color = Text(o.Color, 90, "#RRGGBB", (x, v) => x with { Color = v.Trim() });
         color.PropertyChanged += (_, e) =>
         {
-            if (e.Property == TextBox.TextProperty) swatch.Background = new SolidColorBrush(IndicatorPreviewChart.ParseColor(color.Text, ChartPalette.Accent));
+            if (e.Property == TextBox.TextProperty) swatch.Background = new SolidColorBrush(IndicatorSeriesRenderer.ParseColor(color.Text, ChartPalette.Accent));
         };
         var remove = new Button { Content = "Supprimer" };
         remove.Click += (_, _) =>

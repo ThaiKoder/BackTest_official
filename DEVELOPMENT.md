@@ -240,6 +240,10 @@ de conserver des différences révisables.
   sélectionné, dont les magasins MBO/MBP-10 fournissent les trades à la demande.
   Le champ de formule `ExpressionTextEditor` y est le même que celui du Math
   Preset ; toute évolution du champ s'y fait une fois pour les deux éditeurs.
+  Les presets ajoutés au graphique principal (menu des indicateurs, section
+  « INDICATOR PRESETS », ou bouton de l'éditeur) sont des `IGraphIndicator` ;
+  leurs sorties à panneau s'affichent dans l'onglet « Indicator Presets » du
+  panneau INDICATORS, aligné sur le viewport du graphique comme le CVD.
 - Le bouton `X` d'une ligne retire l'instance, reconstruit uniquement les
   indicateurs graphiques encore actifs et libère le chargement CVD lorsqu'il est
   supprimé. Sans indicateur à panneau, la ligne et le séparateur `INDICATORS`

@@ -28,7 +28,7 @@ internal sealed class IndicatorResult
 {
     internal List<long> Timestamps { get; } = [];
     internal required IReadOnlyList<IndicatorSeries> Series { get; init; }
-    internal bool TradesAvailable { get; init; }
+    internal bool TradesAvailable { get; set; }
     internal long TradeCount { get; set; }
     internal double TradeVolume { get; set; }
     internal double UnknownSideVolume { get; set; }
@@ -67,6 +67,21 @@ internal sealed class IndicatorRuntime
     internal IndicatorResult Result { get; }
 
     internal bool IsBarOpen => _open;
+
+    /// <summary>
+    /// Whether trades are known for the next candles (set before <see cref="OpenBar"/>). When trades are only
+    /// loaded for some days, the other candles get invalid trade data instead of an empty, false, activity.
+    /// </summary>
+    internal bool TradesAvailable
+    {
+        get => _context.TradesAvailable;
+        set
+        {
+            if (_open) throw new InvalidOperationException("La disponibilité des transactions change entre deux bougies.");
+            _context.TradesAvailable = value;
+            if (value) Result.TradesAvailable = true;
+        }
+    }
 
     internal void OpenBar(long timestampNs)
     {

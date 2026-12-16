@@ -571,6 +571,13 @@
                                           VerticalAlignment="Stretch" />
               </Grid>
             </TabItem>
+            <TabItem x:Name="IndicatorPresetTab" Header="Indicator Presets" IsVisible="False">
+              <Grid Background="{DynamicResource Color.Background}">
+                <controls:IndicatorPresetPanelControl x:Name="IndicatorPresetPanel"
+                                                      HorizontalAlignment="Stretch"
+                                                      VerticalAlignment="Stretch" />
+              </Grid>
+            </TabItem>
           </TabControl>
         </Grid>
       </controls:DockableWorkspacePanel.PanelContent>

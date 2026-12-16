@@ -145,6 +145,7 @@ namespace BacktestApp.Views
                 () => AdvanceReplay(1));
             _replayPlayback.StateChanged += ReplayPlayback_StateChanged;
             CvdChart.TimeViewportInteraction += (_, _) => _chart?.InvalidateVisual();
+            IndicatorPresetPanel.TimeViewportInteraction += (_, _) => _chart?.InvalidateVisual();
             OrderTicket.SubmitRequested += OrderTicket_SubmitRequested;
             OrderTicket.ConfigurationChanged += OrderTicket_ConfigurationChanged;
             OrderTicket.CloseRequested += OrderTicket_CloseRequested;
@@ -153,6 +154,7 @@ namespace BacktestApp.Views
                 _bottomWorkspace.Dispose();
                 _chartIndicatorWorkspace.Dispose();
                 CvdChart.Dispose();
+                _presetTradeLoading?.Cancel();
             };
             Closed += (_, _) => _replayPlayback.Dispose();
             InlineTimeframeManager.CachesChanged += TimeframeManager_CachesChanged;
@@ -182,6 +184,7 @@ namespace BacktestApp.Views
             }
             _chart = (CandleChartControl)sender!;
             CvdChart.TimeViewport = _chart.TimeViewport;
+            IndicatorPresetPanel.TimeViewport = _chart.TimeViewport;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
             _chart.ManualToolStateChanged += Chart_ManualToolStateChanged;
             RefreshLineToolButton();
@@ -545,6 +548,7 @@ namespace BacktestApp.Views
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
                 ConfigureCvdChart();
+                ConfigurePresetTrades();
                 DatasetStatusText.Text = "Local binary dataset deleted.";
                 DatasetStatusText.Foreground = FindBrush("Color.Positive", Avalonia.Media.Brushes.LightGreen);
             }
@@ -592,6 +596,7 @@ namespace BacktestApp.Views
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
                 ConfigureCvdChart();
+                ConfigurePresetTrades();
                 UpdateDatasetDeletionState();
             }
             catch (Exception exception)
@@ -794,6 +799,7 @@ namespace BacktestApp.Views
                 ConfigureTimeframeManager();
                 ConfigureChartReplay();
                 ConfigureCvdChart();
+                ConfigurePresetTrades();
             }
             catch (Exception exception)
             {
@@ -1019,6 +1025,11 @@ namespace BacktestApp.Views
                 items.Children.Add(toggle);
             }
 
+            var presetSeparator = new Border();
+            presetSeparator.Classes.Add("indicator-picker-separator");
+            items.Children.Add(presetSeparator);
+            items.Children.Add(IndicatorPresetMenuSection());
+
             if (_chart?.PatternIndicators is { } patterns)
             {
                 var separator = new Border();
@@ -1029,7 +1040,7 @@ namespace BacktestApp.Views
 
             var scroller = new ScrollViewer
             {
-                MaxHeight = 340,
+                MaxHeight = 420,
                 MinWidth = 266,
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives
                     .ScrollBarVisibility.Auto,
@@ -1052,22 +1063,30 @@ namespace BacktestApp.Views
         private IndicatorPresetLibrary? _indicatorPresets;
         private IndicatorPresetStore? _indicatorPresetStore = new();
 
+        private IndicatorPresetLibrary IndicatorPresets()
+        {
+            if (_indicatorPresets is null)
+            {
+                try { _indicatorPresets = _indicatorPresetStore!.Load(); }
+                catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException or InvalidDataException
+                                                      or UnauthorizedAccessException)
+                {
+                    // An unreadable library is never overwritten: this session works in memory on the defaults.
+                    Debug.WriteLine("Indicator presets unreadable: " + exception.Message);
+                    _indicatorPresets = new IndicatorPresetLibrary();
+                    _indicatorPresetStore = null;
+                }
+            }
+            return _indicatorPresets;
+        }
+
         private void OpenIndicatorPresets() =>
             WindowManager.OpenOrActivate(this, nameof(IndicatorPresetWindow), () =>
             {
-                if (_indicatorPresets is null)
-                {
-                    try { _indicatorPresets = _indicatorPresetStore!.Load(); }
-                    catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException or InvalidDataException
-                                                          or UnauthorizedAccessException)
-                    {
-                        // An unreadable library is never overwritten: this session works in memory on the defaults.
-                        Debug.WriteLine("Indicator presets unreadable: " + exception.Message);
-                        _indicatorPresets = new IndicatorPresetLibrary();
-                        _indicatorPresetStore = null;
-                    }
-                }
-                return new IndicatorPresetWindow(_indicatorPresets, _indicatorPresetStore, IndicatorPreviewSourceFromChart);
+                var window = new IndicatorPresetWindow(IndicatorPresets(), _indicatorPresetStore, IndicatorPreviewSourceFromChart);
+                window.AddToChartRequested += preset => AddIndicatorPreset(preset.Id);
+                window.Changed += RefreshIndicatorPresetInstances;
+                return window;
             });
 
         // Candles of the main chart (whole loaded contract file, up to the replay cursor) and their dataset.
@@ -1123,6 +1142,11 @@ namespace BacktestApp.Views
 
         private void RemoveIndicator(string key)
         {
+            if (key.StartsWith(PresetKeyPrefix, StringComparison.Ordinal))
+            {
+                RemoveIndicatorPreset(key);
+                return;
+            }
             if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                 Guid.TryParse(key.AsSpan("pattern:".Length), out var patternId))
             {
@@ -1146,10 +1170,7 @@ namespace BacktestApp.Views
             else
             {
                 CvdChart.Deactivate();
-                bool hasPanelIndicator = ChartIndicatorCatalog.Definitions.Any(item =>
-                    item.Placement == ChartIndicatorPlacement.Panel &&
-                    _activeIndicatorKeys.Contains(item.Key));
-                _chartIndicatorWorkspace.SetAvailable(hasPanelIndicator);
+                _chartIndicatorWorkspace.SetAvailable(HasPanelIndicator());
             }
             RefreshActiveIndicatorViews();
         }
@@ -1163,7 +1184,7 @@ namespace BacktestApp.Views
                 .Where(definition => definition.Placement == ChartIndicatorPlacement.Chart)
                 .Select(definition => _activeGraphIndicators.GetValueOrDefault(definition.Key))
                 .OfType<IGraphIndicator>();
-            _chart.SetGraphIndicators(standard);
+            _chart.SetGraphIndicators(standard.Concat(_presetInstances.Values));
         }
 
 
@@ -1199,6 +1220,11 @@ namespace BacktestApp.Views
                         item.Visible ? name : $"{name} (masqué)", CanDuplicate: true));
                 }
             }
+            foreach (var (key, instance) in _presetInstances)
+            {
+                string tag = TimeframeTag(_chart?.GraphIndicatorTimeframe(instance));
+                chartItems.Add(new ActiveIndicatorItem(key, $"{instance.Name} [{tag}]{PresetStatus(instance)}"));
+            }
             ChartActiveIndicators.SetItems(chartItems);
             PanelActiveIndicators.SetItems(ChartIndicatorCatalog.Definitions
                 .Where(definition =>
@@ -1230,6 +1256,10 @@ namespace BacktestApp.Views
                     new IndicatorSettings(instance.Visible, instance.MaxOccurrences, instance.TimeframeSeconds),
                     chart, baseSeconds, HasVisibility: true, HasOccurrenceLimit: true);
             }
+            if (_presetInstances.TryGetValue(key, out var preset))
+                return new IndicatorSettingsRequest(preset.Name,
+                    new IndicatorSettings(true, null, _chart.GraphIndicatorTimeframe(preset)), chart, baseSeconds,
+                    HasVisibility: false, HasOccurrenceLimit: false);
             if (ChartIndicatorCatalog.Find(key) is not { } definition) return null;
             if (definition.Placement != ChartIndicatorPlacement.Chart ||
                 !_activeGraphIndicators.TryGetValue(definition.Key, out var indicator))
@@ -1250,8 +1280,9 @@ namespace BacktestApp.Views
                 if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                     Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId))
                     _chart.PatternIndicators?.Configure(instanceId, settings);
-                else if (ChartIndicatorCatalog.Find(key) is { Placement: ChartIndicatorPlacement.Chart } definition &&
-                         _activeGraphIndicators.TryGetValue(definition.Key, out var indicator))
+                else if ((_presetInstances.TryGetValue(key, out var presetIndicator) ? presetIndicator : null) is IGraphIndicator indicator ||
+                         (ChartIndicatorCatalog.Find(key) is { Placement: ChartIndicatorPlacement.Chart } definition &&
+                          _activeGraphIndicators.TryGetValue(definition.Key, out indicator)))
                 {
                     if (settings.TimeframeSeconds is int seconds &&
                         TimeframeCatalog.Availability(seconds, _chart.BaseIntervalSeconds) is { IsAvailable: false } availability)

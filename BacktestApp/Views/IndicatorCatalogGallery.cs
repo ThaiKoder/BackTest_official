@@ -160,7 +160,7 @@ internal sealed class IndicatorCatalogGallery : UserControl
     private Border CreateTile(IndicatorCatalogEntry entry)
     {
         Control drawing = PresetOf(entry) is { } preset && Thumbnail(preset) is { } values
-            ? new Sparkline(values, IndicatorPreviewChart.ParseColor(preset.PrimaryOutput?.Color, ChartPalette.Accent)) { Height = ThumbnailHeight }
+            ? new Sparkline(values, IndicatorSeriesRenderer.ParseColor(preset.PrimaryOutput?.Color, ChartPalette.Accent)) { Height = ThumbnailHeight }
             : new Border
             {
                 Height = ThumbnailHeight,
@@ -292,7 +292,7 @@ internal sealed class IndicatorCatalogGallery : UserControl
         if (!string.IsNullOrWhiteSpace(entry.Example))
             panel.Children.Add(new TextBlock { Text = "Exemple : " + entry.Example, FontFamily = ExpressionTextEditor.Monospace, TextWrapping = TextWrapping.Wrap });
         if (PresetOf(entry) is { } preset && Thumbnail(preset) is { } values)
-            panel.Children.Add(new Sparkline(values, IndicatorPreviewChart.ParseColor(preset.PrimaryOutput?.Color, ChartPalette.Accent))
+            panel.Children.Add(new Sparkline(values, IndicatorSeriesRenderer.ParseColor(preset.PrimaryOutput?.Color, ChartPalette.Accent))
                 { Width = 340, Height = 120 });
         if (unavailable != null)
             panel.Children.Insert(1, new TextBlock { Text = unavailable, Classes = { "popup-error" }, TextWrapping = TextWrapping.Wrap });
