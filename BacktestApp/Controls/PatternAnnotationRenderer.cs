@@ -95,7 +95,7 @@ internal static class PatternAnnotationRenderer
     {
         CandleDirectionConstraint.Bullish => ChartPalette.Positive,
         CandleDirectionConstraint.Bearish => ChartPalette.Negative,
-        _ => ChartPalette.Accent
+        _ => ChartPalette.CandleBoth
     };
 
     internal static Rect Body(PatternChartLayout layout, CandlePreviewConfiguration candle)
@@ -140,12 +140,26 @@ internal static class PatternAnnotationRenderer
             new DashStyle([layout.Style.Dash / layout.Style.LineThickness, layout.Style.Dash / layout.Style.LineThickness], 0));
 
     internal static void DrawPoint(DrawingContext context, PatternChartLayout layout, Point point, bool filled = true,
-        double opacity = 1)
+        double opacity = 1) => DrawPoint(context, point, layout.Style.PointRadius, filled, opacity);
+
+    /// <summary>Width of the dark ring that separates a point from the candle under it (blue Both candles included).</summary>
+    internal const double PointRing = 1.6;
+
+    /// <summary>
+    /// Blue point of a characteristic. A dark ring always surrounds it so that it stays legible on a
+    /// candle of any colour, including a blue Both candle; a hollow point is a secondary hint.
+    /// </summary>
+    internal static void DrawPoint(DrawingContext context, Point point, double radius, bool filled = true, double opacity = 1)
     {
-        double radius = layout.Style.PointRadius;
-        context.DrawEllipse(filled ? new SolidColorBrush(ChartPalette.AnnotationAccent, opacity) : new SolidColorBrush(ChartPalette.Background, opacity),
-            new Pen(new SolidColorBrush(filled ? ChartPalette.Background : ChartPalette.AnnotationAccent, opacity), 1.2),
-            point, radius, radius);
+        var ring = new SolidColorBrush(ChartPalette.Background, opacity);
+        var accent = new SolidColorBrush(ChartPalette.AnnotationAccent, opacity);
+        if (filled)
+        {
+            context.DrawEllipse(accent, new Pen(ring, PointRing), point, radius, radius);
+            return;
+        }
+        context.DrawEllipse(ring, new Pen(ring, PointRing), point, radius + PointRing / 2, radius + PointRing / 2);
+        context.DrawEllipse(null, new Pen(accent, 1.2), point, radius, radius);
     }
 
     /// <summary>Draws one annotation; <paramref name="opacity"/> lowers secondary hints.</summary>

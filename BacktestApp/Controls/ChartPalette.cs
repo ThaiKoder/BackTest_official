@@ -45,6 +45,14 @@ internal static class ChartPalette
     internal static Color Negative =>
         FindThemeColor("Palette.Negative", Color.FromRgb(0xF2, 0x36, 0x45));
 
+    /// <summary>
+    /// Colour of an illustrative candle whose direction is not imposed (Both). Its luminance matches
+    /// the positive and negative colours so that the three types weigh the same; it stays distinct
+    /// from <see cref="AnnotationAccent"/>, which marks selectable characteristics.
+    /// </summary>
+    internal static Color CandleBoth =>
+        FindThemeColor("Palette.CandleBoth", Color.FromRgb(0x3D, 0x7B, 0xF2));
+
     internal static readonly Color FvgPositive = Color.FromRgb(0x00, 0xC8, 0x78);
     internal static readonly Color FvgNegative = Color.FromRgb(0xDC, 0x46, 0x46);
     internal static readonly Color PreviousDayHigh = Color.FromRgb(0xFF, 0xD7, 0x00);

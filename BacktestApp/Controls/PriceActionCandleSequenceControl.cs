@@ -240,15 +240,12 @@ internal sealed class PriceActionCandleSequenceControl : Control
         {
             if (hovered.Zone is CandleInteractionZone.High or CandleInteractionZone.Low)
             {
+                // Same blue point as the expression editor for the three candle types.
                 double y = hovered.Zone == CandleInteractionZone.High
                     ? geometry.HighY
                     : geometry.LowY;
-                context.DrawEllipse(
-                    new SolidColorBrush(ChartPalette.Background),
-                    new Pen(new SolidColorBrush(color), 2),
-                    new Point(geometry.CenterX, y),
-                    4,
-                    4);
+                PatternAnnotationRenderer.DrawPoint(context, new Point(geometry.CenterX, y),
+                    PatternAnnotationStyle.Chart.PointRadius);
             }
             else
             {
@@ -256,7 +253,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
                     ? geometry.BodyTopY
                     : geometry.BodyBottomY;
                 context.DrawLine(
-                    new Pen(new SolidColorBrush(color), 3),
+                    new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent), 3),
                     new Point(geometry.Body.Left, y),
                     new Point(geometry.Body.Right, y));
             }

@@ -45,7 +45,7 @@ public sealed class PatternLibraryGalleryTests
             Assert.Equal(engulfing.Sequence.Candles, entry.Thumbnail.Candles);
             var colours = entry.Thumbnail.Candles.OrderByDescending(c => c.BarsAgo)
                 .Select(c => PatternAnnotationRenderer.DirectionColor(c.Direction)).ToArray();
-            Assert.Equal([ChartPalette.Negative, ChartPalette.Accent, ChartPalette.Positive], colours);
+            Assert.Equal([ChartPalette.Negative, ChartPalette.CandleBoth, ChartPalette.Positive], colours);
             // The saved prices already follow each direction: the thumbnail does not repaint them.
             var byAge = entry.Thumbnail.Candles.ToDictionary(c => c.BarsAgo);
             Assert.True(byAge[2].Close < byAge[2].Open);

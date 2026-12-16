@@ -14,6 +14,7 @@
     <Color x:Key="Palette.OnAccent">#FFFFFF</Color>
     <Color x:Key="Palette.Positive">#089982</Color>
     <Color x:Key="Palette.Negative">#F23645</Color>
+    <Color x:Key="Palette.CandleBoth">#3D7BF2</Color>
     <CornerRadius x:Key="Radius.Control">5</CornerRadius>
 
     <SolidColorBrush x:Key="Color.Background" Color="{StaticResource Palette.Background}" />

@@ -11,7 +11,8 @@ et son propre zoom, indépendants du graphique principal.
 `X = 0`. Il réutilise le rendu OHLC de prévisualisation et son domaine initial
 0–100 : le corps et les deux mèches proviennent donc bien des quatre valeurs
 Open, High, Low et Close. La bougie est initialisée en mode **Both**, avec la
-couleur bleue du thème (`Palette.Accent`).
+couleur bleue des bougies Both (`Palette.CandleBoth`), de même luminance que
+le vert et le rouge.
 
 Les bougies sont dessinées comme sur le graphique principal, sur le même fond
 `Color.Background` : mèche de 1 px et corps plein d'au moins 2 px. La couleur
@@ -36,8 +37,9 @@ Une bougie dont la direction diffère de Both affiche sa référence `N - X` :
 au-dessous en Bullish et au-dessus en Bearish. Le retour à Both restaure
 l'alignement par défaut et retire cette annotation.
 
-Au survol, un cercle repère le High ou le Low et les bords du corps
-s'épaississent sur toute leur largeur. Un clic gauche affiche la référence et
+Au survol, le point bleu des annotations (cerclé de sombre, lisible aussi sur
+une bougie Both) repère le High ou le Low, et le bord du corps survolé
+s'épaissit en bleu sur toute sa largeur, de la même façon pour les trois types. Un clic gauche affiche la référence et
 la valeur de prévisualisation dans la barre de zoom. De haut en bas, les bords
 désignent BodyHigh et BodyLow en Both, Close et Open en Bullish, Open et Close
 en Bearish. Le clic transmet l'identifiant de la séquence et la sélection

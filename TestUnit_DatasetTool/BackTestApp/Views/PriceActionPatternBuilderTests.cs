@@ -34,7 +34,7 @@ public sealed class PriceActionPatternBuilderTests
             Assert.Equal("N", candle.ReferenceLabel);
             Assert.Equal(CandleDirectionConstraint.Both, candle.Direction);
             Assert.False(candle.IsExplicitlyModified);
-            Assert.Equal(ChartPalette.Accent, PriceActionCandleSequenceControl.Test_Color(candle));
+            Assert.Equal(ChartPalette.CandleBoth, PriceActionCandleSequenceControl.Test_Color(candle));
         }
         finally
         {
@@ -252,7 +252,7 @@ public sealed class PriceActionPatternBuilderTests
         current = builder.Sequence.Candles.Single(candle => candle.BarsAgo == 0);
         Assert.Equal(Center(oldest), Center(restored));
         Assert.Equal(Center(restored), Center(current));
-        Assert.Equal(ChartPalette.Accent, PriceActionCandleSequenceControl.Test_Color(restored));
+        Assert.Equal(ChartPalette.CandleBoth, PriceActionCandleSequenceControl.Test_Color(restored));
         candleControl.Test_RebuildGeometry();
         Assert.Empty(candleControl.Test_Annotations);
     }

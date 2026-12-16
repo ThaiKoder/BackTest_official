@@ -37,7 +37,7 @@ public sealed class PriceActionCandleSequenceTests
             control.Test_Geometries.Single(item => item.BarsAgo == 1).HighY, 8);
         // The colour follows the direction state: blue for Both, whatever the prices.
         CandlePreviewConfiguration candle = sequence.Candles.Single(item => item.BarsAgo == 0);
-        Assert.Equal(ChartPalette.Accent, PriceActionCandleSequenceControl.Test_Color(
+        Assert.Equal(ChartPalette.CandleBoth, PriceActionCandleSequenceControl.Test_Color(
             candle with { Direction = CandleDirectionConstraint.Both, Open = 70, Close = 40 }));
         Assert.Equal(ChartPalette.Positive, PriceActionCandleSequenceControl.Test_Color(
             candle with { Direction = CandleDirectionConstraint.Bullish }));

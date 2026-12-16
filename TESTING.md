@@ -91,6 +91,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   priorités et parenthèses, les groupes explicites, les littéraux signés, les
   références `N-X`/`E-X` (jamais lues comme une soustraction), les diagnostics
   localisés, les opérateurs Unicode, l'autocomplétion et la validation existante.
+- `CandleDirectionRenderingTests` vérifie que Bullish, Bearish et Both partagent
+  la même géométrie, que Both utilise `Palette.CandleBoth` (luminance comparable
+  au vert et au rouge, distincte du bleu des annotations) et que les points
+  d'annotation gardent un liseré sombre lisible sur une bougie bleue.
 - `PatternLibraryGalleryTests` vérifie les vignettes de la bibliothèque de
   patterns (bougies enregistrées, couleurs bleue, verte et rouge selon la
   direction, légende de l'aperçu), la recherche par nom ou catégorie, le pattern
@@ -636,7 +640,7 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 Le socle Price Action se valide de façon ciblée avec :
 
 ```powershell
-dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~PatternExpression|FullyQualifiedName~PatternLibraryGallery|FullyQualifiedName~CandleChartNavigationTests"
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~PatternExpression|FullyQualifiedName~PatternLibraryGallery|FullyQualifiedName~CandleDirectionRendering|FullyQualifiedName~CandleChartNavigationTests"
 ```
 
 Les tests couvrent la surface et les interactions, le solveur, les calculs
