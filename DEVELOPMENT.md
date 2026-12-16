@@ -402,8 +402,14 @@ de conserver des différences révisables.
   couleur de leur axe comme fond. Le texte et les icônes deviennent automatiquement
   noirs ou blancs selon le meilleur contraste. Elles partagent le même rayon
   arrondi, la même typographie et les mêmes règles de mesure.
-- `ChartAxisValueFormatter` affiche l'axe X en UTC sous la forme
-  `mar. 1 Dec. 2026 15:30`. L'axe Y affiche toujours les centièmes, une virgule
+- `ChartAxisValueFormatter` affiche l'axe X en UTC par défaut, l'heure des
+  données, sous la forme `mar. 1 Dec. 2026 15:30`. La section TIME ZONE du
+  panneau de réglages (`ChartTimeZoneSelector`) propose aussi New York, Chicago,
+  Paris et l'heure de l'ordinateur. Le choix, porté par `ChartTimeViewport`,
+  s'applique à l'axe X et au crosshair du graphique, du CVD et du panneau
+  Indicator Presets ; les graduations tombent sur les pas entiers de l'heure
+  locale (minuit local pour un pas d'un jour). Les fichiers, l'index et les
+  calculs restent en UTC. Le choix n'est pas conservé entre deux lancements. L'axe Y affiche toujours les centièmes, une virgule
   décimale et des espaces ordinaires entre milliers, par exemple `28 325,12`.
 - Les boutons de timeframe placés près du sélecteur de dataset pilotent le
   timeframe affiché. Le sélecteur de timeframe du dock inférieur est réservé au
@@ -416,8 +422,10 @@ de conserver des différences révisables.
   conserve son rôle de déplacement horizontal et vertical.
 - `Jump to date` utilise les contrôles Avalonia natifs `Calendar` et `TimePicker`
   (format 24 heures), bornés par la première et la dernière date de l'index
-  actif. Après validation, la recherche binaire cible la première bougie UTC à
-  partir de la date et de l'heure choisies. Une sélection sans bougie disponible
+  actif. La date et l'heure se saisissent dans le fuseau d'affichage du
+  graphique, puis sont converties en UTC (une heure sautée par un changement
+  d'heure avance d'une heure). La recherche binaire cible ensuite la première
+  bougie à partir de cet instant. Une sélection sans bougie disponible
   ensuite le même jour est refusée sans déplacer le graphique.
 - Le dock inférieur place Rewind tout à gauche, puis les emplacements réservés
   `Previous`, `Play` et `Next`, le saut de date, la vitesse et le pas de lecture.

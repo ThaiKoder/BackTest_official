@@ -162,6 +162,8 @@ namespace BacktestApp.Views
             InlineTimeframeManager.BusyStateChanged += TimeframeManager_BusyStateChanged;
             ReplaySpeedSelector.ItemsSource = ReplaySpeeds;
             ReplaySpeedSelector.SelectedItem = "x1";
+            ChartTimeZoneSelector.ItemsSource = ChartTimeZones.Choices;
+            ChartTimeZoneSelector.SelectedItem = ChartTimeZones.Default;
             RefreshDatasetChoices();
             RefreshTimeframeChoices();
             ConfigureTimeframeManager();
@@ -183,6 +185,7 @@ namespace BacktestApp.Views
                     Chart_SimulatedOrderStatisticsChanged;
             }
             _chart = (CandleChartControl)sender!;
+            ApplyChartTimeZone();
             CvdChart.TimeViewport = _chart.TimeViewport;
             IndicatorPresetPanel.TimeViewport = _chart.TimeViewport;
             _chart.RewindModeChanged += Chart_RewindModeChanged;
@@ -201,6 +204,22 @@ namespace BacktestApp.Views
             RefreshActiveIndicatorViews();
             ApplyStrategyLayer();
             DebugMessage.Write($"Attached: Name = {_chart.Name}");
+        }
+
+
+        private void ChartTimeZoneSelector_SelectionChanged(
+            object? sender,
+            SelectionChangedEventArgs e) =>
+            ApplyChartTimeZone();
+
+
+        /// <summary>Shows the chart, CVD and indicator panel dates in the selected zone (UTC by default).</summary>
+        private void ApplyChartTimeZone()
+        {
+            if (_chart is null)
+                return;
+            var choice = ChartTimeZoneSelector.SelectedItem as ChartTimeZoneChoice ?? ChartTimeZones.Default;
+            _chart.DisplayTimeZone = ChartTimeZones.Resolve(choice.Id);
         }
 
 
@@ -465,23 +484,27 @@ namespace BacktestApp.Views
 
             if (WindowManager.TryActivate(this, nameof(JumpToDateWindow)))
                 return;
+            TimeZoneInfo zone = _chart.DisplayTimeZone;
+            string zoneName = ChartTimeZones.DisplayName(zone);
             var dialog = WindowManager.Open(this, new JumpToDateWindow(
                 firstDate,
                 lastDate,
                 suggestedDate,
-                suggestedTime), nameof(JumpToDateWindow));
-            DateTime? selectedUtc = await dialog.Result;
+                suggestedTime,
+                zoneName), nameof(JumpToDateWindow));
+            DateTime? selected = await dialog.Result;
             // The window is modeless: the chart may have been detached meanwhile.
-            if (!selectedUtc.HasValue || _chart is null)
+            if (!selected.HasValue || _chart is null)
                 return;
 
+            DateTime selectedUtc = ChartTimeZones.ToUtc(selected.Value, zone);
             long targetTimestampNs = checked(
-                new DateTimeOffset(selectedUtc.Value).ToUnixTimeSeconds() *
+                new DateTimeOffset(selectedUtc, TimeSpan.Zero).ToUnixTimeSeconds() *
                 MarketDataFormat.NanosecondsPerSecond);
             if (_chart.JumpToTimestamp(targetTimestampNs))
             {
                 DatasetStatusText.Text =
-                    $"Jumped to {selectedUtc.Value:dd/MM/yyyy HH:mm} UTC.";
+                    $"Jumped to {selected.Value:dd/MM/yyyy HH:mm} {zoneName}.";
                 DatasetStatusText.Foreground = FindBrush(
                     "Color.Positive",
                     Avalonia.Media.Brushes.LightGreen);
@@ -490,7 +513,7 @@ namespace BacktestApp.Views
             {
                 DatasetStatusText.Text =
                     $"No candle data is available at or after " +
-                    $"{selectedUtc.Value:dd/MM/yyyy HH:mm} UTC that day.";
+                    $"{selected.Value:dd/MM/yyyy HH:mm} {zoneName} that day.";
                 DatasetStatusText.Foreground = FindBrush(
                     "Color.Warning",
                     Avalonia.Media.Brushes.Orange);

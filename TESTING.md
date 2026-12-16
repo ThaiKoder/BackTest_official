@@ -85,6 +85,12 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   invalidation quand un magasin est remplacé. Lorsque
   `D:\main\Documents\Dev\Data\trade\Nouveau dossier` existe, 1 000 vraies
   lignes Databento sont analysées.
+- `ChartTimeZoneTests` : UTC par défaut sur le graphique et le viewport partagé,
+  libellés New York et Paris en heure d'hiver et d'été, graduations journalières
+  sur minuit local et graduations horaires toujours croissantes lors des
+  changements d'heure de mars et novembre, conversion d'une heure inexistante,
+  puis parcours réel : choix de New York dans les réglages, `Jump to date` à
+  12:00 New York qui lit la bougie de 16:00 UTC, et retour à UTC.
 - `TradesDatasetChartTests` : parcours complet d'un dataset trades dans le vrai
   `CandleChartControl` (Avalonia headless) : quatre jours au-delà de la fenêtre de
   7 168 bougies parcourus par Next puis Previous sans perte ni doublon, `Jump` sur

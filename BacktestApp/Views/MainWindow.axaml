@@ -523,6 +523,20 @@
               <views:TimeframeManagerControl x:Name="InlineTimeframeManager" />
             </StackPanel>
 
+            <StackPanel Spacing="8">
+              <TextBlock Text="TIME ZONE" Classes="section-title" />
+              <ComboBox x:Name="ChartTimeZoneSelector"
+                        Classes="terminal"
+                        HorizontalAlignment="Stretch"
+                        SelectionChanged="ChartTimeZoneSelector_SelectionChanged"
+                        ToolTip.Tip="Time zone of the chart's dates and hours. Market data is in UTC."
+                        AutomationProperties.Name="Chart time zone" />
+              <TextBlock Text="Data is stored in UTC; this only changes how dates and hours are shown."
+                         FontSize="10"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource Color.Text.Muted}" />
+            </StackPanel>
+
             <StackPanel Spacing="6">
               <TextBlock Text="CHART INTERACTIONS" Classes="section-title" />
               <TextBlock Text="Drag chart · Pan" FontSize="10"

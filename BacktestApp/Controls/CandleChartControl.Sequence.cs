@@ -408,6 +408,13 @@ public sealed partial class CandleChartControl
             return false;
         }
 
+        // Files are UTC days; the dialog shows them in the chart's display zone.
+        TimeZoneInfo zone = _timeViewport.TimeZone;
+        firstDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
+            firstDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), zone));
+        lastDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
+            lastDate.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc), zone));
+
         if (!_xInited && _ringCount == 0)
         {
             suggestedDate = firstDate;
@@ -420,10 +427,10 @@ public sealed partial class CandleChartControl
             : RingTsAtLogical(_ringCount / 2);
         try
         {
-            DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(
-                suggestedTimestampNs / MarketDataFormat.NanosecondsPerSecond);
-            suggestedDate = DateOnly.FromDateTime(timestamp.UtcDateTime);
-            suggestedTime = TimeOnly.FromDateTime(timestamp.UtcDateTime);
+            DateTime timestamp = ChartAxisValueFormatter.ToDisplayTime(
+                suggestedTimestampNs / MarketDataFormat.NanosecondsPerSecond, zone);
+            suggestedDate = DateOnly.FromDateTime(timestamp);
+            suggestedTime = TimeOnly.FromDateTime(timestamp);
         }
         catch (ArgumentOutOfRangeException)
         {
