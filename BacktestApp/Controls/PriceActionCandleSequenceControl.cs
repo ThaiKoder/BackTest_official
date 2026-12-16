@@ -18,7 +18,6 @@ internal sealed class PriceActionCandleSequenceControl : Control
     private const double PlotTop = 26;
     internal const double PlotHeight = 116;
     private const double AnnotationMargin = 6;
-    private const double MinimumBodyHeight = 2;
 
     private readonly List<CandleGeometry> _geometries = [];
     private readonly MenuItem _previousCandleCountMenuItem;
@@ -215,19 +214,10 @@ internal sealed class PriceActionCandleSequenceControl : Control
 
     private void DrawCandle(DrawingContext context, CandleGeometry geometry)
     {
-        // Same drawing as the main chart (CandleChartControl.Render): 1 px wick and a
-        // solid body of at least 2 px; the colour comes from the direction state.
+        // Same drawing as the main chart (CandleChartControl.Render), shared with the
+        // expression editor; the colour comes from the direction state.
         Color color = ColorFor(geometry.Candle.Direction);
-        var brush = new SolidColorBrush(color);
-        context.DrawLine(new Pen(brush, 1),
-            new Point(geometry.CenterX, geometry.HighY),
-            new Point(geometry.CenterX, geometry.LowY));
-        double bodyHeight = Math.Max(MinimumBodyHeight, geometry.Body.Height);
-        context.FillRectangle(brush, new Rect(
-            geometry.Body.X,
-            geometry.Body.Center.Y - bodyHeight / 2,
-            geometry.Body.Width,
-            bodyHeight));
+        PatternAnnotationRenderer.DrawCandle(context, color, geometry.CenterX, geometry.HighY, geometry.LowY, geometry.Body);
 
         if (_showAnchors)
         {
@@ -292,12 +282,8 @@ internal sealed class PriceActionCandleSequenceControl : Control
             : geometry.LowY + AnnotationMargin;
 
     // Both (default) keeps the accent blue; Bullish and Bearish use the chart's colours.
-    private static Color ColorFor(CandleDirectionConstraint direction) => direction switch
-    {
-        CandleDirectionConstraint.Bullish => ChartPalette.Positive,
-        CandleDirectionConstraint.Bearish => ChartPalette.Negative,
-        _ => ChartPalette.Accent
-    };
+    private static Color ColorFor(CandleDirectionConstraint direction) =>
+        PatternAnnotationRenderer.DirectionColor(direction);
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {

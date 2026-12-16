@@ -86,6 +86,21 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 - `PatternPresetLibraryTests` vérifie les 23 définitions du Pattern Builder,
   les dépendances, les périodes et le parcours Avalonia de création, copie,
   suppression et réouverture avec références temporelles mixtes.
+- `PatternExpressionSyntaxTests` vérifie l'aller-retour texte ↔ arbre des 23
+  presets (même arbre, même valeur avec `PatternPreviewEvaluator`), les
+  priorités et parenthèses, les groupes explicites, les littéraux signés, les
+  références `N-X`/`E-X` (jamais lues comme une soustraction), les diagnostics
+  localisés, les opérateurs Unicode, l'autocomplétion et la validation existante.
+- `PatternExpressionEditorTests` construit `(Avg * 2 + 5) * 6 + N-1.Low` au
+  clavier, à la souris sur la grille et sur le graphique, puis l'enregistre ;
+  vérifie l'insertion au curseur ou sur la sélection, l'annulation, la barre
+  d'outils, chaque caractéristique de N, N-1 et N-5 (haussière et baissière,
+  choix Open/Close ou BodyHigh/BodyLow), l'ancre E, l'extension de l'historique,
+  la génération des vignettes (une ou plusieurs bougies, moyennes, extrêmes,
+  écarts, expressions complexes, preset sans bougie, fenêtre condensée), la
+  recherche, les états, le rafraîchissement ciblé et l'enregistrement sans
+  modification des 23 presets existants. Le rendu visuel a été contrôlé par
+  captures Skia hors dépôt ; ces tests ne comparent pas de pixels.
 - `PriceActionRuleTests` couvre les dépendances des filtres, les pourcentages,
   la tolérance, le regroupement, OR, NOT, la réouverture, l'annulation et le
   refus de retirer une bougie référencée.
@@ -616,7 +631,7 @@ pas un profileur mémoire natif ni une recette visuelle complète.
 Le socle Price Action se valide de façon ciblée avec :
 
 ```powershell
-dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~CandleChartNavigationTests"
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj --filter "FullyQualifiedName~PriceAction|FullyQualifiedName~PatternPresetLibraryTests|FullyQualifiedName~PatternExpression|FullyQualifiedName~CandleChartNavigationTests"
 ```
 
 Les tests couvrent la surface et les interactions, le solveur, les calculs

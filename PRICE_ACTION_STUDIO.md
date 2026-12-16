@@ -395,19 +395,63 @@ les limites de l’intégration actuelle.
 ### Presets mathématiques du Pattern Builder
 
 Le bouton **Presets mathématiques** ouvre une bibliothèque propre à la surface.
-Elle contient 17 définitions OHLC et 6 historiques. Sélectionnez une formule
-pour la lire, puis **Modifier** pour changer son nom ou ses termes. Les
-opérandes sont indentés sous leur opérateur. **Entrée** désigne la bougie
-fournie au preset et **N** la bougie courante du pattern. Le décalage se
-compte en bougies vers le passé. Les moyennes utilisent par défaut un
-paramètre `period` de 14 bougies, modifiable dans la formule.
+Elle contient 17 définitions OHLC et 6 historiques. L'éditeur combine un nom,
+une expression écrite comme une formule de tableur, une barre d'opérateurs, un
+graphique de bougies illustratives et la grille des presets. Le premier preset
+est ouvert ; **clic droit › Modifier** sur une vignette en ouvre un autre.
 
-**Dupliquer** ouvre une copie indépendante conservant ses références.
-**Restaurer** rétablit la formule initiale et conserve le nom et l'identifiant.
-Une définition utilisée est protégée contre la suppression. Les modèles
-supprimés peuvent être rétablis depuis la barre supérieure. Si une dépendance
-manque, rétablissez-la en premier. Enregistrez le pattern pour conserver
-les changements. La fiche du preset affiche sa valeur sur N.
+Syntaxe de l'expression :
+
+| Écriture | Sens |
+|---|---|
+| `N.High`, `N-2.Body` | Caractéristique de N ou de N − 2 (bougie courante du pattern) |
+| `Low`, `E-1.Close` | Bougie **E** (entrée) fournie au preset, ou E − 1 |
+| `Body`, `[Mon preset]` | Preset de la bibliothèque, entre crochets si son nom n'est pas un identifiant simple |
+| `+ - * /`, `( )`, `-x` | Opérations et parenthèses, avec les priorités habituelles |
+| `30%` | Littéral pourcentage (vaut 0,30) |
+| `abs(x)`, `sign(x)`, `min(a, b)`, `max(a, b)` | Fonctions du moteur |
+| `avg(x, 14)`, `avg(x, param(period, 14))` | Moyenne sur une période fixe ou paramétrée |
+
+`N-1.Low` est toujours une référence, jamais une soustraction (`N - 1` sans
+point est refusé). Le décalage se compte en bougies vers le passé, sans limite.
+La saisie libre, le copier-coller et **Ctrl+Z / Ctrl+Y** restent disponibles.
+Les boutons, la grille et le graphique insèrent leur élément à la position du
+curseur ou à la place du texte sélectionné ; **×** insère `*` et **÷** `/`.
+Après `N-1.` ou un début de nom, des suggestions proposent les prix et les
+presets (**↑ ↓**, **Entrée** ou **Tab**, **Échap**, **Ctrl+Espace**). Une copie
+colorée signale nombres, références, presets, fonctions et erreurs. Une
+expression incomplète reste dans le champ avec un diagnostic, sans modifier le
+preset enregistré ; la valeur sur N s'affiche lorsqu'elle est valide.
+
+Le graphique affiche N et ses bougies précédentes (5 par défaut, réglables et
+étendues automatiquement aux bougies lues par l'expression). Cliquez une bougie
+pour la sélectionner, puis un point (High, Low, bords du corps, Midpoint,
+BodyMidpoint) ou une mesure à droite de la bougie (Body, UpperWick, LowerWick,
+Range) pour insérer sa référence, par exemple `N-1.Low`. Le survol affiche la
+référence sans modifier l'expression. Un bord du corps porte Close et BodyHigh
+(ou Open et BodyHigh pour une bougie baissière) : un menu demande lequel
+insérer. L'ancre **E** insère `E-1.Low` au lieu de `N-1.Low`. Ces bougies sont
+des illustrations déterministes, pas des données de marché.
+
+Chaque vignette de la grille est générée depuis la définition du preset :
+points bleus pour les niveaux, lignes bleues à tirets, mesures verticales pour
+les distances, toutes les bougies lues (« … 14 bougies » pour une fenêtre plus
+longue que le dessin), formule et badge `ƒ(x)` quand l'arithmétique ne se
+dessine pas. Le survol affiche formule, paramètres, bougies lues et un aperçu
+agrandi. Un clic insère le preset ; avec une bougie sélectionnée, un prix ou un
+preset relatif à son entrée est décalé (`N-2.Body`), un preset ancré sur N
+reste inséré tel quel. Le preset ouvert est encadré ; ceux qui créeraient une
+dépendance circulaire sont grisés avec leur diagnostic. La recherche filtre par
+nom. Les moyennes utilisent par défaut un paramètre `period` de 14 bougies.
+
+**Enregistrer** applique le nom et l'expression ; un texte inchangé conserve
+l'arbre enregistré. **Dupliquer** ouvre une copie indépendante conservant ses
+références. **Restaurer** rétablit la formule initiale et conserve le nom et
+l'identifiant. Une définition utilisée est protégée contre la suppression. Les
+modèles supprimés peuvent être rétablis depuis la barre supérieure. Si une
+dépendance manque, rétablissez-la en premier. Une saisie non enregistrée n'est
+jamais abandonnée sans confirmation. Enregistrez le pattern pour conserver
+les changements.
 
 ### Comparaisons et filtres du Pattern Builder
 

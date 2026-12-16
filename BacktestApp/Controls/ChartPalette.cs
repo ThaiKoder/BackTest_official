@@ -22,6 +22,20 @@ internal static class ChartPalette
     internal static Color Accent =>
         FindThemeColor("Palette.Accent", Color.FromRgb(0x13, 0x4E, 0xC3));
 
+    /// <summary>
+    /// Accent lightened for points, dashed levels and measures of mathematical annotations, so they
+    /// stay readable on the dark background while following the theme's accent.
+    /// </summary>
+    internal static Color AnnotationAccent
+    {
+        get
+        {
+            Color accent = Accent;
+            static byte Lighten(byte channel) => (byte)(channel + (255 - channel) * 0.4);
+            return Color.FromRgb(Lighten(accent.R), Lighten(accent.G), Lighten(accent.B));
+        }
+    }
+
     internal static Color OnAccent =>
         FindThemeColor("Palette.OnAccent", Colors.White);
 
