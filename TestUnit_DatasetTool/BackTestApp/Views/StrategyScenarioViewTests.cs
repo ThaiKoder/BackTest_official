@@ -254,6 +254,46 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void ThePriceAxisIsOnTheLeft_AndZoomsLikeTheMainChartWhenDragged()
+    {
+        var strategy = StrategyDocument.New("Axes") with { Steps = [When("A", CloseAbove(1)), When("B", CloseAbove(1))] };
+        var (window, view) = Open(strategy);
+        try
+        {
+            var chart = view.ScenarioChart;
+            var step = view.Scenario!.Steps[0];
+            // The plot starts after the axis, which has the main chart's width.
+            Assert.Equal(ChartPlotLayout.LeftAxisWidth, StrategyScenarioChart.PriceAxisWidth);
+            Assert.True(chart.X(step.StartNanoseconds) >= StrategyScenarioChart.PriceAxisWidth);
+            Assert.Equal(step.StartNanoseconds, chart.TimeAt(chart.X(step.StartNanoseconds)), 1_000_000_000L);
+
+            // Drag down on the price axis: vertical zoom out around the pressed price (the price under the pointer stays).
+            var press = new Point(StrategyScenarioChart.PriceAxisWidth / 2, StrategyScenarioChart.HeaderHeight + 150);
+            decimal anchor = chart.PriceAt(press.Y);
+            double spread = chart.Y(anchor - 5) - chart.Y(anchor + 5);
+            long xBefore = chart.TimeAt(300);
+            var at = OnWindow(view, window, press);
+            Drag(window, at, at + new Point(0, 60));
+            Assert.True(chart.Y(anchor - 5) - chart.Y(anchor + 5) < spread);            // Zoomed out.
+            Assert.True(Math.Abs(anchor - chart.PriceAt(press.Y)) < 0.01m);               // Anchor kept.
+            Assert.Equal(xBefore, chart.TimeAt(300));                                   // Time untouched.
+            Drag(window, at, at - new Point(0, 120));
+            Assert.True(chart.Y(anchor - 5) - chart.Y(anchor + 5) > spread * 0.9);      // Zoomed in again.
+
+            // Drag right on the time axis: horizontal zoom in around the pressed instant.
+            double width = chart.X(step.EndNanoseconds) - chart.X(step.StartNanoseconds);
+            var timeAxis = OnWindow(view, window, new Point(StrategyScenarioChart.PriceAxisWidth + 200, chart.Bounds.Height - 8));
+            long instant = chart.TimeAt(StrategyScenarioChart.PriceAxisWidth + 200);
+            Drag(window, timeAxis, timeAxis + new Point(50, 0));
+            Assert.True(chart.X(step.EndNanoseconds) - chart.X(step.StartNanoseconds) > width);
+            Assert.Equal(instant, chart.TimeAt(StrategyScenarioChart.PriceAxisWidth + 200), 1_000_000_000L);
+            Assert.Empty(view.Layout?.StepLayouts ?? []);                               // The camera never changes data.
+            Assert.False(view.IsDirty);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void ComparisonBadgesOnTheSameCandles_NeverOverlap()
     {
         // Five comparisons between the same levels: without placement their badges are drawn at the same place.

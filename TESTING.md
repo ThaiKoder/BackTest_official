@@ -666,7 +666,9 @@ sans trade, côté inconnu, passage de session Globex).
   graphique (cartes qui glissent pendant le geste, rien de modifié avant le
   relâchement), simple clic qui sélectionne sans déplacer, vrai clic sur un
   bouton icône Lucide qui exécute sa commande sans glisser ; badges de
-  comparaisons de mêmes niveaux jamais superposés.
+  comparaisons de mêmes niveaux jamais superposés ; axe des prix à gauche (largeur
+  du graphique principal) dont le glissement zoome en Y (et celui de l'axe du
+  temps en X) autour du point pressé sans toucher aux données.
   Filtre : `FullyQualifiedName~StrategyScenario`.
 - `TimeframeSeriesTests` (multi-timeframe, phase 2) : libellés et disponibilité
   (plus fin que la base, non multiple, W1/MN1, aucun dataset), règles OHLCV,

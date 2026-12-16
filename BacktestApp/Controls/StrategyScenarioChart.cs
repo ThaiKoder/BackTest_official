@@ -29,7 +29,8 @@ internal sealed class StrategyScenarioChart : Control
     private const double HeaderRowHeight = 20;
     private const int HeaderRows = 2;
     internal const double AxisHeight = 22;
-    internal const double PriceAxisWidth = 64;
+    /// <summary>Same width as the price axis of the main chart (<see cref="ChartPlotLayout.LeftAxisWidth"/>).</summary>
+    internal const double PriceAxisWidth = ChartPlotLayout.LeftAxisWidth;
     private const double HitRadius = 7;
     private const double DragThreshold = 4;
     private const double HandleSize = 7;
@@ -173,7 +174,7 @@ internal sealed class StrategyScenarioChart : Control
         InvalidateVisual();
     }
 
-    private Rect Plot => new(0, HeaderHeight, Math.Max(1, Bounds.Width - PriceAxisWidth),
+    private Rect Plot => new(PriceAxisWidth, HeaderHeight, Math.Max(1, Bounds.Width - PriceAxisWidth),
         Math.Max(1, Bounds.Height - HeaderHeight - AxisHeight));
 
     /// <summary>Shows the whole strategy, its candles, objects and trigger.</summary>
@@ -257,9 +258,9 @@ internal sealed class StrategyScenarioChart : Control
     internal void ZoomX(double factor, double? aroundX = null)
     {
         double x = aroundX ?? Plot.Center.X;
-        double unit = _viewUnit + x / _unitWidth;
+        double unit = _viewUnit + (x - Plot.Left) / _unitWidth;
         _unitWidth = Math.Clamp(_unitWidth * factor, 0.02, 4000);
-        _viewUnit = unit - x / _unitWidth;
+        _viewUnit = unit - (x - Plot.Left) / _unitWidth;
         InvalidateVisual();
     }
 
@@ -281,9 +282,9 @@ internal sealed class StrategyScenarioChart : Control
 
     // ───────────── coordinates ─────────────
 
-    internal double X(long nanoseconds) => (_axis.ToUnit(nanoseconds) - _viewUnit) * _unitWidth;
+    internal double X(long nanoseconds) => Plot.Left + (_axis.ToUnit(nanoseconds) - _viewUnit) * _unitWidth;
 
-    internal long TimeAt(double x) => _axis.ToTime(_viewUnit + x / _unitWidth);
+    internal long TimeAt(double x) => _axis.ToTime(_viewUnit + (x - Plot.Left) / _unitWidth);
 
     internal double Y(decimal price) => Plot.Top + (double)(_viewTop - price) * _priceHeight;
 
@@ -488,7 +489,7 @@ internal sealed class StrategyScenarioChart : Control
         _labels.Clear();
         var banner = PatternAnnotationRenderer.Text(ModeText + (View.TimeAxis == StrategyTimeAxisMode.Compressed ? " · temps compressé" : ""),
             10, ChartPalette.Text);
-        var bannerBox = new Rect(6, plot.Bottom - banner.Height - 3, banner.Width, banner.Height);
+        var bannerBox = new Rect(plot.Left + 6, plot.Bottom - banner.Height - 3, banner.Width, banner.Height);
         using (context.PushClip(plot))
         {
             if (View.Grid) Grid(context, plot);
@@ -503,7 +504,7 @@ internal sealed class StrategyScenarioChart : Control
             PlaceLabels(context, plot, [bannerBox]);
         }
         Axes(context, plot);
-        Headers(context);
+        using (context.PushClip(new Rect(plot.Left, 0, plot.Width, HeaderHeight))) Headers(context);
         context.DrawText(banner, bannerBox.TopLeft);
     }
 
@@ -613,12 +614,12 @@ internal sealed class StrategyScenarioChart : Control
     private void Axes(DrawingContext context, Rect plot)
     {
         var surface = new SolidColorBrush(ChartPalette.Surface);
-        context.FillRectangle(new SolidColorBrush(ChartPalette.Background), new Rect(plot.Right, 0, PriceAxisWidth, Bounds.Height));
-        context.DrawLine(new Pen(surface, 1), new Point(plot.Right, plot.Top), new Point(plot.Right, plot.Bottom));
+        context.FillRectangle(new SolidColorBrush(ChartPalette.Background), new Rect(0, 0, PriceAxisWidth, Bounds.Height));
+        context.DrawLine(new Pen(surface, 1), new Point(plot.Left, plot.Top), new Point(plot.Left, plot.Bottom));
         foreach (var price in PriceTicks(plot))
         {
             var label = PatternAnnotationRenderer.Text(price.ToString("0.##", CultureInfo.InvariantCulture), 10, ChartPalette.Text);
-            context.DrawText(label, new Point(plot.Right + 5, Y(price) - label.Height / 2));
+            context.DrawText(label, new Point(plot.Left - 6 - label.Width, Y(price) - label.Height / 2));
         }
         context.DrawLine(new Pen(surface, 1), new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
         double lastX = double.MinValue;
@@ -626,12 +627,12 @@ internal sealed class StrategyScenarioChart : Control
         {
             var (local, _) = StrategyTime.ToLocal(time, StrategyTime.NewYork);
             var label = PatternAnnotationRenderer.Text(local.ToString("HH:mm", CultureInfo.InvariantCulture), 10, ChartPalette.Text);
-            if (x - label.Width / 2 < lastX + 6) continue;
+            if (x - label.Width / 2 < Math.Max(lastX + 6, plot.Left + 2)) continue;
             context.DrawText(label, new Point(x - label.Width / 2, plot.Bottom + 4));
             lastX = x + label.Width / 2;
         }
         var zone = PatternAnnotationRenderer.Text("NY", 9, ChartPalette.Text);
-        context.DrawText(zone, new Point(plot.Right + 5, plot.Bottom + 5));
+        context.DrawText(zone, new Point(plot.Left - 6 - zone.Width, plot.Bottom + 5));
     }
 
     private IEnumerable<(long Time, double X)> TimeTicks(Rect plot)
@@ -1004,6 +1005,18 @@ internal sealed class StrategyScenarioChart : Control
             e.Handled = true;
             return;
         }
+        // Like the main chart: dragging the price axis zooms vertically around the pressed price, dragging the
+        // time axis zooms horizontally around the pressed instant; the plot itself pans.
+        var axis = AxisAt(p);
+        if (axis != AxisZoom.None && !point.Properties.IsMiddleButtonPressed)
+        {
+            _axisZoom = axis;
+            _axisAnchor = p;
+            _lastPoint = p;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
         if (e.ClickCount == 2 && hit.Kind is HitKind.Header && hit.StepId is Guid edit)
         {
             StepEditRequested?.Invoke(edit);
@@ -1024,24 +1037,54 @@ internal sealed class StrategyScenarioChart : Control
         e.Handled = true;
     }
 
+    private enum AxisZoom { None, Price, Time }
+
+    private StandardCursorType _cursorType = StandardCursorType.Arrow;
+    private AxisZoom _axisZoom;
+    private Point _axisAnchor;
+
+    private AxisZoom AxisAt(Point p)
+    {
+        var plot = Plot;
+        if (p.X < plot.Left && p.Y >= plot.Top && p.Y <= plot.Bottom) return AxisZoom.Price;
+        if (p.Y > plot.Bottom && p.X >= plot.Left && p.X <= plot.Right) return AxisZoom.Time;
+        return AxisZoom.None;
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
+        if (_axisZoom != AxisZoom.None)
+        {
+            // Same law as the main chart: exp(0.01 per pixel), right/down zoom in/out as there.
+            if (_axisZoom == AxisZoom.Price) ZoomY(1 / Math.Exp((p.Y - _lastPoint.Y) * 0.01), _axisAnchor.Y);
+            else ZoomX(Math.Exp((p.X - _lastPoint.X) * 0.01), _axisAnchor.X);
+            _lastPoint = p;
+            e.Handled = true;
+            return;
+        }
         if (_pressPoint is not { } start || _pressHit is not { } hit)
         {
-            var next = Find(p);
-            if (next != _hover)
+            var axis = AxisAt(p);
+            var next = axis == AxisZoom.None ? Find(p) : new Hit(HitKind.Empty);
+            var cursor = axis switch
             {
-                _hover = next;
-                Cursor = new Cursor(next.Kind switch
+                AxisZoom.Price => StandardCursorType.SizeNorthSouth,
+                AxisZoom.Time => StandardCursorType.SizeWestEast,
+                _ => next.Kind switch
                 {
                     HitKind.Handle => StandardCursorType.SizeNorthSouth,
                     HitKind.Header => StandardCursorType.SizeAll,
                     HitKind.Level => StandardCursorType.SizeNorthSouth,
                     HitKind.Characteristic or HitKind.Candle or HitKind.Link => StandardCursorType.Hand,
                     _ => StandardCursorType.Arrow
-                });
+                }
+            };
+            if (cursor != _cursorType) Cursor = new Cursor(_cursorType = cursor);
+            if (next != _hover)
+            {
+                _hover = next;
                 InvalidateVisual();
             }
             return;
@@ -1068,6 +1111,12 @@ internal sealed class StrategyScenarioChart : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_axisZoom != AxisZoom.None)
+        {
+            _axisZoom = AxisZoom.None;
+            e.Pointer.Capture(null);
+            return;
+        }
         var hit = _pressHit;
         bool dragged = _dragging;
         var offset = _dragOffset;

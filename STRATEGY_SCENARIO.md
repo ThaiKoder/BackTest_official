@@ -147,6 +147,11 @@ réécrit jamais une condition sans action explicite.
 - **Temps proportionnel** : une bougie M15 est quinze fois plus large qu'une M1.
   **Temps compressé** : chaque bougie occupe une case et une attente se réduit à
   une case. Les horodatages métier ne changent pas.
+- Comme le graphique principal, l'axe des prix est **à gauche** (même largeur) :
+  glisser dessus zoome verticalement autour du prix pressé, glisser l'axe du temps
+  (en bas) zoome horizontalement autour de l'instant pressé (même loi
+  exponentielle, curseurs de redimensionnement) ; glisser le fond déplace la vue.
+  Ces gestes ne modifient jamais les données ni la disposition.
 - Molette : zoom horizontal ; Ctrl + molette : zoom vertical ; Maj + molette ou
   glisser le fond : déplacement. Boutons « Tout afficher » (touche F), « Centrer
   l'étape », « Centrer la sélection » (bougie, caractéristique ou comparaison
