@@ -9,7 +9,8 @@ public enum MarketDataSourceKind
 {
     OhlcvJson,
     MboJson,
-    Mbp10Json
+    Mbp10Json,
+    TradesJson
 }
 
 public sealed record MarketDataImportProgress(
@@ -33,10 +34,11 @@ public static class LocalMarketDataImporter
 
         bool hasMbo = MboDatasetImporter.EnumerateSourceFiles(sourceDirectory).Any();
         bool hasMbp10 = Mbp10DatasetImporter.EnumerateSourceFiles(sourceDirectory).Any();
+        bool hasTrades = TradesDatasetImporter.EnumerateSourceFiles(sourceDirectory).Any();
         bool hasOhlcv = JsonDatasetImporter.TryDetectDirectoryInterval(
             sourceDirectory,
             out CandleIntervalSpec ohlcvInterval);
-        if ((hasMbo ? 1 : 0) + (hasMbp10 ? 1 : 0) + (hasOhlcv ? 1 : 0) != 1)
+        if ((hasMbo ? 1 : 0) + (hasMbp10 ? 1 : 0) + (hasTrades ? 1 : 0) + (hasOhlcv ? 1 : 0) != 1)
             return false;
 
         if (hasMbo)
@@ -47,6 +49,11 @@ public static class LocalMarketDataImporter
         else if (hasMbp10)
         {
             kind = MarketDataSourceKind.Mbp10Json;
+            interval = CandleIntervalSpec.Create(1);
+        }
+        else if (hasTrades)
+        {
+            kind = MarketDataSourceKind.TradesJson;
             interval = CandleIntervalSpec.Create(1);
         }
         else
@@ -86,7 +93,7 @@ public static class LocalMarketDataImporter
         {
             throw new InvalidDataException(
                 "The folder must contain exactly one supported source type: " +
-                "OHLCV JSON, MBO JSON, or MBP-10 JSON.");
+                "OHLCV JSON, MBO JSON, MBP-10 JSON, or trades JSON.");
         }
 
         return kind switch
@@ -97,6 +104,12 @@ public static class LocalMarketDataImporter
                 datasetName,
                 cancellationToken),
             MarketDataSourceKind.Mbp10Json => Mbp10DatasetImporter.ImportDirectory(
+                sourceDirectory,
+                datasetsRootDirectory,
+                datasetName,
+                cancellationToken,
+                progress),
+            MarketDataSourceKind.TradesJson => TradesDatasetImporter.ImportDirectory(
                 sourceDirectory,
                 datasetsRootDirectory,
                 datasetName,

@@ -175,10 +175,12 @@ public sealed class TradeTape
 }
 
 /// <summary>
-/// Extracts the executed trades (action <c>T</c>) of MBO or MBP-10 binary stores into a compact cache
-/// (<c>trades/&lt;source&gt;.trades.bin</c> in the dataset directory). The cache is rebuilt when its source
-/// changes. This is the TRADE source of the application until a native TRADE schema is imported;
-/// duplicates are removed with the rule of the CVD processor (same event fingerprint within a window).
+/// Extracts the executed trades (action <c>T</c>) of native trades, MBO or MBP-10 binary stores into a
+/// compact cache (<c>trades/&lt;source&gt;.trades.bin</c> in the dataset directory). The cache is rebuilt
+/// when its source changes. A dataset imported from the Databento <c>trades</c> schema is the direct
+/// TRADE source; MBO and MBP-10 stores remain supported. For MBO and MBP-10, duplicates are removed with
+/// the rule of the CVD processor (same event fingerprint within a window); native trades records are all
+/// kept, since identical records in one packet are distinct fills of several resting orders.
 /// </summary>
 public static class TradeTapeCache
 {
@@ -190,14 +192,21 @@ public static class TradeTapeCache
 
     public static bool IsSupported(string? sourceSchema) =>
         string.Equals(sourceSchema, "mbo", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(sourceSchema, "mbp-10", StringComparison.OrdinalIgnoreCase);
+        string.Equals(sourceSchema, "mbp-10", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(sourceSchema, TradesDatasetImporter.SourceSchema, StringComparison.OrdinalIgnoreCase);
+
+    private static string SourcePattern(string sourceSchema) => sourceSchema.ToLowerInvariant() switch
+    {
+        "mbo" => "*.mbo.bin",
+        "mbp-10" => "*.mbp-10.bin",
+        _ => "*.trades.bin"
+    };
 
     /// <summary>Source stores of a dataset, sorted by name (one file per UTC day for Databento downloads).</summary>
     public static IReadOnlyList<string> SourceFiles(string datasetDirectory, string sourceSchema)
     {
         if (!IsSupported(sourceSchema) || !Directory.Exists(datasetDirectory)) return [];
-        string pattern = sourceSchema.Equals("mbo", StringComparison.OrdinalIgnoreCase) ? "*.mbo.bin" : "*.mbp-10.bin";
-        return Directory.EnumerateFiles(datasetDirectory, pattern, SearchOption.TopDirectoryOnly)
+        return Directory.EnumerateFiles(datasetDirectory, SourcePattern(sourceSchema), SearchOption.TopDirectoryOnly)
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -245,28 +254,45 @@ public static class TradeTapeCache
                reader.ReadInt64() == source.LastWriteTimeUtc.Ticks;
     }
 
-    /// <summary>Reads the trades of an MBO or MBP-10 binary store without writing a cache.</summary>
+    /// <summary>Reads the trades of a trades, MBO or MBP-10 binary store without writing a cache.</summary>
     public static TradeTape Extract(string sourcePath, string sourceSchema, CancellationToken cancellationToken = default,
         Action<int>? progress = null)
     {
+        if (!IsSupported(sourceSchema))
+            throw new ArgumentException("Trades are available from trades, MBO or MBP-10 stores only.", nameof(sourceSchema));
         bool mbo = sourceSchema.Equals("mbo", StringComparison.OrdinalIgnoreCase);
-        if (!mbo && !sourceSchema.Equals("mbp-10", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Trades are available from MBO or MBP-10 stores only.", nameof(sourceSchema));
-        int recordSize = mbo ? MboBinaryFormat.RecordSize : Mbp10BinaryFormat.RecordSize;
-        int headerSize = mbo ? MboBinaryFormat.HeaderSize : Mbp10BinaryFormat.HeaderSize;
-        // Field offsets of the packed records written by MboBinaryWriter and Mbp10BinaryWriter.
+        bool mbp10 = sourceSchema.Equals("mbp-10", StringComparison.OrdinalIgnoreCase);
+        int recordSize = mbo ? MboBinaryFormat.RecordSize
+            : mbp10 ? Mbp10BinaryFormat.RecordSize : TradesBinaryFormat.RecordSize;
+        int headerSize = mbo ? MboBinaryFormat.HeaderSize
+            : mbp10 ? Mbp10BinaryFormat.HeaderSize : TradesBinaryFormat.HeaderSize;
+        // Field offsets of the packed records written by MboBinaryWriter, Mbp10BinaryWriter and
+        // TradesBinaryWriter (a trades record is the first 49 bytes of an MBP-10 record).
         int priceOffset = mbo ? 25 : 26;
         int sizeOffset = mbo ? 33 : 34;
         int sequenceOffset = mbo ? 51 : 43;
         int symbolOffset = mbo ? 55 : 47;
         string[] symbols;
         long count;
-        using (var header = mbo ? (IDisposable)new MboBinaryReader(sourcePath) : new Mbp10BinaryReader(sourcePath))
+        // The readers validate the header, the record count against the file length and the symbol table.
+        if (mbo)
         {
-            count = header is MboBinaryReader m ? m.Count : ((Mbp10BinaryReader)header).Count;
+            using var reader = new MboBinaryReader(sourcePath);
+            count = reader.Count;
         }
-        string symbolsPath = mbo ? MboBinaryFormat.GetSymbolsPath(Path.GetFullPath(sourcePath))
-            : Mbp10BinaryFormat.GetSymbolsPath(Path.GetFullPath(sourcePath));
+        else if (mbp10)
+        {
+            using var reader = new Mbp10BinaryReader(sourcePath);
+            count = reader.Count;
+        }
+        else
+        {
+            using var reader = new TradesBinaryReader(sourcePath);
+            count = reader.Count;
+        }
+        string fullPath = Path.GetFullPath(sourcePath);
+        string symbolsPath = mbo ? MboBinaryFormat.GetSymbolsPath(fullPath)
+            : mbp10 ? Mbp10BinaryFormat.GetSymbolsPath(fullPath) : TradesBinaryFormat.GetSymbolsPath(fullPath);
         symbols = JsonSerializer.Deserialize<string[]>(File.ReadAllText(symbolsPath)) ?? [];
 
         var builder = new TradeTape.Builder();
@@ -299,12 +325,15 @@ public static class TradeTapeCache
                 if (symbol >= symbols.Length)
                     throw new InvalidDataException("A trade references an unknown symbol.");
 
-                long cutoff = timestamp - DeduplicationWindowNs;
-                while (window.TryPeek(out var oldest) && oldest.Timestamp < cutoff)
-                    recent.Remove(window.Dequeue().Key);
-                var key = (timestamp, publisher, instrument, side, size, sequence, price);
-                if (!recent.Add(key)) continue;
-                window.Enqueue((timestamp, key));
+                if (mbo || mbp10)
+                {
+                    long cutoff = timestamp - DeduplicationWindowNs;
+                    while (window.TryPeek(out var oldest) && oldest.Timestamp < cutoff)
+                        recent.Remove(window.Dequeue().Key);
+                    var key = (timestamp, publisher, instrument, side, size, sequence, price);
+                    if (!recent.Add(key)) continue;
+                    window.Enqueue((timestamp, key));
+                }
 
                 builder.Add(timestamp, price, size, TradePrint.SideFromDatabento((char)side), symbol);
             }

@@ -124,10 +124,11 @@ public sealed class CvdChartControl : Control, IDisposable
         _displayTimeframeSeconds = timeframeSeconds;
         bool isSupportedSchema =
             sourceSchema.Equals("mbo", StringComparison.OrdinalIgnoreCase) ||
-            sourceSchema.Equals("mbp-10", StringComparison.OrdinalIgnoreCase);
+            sourceSchema.Equals("mbp-10", StringComparison.OrdinalIgnoreCase) ||
+            sourceSchema.Equals(TradesDatasetImporter.SourceSchema, StringComparison.OrdinalIgnoreCase);
         _statusText = isSupportedSchema
             ? "Loading CVD…"
-            : "CVD requires an MBO or MBP-10 dataset";
+            : "CVD requires a trades, MBO or MBP-10 dataset";
         InvalidateVisual();
 
         if (!isSupportedSchema)

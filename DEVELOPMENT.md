@@ -237,7 +237,7 @@ de conserver des différences révisables.
 - Le bouton Lucide `SquareFunction`, placé après `Open Price Action Studio`, ouvre
   l'unique fenêtre Indicator Preset ([INDICATOR_PRESET.md](INDICATOR_PRESET.md)).
   Son aperçu reçoit les bougies clôturées du fichier chargé et le dataset
-  sélectionné, dont les magasins MBO/MBP-10 fournissent les trades à la demande.
+  sélectionné, dont les magasins trades/MBO/MBP-10 fournissent les trades à la demande.
   Le champ de formule `ExpressionTextEditor` y est le même que celui du Math
   Preset ; toute évolution du champ s'y fait une fois pour les deux éditeurs.
   Les presets ajoutés au graphique principal (menu des indicateurs, section
@@ -599,10 +599,46 @@ de conserver des différences révisables.
   cours. L'annulation est contrôlée entre les lots et conserve la publication
   atomique.
 
+## Jeux de données trades locaux
+
+- Un dossier `*.trades.json` (schéma Databento `trades`, un fichier par jour UTC)
+  est détecté comme une source distincte de OHLCV, MBO et MBP-10 ; un dossier qui
+  mélange plusieurs schémas est refusé. Il suit le même parcours que les autres
+  sources : catalogue des datasets, graphique, conversion de timeframe,
+  Indicator Presets (source TRADE native) et CVD.
+- `DatabentoJsonSource` est commun aux importeurs MBP-10 et trades : sélection des
+  fichiers complets selon `manifest.json`, contrôle du schéma et de `NQ.FUT` dans
+  `metadata.json`, vérification de la taille et du SHA-256 calculé pendant la
+  lecture, lecture par lots analysés en parallèle. Les jours que `condition.json`
+  ne marque pas `available` (par exemple `degraded`) sont signalés en
+  avertissement sans bloquer l'import. Sans `manifest.json`, tous les fichiers
+  présents sont importés avec un avertissement.
+- Les prix sont acceptés en décimal (`pretty_px: true`, toujours avec un point
+  décimal) ou en nanounités brutes (`pretty_px: false`, par exemple
+  `"28587750000000"`) ; les deux donnent la même valeur fixed-point `10^9`.
+  Les timestamps sont des nanosecondes Unix ou de l'ISO 8601.
+- Chaque ligne est conservée telle quelle dans `*.trades.bin` : en-tête versionné
+  `TRS1`, table de symboles `*.symbols.json` et enregistrements fixes de 49 octets
+  (mêmes champs et décalages que les 49 premiers octets d'un enregistrement
+  MBP-10). `TradesBinaryReader` valide l'en-tête, la cohérence nombre
+  d'enregistrements/longueur et la table de symboles, puis lit par index.
+- Les trades du contrat retenu (front trimestriel NQ si `metadata.json` demande
+  `NQ.FUT`, sinon le premier symbole échangé) produisent les bougies OHLCV
+  1 seconde, une par jour (`glbx-mdp3-<jour>-<jour>.ohlcv-1s.bin`) et indexées dans
+  `_index.bin`. Les autres contrats et les spreads restent dans le magasin.
+- Des enregistrements strictement identiques dans un même paquet (même
+  `ts_recv`, séquence, prix et taille) sont des fills distincts de plusieurs
+  ordres au repos : bougies, `TradeTapeCache` et CVD les comptent tous, sans
+  appliquer la déduplication réservée aux sources MBO et MBP-10.
+- Une empreinte différente, un fichier qui change de taille, une ligne invalide
+  (fichier et numéro de ligne cités) ou des journées qui se chevauchent annulent
+  toute la publication ; l'annulation supprime le répertoire temporaire. La fenêtre
+  d'import affiche la progression en octets et la journée en cours.
+
 ## Cumulative Volume Delta Databento
 
 - L'onglet CVD contient un vrai `CvdChartControl` et non un placeholder. Il lit
-  en arrière-plan les `.mbo.bin` ou `.mbp-10.bin` du dataset actif via
+  en arrière-plan les `.trades.bin`, `.mbo.bin` ou `.mbp-10.bin` du dataset actif via
   `CvdDatasetLoader`, sans revenir au JSON. La série reste limitée à un instrument
   physique; le libellé logique `NQ front contract` sélectionne le premier contrat
   physique disponible sans mélanger automatiquement les échéances.
@@ -643,12 +679,13 @@ de conserver des différences révisables.
   timeframe et du mode courbe/bougies.
 - L'état est séparé par `(publisher_id, instrument_id, symbol)`. Une série
   continue exige une politique explicite : échéances séparées, reset au rollover
-  ou conservation du cumul. Une instance refuse de mélanger MBO et MBP-10.
+  ou conservation du cumul. Une instance refuse de mélanger MBO, MBP-10 et trades.
 - Les resets `None`, journalier, hebdomadaire, RTH 08:30, ETH 17:00 et heure
   personnalisée s'ancrent dans le fuseau configuré. Les identifiants supportés
   sont `America/Chicago`, `America/New_York`, `Europe/Paris` et `UTC`.
-- La déduplication utilise une empreinte composite (timestamp, instrument, côté,
-  taille et séquence) : ni `sequence` ni `order_id` n'est unique seul. La fenêtre
+- La déduplication (sources MBO et MBP-10) utilise une empreinte composite
+  (timestamp, instrument, côté, taille et séquence) : ni `sequence` ni
+  `order_id` n'est unique seul. Elle ne s'applique pas à la source trades. La fenêtre
   possède une capacité FIFO stricte. Les gaps de séquence, `F_MAYBE_BAD_BOOK`,
   `F_BAD_TS_RECV`, flags publisher et événements tardifs sont signalés; les
   bougies concernées par un gap irrécupérable sont marquées incomplètes.

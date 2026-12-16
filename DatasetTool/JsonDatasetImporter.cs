@@ -28,7 +28,9 @@ public sealed record LocalDatasetManifest(
     bool IsPartial = false,
     string[]? IncompleteSourceFiles = null,
     long? SourceRecordLimit = null,
-    string[]? ImportWarnings = null);
+    string[]? ImportWarnings = null,
+    long? TradesEventCount = null,
+    int? TradesRecordSize = null);
 
 public sealed record JsonDatasetImportResult(
     LocalDatasetManifest Manifest,
@@ -38,6 +40,7 @@ public sealed record JsonDatasetImportResult(
     public IReadOnlyList<string> BinaryFilePaths { get; init; } = [BinaryFilePath];
     public IReadOnlyList<string> MboBinaryFilePaths { get; init; } = [];
     public IReadOnlyList<string> Mbp10BinaryFilePaths { get; init; } = [];
+    public IReadOnlyList<string> TradesBinaryFilePaths { get; init; } = [];
 }
 
 public static class JsonDatasetImporter
@@ -352,6 +355,15 @@ public sealed record LocalDatasetInfo(LocalDatasetManifest Manifest, string Dire
         ? Directory.EnumerateFiles(
                 DirectoryPath,
                 "*.mbp-10.bin",
+                SearchOption.TopDirectoryOnly)
+            .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToArray()
+        : [];
+
+    public IReadOnlyList<string> TradesBinaryFilePaths => Directory.Exists(DirectoryPath)
+        ? Directory.EnumerateFiles(
+                DirectoryPath,
+                "*.trades.bin",
                 SearchOption.TopDirectoryOnly)
             .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
             .ToArray()

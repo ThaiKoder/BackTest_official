@@ -20,7 +20,7 @@ namespace BacktestApp.Views;
 
 /// <summary>
 /// Candles shown by the Indicator Preset preview, taken from the main chart (loaded contract file and
-/// timeframe), with the dataset they come from so the trades can be read from its MBO or MBP-10 stores.
+/// timeframe), with the dataset they come from so the trades can be read from its trades, MBO or MBP-10 stores.
 /// </summary>
 internal sealed record IndicatorPreviewSource(
     string Label,
@@ -875,7 +875,7 @@ internal sealed class IndicatorPresetWindow : PopupWindow
         _loadTrades.IsEnabled = tradesSupported;
         _tradeStatus.Text = tradesSupported
             ? _tradeFiles.Count > 0 ? $"{_tradeFiles.Count} jour(s) de trades chargés." : "Trades extraits des fichiers " + source!.SourceSchema!.ToUpperInvariant() + " du dataset (mis en cache)."
-            : "Pas de source de trades (MBO ou MBP-10) pour ce dataset : les données transactionnelles seront invalides.";
+            : "Pas de source de trades (trades, MBO ou MBP-10) pour ce dataset : les données transactionnelles seront invalides.";
     }
 
     /// <summary>Source files of the trades for the shown candles: the last <c>days</c> UTC days that have candles.</summary>

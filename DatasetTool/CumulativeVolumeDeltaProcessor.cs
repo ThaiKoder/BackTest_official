@@ -67,7 +67,10 @@ public sealed class CumulativeVolumeDeltaProcessor
         InspectQuality(value, state);
         if (!CvdTradeFilter.IsTrade(value))
             return;
-        if (IsDuplicate(value with { Instrument = physicalInstrument }))
+        // A native trades record is one fill: identical records in one packet are distinct fills
+        // of several resting orders, not replays, so only order-book sources are deduplicated.
+        if (value.SourceSchema != CvdSourceSchema.Trades &&
+            IsDuplicate(value with { Instrument = physicalInstrument }))
             return;
 
         long periodStart = GetPeriodStartNs(value.TsEventNs);

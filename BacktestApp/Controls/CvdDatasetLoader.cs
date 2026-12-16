@@ -50,6 +50,17 @@ internal static class CvdDatasetLoader
                 return reader.Count;
             };
         }
+        else if (sourceSchema.Equals(TradesDatasetImporter.SourceSchema, StringComparison.OrdinalIgnoreCase))
+        {
+            schema = CvdSourceSchema.Trades;
+            pattern = "*.trades.bin";
+            read = CvdSourceReader.ProcessTradesBinary;
+            getCount = path =>
+            {
+                using var reader = new TradesBinaryReader(path);
+                return reader.Count;
+            };
+        }
         else
         {
             return Array.Empty<CvdCandle>();

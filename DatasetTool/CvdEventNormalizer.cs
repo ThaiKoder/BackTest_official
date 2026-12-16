@@ -25,6 +25,16 @@ public static class CvdEventNormalizer
         (DatabentoFlags)value.Flags,
         CvdSourceSchema.Mbp10);
 
+    public static CvdMarketEvent From(TradesEvent value) => new(
+        value.TsEventNs,
+        new CvdInstrumentKey(value.PublisherId, value.InstrumentId, value.Symbol),
+        value.Action,
+        value.Side,
+        value.Size,
+        value.Sequence,
+        (DatabentoFlags)value.Flags,
+        CvdSourceSchema.Trades);
+
     public static CvdMarketEvent ParseJson(
         string json,
         CvdSourceSchema sourceSchema)

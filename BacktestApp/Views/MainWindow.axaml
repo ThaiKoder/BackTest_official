@@ -489,7 +489,7 @@
                         Classes="terminal-action"
                         HorizontalContentAlignment="Left"
                         Click="ImportDataset_Click"
-                        ToolTip.Tip="Import an OHLCV, MBO, or MBP-10 JSON folder"
+                        ToolTip.Tip="Import an OHLCV, MBO, MBP-10, or trades JSON folder"
                         AutomationProperties.Name="Import market data dataset">
                   <StackPanel Orientation="Horizontal" Spacing="7">
                     <lucide:Lucide Icon="Download" Width="14" Height="14"

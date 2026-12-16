@@ -3,7 +3,8 @@ namespace DatasetTool;
 public enum CvdSourceSchema : byte
 {
     Mbo,
-    Mbp10
+    Mbp10,
+    Trades
 }
 
 public enum CvdResetMode : byte

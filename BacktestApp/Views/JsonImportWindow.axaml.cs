@@ -22,6 +22,7 @@ public partial class JsonImportWindow : PopupWindow
     private bool _closeAfterImport;
     private MarketDataSourceKind? _sourceKind;
     private Mbp10SourceAnalysis? _mbp10Analysis;
+    private TradesSourceAnalysis? _tradesAnalysis;
 
     public JsonImportWindow() : this(
         Path.Combine("data", "datasets"),
@@ -42,7 +43,7 @@ public partial class JsonImportWindow : PopupWindow
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select an OHLCV, MBO, or MBP-10 JSON folder",
+            Title = "Select an OHLCV, MBO, MBP-10, or trades JSON folder",
             AllowMultiple = false
         });
         string? path = folders.SingleOrDefault()?.TryGetLocalPath();
@@ -57,6 +58,7 @@ public partial class JsonImportWindow : PopupWindow
             DatasetNameTextBox.Text = new DirectoryInfo(path).Name;
         _sourceKind = null;
         _mbp10Analysis = null;
+        _tradesAnalysis = null;
         if (LocalMarketDataImporter.TryDetectSource(
                 path,
                 out MarketDataSourceKind kind,
@@ -83,6 +85,18 @@ public partial class JsonImportWindow : PopupWindow
                     StatusText.Text = $"MBP-10 source analysis failed: {exception.Message}";
                 }
             }
+            else if (kind == MarketDataSourceKind.TradesJson)
+            {
+                try
+                {
+                    _tradesAnalysis = TradesDatasetImporter.AnalyzeSource(path);
+                }
+                catch (Exception exception) when (
+                    exception is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    StatusText.Text = $"Trades source analysis failed: {exception.Message}";
+                }
+            }
         }
 
         bool detected = _sourceKind.HasValue;
@@ -101,10 +115,21 @@ public partial class JsonImportWindow : PopupWindow
                       $"{_mbp10Analysis.IncompleteFileNames.Count} incomplete and " +
                       $"{_mbp10Analysis.MissingFileNames.Count} missing file(s) will be ignored. " +
                       "All ten levels will be preserved and trades will create 1-second candles.",
+            MarketDataSourceKind.TradesJson =>
+                _tradesAnalysis is null
+                    ? StatusText.Text
+                    : $"Trades detected: {_tradesAnalysis.ImportableFilePaths.Count} complete file(s) " +
+                      $"of {_tradesAnalysis.ExpectedFileCount} ready. " +
+                      $"{_tradesAnalysis.IncompleteFileNames.Count} incomplete and " +
+                      $"{_tradesAnalysis.MissingFileNames.Count} missing file(s) will be ignored. " +
+                      "Every trade will be preserved and will create 1-second candles." +
+                      (_tradesAnalysis.Warnings.Count > 0
+                          ? " " + string.Join(" ", _tradesAnalysis.Warnings)
+                          : string.Empty),
             MarketDataSourceKind.OhlcvJson =>
                 "OHLCV JSON detected. Verify the interval, then import.",
             _ when Directory.Exists(path) =>
-                "No supported OHLCV, MBO, or MBP-10 JSON source was detected, or formats are mixed.",
+                "No supported OHLCV, MBO, MBP-10, or trades JSON source was detected, or formats are mixed.",
             _ => "The selected folder does not exist."
         };
     }
@@ -140,7 +165,7 @@ public partial class JsonImportWindow : PopupWindow
                 throw new InvalidDataException("Enter a dataset name.");
             if (!_sourceKind.HasValue)
                 throw new InvalidDataException(
-                    "Select a supported OHLCV, MBO, or MBP-10 JSON folder.");
+                    "Select a supported OHLCV, MBO, MBP-10, or trades JSON folder.");
 
             int value = decimal.ToInt32(IntervalValueInput.Value ?? 1);
             int multiplier = int.Parse(((ComboBoxItem)IntervalUnitSelector.SelectedItem!).Tag!.ToString()!);
@@ -155,16 +180,19 @@ public partial class JsonImportWindow : PopupWindow
                     $"Preserving MBO events and creating 1-second candles from {Path.GetFileName(path)}...",
                 MarketDataSourceKind.Mbp10Json =>
                     $"Preserving MBP-10 depth and creating 1-second candles from {Path.GetFileName(path)}...",
+                MarketDataSourceKind.TradesJson =>
+                    $"Preserving trades and creating 1-second candles from {Path.GetFileName(path)}...",
                 _ => $"Converting the {Path.GetFileName(path)} folder to {interval.Slug} binary data..."
             };
+            string progressLabel = _sourceKind == MarketDataSourceKind.TradesJson ? "Trades" : "MBP-10";
             IProgress<MarketDataImportProgress>? progress =
-                _sourceKind == MarketDataSourceKind.Mbp10Json
+                _sourceKind is MarketDataSourceKind.Mbp10Json or MarketDataSourceKind.TradesJson
                     ? new Progress<MarketDataImportProgress>(value =>
                     {
                         ImportProgressBar.IsIndeterminate = false;
                         ImportProgressBar.Value = value.Percent;
                         StatusText.Text =
-                            $"MBP-10 {value.Percent}% · file {value.FileNumber}/{value.FileCount} · " +
+                            $"{progressLabel} {value.Percent}% · file {value.FileNumber}/{value.FileCount} · " +
                             $"{Path.GetFileName(value.FileName)}";
                     })
                     : null;
@@ -184,6 +212,10 @@ public partial class JsonImportWindow : PopupWindow
                              ? $"Source partial: {result.Manifest.ImportWarnings?.FirstOrDefault() ?? "completeness could not be verified"}"
                              : "The dataset is ready to select."),
                 "mbp-10" => $"Imported {result.Manifest.Mbp10EventCount:N0} MBP-10 events and " +
+                            $"{result.Manifest.CandleCount:N0} one-second candles" +
+                            (result.Manifest.IsPartial ? " from the complete source records (partial source)." : ".") +
+                            " The dataset is ready to select.",
+                "trades" => $"Imported {result.Manifest.TradesEventCount:N0} trades and " +
                             $"{result.Manifest.CandleCount:N0} one-second candles" +
                             (result.Manifest.IsPartial ? " from the complete source records (partial source)." : ".") +
                             " The dataset is ready to select.",
@@ -232,8 +264,12 @@ public partial class JsonImportWindow : PopupWindow
 
     private bool CanImportSelectedSource()
         => _sourceKind.HasValue &&
-           (_sourceKind != MarketDataSourceKind.Mbp10Json ||
-            _mbp10Analysis?.ImportableFilePaths.Count > 0);
+           _sourceKind switch
+           {
+               MarketDataSourceKind.Mbp10Json => _mbp10Analysis?.ImportableFilePaths.Count > 0,
+               MarketDataSourceKind.TradesJson => _tradesAnalysis?.ImportableFilePaths.Count > 0,
+               _ => true
+           };
 
     private void Cancel_Click(object? sender, RoutedEventArgs e)
     {

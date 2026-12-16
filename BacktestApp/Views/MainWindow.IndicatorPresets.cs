@@ -18,8 +18,8 @@ namespace BacktestApp.Views
     /// <summary>
     /// Indicator Presets on the main chart: instances (<see cref="IndicatorPresetChartIndicator"/>) added from the
     /// indicator menu or from the Indicator Preset window, drawn on the candles (overlay outputs) and in the
-    /// « Indicator Presets » tab of the INDICATORS panel (panel outputs). Trades are read on demand from the MBO or
-    /// MBP-10 stores of the selected dataset, for the last days shown, and shared by every instance.
+    /// « Indicator Presets » tab of the INDICATORS panel (panel outputs). Trades are read on demand from the trades,
+    /// MBO or MBP-10 stores of the selected dataset, for the last days shown, and shared by every instance.
     /// </summary>
     public partial class MainWindow
     {
@@ -150,7 +150,7 @@ namespace BacktestApp.Views
             if (!instance.Program.ReadsTrades) return "";
             if (_presetTradeStatus != null) return " · " + _presetTradeStatus;
             if (DatasetSelector.SelectedItem is not DatasetChoice dataset || !TradeTapeCache.IsSupported(dataset.SourceSchema))
-                return " · sans trades (dataset sans MBO/MBP-10)";
+                return " · sans trades (dataset sans trades/MBO/MBP-10)";
             return _presetTrades.Count == 0 ? " · trades non chargés" : "";
         }
 

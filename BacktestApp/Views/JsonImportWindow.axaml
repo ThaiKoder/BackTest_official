@@ -8,14 +8,14 @@
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
     <StackPanel Grid.Row="0" Spacing="6">
       <TextBlock Text="Import a local dataset folder" FontSize="20" FontWeight="SemiBold" />
-      <TextBlock Text="Choose an OHLCV JSON, Databento-style *.mbo.json, or *.mbp-10.json folder. Original files remain unchanged. Order events and depth are preserved while trades also create 1-second chart candles."
+      <TextBlock Text="Choose an OHLCV JSON, Databento-style *.mbo.json, *.mbp-10.json, or *.trades.json folder. Original files remain unchanged. Order events, depth and trades are preserved while trades also create 1-second chart candles."
                  FontSize="12" Foreground="{DynamicResource Color.Text.Secondary}" TextWrapping="Wrap" />
     </StackPanel>
 
     <StackPanel Grid.Row="1" Margin="0,22,0,0" Spacing="7">
       <TextBlock Text="SOURCE FOLDER" Classes="section-title" />
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBox x:Name="SourcePathTextBox" IsReadOnly="True" Watermark="Select an OHLCV, MBO, or MBP-10 JSON folder" />
+        <TextBox x:Name="SourcePathTextBox" IsReadOnly="True" Watermark="Select an OHLCV, MBO, MBP-10, or trades JSON folder" />
         <Button Grid.Column="1" x:Name="BrowseButton" Content="Browse..." MinWidth="100" Click="Browse_Click" />
       </Grid>
     </StackPanel>

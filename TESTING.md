@@ -72,6 +72,28 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   et MBO avec leur propre disposition, côté agresseur B/A/N conservé, doublons
   retirés, cache écrit à côté de la source et invalidé quand elle change,
   sélection par symbole et intervalle, concaténation ordonnée.
+- `TradesDatasetImporterTests` : import de trois jours relu champ par champ dans
+  l'ordre source à travers les trois magasins `*.trades.bin`, bougies 1 seconde
+  recalculées indépendamment depuis les trades (un fichier par jour, `_index.bin`
+  ordonné), prix décimaux et nanounités brutes équivalents, sélection du front NQ
+  avec spreads et autre échéance conservés, manifeste (fichiers incomplets ou
+  absents ignorés, `IsPartial`, jours `condition.json` non disponibles signalés),
+  rejet atomique d'un SHA-256 faux, d'une ligne invalide (fichier et ligne cités),
+  d'un chevauchement de journées et d'un `metadata.json` d'un autre schéma,
+  détection et refus des dossiers mixtes, refus des magasins tronqués, à en-tête
+  corrompu ou sans table de symboles, lecture du cache de trades jour par jour et
+  invalidation quand un magasin est remplacé. Lorsque
+  `D:\main\Documents\Dev\Data\trade\Nouveau dossier` existe, 1 000 vraies
+  lignes Databento sont analysées.
+- `TradesDatasetChartTests` : parcours complet d'un dataset trades dans le vrai
+  `CandleChartControl` (Avalonia headless) : quatre jours au-delà de la fenêtre de
+  7 168 bougies parcourus par Next puis Previous sans perte ni doublon, `Jump` sur
+  une frontière de jour puis changement de fichier exact de part et d'autre,
+  conversions 1 et 5 minutes identiques à l'agrégation des trades et relues par
+  le graphique, CVD classé par côté agresseur (minutes vides à plat), fills
+  identiques comptés pareil par bougies, cache de trades et CVD, vrai bouton
+  d'import puis sélection du dataset dans `MainWindow` et lecture de toutes ses
+  bougies.
 
 ### BacktestApp
 
@@ -464,7 +486,7 @@ sans trade, côté inconnu, passage de session Globex).
   de prix NQ proche de `30 000 × 10^9`.
 - `MainWindowNavigationTests` vérifie aussi la sélection d'un dataset importé
   comme base réelle du graphique; `TimeframeConversionWindowTests` clique sur le
-  vrai bouton d'import pour OHLCV, MBO et MBP-10, puis confirme le stockage des
+  vrai bouton d'import pour OHLCV, MBO et MBP-10 (trades : `TradesDatasetChartTests`), puis confirme le stockage des
   événements/de la profondeur et la création d'une base graphique sélectionnable.
 - `OrderTicketControlTests` vérifie la réutilisation d'un ticket dessiné unique,
   la présélection Buy/Sell, le changement de type Market/Limit, les sorties TP/SL

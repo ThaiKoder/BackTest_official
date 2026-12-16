@@ -57,7 +57,7 @@ celui du graphique) comme les autres indicateurs.
   celles des presets qui l'utilisent) ; un preset devenu invalide garde sa
   version précédente sur le graphique.
 - Trades : un indicateur qui les lit demande les deux derniers jours UTC
-  affichés ; ils sont extraits du dataset sélectionné (MBO/MBP-10, cache
+  affichés ; ils sont lus dans le dataset sélectionné (trades/MBO/MBP-10, cache
   partagé avec l'éditeur, contrat le plus échangé de chaque jour), la
   progression s'affiche dans la liste des indicateurs actifs. Les bougies des
   autres jours ont des données transactionnelles invalides (pas d'activité
@@ -175,15 +175,17 @@ même texte (test automatisé).
 
 ## Données transactionnelles
 
-Le schéma TRADE n'est pas encore importé. Les trades sont extraits des magasins
-MBO et MBP-10 du dataset (`TradeTapeCache`) : enregistrements d'action `T`,
-côté `B` (acheteur agresseur), `A` (vendeur), `N` (inconnu, jamais déduit du
-prix), doublons retirés comme dans le processeur CVD. Le résultat est mis en
+Les trades sont lus par `TradeTapeCache` dans les magasins du dataset : magasins
+natifs `*.trades.bin` d'un dataset importé du schéma Databento `trades` (tous les
+enregistrements, y compris les fills identiques d'un même paquet), ou
+enregistrements d'action `T` extraits des magasins MBO et MBP-10 (doublons retirés
+comme dans le processeur CVD). Côté `B` (acheteur agresseur), `A` (vendeur), `N`
+(inconnu, jamais déduit du prix). Le résultat est mis en
 cache dans `trades/<fichier>.trades.bin` à côté de la source (format `TRD1`,
 version 1), invalidé quand la taille ou la date de la source change.
 
 Dans la fenêtre, « Charger les trades » lit les N derniers jours UTC qui ont des
-bougies (2 par défaut ; un fichier MBP-10 de 11 à 13 Go demande une extraction
+bougies (2 par défaut ; un magasin trades se lit vite, un fichier MBP-10 de 11 à 13 Go demande une extraction
 longue la première fois, avec progression et annulation à la fermeture).
 Instrument : par défaut le contrat le plus échangé de chaque jour (hors
 spreads), ou un contrat choisi. Quand un indicateur lit les trades, l'aperçu se
@@ -224,6 +226,6 @@ presets fournis.
 - Un seul axe vertical par panneau ; pas d'import/export de presets (le Math
   Preset n'en a pas non plus).
 - `WMA` et `MEDIAN` sont en O(n) par bougie.
-- Les trades proviennent d'MBO/MBP-10 en attendant un import TRADE natif.
+- Les trades proviennent d'un dataset trades natif ou, à défaut, d'MBO/MBP-10.
 - Hors périmètre : structure de marché, pièges, actualités, Fibonacci,
   indicateurs dépendant du carnet MBO/MBP.
