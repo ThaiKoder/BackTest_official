@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
 using System;
@@ -136,6 +137,81 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
 
     private static T Select<T>(ComboBox box) where T : notnull =>
         box.SelectedItem is Choice<T> choice ? choice.Value : throw new InvalidOperationException("Sélection incomplète.");
+
+    /// <summary>Formula box that received the focus last; the scenario chart inserts the characteristics it picks there.</summary>
+    internal static TextBox? ActiveFormula { get; private set; }
+
+    /// <summary>Inserts <paramref name="text"/> at the caret of a formula box, or in place of its selection.</summary>
+    internal static void Insert(TextBox box, string text)
+    {
+        string current = box.Text ?? "";
+        int start = Math.Clamp(Math.Min(box.SelectionStart, box.SelectionEnd), 0, current.Length);
+        int end = Math.Clamp(Math.Max(box.SelectionStart, box.SelectionEnd), 0, current.Length);
+        box.Text = current[..start] + text + current[end..];
+        box.CaretIndex = start + text.Length;
+        box.SelectionStart = box.SelectionEnd = box.CaretIndex;
+    }
+
+    /// <summary>
+    /// Price expression edited both as a formula, with the syntax of the mathematical preset editor
+    /// (<see cref="PatternExpressionSyntax"/>: <c>(Avg * 2 + 5) * 6 + N-1.Low</c>), and as the existing
+    /// tree of <see cref="PatternTermEditor"/>. A valid formula rebuilds the tree; an invalid one stays in the
+    /// box with its diagnostic and never changes the tree; « ↻ » rewrites the formula from the tree.
+    /// </summary>
+    private Func<bool, PatternTerm> AddPrice(Panel parent, PatternTerm initial, Action<Func<bool, PatternTerm>> replaced)
+    {
+        var syntax = new PatternExpressionSyntax(scope.Presets);
+        var tree = new StackPanel();
+        var formula = new TextBox
+        {
+            Name = "StrategyFormulaInput", MinWidth = 320, Margin = new Thickness(0, 2),
+            FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace"),
+            Watermark = "Formule, ex. N-1.Low - 2 * 0.25 ou Body > …", Text = syntax.Format(initial)
+        };
+        var diagnostic = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap };
+        Func<bool, PatternTerm> reader = new PatternTermEditor(scope.Presets).AddTerm(tree, initial, Guid.Empty);
+        bool syncing = false;
+        formula.GotFocus += (_, _) => ActiveFormula = formula;
+        formula.TextChanged += (_, _) =>
+        {
+            if (syncing) return;
+            var parsed = syntax.Parse(formula.Text ?? "");
+            if (parsed.Term is { } term)
+            {
+                diagnostic.Text = "Formule valide : l'arbre ci-dessous est à jour.";
+                diagnostic.Foreground = Brushes.Gray;
+                tree.Children.Clear();
+                reader = new PatternTermEditor(scope.Presets).AddTerm(tree, term, Guid.Empty);
+                replaced(v => reader(v));
+            }
+            else
+            {
+                diagnostic.Text = $"Brouillon conservé, arbre inchangé : {parsed.Diagnostic?.Message}";
+                diagnostic.Foreground = Brushes.IndianRed;
+            }
+        };
+        var refresh = new Button { Content = "↻", Margin = new Thickness(3, 0) };
+        ToolTip.SetTip(refresh, "Réécrire la formule depuis l'arbre");
+        refresh.Click += (_, _) =>
+        {
+            try
+            {
+                syncing = true;
+                formula.Text = syntax.Format(reader(false));
+                diagnostic.Text = "";
+            }
+            catch (InvalidOperationException error) { diagnostic.Text = error.Message; }
+            finally { syncing = false; }
+        };
+        parent.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 4,
+            Children = { Label("Formule"), formula, refresh }
+        });
+        parent.Children.Add(diagnostic);
+        parent.Children.Add(tree);
+        return v => reader(v);
+    }
 
     /// <summary>
     /// Adds the editor of <paramref name="initial"/> to <paramref name="parent"/> and returns its reader.
@@ -341,8 +417,7 @@ internal sealed class StrategyTermEditor(StrategyEditorScope scope)
             children.Children.Clear();
             price = null;
             left = right = null;
-            if (usesPrice)
-                price = new PatternTermEditor(scope.Presets).AddTerm(children, currentPrice, Guid.Empty);
+            if (usesPrice) price = AddPrice(children, currentPrice, value => price = value);
             else if (selected == StrategyTermKind.LinePriceAt || StrategyTerm.IsCalendarReading(selected))
             {
                 children.Children.Add(Label(selected == StrategyTermKind.LinePriceAt ? "À l'instant :" : "De l'instant :"));

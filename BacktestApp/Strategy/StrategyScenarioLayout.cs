@@ -89,6 +89,12 @@ internal sealed record StrategyScenarioLayout(Guid StrategyId, ImmutableArray<St
     internal StrategyScenarioLayout Remap(Guid strategyId, IReadOnlyDictionary<Guid, Guid> steps) => new(strategyId,
         StepLayouts.Where(s => steps.ContainsKey(s.StepId)).Select(s => s with { StepId = steps[s.StepId] }).ToImmutableArray(), View);
 
+    /// <summary>Same layout without uninitialised arrays (records created with their default values), ready to serialise.</summary>
+    internal StrategyScenarioLayout Normalized() => this with
+    {
+        Steps = StepLayouts.Select(s => s with { Candles = s.Edits }).ToImmutableArray(), View = Display
+    };
+
     /// <summary>Layout restricted to the steps that still exist (presentation of deleted steps is dropped).</summary>
     internal StrategyScenarioLayout Prune(StrategyDocument strategy) => this with
     {
@@ -154,7 +160,10 @@ internal sealed class StrategyScenarioLayoutStore
         string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new Library { SchemaVersion = SchemaVersion, Layouts = layouts },
+            File.WriteAllText(temporary, JsonSerializer.Serialize(new Library
+                {
+                    SchemaVersion = SchemaVersion, Layouts = layouts.Select(l => l.Normalized()).ToList()
+                },
                 StrategyDefinitionStore.Options));
             File.Move(temporary, FilePath, overwrite: true);
         }

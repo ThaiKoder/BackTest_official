@@ -169,6 +169,27 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
     /// <summary>Removes a step. References to it are kept and reported by <see cref="Diagnose"/>, never rewritten.</summary>
     internal StrategyDocument RemoveStep(Guid stepId) => this with { Steps = Steps.RemoveAll(step => step.Id == stepId) };
 
+    /// <summary>
+    /// Inserts an independent copy of a step right after it, with a new identifier. Its conditions keep
+    /// their references to earlier steps (still valid: they precede the copy); nothing refers to the copy.
+    /// </summary>
+    internal StrategyDocument DuplicateStep(Guid stepId, out StrategyStep copy)
+    {
+        int index = IndexOf(stepId);
+        if (index < 0) throw new InvalidOperationException("Étape introuvable.");
+        var original = Steps[index];
+        StrategyCondition Fresh(StrategyCondition node) => node with
+        {
+            Id = Guid.NewGuid(), Children = node.Children.Select(Fresh).ToImmutableArray()
+        };
+        copy = original with
+        {
+            Id = Guid.NewGuid(), Name = original.Name + " (copie)",
+            Validation = Fresh(original.Validation), Invalidation = Fresh(original.Invalidation)
+        };
+        return this with { Steps = Steps.Insert(index + 1, copy) };
+    }
+
     internal StrategyDocument MoveStep(Guid stepId, int newIndex)
     {
         int index = IndexOf(stepId);

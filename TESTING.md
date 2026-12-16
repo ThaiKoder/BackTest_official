@@ -583,6 +583,27 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   filtres conservés après réouverture, obsolescence signalée, suppression des résultats ;
   backtest rapide hors thread d'interface, résultats enregistrés identiques à
   l'exécution visuelle, marqueurs remplacés par une nouvelle exécution visuelle.
+- `StrategyScenarioTests` (sans interface) couvre le scénario commun X/Y du
+  Strategy Builder : placement des étapes sur un seul axe temps avec leurs propres
+  timeframes (fenêtre horaire qui contient les suivantes), échelle de prix commune
+  et stratégie inchangée par la disposition, retouches à quatre Deltas sur
+  Bullish, Bearish et Both (OHLC toujours valides, orientation Both inversée),
+  lien inter-étapes qui suit la translation, expression complexe, rectangles des
+  patterns et liens `ObjectField`, plan de position illustré en RR (long et court,
+  mêmes niveaux que `ManualRiskReward.FromLevels`), `StrategyCondition.And` sans
+  changement de sens, duplication d'étape, série synthétique réagrégée exécutée
+  par le vrai `StrategyRunner`, stockage séparé de la disposition.
+- `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
+  événements souris : glisser un en-tête ne change que la disposition (ordre et
+  conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et
+  supprimée avec la stratégie ; glisser une bougie et une poignée de mèche puis
+  réinitialiser ; comparaison par deux clics et choix de l'opérateur ajoutée en ET
+  à l'étape la plus tardive ; refus d'une bougie d'étape sans pattern ; galerie de
+  patterns (nouvelle étape, condition supplémentaire) ; menu d'étape (duplication,
+  suppression confirmée en deux temps qui nomme les dépendants) ; simulation sur le
+  moteur réel puis retour en construction ; formule de prix (brouillon invalide
+  conservé, formule valide appliquée) et insertion au curseur.
+  Filtre : `FullyQualifiedName~StrategyScenario`.
 - `TimeframeSeriesTests` (multi-timeframe, phase 2) : libellés et disponibilité
   (plus fin que la base, non multiple, W1/MN1, aucun dataset), règles OHLCV,
   alignement UTC indépendant de la première bougie, bougie en formation et seau

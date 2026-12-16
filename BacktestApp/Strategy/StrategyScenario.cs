@@ -54,8 +54,36 @@ internal sealed record StrategyScenarioStep(
     internal StrategyScenarioCandle? Candle(int barsAgo) => Candles.FirstOrDefault(c => c.BarsAgo == barsAgo);
 }
 
-/// <summary>A characteristic of one candle of one step (level or measure, in synthetic prices).</summary>
-internal sealed record StrategyScenarioPoint(Guid StepId, int BarsAgo, PatternAnnotation Annotation)
+/// <summary>
+/// Rectangle or horizontal line of a pattern step, computed by the existing preview geometry
+/// (<see cref="RectangleGeometry.Preview"/>) on the step's synthetic candles. Initial bounds are the
+/// drawing's own interval; extended bounds are its configured extensions (null: open towards the
+/// edge of the chart, a purely graphic prolongation).
+/// </summary>
+internal sealed record StrategyScenarioObject(Guid StepId, Guid DrawingId, string Label, bool IsLine, RectangleStyle Style,
+    long Start, long End, long? ExtendedStart, long? ExtendedEnd, decimal? Top, decimal? Bottom, decimal? InitialTop,
+    decimal? InitialBottom)
+{
+    internal decimal? Value(StrategyObjectField field) => field switch
+    {
+        StrategyObjectField.Top or StrategyObjectField.Price1 or StrategyObjectField.Price2 or StrategyObjectField.MaxPrice => Top,
+        StrategyObjectField.Bottom => IsLine ? Top : Bottom,
+        StrategyObjectField.MinPrice => IsLine ? Top : Bottom,
+        StrategyObjectField.InitialTop => InitialTop,
+        StrategyObjectField.InitialBottom => IsLine ? InitialTop : InitialBottom,
+        StrategyObjectField.Midpoint => Top is decimal t && (IsLine ? Top : Bottom) is decimal b ? (t + b) / 2 : null,
+        StrategyObjectField.Height => Top is decimal h && Bottom is decimal l && !IsLine ? h - l : null,
+        StrategyObjectField.HeightTicks => Top is decimal th && Bottom is decimal tl && !IsLine ? (th - tl) / FuturesInstrument.Nq.TickSize : null,
+        StrategyObjectField.PriceChange => IsLine ? 0 : null,
+        _ => null
+    };
+}
+
+/// <summary>
+/// A characteristic of one candle of one step (level or measure, in synthetic prices), or a level of a
+/// pattern drawing when <see cref="DrawingId"/> is set.
+/// </summary>
+internal sealed record StrategyScenarioPoint(Guid StepId, int BarsAgo, PatternAnnotation Annotation, Guid? DrawingId = null)
 {
     internal decimal Value => Annotation.Kind == PatternAnnotationKind.Level ? Annotation.Price : Annotation.Top - Annotation.Bottom;
 }
@@ -70,6 +98,22 @@ internal sealed record StrategyScenarioLink(Guid OwnerStepId, Guid ConditionId, 
     StrategyScenarioPoint? Left, StrategyScenarioPoint? Right, decimal? LeftValue, decimal? RightValue, bool? Holds, string Text)
 {
     internal bool IsDrawable => Left != null || Right != null;
+}
+
+/// <summary>
+/// Trading trigger drawn after the last step: illustrative Entry, SL and TP computed from the position plan
+/// on the synthetic candles (<see cref="FromEngine"/> when they come from a simulated attempt of the real
+/// engine). A null level cannot be computed on the scenario (time, latest occurrence…); the expression
+/// stays the reference and is never replaced by a drawn price.
+/// </summary>
+internal sealed record StrategyScenarioTrade(StrategyDirection Direction, int Quantity, long StartNanoseconds, long EndNanoseconds,
+    decimal? Entry, decimal? StopLoss, decimal? TakeProfit, bool FromEngine, string Note)
+{
+    internal bool IsComplete => Entry != null && StopLoss != null && TakeProfit != null;
+
+    /// <summary>Whether SL and TP lie on the expected sides of the entry for the direction.</summary>
+    internal bool? IsCoherent => IsComplete ? Direction == StrategyDirection.Long
+        ? StopLoss < Entry && TakeProfit > Entry : StopLoss > Entry && TakeProfit < Entry : null;
 }
 
 /// <summary>Synthetic base series generated from the scenario, for the graphic simulation on the real engine.</summary>
@@ -91,16 +135,21 @@ internal sealed class StrategyScenario
     /// <summary>Timeframe shown for a step that follows the chart when no chart is open (M5).</summary>
     internal const int DefaultSeconds = 300;
 
-    private StrategyScenario(ImmutableArray<StrategyScenarioStep> steps, ImmutableArray<StrategyScenarioLink> links,
-        ImmutableArray<string> problems, decimal priceOffset)
+    private StrategyScenario(ImmutableArray<StrategyScenarioStep> steps, ImmutableArray<StrategyScenarioObject> objects,
+        ImmutableArray<StrategyScenarioLink> links, ImmutableArray<string> problems, decimal priceOffset)
     {
         Steps = steps;
+        Objects = objects;
         Links = links;
         Problems = problems;
         PriceOffset = priceOffset;
     }
 
     internal ImmutableArray<StrategyScenarioStep> Steps { get; }
+
+    /// <summary>Rectangles and lines of the pattern steps, with their stable drawing identifiers.</summary>
+    internal ImmutableArray<StrategyScenarioObject> Objects { get; }
+
     internal ImmutableArray<StrategyScenarioLink> Links { get; }
 
     /// <summary>Things the scenario cannot illustrate faithfully (overlapping candles, solver limits…).</summary>
@@ -233,8 +282,9 @@ internal sealed class StrategyScenario
 
         var built = steps.ToImmutable();
         Overlaps(built, problems);
-        var links = BuildLinks(strategy, built, name);
-        return new StrategyScenario(built, links, [.. problems], offset);
+        var objects = Drawings(built, patterns, problems);
+        var links = BuildLinks(strategy, built, objects, name);
+        return new StrategyScenario(built, objects, links, [.. problems], offset);
     }
 
     /// <summary>
@@ -316,6 +366,39 @@ internal sealed class StrategyScenario
         catch (InvalidOperationException) { return null; }
     }
 
+    /// <summary>Drawings of the pattern steps on the common axes; a position in bars from N becomes an instant.</summary>
+    private static ImmutableArray<StrategyScenarioObject> Drawings(ImmutableArray<StrategyScenarioStep> steps,
+        IReadOnlyDictionary<Guid, PatternDocument> patterns, List<string> problems)
+    {
+        var objects = ImmutableArray.CreateBuilder<StrategyScenarioObject>();
+        foreach (var step in steps)
+        {
+            if (step.PatternId is not Guid id || !patterns.TryGetValue(id, out var pattern) || step.Candle(0) is not { } n) continue;
+            long Time(double position) => n.OpenNanoseconds + (long)Math.Round(position * n.DurationNanoseconds) + n.DurationNanoseconds / 2;
+            for (int i = 0; i < pattern.Rectangles.Length; i++)
+            {
+                var drawing = pattern.Rectangles[i];
+                string label = $"{(drawing.Options.IsLine ? "Ligne" : "Rectangle")} {i + 1}";
+                try
+                {
+                    var geometry = RectangleGeometry.Preview(drawing, pattern.PreviewAxis, step.Sequence, step.Library);
+                    var initial = geometry.Initial;
+                    var effective = geometry.Effective;
+                    long start = initial.Left is double l ? Time(l) : step.StartNanoseconds;
+                    long end = initial.Right is double r ? Time(r) : step.EndNanoseconds;
+                    objects.Add(new(step.StepId, drawing.Id, label, drawing.Options.IsLine, drawing.Options.Style, start, end,
+                        effective.Left is double el ? Time(el) : null, effective.Right is double er ? Time(er) : null,
+                        effective.Top, effective.Bottom, initial.Top, initial.Bottom));
+                }
+                catch (Exception error) when (error is System.IO.InvalidDataException or InvalidOperationException or ArithmeticException)
+                {
+                    problems.Add($"{step.Name} · {label} : non représentable ({error.Message}).");
+                }
+            }
+        }
+        return objects.ToImmutable();
+    }
+
     private static void Overlaps(ImmutableArray<StrategyScenarioStep> steps, List<string> problems)
     {
         var drawn = steps.Where(s => s.HasCandles).ToArray();
@@ -329,7 +412,7 @@ internal sealed class StrategyScenario
     // ───────────── comparisons ─────────────
 
     private static ImmutableArray<StrategyScenarioLink> BuildLinks(StrategyDocument strategy, ImmutableArray<StrategyScenarioStep> steps,
-        Func<Guid, string> name)
+        ImmutableArray<StrategyScenarioObject> objects, Func<Guid, string> name)
     {
         var links = ImmutableArray.CreateBuilder<StrategyScenarioLink>();
         var builders = new Dictionary<Guid, PatternIllustrationBuilder>();
@@ -360,8 +443,14 @@ internal sealed class StrategyScenario
         }
         return links.ToImmutable();
 
+        StrategyScenarioObject? Drawing(StrategyTerm term) => term.Occurrence is { Selector: StrategyOccurrenceSelector.Step } r &&
+            term.DrawingId is Guid drawing ? objects.FirstOrDefault(o => o.StepId == r.StepId && o.DrawingId == drawing) : null;
+
         StrategyScenarioPoint? Point(StrategyTerm term, StrategyScenarioStep owner)
         {
+            if (term.Kind == StrategyTermKind.ObjectField && Drawing(term) is { } shape && shape.Value(term.Field) is decimal level &&
+                term.Field is not (StrategyObjectField.Height or StrategyObjectField.HeightTicks or StrategyObjectField.PriceChange))
+                return new(shape.StepId, 0, new(PatternAnnotationKind.Level, 0, level, level, $"{shape.Label}.{term.Field}"), shape.DrawingId);
             StrategyScenarioStep? target = term.Kind switch
             {
                 StrategyTermKind.Price when term.Timeframe is null || term.Timeframe == owner.TimeframeSeconds => owner,
@@ -383,6 +472,7 @@ internal sealed class StrategyScenario
             switch (term.Kind)
             {
                 case StrategyTermKind.Constant: return term.Number;
+                case StrategyTermKind.ObjectField: return Drawing(term)?.Value(term.Field);
                 case StrategyTermKind.TickSize: return FuturesInstrument.Nq.TickSize;
                 case StrategyTermKind.TickValue: return FuturesInstrument.Nq.TickValue;
                 case StrategyTermKind.PointValue: return FuturesInstrument.Nq.PointValue;
@@ -430,8 +520,29 @@ internal sealed class StrategyScenario
         var probe = new StrategyComparison(term, "==", StrategyTerm.Const(0));
         var fake = new StrategyStep(stepId, step.Name, "", null, StrategyEvaluationMode.OnBarClose, StrategySignalKind.State,
             StrategyCondition.Leaf(probe), StrategyCondition.None(), StrategyTimeout.Unlimited);
-        var links = BuildLinks(new StrategyDocument(Guid.Empty, "", "", [fake]), [step], id => "");
+        var links = BuildLinks(new StrategyDocument(Guid.Empty, "", "", [fake]), Steps, Objects, id => "");
         return links.FirstOrDefault()?.LeftValue;
+    }
+
+    /// <summary>Illustrative levels of <paramref name="plan"/>, evaluated as at the end of the last step.</summary>
+    internal StrategyScenarioTrade? Trade(StrategyPositionPlan? plan)
+    {
+        if (plan == null || Steps.IsEmpty) return null;
+        var last = Steps[^1];
+        var priced = Steps.LastOrDefault(s => s.HasCandles);
+        long width = (priced?.Candles[^1].DurationNanoseconds ?? TimeframeCatalog.Nanoseconds(DefaultSeconds)) * 6;
+        long start = Math.Max(last.EndNanoseconds, priced?.EndNanoseconds ?? last.EndNanoseconds);
+        decimal? entry = plan.Entry == StrategyEntryKind.Limit
+            ? plan.EntryPrice is { } limit ? PriceAt(last.StepId, limit) : null
+            : priced?.Candles[^1].Candle.Close; // Next open ≈ last close of the scenario (gaps are not imagined).
+        decimal? stop = PriceAt(last.StepId, plan.StopLoss);
+        decimal? target = plan.TakeProfit is { } tp ? PriceAt(last.StepId, tp)
+            : entry is decimal e && stop is decimal sl && plan.RiskReward is decimal rr
+                ? plan.Direction == StrategyDirection.Long ? e + Math.Abs(e - sl) * rr : e - Math.Abs(e - sl) * rr
+                : null;
+        string note = plan.Entry == StrategyEntryKind.Limit ? "Entrée limite calculée" : "Entrée au marché : ouverture suivante (illustrée par la dernière clôture)";
+        if (entry == null || stop == null || target == null) note += " · niveau non calculable sur le scénario, voir l'expression";
+        return new(plan.Direction, plan.Quantity, start, start + width, entry, stop, target, false, note);
     }
 
     // ───────────── synthetic series ─────────────

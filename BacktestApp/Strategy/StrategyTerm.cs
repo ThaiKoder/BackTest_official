@@ -215,6 +215,13 @@ internal sealed record StrategyCondition(Guid Id, StrategyComparison? Comparison
 
     internal StrategyCondition Not() => this with { Negated = !Negated };
 
+    /// <summary>
+    /// This condition AND <paramref name="condition"/>: appended to a plain AND group, otherwise (leaf, OR group,
+    /// negated node) both are wrapped in a new AND group so that the existing meaning is never changed.
+    /// </summary>
+    internal StrategyCondition And(StrategyCondition condition) =>
+        Comparison == null && !UseOr && !Negated ? this with { Children = Children.Add(condition) } : All(this, condition);
+
     /// <summary>Empty AND group: no condition (always true).</summary>
     internal static StrategyCondition None() => All();
 

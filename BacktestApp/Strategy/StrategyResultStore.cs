@@ -98,5 +98,10 @@ internal sealed class StrategyResultStore(string folder)
         return result;
     }
 
-    internal void Delete(Guid strategyId) => File.Delete(PathOf(strategyId));
+    /// <summary>Removes the saved results; a strategy never run (no results folder yet) has nothing to remove.</summary>
+    internal void Delete(Guid strategyId)
+    {
+        string path = PathOf(strategyId);
+        if (File.Exists(path)) File.Delete(path);
+    }
 }

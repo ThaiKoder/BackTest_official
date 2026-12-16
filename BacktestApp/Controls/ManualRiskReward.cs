@@ -153,6 +153,22 @@ internal sealed class ManualRiskReward : ManualObject, IManualLabeled
         SetLevels(risk, reward);
     }
 
+    /// <summary>
+    /// RR d'affichage construit depuis des niveaux déjà calculés (déclencheur d'une stratégie) :
+    /// mêmes distances, ticks, ratio et montants que l'outil manuel, sans aucun ordre. Les prix ne
+    /// sont pas réalignés ; un stop ou un objectif du mauvais côté reste visible tel quel.
+    /// </summary>
+    internal static ManualRiskReward FromLevels(FuturesInstrument instrument, RiskRewardDirection direction, int quantity,
+        long startNs, long endNs, long entryFixed, long stopFixed, long targetFixed)
+    {
+        var rr = new ManualRiskReward(Guid.NewGuid(), "strategy", new ManualCreationSettings(instrument,
+            Math.Max(1, endNs - startNs), Math.Max(1, quantity), direction), new ChartPoint(startNs, entryFixed));
+        rr.EntryFixed = entryFixed;
+        rr.StopLossFixed = stopFixed;
+        rr.TakeProfitFixed = targetFixed;
+        return rr;
+    }
+
     /// <summary>Le RR n'a qu'un point de création : le second est ignoré.</summary>
     public override void Reshape(ChartPoint first, ChartPoint second) => PlaceAt(first);
 

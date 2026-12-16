@@ -237,4 +237,103 @@ public sealed class StrategyScenarioTests : IDisposable
         Assert.Empty(reset.Edits);
         Assert.True(new StrategyStepLayout(id).WithEdit(new(0, DeltaY: 1)).WithEdit(new(0)).IsDefault);
     }
+
+    [Fact]
+    public void PatternDrawingsAreObjectsOfTheScenario_AndObjectComparisonsAreLinkedToThem()
+    {
+        var pattern = Bullish("Zone");
+        var zone = pattern.Rectangles.Single();
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var top = StrategyTerm.Object(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), zone.Id, StrategyObjectField.Top);
+        var second = When("Retour", Cmp(P(Low), "<", top));
+        var scenario = Build(Strategy(first, second), null, pattern);
+
+        var drawn = Assert.Single(scenario.Objects);
+        var n = scenario.Step(first.Id)!.Candle(0)!.Candle;
+        Assert.Equal((first.Id, zone.Id, false), (drawn.StepId, drawn.DrawingId, drawn.IsLine));
+        Assert.Equal(n.High, drawn.Top);
+        Assert.Equal(n.Low, drawn.Bottom);
+        Assert.Equal(n.High, drawn.Value(StrategyObjectField.Top));
+
+        var link = Assert.Single(scenario.Links, l => l.OwnerStepId == second.Id);
+        Assert.Equal(zone.Id, link.Right!.DrawingId);
+        Assert.Equal(n.High, link.RightValue);
+        Assert.Equal(scenario.Step(second.Id)!.Candle(0)!.Candle.Low, link.LeftValue);
+        Assert.NotNull(link.Holds);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThePositionPlanIsIllustratedAsARiskRewardAfterTheLastStep(bool isLong)
+    {
+        var direction = isLong ? StrategyDirection.Long : StrategyDirection.Short;
+        var step = When("Signal", CloseAbove(1));
+        var stop = direction == StrategyDirection.Long ? P(Low) : P(High);
+        var strategy = Strategy(step) with
+        {
+            Position = new StrategyPositionPlan(direction, StrategyEntryKind.MarketNextOpen, null, stop, null, RiskReward: 2, Quantity: 3)
+        };
+        var scenario = Build(strategy);
+        var candle = scenario.Steps[0].Candle(0)!.Candle;
+
+        var trade = scenario.Trade(strategy.Position)!;
+        Assert.True(trade.StartNanoseconds >= scenario.Steps[0].EndNanoseconds);
+        Assert.Equal(candle.Close, trade.Entry);
+        Assert.Equal(direction == StrategyDirection.Long ? candle.Low : candle.High, trade.StopLoss);
+        decimal risk = Math.Abs(candle.Close - trade.StopLoss!.Value);
+        Assert.Equal(direction == StrategyDirection.Long ? candle.Close + 2 * risk : candle.Close - 2 * risk, trade.TakeProfit);
+        Assert.Equal(3, trade.Quantity);
+        Assert.True(trade.IsComplete);
+        Assert.True(trade.IsCoherent);
+        Assert.False(trade.FromEngine);
+        Assert.Null(scenario.Trade(null));
+
+        // The chart reuses the manual RR object: same levels, same ratio.
+        long Fixed(decimal price) => (long)(price * global::MarketData.Core.MarketDataFormat.FixedPointScale);
+        var rr = ManualRiskReward.FromLevels(FuturesInstrument.Nq,
+            direction == StrategyDirection.Long ? RiskRewardDirection.Long : RiskRewardDirection.Short, 3,
+            trade.StartNanoseconds, trade.EndNanoseconds, Fixed(trade.Entry!.Value), Fixed(trade.StopLoss.Value), Fixed(trade.TakeProfit!.Value));
+        Assert.Equal(Fixed(trade.Entry.Value), rr.EntryFixed);
+        Assert.Equal(Fixed(trade.StopLoss.Value), rr.StopLossFixed);
+        Assert.Equal(Fixed(trade.TakeProfit.Value), rr.TakeProfitFixed);
+        Assert.Equal(3, rr.Quantity);
+    }
+
+    [Fact]
+    public void AddingAComparisonKeepsTheMeaningOfTheExistingCondition()
+    {
+        var added = CloseAbove(5);
+        var leaf = CloseAbove(1);
+        var fromLeaf = leaf.And(added);
+        Assert.Null(fromLeaf.Comparison);
+        Assert.Equal([leaf, added], fromLeaf.Children);
+
+        var group = StrategyCondition.All(leaf);
+        Assert.Equal([leaf, added], group.And(added).Children);
+        Assert.Equal(group.Id, group.And(added).Id);
+
+        var any = StrategyCondition.Any(leaf, CloseBelow(0));
+        var fromAny = any.And(added);
+        Assert.False(fromAny.UseOr);
+        Assert.Equal([any, added], fromAny.Children);
+        Assert.Equal([leaf.Not(), added], leaf.Not().And(added).Children);
+    }
+
+    [Fact]
+    public void DuplicatingAStepGivesNewIdentifiersAndKeepsTheOriginal()
+    {
+        var a = When("A", StrategyCondition.All(CloseAbove(1), CloseBelow(9)));
+        var b = When("B", CloseAbove(1));
+        var strategy = Strategy(a, b);
+        var duplicated = strategy.DuplicateStep(a.Id, out var copy);
+
+        Assert.Equal(["A", "A (copie)", "B"], duplicated.Steps.Select(s => s.Name));
+        Assert.Same(copy, duplicated.Steps[1]);
+        Assert.Equal(a, duplicated.Steps[0]);
+        Assert.NotEqual(a.Id, copy.Id);
+        Assert.Empty(a.Validation.Nodes().Select(n => n.Id).Intersect(copy.Validation.Nodes().Select(n => n.Id)));
+        Assert.Equal(a.Validation.Describe(_ => "?"), copy.Validation.Describe(_ => "?"));
+        Assert.Throws<InvalidOperationException>(() => strategy.DuplicateStep(Guid.NewGuid(), out _));
+    }
 }

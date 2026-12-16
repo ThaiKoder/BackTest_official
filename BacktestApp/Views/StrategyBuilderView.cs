@@ -57,6 +57,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     {
         _store = store;
         _results = new StrategyResultStore(System.IO.Path.GetDirectoryName(store.FilePath)!);
+        _layouts = new StrategyScenarioLayoutStore(store.FilePath);
         _patternStore = patterns;
         Name = "WorkspaceStrategyBuilder";
         _save = ButtonFor("Enregistrer", Save, "SaveStrategyButton");
@@ -81,10 +82,18 @@ internal sealed partial class StrategyBuilderView : UserControl
             }
         };
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
-        var right = new DockPanel
-        {
-            Children = { header, new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto } }
-        };
+        // Common X/Y scenario chart above the structured list of steps (properties and detailed editors).
+        var split = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
+        var scenario = ScenarioPanel();
+        var splitter = new GridSplitter { Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows };
+        var flow = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetRow(scenario, 0);
+        Grid.SetRow(splitter, 1);
+        Grid.SetRow(flow, 2);
+        split.Children.Add(scenario);
+        split.Children.Add(splitter);
+        split.Children.Add(flow);
+        var right = new DockPanel { Children = { header, split } };
         DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
         Content = new DockPanel { Margin = new Thickness(10), Children = { left, right } };
 
@@ -233,6 +242,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         _current = select is Guid id ? _saved.FirstOrDefault(s => s.Id == id) : _saved.FirstOrDefault();
         _dirty = false;
         _step = null;
+        LoadLayout();
         MarkerFilter = _current?.Markers ?? StrategyMarkerFilter.All;
         LoadResults();
         RefreshList();
@@ -284,8 +294,10 @@ internal sealed partial class StrategyBuilderView : UserControl
         return true;
     }
 
-    private void Change(StrategyDocument strategy)
+    private void Change(StrategyDocument strategy, bool remember = true)
     {
+        if (remember) Remember();
+        _simulated = false;
         _current = strategy;
         _dirty = true;
         _deletePending = false;
@@ -295,7 +307,10 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void EditHeader(Func<StrategyDocument, StrategyDocument> edit)
     {
         if (_syncing || _current == null) return;
-        Change(edit(_current));
+        // TextChanged is raised after the synchronisation of the inputs: an unchanged header is not an edit.
+        var edited = edit(_current);
+        if (edited == _current) return;
+        Change(edited, remember: false);
         RefreshList();
         if (_step == null) ShowFlow();
     }
@@ -309,6 +324,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             return;
         }
         Change(StrategyDocument.New("Nouvelle stratégie"));
+        LoadLayout();
         MarkerFilter = StrategyMarkerFilter.All;
         RefreshList();
         RefreshHeader();
@@ -324,7 +340,12 @@ internal sealed partial class StrategyBuilderView : UserControl
             SetStatus("Enregistrez ou annulez les modifications avant de dupliquer.");
             return;
         }
-        Change(_current.Duplicate($"{_current.Name} (copie)"));
+        var original = _current;
+        var copy = _current.Duplicate($"{_current.Name} (copie)");
+        Change(copy);
+        // The layout follows the new identifiers (steps keep their order in the copy).
+        var ids = original.Steps.Select((s, i) => (s.Id, copy.Steps[i].Id)).ToDictionary(x => x.Item1, x => x.Item2);
+        _layout = (_layout ?? StrategyScenarioLayout.For(original.Id)).Remap(copy.Id, ids);
         RefreshList();
         RefreshHeader();
         ShowFlow();
@@ -337,6 +358,11 @@ internal sealed partial class StrategyBuilderView : UserControl
         try
         {
             _store.Save(_current);
+            try { _layouts.Save((_layout ?? StrategyScenarioLayout.For(_current.Id)).Prune(_current)); }
+            catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
+            {
+                SetStatus($"Stratégie enregistrée, disposition graphique non enregistrée : {error.Message}");
+            }
             var id = _current.Id;
             int problems = Diagnostics.Count;
             Reload(id);
@@ -373,6 +399,8 @@ internal sealed partial class StrategyBuilderView : UserControl
             string name = _current.Name;
             if (_saved.Any(s => s.Id == _current.Id)) _store.Delete(_current.Id);
             _results.Delete(_current.Id);
+            try { _layouts.Delete(_current.Id); }
+            catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { SetStatus($"Disposition non supprimée : {error.Message}"); }
             Reload(null);
             SetStatus($"Stratégie supprimée : {name}.");
         }
@@ -387,6 +415,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void ShowFlow()
     {
         _body.Children.Clear();
+        RefreshScenario();
         if (_current == null)
         {
             _body.Children.Add(Muted("Aucune stratégie. Cliquez sur « Nouvelle » pour en créer une."));
@@ -415,6 +444,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         _body.Children.Add(PositionCard());
         _body.Children.Add(ButtonFor("+ Ajouter une étape", () => EditStep(StrategyStep.New($"Étape {steps.Length + 1}"), true),
             "AddStepButton"));
+        SelectStep(_selectedStep, true);
     }
 
     private string Trigger(StrategyStep step) => step.PatternId is Guid id
@@ -451,10 +481,15 @@ internal sealed partial class StrategyBuilderView : UserControl
                 ButtonFor("Modifier", () => EditStep(step, false), $"EditStep{index + 1}"),
                 ButtonFor("Monter", () => MoveStep(step, index - 1), $"MoveUpStep{index + 1}"),
                 ButtonFor("Descendre", () => MoveStep(step, index + 1), $"MoveDownStep{index + 1}"),
-                ButtonFor("Supprimer", () => RemoveStep(step), $"DeleteStep{index + 1}")
+                ButtonFor("Supprimer", () => RemoveStep(step), $"DeleteStep{index + 1}"),
+                ButtonFor("Voir", () => { SelectStep(step.Id, true); _chart.FitStep(step.Id); }, $"ShowStep{index + 1}")
             }
         });
-        return Card(panel, $"StepCard{index + 1}");
+        var card = Card(panel, $"StepCard{index + 1}");
+        card.Tag = step.Id;
+        // The list and the chart select the same step.
+        card.PointerPressed += (_, _) => SelectStep(step.Id, true);
+        return card;
     }
 
     private void MoveStep(StrategyStep step, int index)
@@ -895,6 +930,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         }
         Change(_stepIsNew ? _current.AddStep(step) : _current.ReplaceStep(step));
         _step = null;
+        _selectedStep = step.Id;
         ShowFlow();
         int problems = Diagnostics.Count(d => d.StepId == step.Id);
         SetStatus(problems == 0 ? $"Étape « {step.Name} » appliquée." : $"Étape « {step.Name} » appliquée avec {problems} anomalie(s).");

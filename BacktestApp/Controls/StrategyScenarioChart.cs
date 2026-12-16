@@ -1,0 +1,990 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using BacktestApp.Strategy;
+using MarketData.Core;
+using MarketData.Core.PriceAction;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace BacktestApp.Controls;
+
+/// <summary>Marker of the graphic simulation: what the real engine did at an instant of the synthetic series.</summary>
+internal sealed record StrategyScenarioMark(long TimeNanoseconds, Guid? StepId, bool Failure, string Text);
+
+/// <summary>
+/// Common X/Y construction chart of the Strategy Builder. Every step is drawn on one time axis (in
+/// nanoseconds, proportional or compressed) and one price axis: candles with the shared
+/// <see cref="PatternAnnotationRenderer"/> (Bullish green, Bearish red, Both blue), characteristics as
+/// blue points, comparisons as blue dashed links, pattern drawings, the trading trigger as a reused RR.
+/// The camera (zoom, pan) never changes the data; moving a step or retouching a candle only raises
+/// events, applied by the owner to the presentation layout. Rendering never mutates anything.
+/// </summary>
+internal sealed class StrategyScenarioChart : Control
+{
+    internal const double HeaderHeight = 34;
+    internal const double AxisHeight = 22;
+    internal const double PriceAxisWidth = 64;
+    private const double HitRadius = 7;
+    private const double DragThreshold = 4;
+    private const double HandleSize = 7;
+
+    private StrategyScenario? _scenario;
+    private StrategyScenarioTrade? _trade;
+    private IReadOnlyList<StrategyScenarioMark> _marks = [];
+    private TimeAxis _axis = TimeAxis.Empty;
+    private bool _fitted;
+
+    // Camera: first visible axis unit, pixels per unit, top visible price and pixels per price unit.
+    private double _viewUnit;
+    private double _unitWidth = 20;
+    private decimal _viewTop = 100;
+    private double _priceHeight = 2;
+
+    private Point? _pressPoint;
+    private Hit? _pressHit;
+    private bool _dragging;
+    private Point _lastPoint;
+    private Vector _dragOffset;
+    private Hit? _hover;
+
+    internal StrategyScenarioChart()
+    {
+        ClipToBounds = true;
+        Focusable = true;
+        MinHeight = 260;
+    }
+
+    // ───────────── inputs ─────────────
+
+    internal StrategyScenario? Scenario
+    {
+        get => _scenario;
+        set
+        {
+            _scenario = value;
+            _axis = value == null ? TimeAxis.Empty : TimeAxis.For(value, View.TimeAxis);
+            if (!_fitted && value != null && Bounds.Width > 0) FitAll();
+            InvalidateVisual();
+        }
+    }
+
+    internal StrategyScenarioView View { get; private set; } = new();
+
+    internal void SetView(StrategyScenarioView view)
+    {
+        bool axisChanged = view.TimeAxis != View.TimeAxis;
+        View = view;
+        if (axisChanged && _scenario != null)
+        {
+            _axis = TimeAxis.For(_scenario, view.TimeAxis);
+            FitAll();
+        }
+        InvalidateVisual();
+    }
+
+    internal StrategyScenarioTrade? Trade
+    {
+        get => _trade;
+        set { _trade = value; InvalidateVisual(); }
+    }
+
+    /// <summary>Markers of the last graphic simulation (empty in construction mode).</summary>
+    internal IReadOnlyList<StrategyScenarioMark> Marks
+    {
+        get => _marks;
+        set { _marks = value ?? []; InvalidateVisual(); }
+    }
+
+    /// <summary>Banner naming the active mode, so synthetic and historical data are never confused.</summary>
+    internal string ModeText { get; set; } = "CONSTRUCTION · prix et heures illustratifs";
+
+    internal Guid? SelectedStep { get; private set; }
+    internal (Guid StepId, int BarsAgo)? SelectedCandle { get; private set; }
+
+    /// <summary>First operand of a comparison being built, highlighted until the second one is picked.</summary>
+    internal StrategyScenarioPoint? PendingPoint { get; set; }
+
+    // ───────────── events ─────────────
+
+    internal event Action<Guid?>? StepSelected;
+    internal event Action<Guid>? StepEditRequested;
+    internal event Action<Guid>? StepMenuRequested;
+    internal event Action<Guid, int>? CandleMenuRequested;
+
+    /// <summary>A step was dragged: new illustrative start (aligned on its timeframe) and translation delta.</summary>
+    internal event Action<Guid, long, decimal>? StepMoved;
+
+    /// <summary>A candle or one of its handles was dragged: the retouch to add (four Deltas).</summary>
+    internal event Action<Guid, StrategyCandleEdit>? CandleEdited;
+
+    /// <summary>A characteristic was clicked: the point and every name sharing its position.</summary>
+    internal event Action<StrategyScenarioPoint, IReadOnlyList<string>>? CharacteristicPicked;
+
+    // ───────────── selection and camera commands ─────────────
+
+    internal void SelectStep(Guid? stepId, bool notify = false)
+    {
+        if (SelectedStep == stepId) return;
+        SelectedStep = stepId;
+        if (SelectedCandle is { } candle && candle.StepId != stepId) SelectedCandle = null;
+        InvalidateVisual();
+        if (notify) StepSelected?.Invoke(stepId);
+    }
+
+    internal void SelectCandle(Guid stepId, int? barsAgo)
+    {
+        SelectedCandle = barsAgo is int bar ? (stepId, bar) : null;
+        SelectStep(stepId, true);
+        InvalidateVisual();
+    }
+
+    private Rect Plot => new(0, HeaderHeight, Math.Max(1, Bounds.Width - PriceAxisWidth),
+        Math.Max(1, Bounds.Height - HeaderHeight - AxisHeight));
+
+    /// <summary>Shows the whole strategy, its candles, objects and trigger.</summary>
+    internal void FitAll()
+    {
+        if (_scenario == null) return;
+        long end = Math.Max(_scenario.End, _trade?.EndNanoseconds ?? 0);
+        Fit(_scenario.Start, end, Prices(null));
+    }
+
+    /// <summary>Centres the chosen step (or the selection) without changing any data.</summary>
+    internal void FitStep(Guid stepId)
+    {
+        if (_scenario?.Step(stepId) is not { } step) return;
+        Fit(step.StartNanoseconds, step.EndNanoseconds, Prices(step));
+    }
+
+    /// <summary>Shows the trigger and its levels.</summary>
+    internal void FitTrade()
+    {
+        if (_trade is not { } trade || _scenario == null) return;
+        var levels = new[] { trade.Entry, trade.StopLoss, trade.TakeProfit }.OfType<decimal>().ToArray();
+        if (levels.Length == 0) return;
+        var last = _scenario.Steps.LastOrDefault(s => s.HasCandles);
+        Fit(last?.StartNanoseconds ?? trade.StartNanoseconds, trade.EndNanoseconds,
+            (levels.Append(last?.Low ?? levels.Min()).Min(), levels.Append(last?.High ?? levels.Max()).Max()));
+    }
+
+    private (decimal Low, decimal High) Prices(StrategyScenarioStep? only)
+    {
+        var (low, high) = only is { HasCandles: true } step ? (step.Low, step.High) : _scenario!.PriceRange();
+        if (only == null)
+        {
+            foreach (var o in _scenario!.Objects)
+                foreach (var price in new[] { o.Top, o.Bottom }.OfType<decimal>())
+                    (low, high) = (Math.Min(low, price), Math.Max(high, price));
+            if (_trade != null)
+                foreach (var price in new[] { _trade.Entry, _trade.StopLoss, _trade.TakeProfit }.OfType<decimal>())
+                    (low, high) = (Math.Min(low, price), Math.Max(high, price));
+        }
+        return (low, high);
+    }
+
+    private void Fit(long start, long end, (decimal Low, decimal High) prices)
+    {
+        var plot = Plot;
+        double from = _axis.ToUnit(start), to = Math.Max(from + 1, _axis.ToUnit(end));
+        double pad = (to - from) * 0.06 + 0.5;
+        _unitWidth = plot.Width / (to - from + 2 * pad);
+        _viewUnit = from - pad;
+        decimal range = Math.Max(1m, prices.High - prices.Low);
+        decimal margin = range * 0.12m;
+        _priceHeight = plot.Height / (double)(range + 2 * margin);
+        _viewTop = prices.High + margin;
+        _fitted = true;
+        InvalidateVisual();
+    }
+
+    internal void ZoomX(double factor, double? aroundX = null)
+    {
+        double x = aroundX ?? Plot.Center.X;
+        double unit = _viewUnit + x / _unitWidth;
+        _unitWidth = Math.Clamp(_unitWidth * factor, 0.02, 4000);
+        _viewUnit = unit - x / _unitWidth;
+        InvalidateVisual();
+    }
+
+    internal void ZoomY(double factor, double? aroundY = null)
+    {
+        double y = aroundY ?? Plot.Center.Y;
+        decimal price = PriceAt(y);
+        _priceHeight = Math.Clamp(_priceHeight * factor, 0.0005, 5000);
+        _viewTop = price + (decimal)((y - Plot.Top) / _priceHeight);
+        InvalidateVisual();
+    }
+
+    internal void Pan(double dx, double dy)
+    {
+        _viewUnit -= dx / _unitWidth;
+        _viewTop += (decimal)(dy / _priceHeight);
+        InvalidateVisual();
+    }
+
+    // ───────────── coordinates ─────────────
+
+    internal double X(long nanoseconds) => (_axis.ToUnit(nanoseconds) - _viewUnit) * _unitWidth;
+
+    internal long TimeAt(double x) => _axis.ToTime(_viewUnit + x / _unitWidth);
+
+    internal double Y(decimal price) => Plot.Top + (double)(_viewTop - price) * _priceHeight;
+
+    internal decimal PriceAt(double y) => _viewTop - (decimal)((y - Plot.Top) / _priceHeight);
+
+    private (double Left, double Right, double Center, double Body) CandleBox(StrategyScenarioCandle candle)
+    {
+        double left = X(candle.OpenNanoseconds), right = X(candle.EndNanoseconds);
+        double width = Math.Max(1, right - left);
+        double body = Math.Clamp(width * 0.62, 3, 40);
+        return (left, right, (left + right) / 2, body);
+    }
+
+    private Rect HeaderRect(StrategyScenarioStep step)
+    {
+        double left = X(step.StartNanoseconds), right = X(step.EndNanoseconds);
+        var text = Header(step);
+        double width = Math.Max(right - left, PatternAnnotationRenderer.Text(text, 11, Colors.White).Width + 14);
+        return new Rect(left, 4, width, HeaderHeight - 8);
+    }
+
+    private string Header(StrategyScenarioStep step) =>
+        $"{step.Index + 1} · {step.Name} · {Timeframes.TimeframeCatalog.Label(step.TimeframeSeconds)}" +
+        (step.IllustrativeTimeframe ? "*" : "") + (step.Solver != null ? " ⚠" : "");
+
+    /// <summary>Point to click to reach a characteristic of a drawn candle, in control coordinates.</summary>
+    internal Point CharacteristicPoint(Guid stepId, int barsAgo, string name)
+    {
+        var step = _scenario!.Step(stepId)!;
+        var candle = step.Candle(barsAgo)!;
+        var (annotation, _) = _scenario.Characteristics(stepId, barsAgo).First(c => c.Names.Contains(name));
+        var box = CandleBox(candle);
+        return annotation.Kind == PatternAnnotationKind.Level
+            ? new Point(box.Center, Y(annotation.Price))
+            : new Point(MeasureX(box, 0), (Y(annotation.Top) + Y(annotation.Bottom)) / 2);
+    }
+
+    internal Point HeaderPoint(Guid stepId) => HeaderRect(_scenario!.Step(stepId)!).Center;
+
+    internal Point CandleCenter(Guid stepId, int barsAgo)
+    {
+        var candle = _scenario!.Step(stepId)!.Candle(barsAgo)!;
+        var box = CandleBox(candle);
+        return new Point(box.Center, (Y(candle.Candle.Open) + Y(candle.Candle.Close)) / 2);
+    }
+
+    internal Point HandlePoint(Guid stepId, int barsAgo, StrategyCandleHandle handle)
+    {
+        var candle = _scenario!.Step(stepId)!.Candle(barsAgo)!;
+        var box = CandleBox(candle);
+        return Handle(box, candle.Candle, handle);
+    }
+
+    private static double MeasureX((double Left, double Right, double Center, double Body) box, int column) =>
+        box.Center + box.Body / 2 + 6 + column * 6;
+
+    private Point Handle((double Left, double Right, double Center, double Body) box, CandlePreviewConfiguration c,
+        StrategyCandleHandle handle) => handle switch
+    {
+        StrategyCandleHandle.UpperWick => new Point(box.Center - box.Body / 2 - 6, Y(c.High)),
+        StrategyCandleHandle.LowerWick => new Point(box.Center - box.Body / 2 - 6, Y(c.Low)),
+        _ => new Point(box.Center - box.Body / 2 - 6, Y(Math.Max(c.Open, c.Close)))
+    };
+
+    // ───────────── hit testing ─────────────
+
+    private enum HitKind { Handle, Characteristic, Candle, Header, Zone, Empty }
+
+    private sealed record Hit(HitKind Kind, Guid? StepId = null, int BarsAgo = 0, StrategyCandleHandle Handle = default,
+        StrategyScenarioPoint? Point = null, IReadOnlyList<string>? Names = null);
+
+    /// <summary>Priority: control points, characteristics, candles, headers, step zones.</summary>
+    private Hit Find(Point p)
+    {
+        if (_scenario == null) return new(HitKind.Empty);
+        if (SelectedCandle is { } selected && _scenario.Step(selected.StepId)?.Candle(selected.BarsAgo) is { } chosen)
+        {
+            var box = CandleBox(chosen);
+            foreach (var handle in Enum.GetValues<StrategyCandleHandle>())
+                if (Distance(p, Handle(box, chosen.Candle, handle)) <= HandleSize)
+                    return new(HitKind.Handle, selected.StepId, selected.BarsAgo, handle);
+        }
+        foreach (var step in _scenario.Steps)
+            foreach (var candle in step.Candles)
+            {
+                var box = CandleBox(candle);
+                if (p.X < box.Left - 2 || p.X > box.Right + 14) continue;
+                if (p.Y < Y(candle.Candle.High) - HitRadius - 2 || p.Y > Y(candle.Candle.Low) + HitRadius + 2) continue;
+                bool active = SelectedCandle == (step.StepId, candle.BarsAgo) || _hover?.StepId == step.StepId && _hover.BarsAgo == candle.BarsAgo;
+                if (active || View.Detailed)
+                {
+                    var characteristics = _scenario.Characteristics(step.StepId, candle.BarsAgo);
+                    var columns = PatternAnnotationRenderer.Columns(characteristics.Select(c => c.Annotation));
+                    Hit? best = null;
+                    double bestDistance = double.MaxValue;
+                    foreach (var (annotation, names) in characteristics)
+                    {
+                        double d;
+                        if (annotation.Kind == PatternAnnotationKind.Level)
+                            d = Distance(p, new Point(box.Center, Y(annotation.Price)));
+                        else
+                        {
+                            double mx = MeasureX(box, columns.GetValueOrDefault(annotation));
+                            d = p.Y >= Y(annotation.Top) - 3 && p.Y <= Y(annotation.Bottom) + 3 ? Math.Abs(p.X - mx) + 0.5 : double.MaxValue;
+                        }
+                        if (d <= HitRadius && d < bestDistance)
+                        {
+                            bestDistance = d;
+                            best = new(HitKind.Characteristic, step.StepId, candle.BarsAgo,
+                                Point: new(step.StepId, candle.BarsAgo, annotation), Names: names);
+                        }
+                    }
+                    if (best != null) return best;
+                }
+                if (p.X >= box.Center - box.Body / 2 - 3 && p.X <= box.Center + box.Body / 2 + 3)
+                    return new(HitKind.Candle, step.StepId, candle.BarsAgo);
+            }
+        foreach (var o in _scenario.Objects)
+            foreach (var (field, price) in new[] { (StrategyObjectField.Top, o.Top), (StrategyObjectField.Bottom, o.IsLine ? null : o.Bottom) })
+            {
+                if (price is not decimal level) continue;
+                if (Math.Abs(p.Y - Y(level)) > 4 || p.X < X(o.Start) - 2 || p.X > X(o.End) + 2) continue;
+                var annotation = new PatternAnnotation(PatternAnnotationKind.Level, 0, level, level, $"{o.Label}.{field}");
+                return new(HitKind.Characteristic, o.StepId, 0, Point: new(o.StepId, 0, annotation, o.DrawingId),
+                    Names: [field.ToString()]);
+            }
+        foreach (var step in _scenario.Steps.Reverse())
+            if (HeaderRect(step).Contains(p)) return new(HitKind.Header, step.StepId);
+        foreach (var step in _scenario.Steps.Reverse())
+            if (p.X >= X(step.StartNanoseconds) && p.X <= X(step.EndNanoseconds) && p.Y >= Plot.Top && p.Y <= Plot.Bottom)
+                return new(HitKind.Zone, step.StepId);
+        return new(HitKind.Empty);
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
+
+    // ───────────── rendering ─────────────
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        var bounds = new Rect(Bounds.Size);
+        context.FillRectangle(new SolidColorBrush(ChartPalette.Background), bounds);
+        if (_scenario == null)
+        {
+            Text(context, "Aucune stratégie.", new Point(12, HeaderHeight + 8), ChartPalette.Text, 12);
+            return;
+        }
+        if (!_fitted && Bounds.Width > 0) FitAll();
+        var plot = Plot;
+        using (context.PushClip(plot))
+        {
+            Grid(context, plot);
+            Zones(context, plot);
+            Objects(context, plot);
+            foreach (var step in _scenario.Steps) Candles(context, step);
+            Links(context);
+            Characteristics(context);
+            TradeLevels(context, plot);
+            Simulation(context, plot);
+        }
+        Axes(context, plot);
+        Headers(context);
+        var banner = PatternAnnotationRenderer.Text(ModeText + (View.TimeAxis == StrategyTimeAxisMode.Compressed ? " · temps compressé" : ""),
+            10, ChartPalette.Text);
+        context.DrawText(banner, new Point(6, plot.Bottom - banner.Height - 3));
+    }
+
+    private void Grid(DrawingContext context, Rect plot)
+    {
+        var pen = new Pen(new SolidColorBrush(ChartPalette.Surface), 1);
+        foreach (var price in PriceTicks(plot)) context.DrawLine(pen, new Point(plot.Left, Y(price)), new Point(plot.Right, Y(price)));
+    }
+
+    private IEnumerable<decimal> PriceTicks(Rect plot)
+    {
+        decimal top = PriceAt(plot.Top), bottom = PriceAt(plot.Bottom);
+        decimal range = Math.Max(0.0001m, top - bottom);
+        decimal raw = range / 6;
+        decimal magnitude = (decimal)Math.Pow(10, Math.Floor(Math.Log10((double)raw)));
+        decimal step = new[] { 1m, 2m, 2.5m, 5m, 10m }.Select(f => f * magnitude).First(s => s >= raw);
+        for (decimal price = Math.Ceiling(bottom / step) * step; price <= top; price += step) yield return price;
+    }
+
+    private void Axes(DrawingContext context, Rect plot)
+    {
+        var surface = new SolidColorBrush(ChartPalette.Surface);
+        context.FillRectangle(new SolidColorBrush(ChartPalette.Background), new Rect(plot.Right, 0, PriceAxisWidth, Bounds.Height));
+        context.DrawLine(new Pen(surface, 1), new Point(plot.Right, plot.Top), new Point(plot.Right, plot.Bottom));
+        foreach (var price in PriceTicks(plot))
+        {
+            var label = PatternAnnotationRenderer.Text(price.ToString("0.##", CultureInfo.InvariantCulture), 10, ChartPalette.Text);
+            context.DrawText(label, new Point(plot.Right + 5, Y(price) - label.Height / 2));
+        }
+        context.DrawLine(new Pen(surface, 1), new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
+        double lastX = double.MinValue;
+        foreach (var (time, x) in TimeTicks(plot))
+        {
+            var (local, _) = StrategyTime.ToLocal(time, StrategyTime.NewYork);
+            var label = PatternAnnotationRenderer.Text(local.ToString("HH:mm", CultureInfo.InvariantCulture), 10, ChartPalette.Text);
+            if (x - label.Width / 2 < lastX + 6) continue;
+            context.DrawText(label, new Point(x - label.Width / 2, plot.Bottom + 4));
+            lastX = x + label.Width / 2;
+        }
+        var zone = PatternAnnotationRenderer.Text("NY", 9, ChartPalette.Text);
+        context.DrawText(zone, new Point(plot.Right + 5, plot.Bottom + 5));
+    }
+
+    private IEnumerable<(long Time, double X)> TimeTicks(Rect plot)
+    {
+        long start = TimeAt(plot.Left), end = TimeAt(plot.Right);
+        long minute = 60_000_000_000L;
+        long span = Math.Max(minute, end - start);
+        long step = new[] { 1L, 5, 15, 30, 60, 120, 240, 720, 1440 }.Select(m => m * minute).FirstOrDefault(s => span / s <= 10, 1440 * minute);
+        for (long t = (start / step + 1) * step; t <= end; t += step) yield return (t, X(t));
+    }
+
+    private void Zones(DrawingContext context, Rect plot)
+    {
+        var accent = ChartPalette.Accent;
+        foreach (var step in _scenario!.Steps)
+        {
+            double left = X(step.StartNanoseconds) + Offset(step).X, right = X(step.EndNanoseconds) + Offset(step).X;
+            var zone = new Rect(left, plot.Top, Math.Max(1, right - left), plot.Height);
+            bool selected = step.StepId == SelectedStep;
+            if (step.Kind == StrategyScenarioStepKind.Time)
+            {
+                context.FillRectangle(new SolidColorBrush(ChartPalette.AnnotationAccent, selected ? 0.10 : 0.05), zone);
+                if (step.Window != null)
+                    Text(context, step.Window, new Point(left + 4, plot.Top + 4), ChartPalette.Text, 10);
+            }
+            else if (selected) context.FillRectangle(new SolidColorBrush(accent, 0.08), zone);
+            var pen = new Pen(new SolidColorBrush(selected ? ChartPalette.AnnotationAccent : ChartPalette.Surface, selected ? 0.9 : 1), 1,
+                new DashStyle([3, 3], 0));
+            context.DrawLine(pen, new Point(left, plot.Top), new Point(left, plot.Bottom));
+            context.DrawLine(pen, new Point(right, plot.Top), new Point(right, plot.Bottom));
+        }
+    }
+
+    private Vector Offset(StrategyScenarioStep step) =>
+        _dragging && _pressHit is { Kind: HitKind.Header or HitKind.Zone } hit && hit.StepId == step.StepId ? _dragOffset : default;
+
+    private void Candles(DrawingContext context, StrategyScenarioStep step)
+    {
+        var offset = Offset(step);
+        foreach (var candle in step.Candles)
+        {
+            var c = candle.Candle;
+            var box = CandleBox(candle);
+            double dy = offset.Y;
+            bool moving = _dragging && _pressHit is { Kind: HitKind.Candle } hit && hit.StepId == step.StepId && hit.BarsAgo == candle.BarsAgo;
+            if (moving) dy += _dragOffset.Y;
+            double top = Y(Math.Max(c.Open, c.Close)) + dy, bottom = Y(Math.Min(c.Open, c.Close)) + dy;
+            double x = box.Center + offset.X;
+            var body = new Rect(x - box.Body / 2, top, box.Body, bottom - top);
+            PatternAnnotationRenderer.DrawCandle(context, PatternAnnotationRenderer.DirectionColor(c.Direction), x, Y(c.High) + dy,
+                Y(c.Low) + dy, body);
+            if (candle.Edited && View.Detailed)
+                context.DrawEllipse(new SolidColorBrush(ChartPalette.Text), null, new Point(x, Y(c.Low) + dy + 6), 1.5, 1.5);
+            if (SelectedCandle == (step.StepId, candle.BarsAgo))
+            {
+                context.DrawRectangle(null, new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent), 1, new DashStyle([2, 2], 0)),
+                    new Rect(box.Left + offset.X, Y(c.High) + dy - 4, Math.Max(4, box.Right - box.Left), Y(c.Low) - Y(c.High) + 8));
+                foreach (var handle in Enum.GetValues<StrategyCandleHandle>())
+                {
+                    var h = Handle(box, c, handle) + new Vector(offset.X, dy);
+                    var square = new Rect(h.X - HandleSize / 2, h.Y - HandleSize / 2, HandleSize, HandleSize);
+                    context.DrawRectangle(new SolidColorBrush(Colors.White), new Pen(new SolidColorBrush(ChartPalette.Background), 1.2), square);
+                }
+            }
+            if (View.Detailed && _unitWidth * (_axis.ToUnit(candle.EndNanoseconds) - _axis.ToUnit(candle.OpenNanoseconds)) > 18)
+            {
+                string label = candle.BarsAgo == 0 ? "N" : $"N-{candle.BarsAgo}";
+                var text = PatternAnnotationRenderer.Text(label, 9, ChartPalette.Text);
+                context.DrawText(text, new Point(x - text.Width / 2, Plot.Bottom - text.Height - 2));
+            }
+        }
+    }
+
+    private void Objects(DrawingContext context, Rect plot)
+    {
+        foreach (var o in _scenario!.Objects)
+        {
+            var offset = _scenario.Step(o.StepId) is { } owner ? Offset(owner) : default;
+            var stroke = Parse(o.Style.Border, o.Style.BorderOpacity / 100.0);
+            double left = X(o.Start) + offset.X, right = X(o.End) + offset.X;
+            // Prolongation: drawn lighter up to its configured end, or to the edge of the chart when open.
+            double extendedRight = o.ExtendedEnd is long er ? X(er) + offset.X : plot.Right;
+            double extendedLeft = o.ExtendedStart is long el ? X(el) + offset.X : left;
+            if (o.Top is not decimal top) continue;
+            double y1 = Y(top) + offset.Y;
+            if (o.IsLine)
+            {
+                context.DrawLine(new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity), (double)o.Style.Thickness), new Point(left, y1), new Point(right, y1));
+                context.DrawLine(new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity * 0.45), 1, new DashStyle([4, 3], 0)),
+                    new Point(right, y1), new Point(extendedRight, y1));
+            }
+            else if (o.Bottom is decimal bottom)
+            {
+                double y2 = Y(bottom) + offset.Y;
+                var rect = new Rect(new Point(left, y1), new Point(right, y2));
+                var fill = Parse(o.Style.Fill, o.Style.FillOpacity / 100.0);
+                if (o.Style.ShowFill) context.FillRectangle(new SolidColorBrush(fill.Color, fill.Opacity), rect);
+                if (o.Style.ShowBorder) context.DrawRectangle(null, new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity), (double)o.Style.Thickness), rect);
+                if (extendedRight > right || extendedLeft < left)
+                {
+                    var extension = new Rect(new Point(Math.Min(extendedLeft, left), y1), new Point(extendedRight, y2));
+                    context.FillRectangle(new SolidColorBrush(fill.Color, fill.Opacity * 0.4), extension);
+                    context.DrawRectangle(null, new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity * 0.4), 1, new DashStyle([4, 3], 0)), extension);
+                }
+            }
+            if (View.Detailed) Text(context, o.Label, new Point(left + 3, y1 - 13), ChartPalette.Text, 9);
+        }
+    }
+
+    private static (Color Color, double Opacity) Parse(string hex, double opacity) =>
+        (Color.TryParse(hex, out var color) ? color : ChartPalette.AnnotationAccent, Math.Clamp(opacity, 0, 1));
+
+    private Point? PointPosition(StrategyScenarioPoint point)
+    {
+        if (point.DrawingId is Guid drawing)
+        {
+            var shape = _scenario!.Objects.FirstOrDefault(o => o.DrawingId == drawing && o.StepId == point.StepId);
+            return shape == null ? null : new Point(X(shape.End), Y(point.Annotation.Price));
+        }
+        var candle = _scenario!.Step(point.StepId)?.Candle(point.BarsAgo);
+        if (candle == null) return null;
+        var box = CandleBox(candle);
+        return point.Annotation.Kind == PatternAnnotationKind.Level
+            ? new Point(box.Center, Y(point.Annotation.Price))
+            : new Point(MeasureX(box, 0), (Y(point.Annotation.Top) + Y(point.Annotation.Bottom)) / 2);
+    }
+
+    private void DrawMeasure(DrawingContext context, StrategyScenarioPoint point, double opacity)
+    {
+        var candle = _scenario!.Step(point.StepId)?.Candle(point.BarsAgo);
+        if (candle == null) return;
+        var box = CandleBox(candle);
+        double x = MeasureX(box, 0), top = Y(point.Annotation.Top), bottom = Y(point.Annotation.Bottom);
+        var accent = new SolidColorBrush(ChartPalette.AnnotationAccent, opacity);
+        var dashed = new Pen(accent, 1.4, new DashStyle([3, 3], 0));
+        context.DrawLine(dashed, new Point(box.Center - box.Body / 2, top), new Point(x + 3, top));
+        context.DrawLine(dashed, new Point(box.Center - box.Body / 2, bottom), new Point(x + 3, bottom));
+        var solid = new Pen(accent, 1.6);
+        context.DrawLine(solid, new Point(x, top), new Point(x, bottom));
+        context.DrawLine(solid, new Point(x - 3, top), new Point(x + 3, top));
+        context.DrawLine(solid, new Point(x - 3, bottom), new Point(x + 3, bottom));
+    }
+
+    private void Links(DrawingContext context)
+    {
+        if (View.Comparisons == StrategyComparisonFilter.None) return;
+        foreach (var link in _scenario!.Links)
+        {
+            if (View.Comparisons == StrategyComparisonFilter.SelectedStep && link.OwnerStepId != SelectedStep) continue;
+            if (!link.IsDrawable) continue;
+            double opacity = link.Invalidation ? 0.6 : 1;
+            var pen = new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, opacity), 1.4, new DashStyle([4, 3], 0));
+            var points = new[] { link.Left, link.Right }.OfType<StrategyScenarioPoint>().ToArray();
+            var positions = points.Select(PointPosition).OfType<Point>().ToArray();
+            foreach (var point in points.Where(p => p.Annotation.Kind == PatternAnnotationKind.Measure)) DrawMeasure(context, point, opacity);
+            if (positions.Length == 2)
+            {
+                // Horizontal dashed projections to a common column, then the comparison between both levels.
+                double x = Math.Max(positions[0].X, positions[1].X) + 10;
+                context.DrawLine(pen, positions[0], new Point(x, positions[0].Y));
+                context.DrawLine(pen, positions[1], new Point(x, positions[1].Y));
+                context.DrawLine(new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, opacity), 1.4), new Point(x, positions[0].Y), new Point(x, positions[1].Y));
+                Badge(context, link, new Point(x + 4, (positions[0].Y + positions[1].Y) / 2));
+            }
+            else if (positions.Length == 1) Badge(context, link, positions[0] + new Vector(10, -8));
+            foreach (var position in positions) PatternAnnotationRenderer.DrawPoint(context, position, 4, true, opacity);
+        }
+    }
+
+    private void Badge(DrawingContext context, StrategyScenarioLink link, Point anchor)
+    {
+        string state = link.Holds switch { true => "✓", false => "✗", _ => "?" };
+        string text = View.Detailed ? $"{state} {link.Text}" : $"{state} {link.Comparison.Operator}";
+        if (link.Invalidation) text = "⊘ " + text;
+        var formatted = PatternAnnotationRenderer.Text(text, 10, ChartPalette.OnAccent);
+        formatted.MaxTextWidth = 320;
+        formatted.MaxLineCount = 2;
+        formatted.Trimming = TextTrimming.CharacterEllipsis;
+        var background = link.Holds == false ? ChartPalette.Negative : ChartPalette.Accent;
+        var box = new Rect(anchor.X, anchor.Y - formatted.Height / 2, formatted.Width + 8, formatted.Height + 2);
+        context.DrawRectangle(new SolidColorBrush(background, 0.9), null, box, 3, 3);
+        context.DrawText(formatted, new Point(box.X + 4, box.Y + 1));
+    }
+
+    private void Characteristics(DrawingContext context)
+    {
+        var shown = new List<(Guid Step, int Bar)>();
+        if (_hover is { StepId: Guid hs, Kind: HitKind.Candle or HitKind.Characteristic } h && h.Point?.DrawingId == null) shown.Add((hs, h.BarsAgo));
+        if (SelectedCandle is { } selected) shown.Add(selected);
+        foreach (var (stepId, bar) in shown.Distinct())
+        {
+            var candle = _scenario!.Step(stepId)?.Candle(bar);
+            if (candle == null) continue;
+            var box = CandleBox(candle);
+            var characteristics = _scenario.Characteristics(stepId, bar);
+            var columns = PatternAnnotationRenderer.Columns(characteristics.Select(c => c.Annotation));
+            foreach (var (annotation, _) in characteristics)
+            {
+                if (annotation.Kind == PatternAnnotationKind.Level)
+                    PatternAnnotationRenderer.DrawPoint(context, new Point(box.Center, Y(annotation.Price)), 3.4, false, 0.85);
+                else
+                {
+                    double x = MeasureX(box, columns.GetValueOrDefault(annotation));
+                    var pen = new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.45), 1.2);
+                    context.DrawLine(pen, new Point(x, Y(annotation.Top) + 1), new Point(x, Y(annotation.Bottom) - 1));
+                }
+            }
+        }
+        foreach (var point in new[] { _hover?.Point, PendingPoint }.OfType<StrategyScenarioPoint>())
+        {
+            if (PointPosition(point) is not { } position) continue;
+            if (point.Annotation.Kind == PatternAnnotationKind.Measure) DrawMeasure(context, point, 1);
+            else
+            {
+                var dashed = new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.9), 1.4, new DashStyle([4, 3], 0));
+                context.DrawLine(dashed, new Point(position.X - 24, position.Y), new Point(position.X + 24, position.Y));
+            }
+            PatternAnnotationRenderer.DrawPoint(context, position, 4.5);
+            string label = point == PendingPoint ? "① " + point.Annotation.Label : string.Join(" · ", _hover?.Names ?? [point.Annotation.Label]);
+            var formatted = PatternAnnotationRenderer.Text(label, 10, ChartPalette.OnAccent);
+            var box = new Rect(position.X + 8, position.Y - formatted.Height - 6, formatted.Width + 6, formatted.Height);
+            context.DrawRectangle(new SolidColorBrush(ChartPalette.Accent, 0.92), null, box, 3, 3);
+            context.DrawText(formatted, new Point(box.X + 3, box.Y));
+        }
+    }
+
+    private void TradeLevels(DrawingContext context, Rect plot)
+    {
+        if (_trade is not { } trade) return;
+        double left = X(trade.StartNanoseconds), right = X(trade.EndNanoseconds);
+        if (!trade.IsComplete)
+        {
+            foreach (var (name, price) in new[] { ("Entrée", trade.Entry), ("SL", trade.StopLoss), ("TP", trade.TakeProfit) })
+                if (price is decimal level)
+                {
+                    context.DrawLine(new Pen(Brushes.White, 1, new DashStyle([4, 3], 0)), new Point(left, Y(level)), new Point(right, Y(level)));
+                    Text(context, $"{name} {level:0.##}", new Point(left + 3, Y(level) - 13), ChartPalette.Text, 10);
+                }
+            Text(context, trade.Note, new Point(left + 3, plot.Top + 4), ChartPalette.Text, 10);
+            return;
+        }
+        long scale = MarketDataFormat.FixedPointScale;
+        var rr = ManualRiskReward.FromLevels(FuturesInstrument.Nq,
+            trade.Direction == StrategyDirection.Long ? RiskRewardDirection.Long : RiskRewardDirection.Short, trade.Quantity,
+            trade.StartNanoseconds, trade.EndNanoseconds, (long)(trade.Entry!.Value * scale), (long)(trade.StopLoss!.Value * scale),
+            (long)(trade.TakeProfit!.Value * scale));
+        double entryY = Y(trade.Entry.Value), stopY = Y(trade.StopLoss.Value), targetY = Y(trade.TakeProfit.Value);
+        context.FillRectangle(new SolidColorBrush(rr.LossFill.Color, rr.LossFill.Opacity), new Rect(new Point(left, entryY), new Point(right, stopY)));
+        context.FillRectangle(new SolidColorBrush(rr.GainFill.Color, rr.GainFill.Opacity), new Rect(new Point(left, entryY), new Point(right, targetY)));
+        context.DrawLine(new Pen(new SolidColorBrush(rr.EntryStroke.Color), rr.EntryStroke.Thickness), new Point(left, entryY), new Point(right, entryY));
+        foreach (var y in new[] { entryY, stopY, targetY }) PatternAnnotationRenderer.DrawPoint(context, new Point(left, y), 4);
+        var lines = RiskRewardFormatter.Lines(rr).ToList();
+        lines.Insert(1, trade.FromEngine ? "Niveaux calculés par le moteur (simulation)" : "Niveaux illustratifs du déclencheur");
+        if (trade.IsCoherent == false) lines.Add("⚠ SL ou TP du mauvais côté de l'entrée");
+        var label = PatternAnnotationRenderer.Text(string.Join('\n', lines), 10, Colors.White);
+        double top = Math.Min(entryY, Math.Min(stopY, targetY)) - label.Height - 6;
+        context.DrawRectangle(new SolidColorBrush(ChartPalette.Surface, 0.92), null, new Rect(left, top, label.Width + 8, label.Height + 4), 3, 3);
+        context.DrawText(label, new Point(left + 4, top + 2));
+    }
+
+    private void Simulation(DrawingContext context, Rect plot)
+    {
+        foreach (var mark in _marks)
+        {
+            double x = X(mark.TimeNanoseconds);
+            var color = mark.Failure ? ChartPalette.Negative : ChartPalette.Positive;
+            context.DrawLine(new Pen(new SolidColorBrush(color, 0.8), 1.2, new DashStyle([2, 2], 0)), new Point(x, plot.Top), new Point(x, plot.Bottom));
+            var text = PatternAnnotationRenderer.Text(mark.Text, 10, Colors.White);
+            var box = new Rect(x + 2, plot.Top + 18, text.Width + 6, text.Height + 2);
+            context.DrawRectangle(new SolidColorBrush(color, 0.85), null, box, 3, 3);
+            context.DrawText(text, new Point(box.X + 3, box.Y + 1));
+        }
+    }
+
+    private void Headers(DrawingContext context)
+    {
+        var steps = _scenario!.Steps;
+        // Business order: solid arrows between consecutive headers, red when the drawing order disagrees.
+        for (int i = 1; i < steps.Length; i++)
+        {
+            var from = HeaderRect(steps[i - 1]).Translate(new Vector(Offset(steps[i - 1]).X, 0));
+            var to = HeaderRect(steps[i]).Translate(new Vector(Offset(steps[i]).X, 0));
+            bool disordered = steps[i].StartNanoseconds < steps[i - 1].StartNanoseconds;
+            var pen = new Pen(new SolidColorBrush(disordered ? ChartPalette.Negative : ChartPalette.Text), 1.4);
+            var a = new Point(from.Right, from.Center.Y);
+            var b = new Point(to.Left, to.Center.Y);
+            if (to.Left < from.Right) (a, b) = (new Point(from.Center.X, from.Bottom), new Point(to.Center.X, to.Bottom));
+            context.DrawLine(pen, a, b);
+            var direction = b - a;
+            double length = Math.Max(1, Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y));
+            var unit = direction / length;
+            var normal = new Vector(-unit.Y, unit.X);
+            context.DrawLine(pen, b, b - unit * 6 + normal * 3.5);
+            context.DrawLine(pen, b, b - unit * 6 - normal * 3.5);
+        }
+        foreach (var step in steps)
+        {
+            var rect = HeaderRect(step).Translate(new Vector(Offset(step).X, 0));
+            bool selected = step.StepId == SelectedStep;
+            context.DrawRectangle(new SolidColorBrush(selected ? ChartPalette.Accent : ChartPalette.Surface, 0.95),
+                new Pen(new SolidColorBrush(selected ? ChartPalette.AnnotationAccent : ChartPalette.Surface), 1), rect, 4, 4);
+            var text = PatternAnnotationRenderer.Text(Header(step), 11, selected ? ChartPalette.OnAccent : Colors.White);
+            text.MaxTextWidth = Math.Max(10, rect.Width - 10);
+            text.MaxLineCount = 1;
+            text.Trimming = TextTrimming.CharacterEllipsis;
+            context.DrawText(text, new Point(rect.X + 6, rect.Center.Y - text.Height / 2));
+        }
+    }
+
+    private static void Text(DrawingContext context, string text, Point at, Color color, double size) =>
+        context.DrawText(PatternAnnotationRenderer.Text(text, size, color), at);
+
+    // ───────────── interactions ─────────────
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var p = e.GetPosition(this);
+        double factor = e.Delta.Y > 0 ? 1.15 : 1 / 1.15;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomY(factor, p.Y);
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) Pan(e.Delta.Y * 40, 0);
+        else ZoomX(factor, p.X);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        var point = e.GetCurrentPoint(this);
+        var p = e.GetPosition(this);
+        var hit = Find(p);
+        if (point.Properties.IsRightButtonPressed)
+        {
+            if (hit.StepId is Guid step)
+            {
+                if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Handle && hit.Point?.DrawingId == null)
+                {
+                    SelectCandle(step, hit.BarsAgo);
+                    CandleMenuRequested?.Invoke(step, hit.BarsAgo);
+                }
+                else
+                {
+                    SelectStep(step, true);
+                    StepMenuRequested?.Invoke(step);
+                }
+            }
+            e.Handled = true;
+            return;
+        }
+        if (e.ClickCount == 2 && hit.Kind is HitKind.Header && hit.StepId is Guid edit)
+        {
+            StepEditRequested?.Invoke(edit);
+            e.Handled = true;
+            return;
+        }
+        _pressPoint = _lastPoint = p;
+        _pressHit = point.Properties.IsMiddleButtonPressed ? new Hit(HitKind.Empty) : hit;
+        _dragging = false;
+        _dragOffset = default;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var p = e.GetPosition(this);
+        if (_pressPoint is not { } start || _pressHit is not { } hit)
+        {
+            var next = Find(p);
+            if (next != _hover)
+            {
+                _hover = next;
+                Cursor = new Cursor(next.Kind switch
+                {
+                    HitKind.Handle => StandardCursorType.SizeNorthSouth,
+                    HitKind.Header => StandardCursorType.SizeAll,
+                    HitKind.Characteristic or HitKind.Candle => StandardCursorType.Hand,
+                    _ => StandardCursorType.Arrow
+                });
+                InvalidateVisual();
+            }
+            return;
+        }
+        if (!_dragging && Distance(p, start) < DragThreshold) return;
+        _dragging = true;
+        if (hit.Kind is HitKind.Empty or HitKind.Zone)
+        {
+            // Moving the camera never moves a step: drag a header to move a step.
+            Pan(p.X - _lastPoint.X, p.Y - _lastPoint.Y);
+        }
+        else
+        {
+            _dragOffset = p - start;
+            if (hit.Kind == HitKind.Candle || hit.Kind == HitKind.Characteristic || hit.Kind == HitKind.Handle) _dragOffset = new Vector(0, _dragOffset.Y);
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && hit.Kind == HitKind.Header)
+                _dragOffset = Math.Abs(_dragOffset.X) > Math.Abs(_dragOffset.Y) ? new Vector(_dragOffset.X, 0) : new Vector(0, _dragOffset.Y);
+            InvalidateVisual();
+        }
+        _lastPoint = p;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        var hit = _pressHit;
+        bool dragged = _dragging;
+        var offset = _dragOffset;
+        _pressPoint = null;
+        _pressHit = null;
+        _dragging = false;
+        _dragOffset = default;
+        e.Pointer.Capture(null);
+        if (hit == null || _scenario == null) return;
+        decimal deltaPrice = Round(-(decimal)(offset.Y / _priceHeight));
+        if (dragged)
+        {
+            switch (hit.Kind)
+            {
+                case HitKind.Header when hit.StepId is Guid stepId && _scenario.Step(stepId) is { } step:
+                {
+                    long candle = Math.Max(1, (step.Candles.FirstOrDefault()?.DurationNanoseconds) ?? Timeframes.TimeframeCatalog.Nanoseconds(step.TimeframeSeconds));
+                    long moved = TimeAt(X(step.StartNanoseconds) + offset.X);
+                    long aligned = (long)Math.Round(moved / (double)candle) * candle;
+                    StepMoved?.Invoke(stepId, aligned, deltaPrice);
+                    break;
+                }
+                case HitKind.Candle or HitKind.Characteristic when hit.StepId is Guid stepId && hit.Point?.DrawingId == null:
+                    CandleEdited?.Invoke(stepId, new StrategyCandleEdit(hit.BarsAgo, DeltaY: deltaPrice));
+                    break;
+                case HitKind.Handle when hit.StepId is Guid stepId:
+                    CandleEdited?.Invoke(stepId, hit.Handle switch
+                    {
+                        StrategyCandleHandle.UpperWick => new StrategyCandleEdit(hit.BarsAgo, DeltaUpperWick: deltaPrice),
+                        StrategyCandleHandle.LowerWick => new StrategyCandleEdit(hit.BarsAgo, DeltaLowerWick: -deltaPrice),
+                        _ => new StrategyCandleEdit(hit.BarsAgo, DeltaBody: deltaPrice)
+                    });
+                    break;
+            }
+            InvalidateVisual();
+            return;
+        }
+        switch (hit.Kind)
+        {
+            case HitKind.Characteristic when hit.Point != null:
+                if (hit.Point.DrawingId == null) SelectCandle(hit.Point.StepId, hit.Point.BarsAgo);
+                CharacteristicPicked?.Invoke(hit.Point, hit.Names ?? [hit.Point.Annotation.Label]);
+                break;
+            case HitKind.Candle when hit.StepId is Guid stepId:
+                SelectCandle(stepId, SelectedCandle == (stepId, hit.BarsAgo) ? null : hit.BarsAgo);
+                break;
+            case HitKind.Header or HitKind.Zone when hit.StepId is Guid stepId:
+                SelectedCandle = null;
+                SelectStep(stepId, true);
+                break;
+            case HitKind.Empty:
+                SelectedCandle = null;
+                SelectStep(null, true);
+                break;
+        }
+        InvalidateVisual();
+    }
+
+    /// <summary>Illustrative prices move by whole ticks so that labels stay readable.</summary>
+    private static decimal Round(decimal price)
+    {
+        decimal tick = FuturesInstrument.Nq.TickSize;
+        return Math.Round(price / tick, MidpointRounding.AwayFromZero) * tick;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (_pressPoint != null) return;
+        _hover = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (!_fitted && _scenario != null) FitAll();
+    }
+
+    // ───────────── time axis ─────────────
+
+    /// <summary>
+    /// Maps instants to horizontal units. Proportional: one unit per minute. Compressed: every candle interval
+    /// takes one unit per candle of the finest timeframe covering it, and every empty period one unit.
+    /// </summary>
+    private sealed class TimeAxis
+    {
+        private readonly long[] _times;
+        private readonly double[] _units;
+        private readonly bool _proportional;
+        private const double Minute = 60_000_000_000d;
+
+        private TimeAxis(long[] times, double[] units, bool proportional)
+        {
+            _times = times;
+            _units = units;
+            _proportional = proportional;
+        }
+
+        internal static readonly TimeAxis Empty = new([StrategyScenario.Origin], [0], true);
+
+        internal static TimeAxis For(StrategyScenario scenario, StrategyTimeAxisMode mode)
+        {
+            long origin = scenario.Start;
+            if (mode == StrategyTimeAxisMode.Proportional) return new([origin], [0], true);
+            var intervals = scenario.Steps.SelectMany(s => s.Candles).Select(c => (c.OpenNanoseconds, c.EndNanoseconds, c.DurationNanoseconds)).ToArray();
+            var cuts = intervals.SelectMany(i => new[] { i.OpenNanoseconds, i.EndNanoseconds })
+                .Concat(scenario.Steps.SelectMany(s => new[] { s.StartNanoseconds, s.EndNanoseconds })).Append(origin).Distinct().Order().ToArray();
+            var units = new double[cuts.Length];
+            for (int i = 1; i < cuts.Length; i++)
+            {
+                long a = cuts[i - 1], b = cuts[i];
+                var covering = intervals.Where(c => c.OpenNanoseconds < b && c.EndNanoseconds > a).Select(c => c.DurationNanoseconds).DefaultIfEmpty(0).Min();
+                units[i] = units[i - 1] + (covering > 0 ? (b - a) / (double)covering : 1);
+            }
+            return new(cuts, units, false);
+        }
+
+        internal double ToUnit(long time)
+        {
+            if (_proportional) return (time - _times[0]) / Minute;
+            int i = Array.BinarySearch(_times, time);
+            if (i >= 0) return _units[i];
+            i = ~i;
+            if (i == 0) return _units[0] - (_times[0] - time) / Minute / 15;
+            if (i >= _times.Length) return _units[^1] + (time - _times[^1]) / Minute / 15;
+            double fraction = (time - _times[i - 1]) / (double)(_times[i] - _times[i - 1]);
+            return _units[i - 1] + fraction * (_units[i] - _units[i - 1]);
+        }
+
+        internal long ToTime(double unit)
+        {
+            if (_proportional) return _times[0] + (long)(unit * Minute);
+            if (unit <= _units[0]) return _times[0] - (long)((_units[0] - unit) * Minute * 15);
+            if (unit >= _units[^1]) return _times[^1] + (long)((unit - _units[^1]) * Minute * 15);
+            int i = 1;
+            while (_units[i] < unit) i++;
+            double fraction = (unit - _units[i - 1]) / Math.Max(1e-9, _units[i] - _units[i - 1]);
+            return _times[i - 1] + (long)(fraction * (_times[i] - _times[i - 1]));
+        }
+    }
+}
+
+/// <summary>Control points of a selected candle: drag to change the upper wick, the lower wick or the body length.</summary>
+internal enum StrategyCandleHandle { UpperWick, LowerWick, Body }
