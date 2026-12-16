@@ -445,21 +445,44 @@ internal sealed partial class StrategyBuilderView
         SetScenarioStatus($"Condition ajoutée à « {step.Name} » : pattern « {pattern.Name} » détecté sur N (AND avec les conditions existantes).");
     }
 
+    /// <summary>
+    /// A step dragged on the chart: its drawing moves and, when it passes another step on the time axis, the
+    /// execution order follows its new place (one undoable action). Conditions are never rewritten.
+    /// </summary>
     private void MoveStepGraphically(Guid stepId, long start, decimal shift)
     {
-        var before = _current?.Steps.Select(s => s.Id).ToArray();
+        if (_current == null) return;
+        int from = _current.IndexOf(stepId);
         ChangeLayout(layout =>
         {
             var step = layout.Step(stepId);
             return layout.With(step with { StartNanoseconds = start, ShiftY = step.ShiftY + shift });
-        }, "Étape déplacée : disposition seulement, conditions et ordre d'exécution inchangés.");
-        if (Scenario is { } scenario && before != null)
-        {
-            var drawn = scenario.Steps.OrderBy(s => s.StartNanoseconds).Select(s => s.StepId).ToArray();
-            if (!drawn.SequenceEqual(before))
-                SetScenarioStatus("Étape déplacée. Attention : la position sur l'axe ne suit plus l'ordre d'exécution (flèches rouges) ; " +
-                    "utilisez Monter/Descendre pour changer l'ordre réel.");
-        }
+        }, "Étape déplacée : ordre d'exécution inchangé.");
+        if (Scenario is not { } scenario || from < 0) return;
+        // Time order of the drawing; simultaneous steps (a time zone and its first step) keep their business order.
+        int to = scenario.Steps.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index).Select(s => s.StepId).ToList().IndexOf(stepId);
+        if (to < 0 || to == from) return;
+        Change(_current.MoveStep(stepId, to), remember: false);
+        ShowFlow();
+        int problems = Diagnostics.Count;
+        SetScenarioStatus($"Étape déplacée en position {to + 1} : l'ordre d'exécution suit le graphique." +
+            (problems == 0 ? "" : $" {problems} anomalie(s) signalée(s), rien n'a été corrigé automatiquement."));
+    }
+
+    /// <summary>
+    /// After a change of order from the list: the moved step returns to automatic placement, and if explicit
+    /// positions still contradict the new order, every step does, so that the chart always shows the real order.
+    /// </summary>
+    private void FollowOrder(Guid movedStepId)
+    {
+        if (_current == null || _layout == null) return;
+        _layout = _layout.With(_layout.Step(movedStepId) with { StartNanoseconds = null });
+        RefreshScenario();
+        if (Scenario is not { } scenario) return;
+        var drawn = scenario.Steps.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index).Select(s => s.StepId);
+        if (drawn.SequenceEqual(_current.Steps.Select(s => s.Id))) return;
+        _layout = _layout with { Steps = _layout.StepLayouts.Select(s => s with { StartNanoseconds = null }).ToImmutableArray() };
+        RefreshScenario();
     }
 
     private void RetouchCandle(Guid stepId, StrategyCandleEdit delta) => ChangeLayout(layout =>

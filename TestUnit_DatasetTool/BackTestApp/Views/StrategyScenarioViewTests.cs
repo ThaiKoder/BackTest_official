@@ -144,6 +144,98 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void DraggingAHeaderPastAnotherStep_ChangesTheExecutionOrder_InOneUndoableAction()
+    {
+        var strategy = StrategyDocument.New("Ordre") with { Steps = [When("A", CloseAbove(1)), When("B", CloseAbove(1)), When("C", CloseAbove(1))] };
+        var (window, view) = Open(strategy);
+        try
+        {
+            var (a, b, c) = (strategy.Steps[0].Id, strategy.Steps[1].Id, strategy.Steps[2].Id);
+            var chart = view.ScenarioChart;
+            var header = OnWindow(view, window, chart.HeaderPoint(c));
+            double left = OnWindow(view, window, new Point(chart.HeaderPoint(a).X, 0)).X;
+            Drag(window, header, new Point(left - 200, header.Y));
+
+            Assert.Equal([c, a, b], view.Current!.Steps.Select(s => s.Id));          // The order follows the chart.
+            Assert.Equal(["C", "A", "B"], view.Scenario!.Steps.OrderBy(s => s.StartNanoseconds).Select(s => s.Name));
+            Assert.Equal(json(strategy.Steps[2]), json(view.Current.Steps[0]));        // Conditions untouched.
+            Assert.Contains("ordre d'exécution suit le graphique", Find<TextBlock>(view, "ScenarioStatus").Text);
+            Assert.Equal("Étape 1 — C", Name(view, "StepCard1"));                      // The list below too.
+
+            view.Undo();                                                               // Position and order together.
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
+            Assert.Null(view.Layout?.Step(c).StartNanoseconds);
+            Assert.False(view.IsDirty);
+
+            // A move that stays between the same neighbours keeps the order.
+            header = OnWindow(view, window, chart.HeaderPoint(c));
+            Drag(window, header, header + new Point(60, 0));
+            Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
+        }
+        finally { window.Close(); }
+
+        static string json(StrategyStep step) => JsonSerializer.Serialize(step, StrategyDefinitionStore.Options);
+    }
+
+    private static string Name(StrategyBuilderView view, string card) =>
+        Find<Border>(view, card).GetLogicalDescendants().OfType<TextBlock>().First().Text!;
+
+    [AvaloniaFact]
+    public void ACardDraggedInTheList_ChangesTheOrder_AndTheChartFollows_WhileItsButtonsStillWork()
+    {
+        var strategy = StrategyDocument.New("Liste") with { Steps = [When("A", CloseAbove(1)), When("B", CloseAbove(1)), When("C", CloseAbove(1))] };
+        var (window, view) = Open(strategy);
+        try
+        {
+            var (a, b, c) = (strategy.Steps[0].Id, strategy.Steps[1].Id, strategy.Steps[2].Id);
+            // C is first placed explicitly on the chart, after B.
+            var header = OnWindow(view, window, view.ScenarioChart.HeaderPoint(c));
+            Drag(window, header, header + new Point(80, 0));
+            Assert.NotNull(view.Layout!.Step(c).StartNanoseconds);
+
+            Point Middle(string name)
+            {
+                var card = Find<Border>(view, name);
+                card.BringIntoView();
+                Dispatcher.UIThread.RunJobs();
+                return card.TranslatePoint(new Point(card.Bounds.Width / 3, card.Bounds.Height / 2), window)!.Value;
+            }
+            var third = Middle("StepCard3");
+            var first = Middle("StepCard1");
+            third = Middle("StepCard3");
+            Assert.True(first.Y > 0 && third.Y < window.Height, $"cartes hors fenêtre : {first} {third}");
+            Drag(window, third, first - new Point(0, 30));
+
+            Assert.Equal([c, a, b], view.Current!.Steps.Select(s => s.Id));
+            Assert.Equal("Étape 1 — C", Name(view, "StepCard1"));
+            // The chart shows the new order: the explicit position of C no longer contradicts it.
+            Assert.Null(view.Layout!.Step(c).StartNanoseconds);
+            Assert.Equal([c, a, b], view.Scenario!.Steps.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index).Select(s => s.StepId));
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
+            Assert.NotNull(view.Layout!.Step(c).StartNanoseconds);
+
+            // A simple click on a card selects it without moving anything.
+            var second = Middle("StepCard2");
+            Tap(window, second);
+            Assert.Equal(b, view.SelectedStepId);
+            Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
+
+            // A real click on an icon button of a card runs its command, never a drag.
+            var up = Find<Button>(view, "MoveUpStep2");
+            Assert.False(up.Content is string);   // Lucide icon, label kept as tooltip.
+            Assert.Equal("Monter (ordre d'exécution)", ToolTip.GetTip(up));
+            Assert.False(Find<Button>(view, "MoveUpStep1").IsEnabled);
+            var at = up.TranslatePoint(new Point(up.Bounds.Width / 2, up.Bounds.Height / 2), window)!.Value;
+            Tap(window, at);
+            Assert.Equal([b, a, c], view.Current!.Steps.Select(s => s.Id));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void DraggingACandleOrAHandle_RetouchesThePreviewOnly()
     {
         var strategy = StrategyDocument.New("Retouche") with { Steps = [When("A", CloseAbove(1))] };

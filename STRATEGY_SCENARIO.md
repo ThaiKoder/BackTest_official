@@ -159,9 +159,20 @@ réécrit jamais une condition sans action explicite.
   barre d'état son type, son alignement, son verrou, ses retouches et ses limites
   d'illustration. Glisser l'en-tête déplace l'étape en X/Y (Maj : un seul axe) ;
   la position est alignée sur le timeframe de l'étape, le prix arrondi au tick.
-- Déplacer une étape ne change **jamais** l'ordre d'exécution : les flèches entre
-  en-têtes suivent l'ordre métier et deviennent rouges si l'ordre affiché diffère.
-  Utilisez « Monter » / « Descendre » pour l'ordre réel.
+- Déplacer une étape sur le graphique **change l'ordre d'exécution** dès qu'elle
+  passe une autre étape sur l'axe du temps (une étape simultanée, comme une zone
+  horaire et sa première étape, garde son rang). Position et ordre forment une
+  seule action annulable ; les conditions ne sont jamais réécrites et les
+  références devenues invalides sont signalées. Les flèches entre en-têtes
+  suivent l'ordre métier.
+- Dans la liste sous le graphique, une carte d'étape se **glisse verticalement**
+  (clic n'importe où sur la carte hors boutons, poignée ⋮⋮) : un repère montre la
+  nouvelle place, le relâchement change l'ordre. Un simple clic sélectionne
+  l'étape. Ses commandes sont des icônes Lucide (Modifier, Monter, Descendre,
+  Voir sur le graphique, Supprimer) avec infobulle. Après un changement d'ordre
+  par la liste, l'étape déplacée reprend son placement automatique sur le
+  graphique ; si des positions manuelles contredisent encore l'ordre, toutes
+  sont remises en placement automatique.
 - Une étape horaire (fenêtre `TimeOfDay`) est une zone qui contient les étapes
   suivantes. Deux étapes dessinées sur la même période sont signalées.
 

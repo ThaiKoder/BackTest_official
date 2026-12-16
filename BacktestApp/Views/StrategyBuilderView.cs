@@ -1,12 +1,16 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
 using BacktestApp.Timeframes;
+using LucideAvalonia;
+using LucideAvalonia.Enum;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -143,6 +147,21 @@ internal sealed partial class StrategyBuilderView : UserControl
     private static Button ButtonFor(string label, Action click, string? name = null)
     {
         var button = new Button { Content = label, Margin = new Thickness(3), Name = name };
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>Compact command with a Lucide icon; its label stays as tooltip and accessible name.</summary>
+    private static Button IconButton(string label, LucideIconNames icon, Action click, string? name = null)
+    {
+        var button = new Button
+        {
+            Name = name, Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(1),
+            Content = new Lucide { Icon = icon, Width = 15, Height = 15, StrokeThickness = 1.6, StrokeBrush = new SolidColorBrush(ChartPalette.Text) }
+        };
+        button.Classes.Add("terminal-icon");
+        AutomationProperties.SetName(button, label);
+        ToolTip.SetTip(button, label);
         button.Click += (_, _) => click();
         return button;
     }
@@ -466,7 +485,33 @@ internal sealed partial class StrategyBuilderView : UserControl
     private Control StepCard(StrategyStep step, int index, IReadOnlyList<StrategyDiagnostic> problems)
     {
         var panel = new StackPanel { Spacing = 3 };
-        panel.Children.Add(new TextBlock { Text = $"Étape {index + 1} — {step.Name}", FontWeight = FontWeight.SemiBold });
+        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        var grip = new Lucide
+        {
+            Icon = LucideIconNames.GripVertical, Width = 14, Height = 14, StrokeThickness = 1.6, Margin = new Thickness(0, 0, 6, 0),
+            StrokeBrush = new SolidColorBrush(ChartPalette.Text, 0.55), VerticalAlignment = VerticalAlignment.Center
+        };
+        var name = new TextBlock { Text = $"Étape {index + 1} — {step.Name}", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var commands = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                IconButton("Modifier", LucideIconNames.Pencil, () => EditStep(step, false), $"EditStep{index + 1}"),
+                IconButton("Monter (ordre d'exécution)", LucideIconNames.ArrowUp, () => MoveStep(step, index - 1), $"MoveUpStep{index + 1}"),
+                IconButton("Descendre (ordre d'exécution)", LucideIconNames.ArrowDown, () => MoveStep(step, index + 1), $"MoveDownStep{index + 1}"),
+                IconButton("Voir sur le graphique", LucideIconNames.Crosshair, () => { SelectStep(step.Id, true); _chart.FitStep(step.Id); }, $"ShowStep{index + 1}"),
+                IconButton("Supprimer", LucideIconNames.Trash2, () => RemoveStep(step), $"DeleteStep{index + 1}")
+            }
+        };
+        ((Button)commands.Children[1]).IsEnabled = index > 0;
+        ((Button)commands.Children[2]).IsEnabled = index < _current!.Steps.Length - 1;
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(commands, 2);
+        title.Children.Add(grip);
+        title.Children.Add(name);
+        title.Children.Add(commands);
+        panel.Children.Add(title);
         if (!string.IsNullOrWhiteSpace(step.Description)) panel.Children.Add(Muted(step.Description));
         panel.Children.Add(Muted($"{Trigger(step)} · évaluation {ModeLabel(step.Mode)}"));
         panel.Children.Add(Muted($"Timeframe de l'étape : {TimeframeText(step.Timeframe)}" + (step.PatternId == null ? ""
@@ -479,28 +524,99 @@ internal sealed partial class StrategyBuilderView : UserControl
         var dependents = _current!.StepsReferring(step.Id).Select(s => s.Name).ToArray();
         if (dependents.Length > 0) panel.Children.Add(Muted($"Référencée par : {string.Join(", ", dependents)}"));
         foreach (var problem in problems) panel.Children.Add(Problem(problem.Message));
-        panel.Children.Add(new WrapPanel
-        {
-            Children =
-            {
-                ButtonFor("Modifier", () => EditStep(step, false), $"EditStep{index + 1}"),
-                ButtonFor("Monter", () => MoveStep(step, index - 1), $"MoveUpStep{index + 1}"),
-                ButtonFor("Descendre", () => MoveStep(step, index + 1), $"MoveDownStep{index + 1}"),
-                ButtonFor("Supprimer", () => RemoveStep(step), $"DeleteStep{index + 1}"),
-                ButtonFor("Voir", () => { SelectStep(step.Id, true); _chart.FitStep(step.Id); }, $"ShowStep{index + 1}")
-            }
-        });
         var card = Card(panel, $"StepCard{index + 1}");
         card.Tag = step.Id;
-        // The list and the chart select the same step.
-        card.PointerPressed += (_, _) => SelectStep(step.Id, true);
+        card.Background = Brushes.Transparent; // The whole card receives the pointer, not only its texts.
+        card.Cursor = new Cursor(StandardCursorType.Hand);
+        ToolTip.SetTip(card, "Cliquer pour sélectionner ; glisser verticalement pour changer l'ordre d'exécution");
+        // The list and the chart select the same step. The buttons handle their own presses: they never start a drag.
+        card.PointerPressed += (_, e) =>
+        {
+            SelectStep(step.Id, true);
+            if (!e.GetCurrentPoint(card).Properties.IsLeftButtonPressed || _step != null) return;
+            _cardDrag = new CardDrag(card, step, index, e.GetPosition(_body));
+            e.Pointer.Capture(card);
+        };
+        // Children may mark these events handled: the card still follows its own drag.
+        card.AddHandler(PointerMovedEvent, (_, e) => DragCard(card, e.GetPosition(_body)), handledEventsToo: true);
+        card.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (_cardDrag?.Card != card) return;
+            DropCard();
+            e.Pointer.Capture(null);
+        }, handledEventsToo: true);
+        card.PointerCaptureLost += (_, _) => { if (_cardDrag?.Card == card) EndCardDrag(); };
         return card;
+    }
+
+    // ───────────── reordering the list by dragging a card ─────────────
+
+    private sealed class CardDrag(Border card, StrategyStep step, int index, Point origin)
+    {
+        internal Border Card { get; } = card;
+        internal StrategyStep Step { get; } = step;
+        internal int Index { get; } = index;
+        internal Point Origin { get; } = origin;
+        internal bool Moving { get; set; }
+        internal int Target { get; set; } = index;
+    }
+
+    private CardDrag? _cardDrag;
+
+    private Border[] StepCards() => _body.Children.OfType<Border>()
+        .Where(b => b.Name?.StartsWith("StepCard", StringComparison.Ordinal) == true).ToArray();
+
+    private void DragCard(Border card, Point at)
+    {
+        if (_cardDrag is not { } drag || drag.Card != card) return;
+        if (!drag.Moving && Math.Abs(at.Y - drag.Origin.Y) < 6) return;
+        drag.Moving = true;
+        card.Opacity = 0.55;
+        card.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
+        // New index: the number of other cards whose middle is above the pointer.
+        var others = StepCards().Where(c => c != card).ToArray();
+        drag.Target = others.Count(c => c.Bounds.Y + c.Bounds.Height / 2 < at.Y);
+        for (int i = 0; i < others.Length; i++)
+        {
+            bool marked = drag.Target != drag.Index && i == (drag.Target > drag.Index ? drag.Target - 1 : drag.Target);
+            others[i].BorderThickness = marked
+                ? (drag.Target > drag.Index ? new Thickness(1, 1, 1, 3) : new Thickness(1, 3, 1, 1)) : new Thickness(1);
+            if (marked) others[i].BorderBrush = new SolidColorBrush(ChartPalette.AnnotationAccent);
+            else others[i][!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+        }
+        SetStatus(drag.Target == drag.Index ? "Relâchez pour laisser l'étape à sa place."
+            : $"Relâchez pour placer « {drag.Step.Name} » en position {drag.Target + 1}.");
+    }
+
+    private void DropCard()
+    {
+        if (_cardDrag is not { } drag) return;
+        _cardDrag = null;
+        if (drag.Moving && drag.Target != drag.Index) MoveStep(drag.Step, drag.Target);
+        else ResetCards(drag.Card);
+    }
+
+    private void EndCardDrag()
+    {
+        if (_cardDrag is not { } drag) return;
+        _cardDrag = null;
+        ResetCards(drag.Card);
+    }
+
+    private void ResetCards(Border dragged)
+    {
+        dragged.Opacity = 1;
+        dragged.Cursor = new Cursor(StandardCursorType.Hand);
+        foreach (var card in StepCards().Where(c => c != dragged))
+            card[!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+        SelectStep(_selectedStep, true); // Restores the selection border.
     }
 
     private void MoveStep(StrategyStep step, int index)
     {
-        if (_current == null || index < 0 || index >= _current.Steps.Length) return;
+        if (_current == null || index < 0 || index >= _current.Steps.Length || _current.IndexOf(step.Id) == index) return;
         Change(_current.MoveStep(step.Id, index));
+        FollowOrder(step.Id);
         ShowFlow();
         int problems = Diagnostics.Count;
         SetStatus(problems == 0 ? "Étape déplacée." : $"Étape déplacée : {problems} anomalie(s) signalée(s), rien n'a été corrigé automatiquement.");

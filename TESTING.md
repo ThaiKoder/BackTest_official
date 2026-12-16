@@ -660,7 +660,11 @@ sans trade, côté inconnu, passage de session Globex).
   expression dynamique refusée) ; presets des patterns enregistrés insérés dans le
   contexte choisi et réunion des presets sans conflit ; étape créée par double clic
   ou par dépôt d'un pattern ; variante locale d'un pattern ; verrou d'aperçu et
-  résumé de sélection, « Placer après… », retouches numériques.
+  résumé de sélection, « Placer après… », retouches numériques ; en-tête glissé
+  au-delà d'une autre étape qui change l'ordre d'exécution (liste comprise) en une
+  action annulable ; carte glissée dans la liste qui change l'ordre et replace le
+  graphique, simple clic qui sélectionne sans déplacer, vrai clic sur un bouton
+  icône Lucide qui exécute sa commande sans glisser.
   Filtre : `FullyQualifiedName~StrategyScenario`.
 - `TimeframeSeriesTests` (multi-timeframe, phase 2) : libellés et disponibilité
   (plus fin que la base, non multiple, W1/MN1, aucun dataset), règles OHLCV,
