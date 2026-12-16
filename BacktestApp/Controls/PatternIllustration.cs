@@ -82,6 +82,21 @@ internal sealed class PatternIllustrationBuilder
         _evaluator = new PatternPreviewEvaluator(_sequence, library);
     }
 
+    /// <summary>
+    /// Characteristics read on given candles (a strategy scenario, for instance) instead of the
+    /// deterministic illustrative ones. The history is never extended: a reference beyond the oldest
+    /// candle has no characteristic.
+    /// </summary>
+    internal PatternIllustrationBuilder(PatternPresetLibrary library, CandleSequencePreview candles)
+        : this(library)
+    {
+        _sequence = candles;
+        _evaluator = new PatternPreviewEvaluator(candles, library);
+        _fixed = true;
+    }
+
+    private readonly bool _fixed;
+
     /// <summary>Deterministic illustrative candles N - <paramref name="previous"/> … N, oldest first.</summary>
     internal static CandleSequencePreview Candles(int previous)
     {
@@ -98,7 +113,7 @@ internal sealed class PatternIllustrationBuilder
 
     private void EnsureHistory(int barsAgo)
     {
-        if (barsAgo < _sequence.Candles.Count) return;
+        if (barsAgo < _sequence.Candles.Count || _fixed) return;
         _sequence = Candles(barsAgo + 4);
         _evaluator = new PatternPreviewEvaluator(_sequence, _library);
     }
@@ -341,7 +356,11 @@ internal sealed class PatternIllustrationBuilder
     /// </summary>
     internal PatternAnnotation? Characteristic(PatternTerm reference, int barsAgo)
     {
-        var shape = Analyze(reference with { FromN = true, Offset = barsAgo }, 0, null, 0, []);
+        if (_fixed && _sequence.Candles.All(c => c.BarsAgo != barsAgo)) return null;
+        Shape shape;
+        // Supplied candles are never extended: a definition reading beyond them has no characteristic.
+        try { shape = Analyze(reference with { FromN = true, Offset = barsAgo }, 0, null, 0, []); }
+        catch (InvalidOperationException) when (_fixed) { return null; }
         return shape is Leaf { Annotation: var annotation } && annotation.BarsAgo == barsAgo &&
                annotation.Sources is null && !annotation.Wide ? annotation : null;
     }
