@@ -350,6 +350,18 @@
                            StrokeBrush="{DynamicResource Color.Text.Secondary}"
                            StrokeThickness="1.5" />
           </Button>
+          <Button x:Name="StrategyBuilderButton"
+                  Classes="terminal-icon"
+                  Width="30"
+                  Height="28"
+                  Click="StrategyBuilderButton_Click"
+                  ToolTip.Tip="Open Strategy Builder"
+                  AutomationProperties.Name="Open Strategy Builder">
+            <lucide:Lucide Icon="Layers"
+                           Width="15" Height="15"
+                           StrokeBrush="{DynamicResource Color.Text.Secondary}"
+                           StrokeThickness="1.5" />
+          </Button>
           <StackPanel x:Name="TimeframeQuickButtons"
                       Orientation="Horizontal" />
         </StackPanel>
@@ -842,7 +854,6 @@
           </StackPanel>
         </Grid>
           </TabItem>
-          <TabItem x:Name="StrategyBuilderTab" Header="Stratégie" />
         </TabControl>
       </controls:DockableWorkspacePanel.PanelContent>
     </controls:DockableWorkspacePanel>

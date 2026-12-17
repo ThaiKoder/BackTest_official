@@ -136,6 +136,12 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>Double click on an empty place: illustrative instant and price where a new step may start.</summary>
     internal event Action<long, decimal>? EmptyDoubleClicked;
 
+    /// <summary>Right click on a place without step, candle or comparison: illustrative instant and price.</summary>
+    internal event Action<long, decimal>? EmptyMenuRequested;
+
+    /// <summary>Right click on the trigger's RR zone or on one of its levels.</summary>
+    internal event Action? TradeMenuRequested;
+
 
     // ───────────── selection and camera commands ─────────────
 
@@ -394,6 +400,16 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>Point on a level of the trigger (Entry, SL or TP), in control coordinates.</summary>
     internal Point? TradeLevelPoint(string level) => _trade is { IsComplete: true } trade && LevelPrice(trade, level) is decimal price
         ? new Point((X(trade.StartNanoseconds) + X(trade.EndNanoseconds)) / 2, Y(price)) : null;
+
+    /// <summary>Whether a point lies inside the drawn RR zone (between its time bounds and its extreme levels).</summary>
+    private bool InTrade(Point p)
+    {
+        if (_trade is not { IsComplete: true } trade || p.X < X(trade.StartNanoseconds) || p.X > X(trade.EndNanoseconds)) return false;
+        var prices = new[] { "SL", "TP", "Entry" }.Select(level => LevelPrice(trade, level)).OfType<decimal>().ToArray();
+        if (prices.Length == 0) return false;
+        double top = Y(prices.Max()), bottom = Y(prices.Min());
+        return p.Y >= top - 4 && p.Y <= bottom + 4;
+    }
 
     private static decimal? LevelPrice(StrategyScenarioTrade trade, string level) => level switch
     {
@@ -992,6 +1008,7 @@ internal sealed class StrategyScenarioChart : Control
         if (point.Properties.IsRightButtonPressed)
         {
             if (hit.Link is { } clicked) LinkMenuRequested?.Invoke(clicked);
+            else if (hit.Kind == HitKind.Level || hit.Kind is HitKind.Zone or HitKind.Empty && InTrade(p)) TradeMenuRequested?.Invoke();
             else if (hit.StepId is Guid step)
             {
                 if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Handle && hit.Point?.DrawingId == null)
@@ -1005,6 +1022,7 @@ internal sealed class StrategyScenarioChart : Control
                     StepMenuRequested?.Invoke(step);
                 }
             }
+            else if (Plot.Contains(p)) EmptyMenuRequested?.Invoke(TimeAt(p.X), PriceAt(p.Y));
             e.Handled = true;
             return;
         }

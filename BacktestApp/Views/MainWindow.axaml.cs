@@ -94,7 +94,6 @@ namespace BacktestApp.Views
             _strategyBuilderStore = new StrategyDefinitionStore(priceActionStorageDirectory);
             _strategyBuilder = new StrategyBuilderView(_strategyBuilderStore, _patterns);
             InitializeStrategyIndicators(_strategyBuilderStore);
-            StrategyBuilderTab.Content = _strategyBuilder;
             _strategyBuilder.ReplaySource = () => _chart is { } chart ? StrategyInput(chart, false) : null;
             _strategyBuilder.FastSource = () => _chart is { } chart ? StrategyInput(chart, true) : null;
             _strategyBuilder.TimeframeSource = () => _chart is { BaseIntervalSeconds: int baseSeconds } chart
@@ -1130,6 +1129,15 @@ namespace BacktestApp.Views
 
         private void PriceActionButton_Click(object? sender, RoutedEventArgs e) =>
             OpenPriceActionManager();
+
+        /// <summary>The Strategy Builder, shown in its own window (one instance, reopened with its state).</summary>
+        internal StrategyBuilderView StrategyBuilder => _strategyBuilder;
+
+        private void StrategyBuilderButton_Click(object? sender, RoutedEventArgs e) =>
+            OpenStrategyBuilder();
+
+        internal PopupHandle OpenStrategyBuilder() =>
+            WindowManager.OpenOrActivate(this, nameof(StrategyBuilderWindow), () => new StrategyBuilderWindow(_strategyBuilder));
 
 
         private void OpenPriceActionManager() =>

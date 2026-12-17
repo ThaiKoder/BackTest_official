@@ -368,10 +368,22 @@ de conserver des différences révisables.
   Le bouton `Reset` remet uniquement cette fenêtre statistique à zéro :
   l'historique des ordres est préservé et les résultats suivants alimentent un
   nouveau bilan immédiatement publié à l'interface.
-- L'onglet `Stratégie` héberge le Strategy Builder (`StrategyBuilderView`) :
-  liste des stratégies enregistrées, création, renommage, duplication (nouveaux
-  identifiants), suppression confirmée par un second clic, enregistrement et
-  annulation des modifications. Une stratégie est une suite d'étapes affichées
+- Le bouton « Strategy Builder » (icône calques) de la barre du graphique
+  principal, avant les timeframes, ouvre le Strategy Builder (`StrategyBuilderView`)
+  dans sa propre fenêtre non modale (`StrategyBuilderWindow`, une seule instance,
+  réactivée si elle est déjà ouverte ; la fermer conserve le travail en cours).
+  Une barre unique regroupe le sélecteur de stratégies (recherche, création,
+  construction, duplication, propriétés, suppression confirmée par un second
+  clic ; changement refusé tant que des modifications ne sont pas enregistrées),
+  le choix Graphique / Manuel, Annuler, Rétablir, le menu d'exécution,
+  Enregistrer (Ctrl+S), l'indicateur d'anomalies et le menu « ⋯ » (propriétés,
+  journal, anomalies, affichage, définir comme pattern ou stratégie, ajouter aux
+  indicateurs, annuler les modifications). Le mode Graphique ne montre que le
+  graphique scénario et sa barre d'outils verticale ; le mode Manuel montre les
+  cartes d'étapes. Les éditeurs s'ouvrent dans un panneau latéral temporaire
+  (Échap ou « × » pour annuler) et le journal dans un panneau inférieur
+  rétractable. Voir `STRATEGY_SCENARIO.md` §4.0 pour l'emplacement de chaque
+  commande. Une stratégie est une suite d'étapes affichées
   dans leur ordre de validation ; chaque étape a un nom, une description, un
   pattern déclencheur facultatif (bibliothèque Price Action Studio, lue sans
   modification), un signal état/événement, un mode d'évaluation, des conditions de

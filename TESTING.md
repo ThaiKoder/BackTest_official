@@ -661,8 +661,20 @@ sans trade, côté inconnu, passage de session Globex).
   Il vérifie aussi la colonne active de huit overlays, sa hauteur maximale, son
   scroll automatique, sa réduction, la réduction du panneau et le détachement
   dans une fenêtre système redimensionnable.
-- `StrategyBuilderViewTests` pilote l'onglet Stratégie en headless par ses vrais
-  boutons : création, ajout de deux étapes avec comparaison, réordonnancement,
+- `StrategyBuilderWindowTests` (headless) vérifie la coque minimaliste : fenêtre
+  unique dont la barre de titre porte la barre de la vue, rendue à la fermeture,
+  et réouverture avec le travail en cours (modifications, éditeur, mode) ; modes
+  Graphique et Manuel sur le même document, la même sélection et le même
+  historique, graphique occupant la largeur, détails des cartes à la demande ;
+  éditeurs dans le panneau latéral (graphique visible, retour de la comparaison
+  à l'étape, aucune édition remplacée, Échap) ; indicateur d'anomalies et
+  blocage de l'exécution ; recherche du sélecteur et refus d'un changement de
+  stratégie non enregistrée ; outils contextuels désactivés avec leur motif ;
+  journal à la demande. `StrategyScenarioViewTests` couvre aussi les clics droits
+  sur la zone RR et sur le vide, et `StrategyReplayIntegrationTests` ouvre la
+  fenêtre par le bouton du graphique principal.
+- `StrategyBuilderViewTests` pilote le Strategy Builder en headless par ses vrais
+  boutons (glisser-déposer des cartes en mode Manuel) : création, ajout de deux étapes avec comparaison, réordonnancement,
   enregistrement, rechargement par une nouvelle vue, modification annulée,
   duplication, suppression d'étape et suppression confirmée d'une stratégie ;
   étape à pattern déclencheur issue de la bibliothèque, diagnostic après

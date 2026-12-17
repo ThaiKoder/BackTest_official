@@ -35,6 +35,17 @@ public class PopupWindow : Window
     public static readonly StyledProperty<object?> TitleBarContentProperty =
         AvaloniaProperty.Register<PopupWindow, object?>(nameof(TitleBarContent));
 
+    /// <summary>Shows a « Réduire » button before the maximize button (hidden by default).</summary>
+    public static readonly StyledProperty<bool> ShowMinimizeButtonProperty =
+        AvaloniaProperty.Register<PopupWindow, bool>(nameof(ShowMinimizeButton));
+
+    /// <summary>
+    /// The title takes its own width and <see cref="TitleBarContent"/> the rest of the bar, for a
+    /// content whose commands form the whole header of the window (by default the title is stretched).
+    /// </summary>
+    public static readonly StyledProperty<bool> StretchTitleBarContentProperty =
+        AvaloniaProperty.Register<PopupWindow, bool>(nameof(StretchTitleBarContent));
+
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationToken _lifetimeToken;
     private readonly SemaphoreSlim _backgroundQueue = new(1, 1);
@@ -43,6 +54,8 @@ public class PopupWindow : Window
     private Control? _titleBar;
     private Button? _closeButton;
     private Button? _maximizeButton;
+    private Button? _minimizeButton;
+    private Grid? _titleBarGrid;
     private int _ended;
 
     public PopupWindow()
@@ -59,6 +72,33 @@ public class PopupWindow : Window
     {
         get => GetValue(TitleBarContentProperty);
         set => SetValue(TitleBarContentProperty, value);
+    }
+
+    public bool ShowMinimizeButton
+    {
+        get => GetValue(ShowMinimizeButtonProperty);
+        set => SetValue(ShowMinimizeButtonProperty, value);
+    }
+
+    public bool StretchTitleBarContent
+    {
+        get => GetValue(StretchTitleBarContentProperty);
+        set => SetValue(StretchTitleBarContentProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == StretchTitleBarContentProperty)
+            ApplyTitleBarColumns();
+    }
+
+    private void ApplyTitleBarColumns()
+    {
+        if (_titleBarGrid is not { ColumnDefinitions.Count: >= 2 } grid)
+            return;
+        grid.ColumnDefinitions[0].Width = StretchTitleBarContent ? GridLength.Auto : GridLength.Star;
+        grid.ColumnDefinitions[1].Width = StretchTitleBarContent ? GridLength.Star : GridLength.Auto;
     }
 
     /// <summary>Keeps the application <c>Window</c> styles and Fluent theme.</summary>
@@ -182,9 +222,18 @@ public class PopupWindow : Window
         _titleBar = e.NameScope.Find<Control>("PART_PopupTitleBar");
         _closeButton = e.NameScope.Find<Button>("PART_PopupCloseButton");
         _maximizeButton = e.NameScope.Find<Button>("PART_PopupMaximizeButton");
+        _minimizeButton = e.NameScope.Find<Button>("PART_PopupMinimizeButton");
+        _titleBarGrid = e.NameScope.Find<Grid>("PART_PopupTitleBarGrid");
+        ApplyTitleBarColumns();
         // Bound here: the shared template targets Window, which has no TitleBarContent.
         if (e.NameScope.Find<ContentPresenter>("PART_PopupTitleBarContent") is { } commands)
             commands[!ContentPresenter.ContentProperty] = this[!TitleBarContentProperty];
+        if (_minimizeButton is not null)
+        {
+            _minimizeButton[!IsVisibleProperty] = this[!ShowMinimizeButtonProperty];
+            _minimizeButton.Content = ChromeIcon(LucideIconNames.Minus, 12);
+            _minimizeButton.Click += MinimizeButton_Click;
+        }
         if (_titleBar is not null)
             _titleBar.PointerPressed += TitleBar_PointerPressed;
         if (_closeButton is not null)
@@ -216,9 +265,13 @@ public class PopupWindow : Window
             _closeButton.Click -= CloseButton_Click;
         if (_maximizeButton is not null)
             _maximizeButton.Click -= MaximizeButton_Click;
+        if (_minimizeButton is not null)
+            _minimizeButton.Click -= MinimizeButton_Click;
         _titleBar = null;
         _closeButton = null;
         _maximizeButton = null;
+        _minimizeButton = null;
+        _titleBarGrid = null;
     }
 
     private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
@@ -236,6 +289,8 @@ public class PopupWindow : Window
     private void CloseButton_Click(object? sender, RoutedEventArgs e) => Close();
 
     private void MaximizeButton_Click(object? sender, RoutedEventArgs e) => ToggleMaximized();
+
+    private void MinimizeButton_Click(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void ToggleMaximized() => WindowState = WindowState == WindowState.Maximized
         ? WindowState.Normal

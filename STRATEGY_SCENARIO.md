@@ -72,8 +72,8 @@ Trois options ont été comparées :
 | 3. Environnement commun à plusieurs modes | Cohérence maximale | Refactorisation lourde du canevas Pattern Builder sans gain fonctionnel |
 
 **Choix : option 2.** Les trois capacités restent indépendantes : presets
-(`PatternPresetWindow`), patterns (Pattern Builder) et stratégies (onglet
-Strategy Builder). Le Strategy Builder reçoit un **graphique de scénario
+(`PatternPresetWindow`), patterns (Pattern Builder) et stratégies (Strategy
+Builder). Le Strategy Builder reçoit un **graphique de scénario
 commun X/Y** construit exclusivement avec les composants existants :
 
 ```text
@@ -135,10 +135,53 @@ points de contrôle sont strictement identiques pour les trois types.
 
 ## 4. Utilisation du graphique de scénario (phases 3 à 15)
 
-Le panneau droit de l'onglet « Stratégie » montre le scénario (en haut) au-dessus
-du flux des étapes (en bas), séparés par un séparateur déplaçable. Le scénario est
-toujours **reconstruit** à partir de la stratégie et de sa disposition ; il ne
-réécrit jamais une condition sans action explicite.
+Le mode **Graphique** de la fenêtre Strategy Builder montre le scénario seul, à
+côté de sa barre d'outils verticale ; le mode **Manuel** montre les étapes sous
+forme de cartes. Le scénario est toujours **reconstruit** à partir de la stratégie
+et de sa disposition ; il ne réécrit jamais une condition sans action explicite.
+
+### 4.0 Fenêtre et emplacement des commandes (refonte minimaliste)
+
+Le Strategy Builder n'est plus un onglet : le bouton « Strategy Builder » de la
+barre du graphique principal (avant les timeframes) ouvre une fenêtre non modale,
+redimensionnable, réductible et maximisable. Une seule instance existe ; un
+nouveau clic la réactive. La fermer ne perd rien : la stratégie, ses
+modifications non enregistrées, l'historique, le mode, l'éditeur ouvert et une
+exécution en cours sont retrouvés à la réouverture. Par défaut, aucun panneau
+n'est ouvert : le graphique occupe la fenêtre, sous une barre unique (celle de
+la fenêtre) et au-dessus d'une barre d'état d'une ligne (dernier message).
+
+Les modes Graphique et Manuel affichent le **même** document : étapes, ordre,
+conditions, patterns, timeframes, position, anomalies, sélection et historique
+Annuler/Rétablir sont communs ; changer de mode ne réinitialise rien. « Voir sur
+le graphique » d'une carte revient au mode Graphique et cadre l'étape.
+
+| Fonction (ancien emplacement) | Nouvel emplacement |
+|---|---|
+| Colonne STRATÉGIES : liste, Nouvelle, Nouvelle construction, Dupliquer, Supprimer | Sélecteur de la barre (nom, type, ● modifications non enregistrées) : recherche, liste, Nouvelle stratégie, Nouvelle construction, Dupliquer, Propriétés…, Supprimer la stratégie (second clic pour confirmer) |
+| Champs Nom et Description, « Type : … » | Propriétés… (sélecteur ou « ⋯ ») |
+| Enregistrer / Annuler les modifications | Icône Enregistrer (Ctrl+S) / « ⋯ » → Annuler les modifications |
+| Définir comme pattern / comme stratégie, Ajouter aux indicateurs | « ⋯ » → section CONSTRUCTION (mêmes conditions d'affichage et d'éligibilité) |
+| ↶ Annuler / ↷ Rétablir | Icônes de la barre (Ctrl+Z / Ctrl+Y hors champ de saisie) |
+| + Étape, + Étape bougies | Outil Construction (+), double-clic ou clic droit sur le vide ; Manuel : boutons sous les cartes |
+| — | Outil Construction → Ajouter une bougie historique (étape sélectionnée à pattern local) |
+| Patterns…, Presets mathématiques | Outil Patterns ; il propose aussi, pour l'étape sélectionnée, Modifier le pattern local…, Rendre le pattern local, Enregistrer comme pattern de la bibliothèque, Créer une variante dans la bibliothèque (également dans le menu d'étape) |
+| Comparer | Outil Comparaison (bascule, accentuée quand elle est active ; Échap pour quitter) |
+| Déclencheur, Configurer / Retirer la position | Outil Position (Configurer la position…, Retirer la position, Centrer le RR), clic droit sur la zone RR ; Manuel : carte « Exécution de la position » |
+| Tout afficher, Centrer l'étape / la sélection / le RR, Réinitialiser l'aperçu | Outil Cadrage (touche F inchangée) ; clic droit sur le vide |
+| Temps proportionnel / compressé, filtre des comparaisons, Détaillé, Alignement auto, Grille, Référence de prix | Outil Affichage ; « ⋯ » → Paramètres d'affichage… ; bascules rapides au clic droit sur le vide |
+| Simuler, Construction | Menu ▷ de la barre → SCÉNARIO |
+| Carte « Backtest visuel… » : Exécuter sur le Replay, Backtest rapide, Arrêter, état | Menu ▷ → DONNÉES DU GRAPHIQUE PRINCIPAL ; pendant une exécution, indicateur ● et bouton d'arrêt dans la barre |
+| Carte « Journal et statistiques » | Panneau inférieur rétractable et redimensionnable (menu ▷ ou « ⋯ » ; ouvert automatiquement quand une exécution s'arrête ou qu'un backtest rapide se termine) ; contenu, filtres et navigation inchangés |
+| Bandeau et liste des anomalies | Indicateur de la barre (✓ ou ⚠ et nombre) ; sa liste propose « Localiser » pour une anomalie d'étape ; Manuel : bandeau et anomalies des cartes. Les blocages d'exécution et de publication sont inchangés |
+| Cartes d'étapes (✎ Modifier, ⌖ Voir sur le graphique, 🗑 Supprimer, glisser pour réordonner) | Mode Manuel : cartes compactes (déclencheur, timeframe, validation, invalidation) ; ⌄ détails (description, timeframes, délai, persistance, conflit, références) ; ✎, ⌖, ⧉ Dupliquer, ⋯ menu d'étape complet, 🗑 ; glisser-déposer conservé |
+| Éditeurs d'étape, de comparaison et de position (à la place de la liste) | Panneau latéral temporaire et redimensionnable à droite, dans les deux modes : le graphique reste visible et cliquable (insertion d'une caractéristique dans la formule active) ; « × » ou Échap annule, la comparaison revient à son étape |
+| Menus du clic droit (étape, bougie, comparaison, caractéristique) | Inchangés ; nouveaux menus : vide (ajouter une étape ici, étape bougies, cadrage, affichage) et zone RR (configurer, centrer, retirer la position) |
+
+Les commandes qui dépendent de l'étape sélectionnée restent visibles mais sont
+désactivées, avec leur motif en infobulle, lorsqu'elles ne s'appliquent pas.
+Pendant l'édition d'une étape, aucune autre édition (étape, position,
+suppression) ne la remplace : la barre d'état demande de la terminer.
 
 ### 4.1 Axes, caméra et en-têtes (phases 3–4, 10)
 
@@ -153,10 +196,10 @@ réécrit jamais une condition sans action explicite.
   exponentielle, curseurs de redimensionnement) ; glisser le fond déplace la vue.
   Ces gestes ne modifient jamais les données ni la disposition.
 - Molette : zoom horizontal ; Ctrl + molette : zoom vertical ; Maj + molette ou
-  glisser le fond : déplacement. Boutons « Tout afficher » (touche F), « Centrer
-  l'étape », « Centrer la sélection » (bougie, caractéristique ou comparaison
-  sélectionnée), « Centrer le RR ». « Référence de prix » décale toute l'échelle ;
-  « Grille » affiche ou masque la grille.
+  glisser le fond : déplacement. Outil Cadrage : « Tout afficher » (touche F),
+  « Centrer l'étape », « Centrer la sélection » (bougie, caractéristique ou
+  comparaison sélectionnée), « Centrer le RR ». Outil Affichage : « Référence de
+  prix » décale toute l'échelle ; « Grille » affiche ou masque la grille.
 - Chaque étape a un en-tête « n · Nom · TF » (`*` : timeframe illustratif, `⚠` :
   solveur en échec, `⇅` : aperçu aligné automatiquement, `🔒` : aperçu verrouillé).
   Les en-têtes sont répartis sur deux rangées pour qu'une zone horaire et les
@@ -240,7 +283,7 @@ réécrit jamais une condition sans action explicite.
   première étape). Chaque modification s'applique aussitôt au pattern local et
   s'annule comme les autres ; la bibliothèque n'est pas modifiée. Sans pattern
   local, un message invite à en créer un.
-- « + Étape » ouvre l'éditeur d'étape existant. Bouton **Comparer** (Échap pour
+- « Ajouter une étape » ouvre l'éditeur d'étape existant. Outil **Comparaison** (Échap pour
   annuler) : cliquer une caractéristique, puis une
   seconde, puis choisir l'opérateur (celui observé est proposé en premier) ou le
   sous-menu « En condition d'invalidation ». La comparaison est ajoutée **en ET**
@@ -358,7 +401,7 @@ position.
 
 ### 4.6 Annuler, persistance, simulation (phases 14–15)
 
-- **Annuler / Rétablir** (boutons, Ctrl+Z, Ctrl+Y sur le graphique) couvrent les changements de
+- **Annuler / Rétablir** (icônes de la barre, Ctrl+Z, Ctrl+Y) couvrent les changements de
   stratégie et de disposition faits depuis le chargement.
 - La disposition est enregistrée avec « Enregistrer » dans
   `Strategies/strategy-layouts.json`, à côté de `strategies.json` mais dans un
@@ -371,7 +414,8 @@ position.
   barres plates. Les marqueurs ✓/✗ et le RR calculé par le moteur sont affichés
   avec le bandeau « SIMULATION ». C'est une illustration de la configuration, pas
   un résultat statistique ; aucune donnée historique n'est utilisée ou modifiée.
-  « Construction » ou toute modification revient au mode construction.
+  « Revenir en mode construction » (menu ▷) ou toute modification revient au mode
+  construction.
 
 ### 4.7 Stratégie comme indicateur du graphique principal
 

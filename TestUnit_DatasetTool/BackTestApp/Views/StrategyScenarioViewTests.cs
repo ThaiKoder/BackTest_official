@@ -65,6 +65,10 @@ public sealed class StrategyScenarioViewTests : IDisposable
     private static Point OnWindow(StrategyBuilderView view, Window window, Point chartPoint) =>
         view.ScenarioChart.TranslatePoint(chartPoint, window)!.Value;
 
+    /// <summary>Horizontal distance covering <paramref name="seconds"/> on the chart's time axis from <paramref name="x"/>.</summary>
+    private static double PixelsFor(StrategyScenarioChart chart, double x, int seconds) =>
+        seconds * 1e9 / ((chart.TimeAt(x + 100) - chart.TimeAt(x)) / 100.0);
+
     private static void Drag(Window window, Point from, Point to)
     {
         window.MouseMove(from, RawInputModifiers.None);
@@ -107,7 +111,8 @@ public sealed class StrategyScenarioViewTests : IDisposable
             var chart = view.ScenarioChart;
             long start = view.Scenario!.Step(b)!.StartNanoseconds;
             var header = OnWindow(view, window, chart.HeaderPoint(b));
-            Drag(window, header, header + new Point(180, 0));
+            // At least one M5 candle to the right, whatever the width of the chart (moves are aligned on the timeframe).
+            Drag(window, header, header + new Point(Math.Max(180, PixelsFor(chart, chart.HeaderPoint(b).X, 300)), 0));
 
             Assert.Equal(before, Json(view.Current!));                    // Conditions and order untouched.
             Assert.True(view.Scenario!.Step(b)!.StartNanoseconds > start); // Only the drawing moved.
@@ -194,6 +199,9 @@ public sealed class StrategyScenarioViewTests : IDisposable
             var header = OnWindow(view, window, view.ScenarioChart.HeaderPoint(c));
             Drag(window, header, header + new Point(80, 0));
             Assert.NotNull(view.Layout!.Step(c).StartNanoseconds);
+            // The list is the « Manuel » mode: same strategy, same selection, same history.
+            Click(view, "ManualModeButton");
+            Assert.False(view.IsGraphMode);
 
             Point Middle(string name)
             {
@@ -248,6 +256,7 @@ public sealed class StrategyScenarioViewTests : IDisposable
             var at = show.TranslatePoint(new Point(show.Bounds.Width / 2, show.Bounds.Height / 2), window)!.Value;
             Tap(window, at);
             Assert.Equal(c, view.SelectedStepId);
+            Assert.True(view.IsGraphMode); // « Voir sur le graphique » goes back to the chart.
             Assert.Equal([a, b, c], view.Current!.Steps.Select(s => s.Id));
         }
         finally { window.Close(); }
@@ -572,6 +581,43 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.Single(view.Current!.Steps[1].Invalidation.Comparisons());
 
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RightClicks_OnTheRrZoneAndOnAnEmptyPlace_OpenThePositionAndConstructionMenus()
+    {
+        var (pattern, first, second) = ZoneThenReturn();
+        var (window, view) = Open(StrategyDocument.New("Menus") with { Steps = [first, second] });
+        try
+        {
+            var bottom = view.Scenario!.Objects.Single();
+            var point = new StrategyScenarioPoint(first.Id, 0,
+                new PatternAnnotation(PatternAnnotationKind.Level, 0, bottom.Bottom!.Value, bottom.Bottom.Value, "Bottom"), bottom.DrawingId);
+            Assert.Null(view.SetTradeLevel("SL", point, "Bottom"));
+            view.ScenarioChart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+
+            Tap(window, OnWindow(view, window, view.ScenarioChart.TradeLevelPoint("SL")!.Value), MouseButton.Right);
+            Assert.Equal(["Configurer la position…", "Centrer la position", "Retirer la position"],
+                MenuItems(view).Select(i => i.Header?.ToString()));
+            Choose(view, h => h == "Retirer la position");
+            Assert.Null(view.Current!.Position);
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(view.Current!.Position);
+
+            // An empty place of the plot: add a step there, framing and display.
+            var chart = view.ScenarioChart;
+            var empty = OnWindow(view, window, new Point(StrategyScenarioChart.PriceAxisWidth + 4, chart.Bounds.Height - StrategyScenarioChart.AxisHeight - 6));
+            Tap(window, empty, MouseButton.Right);
+            var headers = MenuItems(view).Select(i => i.Header?.ToString()).ToArray();
+            Assert.Contains("Ajouter une étape ici", headers);
+            Assert.Contains("Tout afficher", headers);
+            Assert.Contains(headers, h => h!.EndsWith("Grille"));
+            Choose(view, h => h == "Ajouter une étape ici");
+            Assert.True(view.IsEditorOpen);
         }
         finally { window.Close(); }
     }

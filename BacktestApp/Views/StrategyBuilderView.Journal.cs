@@ -109,7 +109,7 @@ internal sealed partial class StrategyBuilderView
         if (Results is not { } results) return null;
         _journal = new StackPanel { Spacing = 4 };
         FillJournal(results.Strategy, results.Attempts);
-        return Card(_journal, "JournalCard");
+        return new Border { Name = "JournalCard", Child = _journal };
     }
 
     private void RefreshJournal()
@@ -121,8 +121,7 @@ internal sealed partial class StrategyBuilderView
     private void FillJournal(StrategyDocument strategy, IReadOnlyList<StrategyAttempt> attempts)
     {
         var panel = _journal!;
-        panel.Children.Clear();
-        panel.Children.Add(new TextBlock { Text = "Journal et statistiques", FontWeight = FontWeight.SemiBold });
+        panel.Children.Clear(); // The panel header names the journal.
         if (Session == null && _result is { } saved)
         {
             panel.Children.Add(Muted($"Résultats enregistrés le {saved.RunAtUtc:yyyy-MM-dd HH:mm} UTC · {saved.Bars} bougie(s)" +

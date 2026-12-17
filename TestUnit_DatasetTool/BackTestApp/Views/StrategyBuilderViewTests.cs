@@ -45,6 +45,9 @@ public sealed class StrategyBuilderViewTests : IDisposable
     /// <summary>Real drag of a step card above another one in the list.</summary>
     private static void DragCard(Window window, StrategyBuilderView view, string card, string above)
     {
+        // The cards are those of the « Manuel » mode.
+        view.SetMode(false);
+        Dispatcher.UIThread.RunJobs();
         Point Middle(string name)
         {
             var border = Find<Border>(view, name);

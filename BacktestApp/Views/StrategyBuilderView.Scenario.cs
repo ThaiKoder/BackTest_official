@@ -4,9 +4,12 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
 using BacktestApp.Timeframes;
+using LucideAvalonia;
+using LucideAvalonia.Enum;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -68,33 +71,87 @@ internal sealed partial class StrategyBuilderView
 
     internal bool CanUndo => _undoStack.Count > 0;
 
+    // Contextual commands of the toolbar groups (enabled for the selected step, explained otherwise).
+    private readonly Button _toolAddHistory = new() { Name = "ToolAddHistoryCandleButton" };
+    private readonly Button _toolEditLocal = new() { Name = "ToolEditLocalPatternButton" };
+    private readonly Button _toolMakeLocal = new() { Name = "ToolMakeLocalPatternButton" };
+    private readonly Button _toolPublish = new() { Name = "ToolPublishPatternButton" };
+    private readonly Button _toolVariant = new() { Name = "ToolVariantButton" };
+    private readonly Button _toolRemovePosition = new() { Name = "ToolRemovePositionButton" };
+    private readonly Button _toolFitStep = new() { Name = "ScenarioFitStepButton" };
+    private MenuButton? _displayMenu;
+
+    /// <summary>
+    /// The scenario chart with its vertical toolbar of six groups: construction, patterns, comparison (a
+    /// toggle), position, framing and display. Each group opens its commands beside it; the chart keeps
+    /// the rest of the surface.
+    /// </summary>
     private Control ScenarioPanel()
     {
-        _undo = ButtonFor("↶ Annuler", Undo, "ScenarioUndoButton");
-        _redo = ButtonFor("↷ Rétablir", Redo, "ScenarioRedoButton");
-        var toolbar = new WrapPanel
+        Bind(_toolAddHistory, "Ajouter une bougie historique au pattern", () =>
         {
-            Children =
-            {
-                ButtonFor("+ Étape", AddStepFromChart, "ScenarioAddStepButton"),
-                ButtonFor("+ Étape bougies", AddCandleStep, "ScenarioAddCandleStepButton"),
-                ButtonFor("Patterns…", OpenPatternLibrary, "ScenarioPatternsButton"),
-                ButtonFor("Presets mathématiques", OpenPatternPresets, "ScenarioPresetsButton"),
-                _compare,
-                ButtonFor("Déclencheur", EditPosition, "ScenarioTriggerButton"),
-                _undo, _redo,
-                ButtonFor("Tout afficher", () => _chart.FitAll(), "ScenarioFitButton"),
-                ButtonFor("Centrer l'étape", () => { if (_selectedStep is Guid id) _chart.FitStep(id); }, "ScenarioFitStepButton"),
-                ButtonFor("Centrer la sélection", () => _chart.FitSelection(), "ScenarioFitSelectionButton"),
-                ButtonFor("Centrer le RR", () => _chart.FitTrade(), "ScenarioFitTradeButton"),
-                ButtonFor("Réinitialiser l'aperçu", ResetPreview, "ScenarioResetButton"),
-                ButtonFor("Simuler", Simulate, "ScenarioSimulateButton"),
-                ButtonFor("Construction", () => { _simulated = false; RefreshScenario(); }, "ScenarioConstructionButton"),
-                _timeAxis, _comparisonFilter, _detailed, _autoAlign, _grid,
-                new TextBlock { Text = "Référence de prix", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) },
-                _priceOffset
-            }
+            if (PatternTarget() is { } step) ResizeLocalPattern(step.Id, LocalStep(step.Id, out _, out var p) ? p.Sequence.PreviousCandleCount + 1 : 0);
+        });
+        Bind(_toolEditLocal, "Modifier le pattern local…", () => { if (PatternTarget() is { } step) EditLocalPattern(step.Id); });
+        Bind(_toolMakeLocal, "Rendre le pattern local", () => { if (PatternTarget() is { } step) MakePatternLocal(step.Id); });
+        Bind(_toolPublish, "Enregistrer comme pattern de la bibliothèque", () => { if (PatternTarget() is { } step) PublishLocalPattern(step.Id); });
+        Bind(_toolVariant, "Créer une variante dans la bibliothèque", () => { if (PatternTarget() is { } step) CreateVariant(step.Id); });
+        Bind(_toolRemovePosition, "Retirer la position", RemovePosition);
+        Bind(_toolFitStep, "Centrer l'étape", () => { if (_selectedStep is Guid id) _chart.FitStep(id); });
+
+        var construction = Group("Construction", LucideIconNames.Plus, "ToolConstructionButton",
+            MenuTitle("CONSTRUCTION"),
+            AsItem(ButtonFor("Ajouter une étape", AddStepFromChart, "ScenarioAddStepButton")),
+            AsItem(ButtonFor("Ajouter une étape bougies", AddCandleStep, "ScenarioAddCandleStepButton")),
+            _toolAddHistory,
+            Hint("Double-clic sur une zone vide : nouvelle étape à cet endroit."));
+        var patterns = Group("Patterns", LucideIconNames.ChartCandlestick, "ToolPatternsButton",
+            MenuTitle("PATTERNS"),
+            AsItem(ButtonFor("Patterns…", OpenPatternLibrary, "ScenarioPatternsButton")),
+            AsItem(ButtonFor("Presets mathématiques", OpenPatternPresets, "ScenarioPresetsButton")),
+            MenuSeparator(),
+            MenuTitle("ÉTAPE SÉLECTIONNÉE"),
+            _toolEditLocal, _toolMakeLocal, _toolPublish, _toolVariant,
+            Hint("Clic droit sur une bougie : direction, paramètres, comparaisons et conditions du pattern."));
+        _compare.Classes.Add("sb-tool");
+        var compareIcon = new Lucide { Icon = LucideIconNames.Spline, Width = 17, Height = 17, StrokeThickness = 1.6 };
+        compareIcon[!Lucide.StrokeBrushProperty] = _compare[!ForegroundProperty];
+        _compare.Content = compareIcon;
+        string compareTip = "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.";
+        ToolTip.SetTip(_compare, compareTip);
+        Avalonia.Automation.AutomationProperties.SetName(_compare, "Comparer");
+        var position = Group("Position", LucideIconNames.Target, "ToolPositionButton",
+            MenuTitle("POSITION"),
+            AsItem(ButtonFor("Configurer la position…", EditPosition, "ScenarioTriggerButton")),
+            _toolRemovePosition,
+            AsItem(ButtonFor("Centrer le RR", () => _chart.FitTrade(), "ToolFitTradeButton")),
+            Hint("Clic sur une caractéristique : Stop Loss, Take Profit ou entrée limite, au niveau ou à ± ticks. Les niveaux se déplacent sur le graphique."));
+        var framing = Group("Cadrage", LucideIconNames.Scan, "ToolFramingButton",
+            MenuTitle("CADRAGE"),
+            AsItem(ButtonFor("Tout afficher (F)", () => _chart.FitAll(), "ScenarioFitButton")),
+            _toolFitStep,
+            AsItem(ButtonFor("Centrer la sélection", () => _chart.FitSelection(), "ScenarioFitSelectionButton")),
+            AsItem(ButtonFor("Centrer le RR", () => _chart.FitTrade(), "ScenarioFitTradeButton")),
+            MenuSeparator(),
+            AsItem(ButtonFor("Réinitialiser l'aperçu", ResetPreview, "ScenarioResetButton")),
+            Hint("Molette : zoom horizontal · Ctrl+molette : vertical · Maj+molette : défilement · glisser un axe : zoom."));
+        foreach (var box in new Control[] { _timeAxis, _comparisonFilter }) box.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var offset = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4),
+            Children = { new TextBlock { Text = "Référence de prix", VerticalAlignment = VerticalAlignment.Center, Width = 120 }, _priceOffset }
         };
+        var display = Group("Affichage", LucideIconNames.SlidersHorizontal, "ToolDisplayButton",
+            MenuTitle("AXE DU TEMPS"), _timeAxis,
+            MenuTitle("COMPARAISONS AFFICHÉES"), _comparisonFilter,
+            MenuSeparator(), _detailed, _autoAlign, _grid, offset);
+        _displayMenu = display;
+
+        var tools = new StackPanel { Children = { construction, patterns, _compare, position, framing, display } };
+        var toolbar = new Border { Child = tools };
+        toolbar.Classes.Add("sb-toolbar");
+        foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
+
         _compare.IsCheckedChanged += (_, _) =>
         {
             _firstOperand = null;
@@ -136,18 +193,82 @@ internal sealed partial class StrategyBuilderView
             else if (e.Key == Key.Escape) { _compare.IsChecked = false; e.Handled = true; }
         };
 
-        var chartBorder = new Border { Child = _chart, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
-        chartBorder[!Border.BorderBrushProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Color.Surface.Elevated");
-        var panel = new DockPanel();
-        DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
-        DockPanel.SetDock(_scenarioStatus, Avalonia.Controls.Dock.Bottom);
+        _chart.EmptyMenuRequested += ShowEmptyMenu;
+        _chart.TradeMenuRequested += ShowTradeMenu;
+
+        var panel = new DockPanel { Name = "GraphView" };
+        DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Left);
         panel.Children.Add(toolbar);
-        panel.Children.Add(_scenarioStatus);
-        panel.Children.Add(chartBorder);
+        panel.Children.Add(_chart);
         return panel;
+
+        MenuButton Group(string label, LucideIconNames icon, string name, params Control[] items)
+        {
+            var lucide = new Lucide { Icon = icon, Width = 17, Height = 17, StrokeThickness = 1.6 };
+            var menu = new MenuButton(label, lucide, new StackPanel { Width = 300 }, PlacementMode.RightEdgeAlignedTop, name);
+            var list = (StackPanel)menu.MenuPanel;
+            foreach (var item in items) list.Children.Add(item);
+            menu.Trigger.Classes.Add("sb-tool");
+            lucide[!Lucide.StrokeBrushProperty] = menu.Trigger[!ForegroundProperty];
+            return menu;
+        }
+
+        static TextBlock Hint(string text)
+        {
+            var block = Muted(text);
+            block.Margin = new Thickness(8, 4, 8, 2);
+            block.MaxWidth = 264;
+            return block;
+        }
     }
 
-    private void SetScenarioStatus(string text) => _scenarioStatus.Text = text;
+    private static void Bind(Button button, string label, Action click)
+    {
+        button.Content = label;
+        AsItem(button);
+        button.Click += (_, _) => click();
+    }
+
+    /// <summary>
+    /// Enables the commands that act on the selected step (its pattern, its candles) and the position, and
+    /// explains in the tooltip why a command is unavailable instead of hiding it.
+    /// </summary>
+    private void RefreshToolStates()
+    {
+        var target = PatternTarget();
+        bool idle = _step == null;
+        bool local = target != null && LocalStep(target.Id, out _, out _);
+        bool saved = target?.PatternId is Guid p && _patterns.ContainsKey(p) && _current?.IsLocalPattern(p) != true;
+        string why = target == null ? "Ajoutez ou sélectionnez une étape." : !idle ? "Terminez l'édition en cours." : "";
+        Set(_toolAddHistory, idle && local, why.Length > 0 ? why : "L'étape sélectionnée doit porter un pattern local (construction, « Ajouter une étape bougies » ou « Rendre le pattern local »).");
+        Set(_toolEditLocal, idle && local, why.Length > 0 ? why : "L'étape sélectionnée n'a pas de pattern local.");
+        Set(_toolPublish, idle && local, why.Length > 0 ? why : "L'étape sélectionnée n'a pas de pattern local.");
+        Set(_toolMakeLocal, idle && saved, why.Length > 0 ? why : "L'étape sélectionnée doit utiliser un pattern enregistré dans la bibliothèque.");
+        Set(_toolVariant, idle && saved, why.Length > 0 ? why : "L'étape sélectionnée doit utiliser un pattern enregistré dans la bibliothèque.");
+        Set(_toolRemovePosition, idle && _current?.Position != null, !idle ? "Terminez l'édition en cours." : "Aucune position configurée.");
+        Set(_toolFitStep, _selectedStep != null, "Sélectionnez une étape.");
+
+        static void Set(Button button, bool enabled, string reason)
+        {
+            button.IsEnabled = enabled;
+            ToolTip.SetTip(button, enabled ? null : reason);
+            // A disabled control receives no pointer: its tooltip must show anyway.
+            ToolTip.SetShowOnDisabled(button, true);
+        }
+    }
+
+    /// <summary>« Paramètres d'affichage… » of the « ⋯ » menu: the display group of the toolbar, in graph mode.</summary>
+    private void OpenDisplaySettings()
+    {
+        SetMode(true);
+        Dispatcher.UIThread.Post(() => { if (_displayMenu != null) _displayMenu.IsOpen = true; }, DispatcherPriority.Background);
+    }
+
+    private void SetScenarioStatus(string text)
+    {
+        _scenarioStatus.Text = text;
+        ShowMessage(text);
+    }
 
     // ───────────── layout and undo ─────────────
 
@@ -293,9 +414,14 @@ internal sealed partial class StrategyBuilderView
         _selectedStep = id;
         if (fromList) _chart.SelectStep(id);
         foreach (var card in _body.Children.OfType<Border>().Where(b => b.Name?.StartsWith("StepCard", StringComparison.Ordinal) == true))
-            card.BorderThickness = new Thickness(card.Tag is Guid tag && tag == id ? 2 : 1);
-        if (id is Guid step && _body.Children.OfType<Border>().FirstOrDefault(b => b.Tag is Guid tag && tag == step) is { } selected)
-            selected.BringIntoView();
+        {
+            bool selected = card.Tag is Guid tag && tag == id;
+            card.BorderThickness = new Thickness(selected ? 2 : 1);
+            card.Classes.Set("selected", selected);
+        }
+        if (id is Guid step && _manualView.IsVisible && _body.Children.OfType<Border>().FirstOrDefault(b => b.Tag is Guid tag && tag == step) is { } shown)
+            shown.BringIntoView();
+        RefreshToolStates();
     }
 
     /// <summary>
@@ -420,7 +546,10 @@ internal sealed partial class StrategyBuilderView
         return item;
     }
 
-    private void ShowStepMenu(Guid stepId)
+    private void ShowStepMenu(Guid stepId) => OpenStepMenu(stepId, _chart);
+
+    /// <summary>The step menu, from a right click on the chart or from the « ⋯ » of its card (same commands).</summary>
+    private void OpenStepMenu(Guid stepId, Control target)
     {
         if (_current == null || _current.IndexOf(stepId) is var index && index < 0) return;
         var step = _current.Steps[index];
@@ -452,6 +581,52 @@ internal sealed partial class StrategyBuilderView
                 new MenuItem { Header = "Pattern de l'étape", ItemsSource = LocalPatternItems(stepId, step).ToArray(), IsEnabled = step.PatternId != null },
                 Item(confirm ? $"Confirmer la suppression{(dependents.Count > 0 ? $" (références invalides : {string.Join(", ", dependents)})" : "")}"
                     : "Supprimer…", () => RequestStepDeletion(step, dependents), _step == null)
+            }
+        };
+        target.ContextMenu = menu;
+        menu.Open(target);
+    }
+
+    /// <summary>Right click on an empty place of the chart: add a step there, framing and display.</summary>
+    private void ShowEmptyMenu(long time, decimal price)
+    {
+        bool has = _current != null;
+        string Check(bool on, string label) => (on ? "✓ " : "") + label;
+        var view = _layout?.Display ?? new();
+        var menu = new ContextMenu
+        {
+            ItemsSource = new object[]
+            {
+                Item("Ajouter une étape ici", () => AddStepAt(time), has && _step == null),
+                Item("Ajouter une étape bougies", AddCandleStep, has && _step == null),
+                new Separator(),
+                Item("Tout afficher", () => _chart.FitAll()),
+                Item("Centrer la sélection", () => _chart.FitSelection()),
+                Item("Centrer le RR", () => _chart.FitTrade(), _current?.Position != null),
+                Item("Réinitialiser l'aperçu", ResetPreview, _layout != null),
+                new Separator(),
+                Item(Check(view.TimeAxis == StrategyTimeAxisMode.Compressed, "Temps compressé"),
+                    () => _timeAxis.SelectedIndex = _timeAxis.SelectedIndex == 1 ? 0 : 1, has),
+                Item(Check(view.Detailed, "Détaillé"), () => _detailed.IsChecked = _detailed.IsChecked != true, has),
+                Item(Check(!view.ManualOnly, "Alignement auto"), () => _autoAlign.IsChecked = _autoAlign.IsChecked != true, has),
+                Item(Check(view.Grid, "Grille"), () => _grid.IsChecked = _grid.IsChecked != true, has),
+                Item("Paramètres d'affichage…", OpenDisplaySettings)
+            }
+        };
+        _chart.ContextMenu = menu;
+        menu.Open(_chart);
+    }
+
+    /// <summary>Right click on the RR zone or on one of its levels: the position commands.</summary>
+    private void ShowTradeMenu()
+    {
+        var menu = new ContextMenu
+        {
+            ItemsSource = new object[]
+            {
+                Item("Configurer la position…", EditPosition, _current != null && _step == null),
+                Item("Centrer la position", () => _chart.FitTrade()),
+                Item("Retirer la position", RemovePosition, _current?.Position != null && _step == null)
             }
         };
         _chart.ContextMenu = menu;

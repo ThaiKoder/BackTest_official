@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BacktestApp.Views.StrategyBuilderWindow"
+        Title="Strategy Builder"
+        Width="1440"
+        Height="860"
+        MinWidth="900"
+        MinHeight="520"
+        CanResize="True">
+  <!-- The title bar holds the view's top bar: it needs the same styles as the view. -->
+  <Window.Styles>
+    <StyleInclude Source="avares://BacktestApp/Views/StrategyBuilderStyles.axaml" />
+  </Window.Styles>
+</Window>

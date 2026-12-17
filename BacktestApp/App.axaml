@@ -71,7 +71,7 @@
                         DockPanel.Dock="Top"
                         Height="36"
                         Background="{DynamicResource Color.Surface.Elevated}">
-                  <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                  <Grid Name="PART_PopupTitleBarGrid" ColumnDefinitions="*,Auto,Auto,Auto,Auto">
                     <TextBlock Margin="12,0"
                                VerticalAlignment="Center"
                                Text="{TemplateBinding Title}"
@@ -85,15 +85,23 @@
                                       VerticalAlignment="Center" />
                     <!-- Lucide icons are created by PopupWindow: values set inside a template
                          have a lower priority than the Lucide control's own style. -->
-                    <Button Name="PART_PopupMaximizeButton"
+                    <!-- Hidden unless the window asks for it (PopupWindow.ShowMinimizeButton). -->
+                    <Button Name="PART_PopupMinimizeButton"
                             Grid.Column="2"
+                            Classes="chrome"
+                            Width="36"
+                            Height="36"
+                            IsVisible="False"
+                            AutomationProperties.Name="Minimize window" />
+                    <Button Name="PART_PopupMaximizeButton"
+                            Grid.Column="3"
                             Classes="chrome"
                             Width="36"
                             Height="36"
                             IsVisible="{TemplateBinding CanResize}"
                             AutomationProperties.Name="Maximize window" />
                     <Button Name="PART_PopupCloseButton"
-                            Grid.Column="3"
+                            Grid.Column="4"
                             Classes="chrome close"
                             Width="36"
                             Height="36"

@@ -51,10 +51,10 @@ internal sealed partial class StrategyBuilderView : UserControl
     private readonly ListBox _list = new() { Name = "StrategyList", MinHeight = 120 };
     private readonly TextBox _name = new() { Name = "StrategyNameInput", Watermark = "Nom de la stratégie", MinWidth = 220 };
     private readonly TextBox _description = new() { Name = "StrategyDescriptionInput", Watermark = "Description (facultative)", MinWidth = 260 };
-    private readonly StackPanel _body = new() { Name = "StrategyBody", Spacing = 8, Margin = new Thickness(0, 0, 12, 12) };
+    private readonly StackPanel _body = new() { Name = "StrategyBody", Spacing = 6, Margin = new Thickness(16, 12, 16, 16) };
     private readonly TextBlock _status = new() { Name = "StrategyStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
     private readonly Button _save, _revert, _duplicate, _delete, _definePattern, _defineStrategy, _addIndicator;
-    private readonly TextBlock _kind = new() { Name = "ConstructionKind", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly TextBlock _kind = new() { Name = "ConstructionKind", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
 
     private sealed record Entry(Guid Id, string Label)
     {
@@ -68,46 +68,16 @@ internal sealed partial class StrategyBuilderView : UserControl
         _layouts = new StrategyScenarioLayoutStore(store.FilePath);
         _patternStore = patterns;
         Name = "WorkspaceStrategyBuilder";
-        _save = ButtonFor("Enregistrer", Save, "SaveStrategyButton");
         _revert = ButtonFor("Annuler les modifications", Revert, "RevertStrategyButton");
         _duplicate = ButtonFor("Dupliquer", Duplicate, "DuplicateStrategyButton");
-        _delete = ButtonFor("Supprimer", Delete, "DeleteStrategyButton");
+        _delete = ButtonFor("Supprimer la stratégie", Delete, "DeleteStrategyButton");
         _definePattern = ButtonFor("Définir comme pattern", () => DefineAsPattern(), "DefineAsPatternButton");
         _defineStrategy = ButtonFor("Définir comme stratégie", () => DefineAsStrategy(), "DefineAsStrategyButton");
         _addIndicator = ButtonFor("Ajouter aux indicateurs", () => AddToIndicators(), "AddToIndicatorsButton");
+        _save = IconButton("Enregistrer (Ctrl+S)", LucideIconNames.Save, Save, "SaveStrategyButton");
 
-        var left = new DockPanel { Width = 250, Margin = new Thickness(0, 0, 12, 0) };
-        var leftTop = new StackPanel { Spacing = 6, Children = { SectionTitle("STRATÉGIES"),
-            new WrapPanel { Children = { ButtonFor("Nouvelle", NewStrategy, "NewStrategyButton"),
-                ButtonFor("Nouvelle construction", NewConstruction, "NewConstructionButton"), _duplicate, _delete } } } };
-        DockPanel.SetDock(leftTop, Avalonia.Controls.Dock.Top);
-        left.Children.Add(leftTop);
-        left.Children.Add(_list);
-
-        var header = new StackPanel
-        {
-            Spacing = 6, Margin = new Thickness(0, 0, 0, 8),
-            Children =
-            {
-                new WrapPanel { Children = { _name, _description, _save, _revert, _kind, _definePattern, _defineStrategy, _addIndicator } },
-                _status
-            }
-        };
-        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
-        // Common X/Y scenario chart above the structured list of steps (properties and detailed editors).
-        var split = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
-        var scenario = ScenarioPanel();
-        var splitter = new GridSplitter { Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows };
-        var flow = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetRow(scenario, 0);
-        Grid.SetRow(splitter, 1);
-        Grid.SetRow(flow, 2);
-        split.Children.Add(scenario);
-        split.Children.Add(splitter);
-        split.Children.Add(flow);
-        var right = new DockPanel { Children = { header, split } };
-        DockPanel.SetDock(left, Avalonia.Controls.Dock.Left);
-        Content = new DockPanel { Margin = new Thickness(10), Children = { left, right } };
+        InitializeComponent();
+        BuildShell();
 
         _list.SelectionChanged += (_, _) => ListSelectionChanged();
         _name.TextChanged += (_, _) => EditHeader(s => s with { Name = _name.Text ?? "" });
@@ -162,12 +132,10 @@ internal sealed partial class StrategyBuilderView : UserControl
     /// <summary>Compact command with a Lucide icon; its label stays as tooltip and accessible name.</summary>
     private static Button IconButton(string label, LucideIconNames icon, Action click, string? name = null)
     {
-        var button = new Button
-        {
-            Name = name, Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(1),
-            Content = new Lucide { Icon = icon, Width = 15, Height = 15, StrokeThickness = 1.6, StrokeBrush = new SolidColorBrush(ChartPalette.Text) }
-        };
-        button.Classes.Add("terminal-icon");
+        var lucide = new Lucide { Icon = icon, Width = 15, Height = 15, StrokeThickness = 1.6 };
+        var button = new Button { Name = name, Content = lucide };
+        button.Classes.Add("sb-icon");
+        lucide[!Lucide.StrokeBrushProperty] = button[!ForegroundProperty];
         AutomationProperties.SetName(button, label);
         ToolTip.SetTip(button, label);
         button.Click += (_, _) => click();
@@ -193,16 +161,16 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private Border Card(Control content, string? name = null)
     {
-        var border = new Border
-        {
-            Name = name, Child = content, Padding = new Thickness(10, 8), CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1)
-        };
-        border[!Border.BorderBrushProperty] = new DynamicResourceExtension("Color.Surface.Elevated");
+        var border = new Border { Name = name, Child = content, Padding = new Thickness(10, 6), BorderThickness = new Thickness(1) };
+        border.Classes.Add("sb-card");
         return border;
     }
 
-    private void SetStatus(string text) => _status.Text = text;
+    private void SetStatus(string text)
+    {
+        _status.Text = text;
+        ShowMessage(text);
+    }
 
     /// <summary>Saved patterns completed by the local patterns of the current strategy (same lookup for both).</summary>
     private IReadOnlyDictionary<Guid, PatternDocument> Resolved => _current?.WithLocalPatterns(_patterns) ?? _patterns;
@@ -281,6 +249,9 @@ internal sealed partial class StrategyBuilderView : UserControl
         var entries = _saved.Select(s => new Entry(s.Id, Label(s))).ToList();
         if (_current != null && !_saved.Any(s => s.Id == _current.Id))
             entries.Insert(0, new(_current.Id, $"{Label(_current)} (non enregistrée)"));
+        // The search keeps the current entry, so that the selection never jumps.
+        if (_search.Text?.Trim() is { Length: > 0 } query)
+            entries = entries.Where(e => e.Id == _current?.Id || e.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
         _list.ItemsSource = entries;
         _list.SelectedItem = entries.FirstOrDefault(e => e.Id == _current?.Id);
         _syncing = false;
@@ -300,7 +271,8 @@ internal sealed partial class StrategyBuilderView : UserControl
         _defineStrategy.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
         _definePattern.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
         _addIndicator.IsVisible = has && _current!.Kind != StrategyConstructionKind.Draft;
-        _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer";
+        _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer la stratégie";
+        RefreshSelector();
     }
 
     private void ListSelectionChanged()
@@ -310,10 +282,13 @@ internal sealed partial class StrategyBuilderView : UserControl
         {
             RefreshList();
             SetStatus("Enregistrez ou annulez les modifications avant de changer de stratégie.");
+            _pickerHint.Text = _status.Text;
+            _pickerHint.IsVisible = true;
             return;
         }
         _deletePending = false;
         Reload(entry.Id);
+        _picker.IsOpen = false;
         SetStatus($"Stratégie chargée : {_current?.Name}.");
     }
 
@@ -432,6 +407,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             try { _layouts.Delete(_current.Id); }
             catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { SetStatus($"Disposition non supprimée : {error.Message}"); }
             Reload(null);
+            _picker.IsOpen = false;
             SetStatus($"Stratégie supprimée : {name}.");
         }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
@@ -442,24 +418,32 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     // ───────────── step flow ─────────────
 
+    /// <summary>
+    /// Rebuilds what depends on the strategy: the chart, the cards of the « Manuel » mode, the run menu,
+    /// the journal and the anomaly indicator. The editor panel stays open while a step is edited.
+    /// </summary>
     private void ShowFlow()
     {
         _body.Children.Clear();
         RefreshScenario();
+        if (_step == null) CloseEditorPanel();
+        var diagnostics = _current == null ? [] : Diagnostics;
+        _runHost.Child = RunCard(_current != null && diagnostics.Count == 0);
+        RefreshRunIndicator();
+        RefreshJournalHost();
+        RefreshAnomalies(diagnostics);
+        RefreshToolStates();
         if (_current == null)
         {
-            _body.Children.Add(Muted("Aucune stratégie. Cliquez sur « Nouvelle » pour en créer une."));
+            _body.Children.Add(Muted("Aucune stratégie. Ouvrez le sélecteur de stratégies (barre supérieure) pour en créer une."));
             return;
         }
-        var diagnostics = Diagnostics;
-        _body.Children.Add(RunCard(diagnostics.Count == 0));
-        if (JournalCard() is { } journal) _body.Children.Add(journal);
         _body.Children.Add(diagnostics.Count == 0
             ? Muted("Aucune anomalie : la stratégie peut être exécutée.")
             : new TextBlock
             {
                 Text = $"{diagnostics.Count} anomalie(s) : la stratégie ne pourra pas être exécutée en l'état.",
-                Foreground = Brushes.IndianRed, FontWeight = FontWeight.SemiBold
+                Foreground = Brushes.IndianRed, FontWeight = FontWeight.SemiBold, FontSize = 11
             });
         foreach (var general in diagnostics.Where(d => d.StepId == null)) _body.Children.Add(Problem(general.Message));
         if (_invalidPatterns > 0)
@@ -469,11 +453,13 @@ internal sealed partial class StrategyBuilderView : UserControl
         for (int i = 0; i < steps.Length; i++)
         {
             _body.Children.Add(StepCard(steps[i], i, diagnostics.Where(d => d.StepId == steps[i].Id).ToArray()));
-            _body.Children.Add(new TextBlock { Text = "↓", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center });
+            _body.Children.Add(new TextBlock { Text = "↓", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0.6 });
         }
         _body.Children.Add(PositionCard());
-        _body.Children.Add(ButtonFor("+ Ajouter une étape", () => EditStep(StrategyStep.New($"Étape {steps.Length + 1}"), true),
-            "AddStepButton"));
+        var add = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        add.Children.Add(ButtonFor("+ Ajouter une étape", () => EditStep(StrategyStep.New($"Étape {steps.Length + 1}"), true), "AddStepButton"));
+        add.Children.Add(ButtonFor("+ Étape bougies", AddCandleStep, "AddCandleStepButton"));
+        _body.Children.Add(add);
         SelectStep(_selectedStep, true);
     }
 
@@ -488,23 +474,48 @@ internal sealed partial class StrategyBuilderView : UserControl
         _ => "à la clôture"
     };
 
+    /// <summary>Steps whose card shows its details (progressive disclosure in the « Manuel » mode).</summary>
+    private readonly HashSet<Guid> _expandedSteps = [];
+
     private Control StepCard(StrategyStep step, int index, IReadOnlyList<StrategyDiagnostic> problems)
     {
-        var panel = new StackPanel { Spacing = 3 };
+        var panel = new StackPanel { Spacing = 2 };
         var title = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         var grip = new Lucide
         {
             Icon = LucideIconNames.GripVertical, Width = 14, Height = 14, StrokeThickness = 1.6, Margin = new Thickness(0, 0, 6, 0),
             StrokeBrush = new SolidColorBrush(ChartPalette.Text, 0.55), VerticalAlignment = VerticalAlignment.Center
         };
-        var name = new TextBlock { Text = $"Étape {index + 1} — {step.Name}", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock
+        {
+            Text = $"Étape {index + 1} — {step.Name}", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        bool expanded = _expandedSteps.Contains(step.Id);
+        var details = new StackPanel { Spacing = 2, IsVisible = expanded, Margin = new Thickness(20, 2, 0, 0) };
+        Button? toggle = null;
+        toggle = IconButton(expanded ? "Masquer les détails" : "Afficher les détails",
+            expanded ? LucideIconNames.ChevronUp : LucideIconNames.ChevronDown, () =>
+            {
+                bool show = !details.IsVisible;
+                if (show) _expandedSteps.Add(step.Id); else _expandedSteps.Remove(step.Id);
+                details.IsVisible = show;
+                var icon = (Lucide)toggle!.Content!;
+                icon.Icon = show ? LucideIconNames.ChevronUp : LucideIconNames.ChevronDown;
+                ToolTip.SetTip(toggle, show ? "Masquer les détails" : "Afficher les détails");
+            }, $"ExpandStep{index + 1}");
+        Button? more = null;
+        more = IconButton("Plus de commandes de l'étape", LucideIconNames.Ellipsis, () => OpenStepMenu(step.Id, more!), $"StepMenu{index + 1}");
         var commands = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Children =
             {
+                toggle,
                 IconButton("Modifier", LucideIconNames.Pencil, () => EditStep(step, false), $"EditStep{index + 1}"),
-                IconButton("Voir sur le graphique", LucideIconNames.Crosshair, () => { SelectStep(step.Id, true); _chart.FitStep(step.Id); }, $"ShowStep{index + 1}"),
+                IconButton("Voir sur le graphique", LucideIconNames.Crosshair, () => ShowStepOnChart(step.Id), $"ShowStep{index + 1}"),
+                IconButton("Dupliquer", LucideIconNames.Copy, () => DuplicateStep(step.Id), $"DuplicateStep{index + 1}"),
+                more,
                 IconButton("Supprimer", LucideIconNames.Trash2, () => RemoveStep(step), $"DeleteStep{index + 1}")
             }
         };
@@ -514,17 +525,24 @@ internal sealed partial class StrategyBuilderView : UserControl
         title.Children.Add(name);
         title.Children.Add(commands);
         panel.Children.Add(title);
-        if (!string.IsNullOrWhiteSpace(step.Description)) panel.Children.Add(Muted(step.Description));
-        panel.Children.Add(Muted($"{Trigger(step)} · évaluation {ModeLabel(step.Mode)}"));
-        panel.Children.Add(Muted($"Timeframe de l'étape : {TimeframeText(step.Timeframe)}" + (step.PatternId == null ? ""
+        // Essentials: trigger and timeframe, then the conditions; everything else on demand.
+        var essentials = new StackPanel { Spacing = 2, Margin = new Thickness(20, 0, 0, 0) };
+        essentials.Children.Add(Muted($"{Trigger(step)} · évaluation {ModeLabel(step.Mode)} · {TimeframeText(step.Timeframe)}"));
+        essentials.Children.Add(new TextBlock { Text = $"Validation : {Describe(step.Validation, step)}", TextWrapping = TextWrapping.Wrap, FontSize = 11 });
+        if (!step.Invalidation.IsEmpty)
+            essentials.Children.Add(new TextBlock { Text = $"Invalidation : {Describe(step.Invalidation, step)}", TextWrapping = TextWrapping.Wrap, FontSize = 11 });
+        panel.Children.Add(essentials);
+        if (!string.IsNullOrWhiteSpace(step.Description)) details.Children.Add(Muted(step.Description));
+        details.Children.Add(Muted($"Timeframe de l'étape : {TimeframeText(step.Timeframe)}" + (step.PatternId == null ? ""
             : step.PatternTimeframe is int pattern ? $" · pattern détecté en {TimeframeText(pattern)}" : " · pattern dans le timeframe de l'étape")));
-        panel.Children.Add(new TextBlock { Text = $"Validation : {Describe(step.Validation, step)}", TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = $"Invalidation : {Describe(step.Invalidation, step)}", TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(Muted($"Délai : {step.Timeout.Describe()} · " +
+        if (step.Invalidation.IsEmpty)
+            details.Children.Add(Muted("Invalidation : aucune"));
+        details.Children.Add(Muted($"Délai : {step.Timeout.Describe()} · " +
             (step.Persistent ? "persistante (doit rester vraie jusqu'à l'exécution)" : "acquise une fois validée") + " · " +
             (step.Conflict == StrategyConflictPolicy.InvalidationFirst ? "conflit : invalidation prioritaire" : "conflit : validation prioritaire")));
         var dependents = _current!.StepsReferring(step.Id).Select(s => s.Name).ToArray();
-        if (dependents.Length > 0) panel.Children.Add(Muted($"Référencée par : {string.Join(", ", dependents)}"));
+        if (dependents.Length > 0) details.Children.Add(Muted($"Référencée par : {string.Join(", ", dependents)}"));
+        panel.Children.Add(details);
         foreach (var problem in problems) panel.Children.Add(Problem(problem.Message));
         var card = Card(panel, $"StepCard{index + 1}");
         card.Tag = step.Id;
@@ -671,7 +689,7 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void RemoveStep(StrategyStep step)
     {
-        if (_current == null) return;
+        if (_current == null || Busy()) return;
         var dependents = _current.StepsReferring(step.Id).Where(s => s.Id != step.Id).Select(s => s.Name).ToArray();
         // Its local pattern goes with it, unless an occurrence reference still names it (reported, never rewritten).
         Change(_current.RemoveStep(step.Id).WithoutUnusedLocalPatterns());
@@ -682,32 +700,41 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     // ───────────── visual backtest ─────────────
 
+    /// <summary>Commands of the visual and fast backtests, shown in the run menu of the top bar.</summary>
     private Control RunCard(bool executable)
     {
-        var panel = new StackPanel { Spacing = 4 };
-        panel.Children.Add(new TextBlock { Text = "Backtest visuel sur le Replay et backtest rapide", FontWeight = FontWeight.SemiBold });
-        var buttons = new WrapPanel();
+        var panel = new StackPanel { Spacing = 2 };
         if (Session == null)
         {
-            var start = ButtonFor("Exécuter sur le Replay", StartRun, "StartRunButton");
-            start.IsEnabled = executable;
-            buttons.Children.Add(start);
-            panel.Children.Add(Muted(executable
-                ? "Démarre après la dernière bougie clôturée sous le curseur du Replay ; les bougies précédentes servent d'historique."
-                : "Corrigez les anomalies pour exécuter la stratégie."));
-            var fast = ButtonFor("Backtest rapide", () => _ = RunFast(), "FastRunButton");
+            var start = AsItem(ButtonFor("Exécuter sur le Replay", StartRun, "StartRunButton"));
+            var fast = AsItem(ButtonFor("Backtest rapide", () => _ = RunFast(), "FastRunButton"));
             fast.IsEnabled = executable && !IsFastRunning;
             start.IsEnabled = executable && !IsFastRunning;
-            buttons.Children.Add(fast);
-            panel.Children.Add(new TextBlock { Name = "FastStatus", Text = FastSummary(), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(start);
+            panel.Children.Add(fast);
+            panel.Children.Add(Hint(_current == null ? "Aucune stratégie à exécuter."
+                : executable ? "Le Replay démarre après la dernière bougie clôturée sous son curseur ; les bougies précédentes servent d'historique."
+                : "Corrigez les anomalies pour exécuter la stratégie."));
+            var status = Hint(FastSummary());
+            status.Name = "FastStatus";
+            panel.Children.Add(status);
         }
         else
         {
-            buttons.Children.Add(ButtonFor("Arrêter", StopRun, "StopRunButton"));
-            panel.Children.Add(new TextBlock { Name = "RunStatus", Text = RunSummary(), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(AsItem(ButtonFor("Arrêter l'exécution", StopRun, "StopRunButton")));
+            var status = Hint(RunSummary());
+            status.Name = "RunStatus";
+            panel.Children.Add(status);
         }
-        panel.Children.Add(buttons);
-        return Card(panel, "RunCard");
+        var card = new Border { Name = "RunCard", Child = panel };
+        return card;
+
+        static TextBlock Hint(string text)
+        {
+            var block = Muted(text);
+            block.Margin = new Thickness(8, 2, 8, 4);
+            return block;
+        }
     }
 
     private string RunSummary()
@@ -760,7 +787,8 @@ internal sealed partial class StrategyBuilderView : UserControl
         var runner = Session.Runner;
         Session = null;
         SaveResults(runner);
-        if (_step == null) ShowFlow();
+        if (_step == null) ShowFlow(); else RefreshRun();
+        ShowJournal(true); // The results just recorded.
         SessionChanged?.Invoke();
     }
 
@@ -773,11 +801,9 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void RefreshRun()
     {
-        if (_body.Children.OfType<Border>().FirstOrDefault(b => b.Name == "RunCard") is { } card)
-        {
-            int index = _body.Children.IndexOf(card);
-            _body.Children[index] = RunCard(true);
-        }
+        // During a run the card only offers « Arrêter »: the diagnostic is not recomputed at every bar.
+        _runHost.Child = RunCard(Session != null || _current != null && Diagnostics.Count == 0);
+        RefreshRunIndicator();
         RefreshJournal();
     }
 
@@ -816,40 +842,47 @@ internal sealed partial class StrategyBuilderView : UserControl
         else panel.Children.Add(Muted("Aucune position : la tentative se termine quand toutes les étapes sont validées."));
         var buttons = new WrapPanel { Children = { ButtonFor("Configurer la position", EditPosition, "EditPositionButton") } };
         if (_current.Position != null)
-            buttons.Children.Add(ButtonFor("Retirer la position", () => { Change(_current! with { Position = null }); ShowFlow(); },
-                "RemovePositionButton"));
+            buttons.Children.Add(ButtonFor("Retirer la position", RemovePosition, "RemovePositionButton"));
         panel.Children.Add(buttons);
         return Card(panel, "PositionCard");
     }
 
+    /// <summary>Removes the position: the attempt then ends when every step is validated.</summary>
+    internal void RemovePosition()
+    {
+        if (_current?.Position == null || Busy()) return;
+        Change(_current with { Position = null });
+        ShowFlow();
+        SetStatus("Position retirée.");
+    }
+
     private void EditPosition()
     {
-        if (_current == null) return;
+        if (_current == null || Busy()) return;
         _step = StrategyStep.New("Position"); // Blocks the strategy switch while editing.
         var plan = _current.Position ?? new StrategyPositionPlan(StrategyDirection.Long, StrategyEntryKind.MarketNextOpen, null,
             StrategyTerm.Of(new PatternTerm(PatternTermKind.Low)), null, RiskReward: 2);
         var scope = new StrategyEditorScope(_presets, Resolved, _current.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
         var editor = new StrategyTermEditor(scope);
-        _body.Children.Clear();
-        _body.Children.Add(SectionTitle("POSITION"));
-        _body.Children.Add(Muted("Prix calculés à la validation de la dernière étape, alignés sur le tick. Aucun ordre n'agit avant la bougie suivante."));
+        var body = OpenEditor("Position", () => { _step = null; ShowFlow(); });
+        body.Children.Add(Muted("Prix calculés à la validation de la dernière étape, alignés sur le tick. Aucun ordre n'agit avant la bougie suivante."));
         var direction = new ComboBox { Name = "PositionDirectionInput", ItemsSource = new[] { "Achat (long)", "Vente (short)" },
             SelectedIndex = plan.Direction == StrategyDirection.Short ? 1 : 0 };
         var entry = new ComboBox { Name = "PositionEntryInput", ItemsSource = new[] { "Au marché, ouverture suivante", "Ordre limite" },
             SelectedIndex = plan.Entry == StrategyEntryKind.Limit ? 1 : 0 };
         var quantity = new NumericUpDown { Name = "PositionQuantityInput", Minimum = 1, Maximum = 10_000, Value = plan.Quantity, Width = 120 };
-        _body.Children.Add(Row("Direction", direction));
-        _body.Children.Add(Row("Entrée", entry));
-        _body.Children.Add(Row("Quantité (contrats)", quantity));
+        body.Children.Add(Row("Direction", direction));
+        body.Children.Add(Row("Entrée", entry));
+        body.Children.Add(Row("Quantité (contrats)", quantity));
         var limitPanel = new StackPanel { IsVisible = entry.SelectedIndex == 1 };
         limitPanel.Children.Add(new TextBlock { Text = "Prix limite" });
         var limit = editor.AddTerm(limitPanel, plan.EntryPrice ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Close)));
         var expiry = new NumericUpDown { Minimum = 0, Maximum = 100_000, Value = plan.LimitExpiryBars ?? 0, Width = 120 };
         limitPanel.Children.Add(Row("Expiration en bougies (0 = aucune)", expiry));
         entry.SelectionChanged += (_, _) => limitPanel.IsVisible = entry.SelectedIndex == 1;
-        _body.Children.Add(limitPanel);
-        _body.Children.Add(new TextBlock { Text = "Stop loss" });
-        var stop = editor.AddTerm(_body, plan.StopLoss);
+        body.Children.Add(limitPanel);
+        body.Children.Add(new TextBlock { Text = "Stop loss" });
+        var stop = editor.AddTerm(body, plan.StopLoss);
         var targetMode = new ComboBox { ItemsSource = new[] { "Multiple du risque (RR)", "Expression" },
             SelectedIndex = plan.TakeProfit != null ? 1 : 0 };
         var rr = new NumericUpDown { Minimum = 0, Maximum = 1000, Value = plan.RiskReward ?? 2, Width = 120, Increment = 0.5m };
@@ -861,13 +894,13 @@ internal sealed partial class StrategyBuilderView : UserControl
             rr.IsVisible = targetMode.SelectedIndex == 0;
         };
         rr.IsVisible = targetMode.SelectedIndex == 0;
-        _body.Children.Add(Row("Take profit", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { targetMode, rr } }));
-        _body.Children.Add(targetPanel);
+        body.Children.Add(Row("Take profit", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { targetMode, rr } }));
+        body.Children.Add(targetPanel);
         var minimum = new NumericUpDown { Minimum = 0, Maximum = 1000, Value = plan.MinimumRiskReward ?? 0, Width = 120, Increment = 0.5m };
-        _body.Children.Add(Row("RR minimum (0 = aucun)", minimum));
+        body.Children.Add(Row("RR minimum (0 = aucun)", minimum));
         var error = new TextBlock { Name = "PositionError", Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
-        _body.Children.Add(error);
-        _body.Children.Add(new WrapPanel
+        body.Children.Add(error);
+        body.Children.Add(new WrapPanel
         {
             Children =
             {
@@ -904,6 +937,8 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void EditStep(StrategyStep step, bool isNew)
     {
+        // The cards stay visible beside the editor: an edit in progress is never replaced silently.
+        if (Busy()) return;
         _pendingStart = null;
         _step = step;
         _stepIsNew = isNew;
@@ -921,14 +956,13 @@ internal sealed partial class StrategyBuilderView : UserControl
     {
         var step = _step!;
         var scope = ScopeFor(step);
-        _body.Children.Clear();
-        _body.Children.Add(SectionTitle(_stepIsNew ? "NOUVELLE ÉTAPE" : "MODIFIER L'ÉTAPE"));
+        var body = OpenEditor(_stepIsNew ? "Nouvelle étape" : $"Modifier l'étape · {step.Name}", () => { _step = null; ShowFlow(); });
 
         var name = new TextBox { Name = "StepNameInput", Text = step.Name, Watermark = "Nom de l'étape", MinWidth = 220 };
         name.TextChanged += (_, _) => Update(s => s with { Name = name.Text ?? "" });
         var description = new TextBox { Text = step.Description, Watermark = "Description (facultative)", MinWidth = 300 };
         description.TextChanged += (_, _) => Update(s => s with { Description = description.Text ?? "" });
-        _body.Children.Add(new WrapPanel { Children = { name, description } });
+        body.Children.Add(new WrapPanel { Children = { name, description } });
 
         var patternItems = new List<(Guid? Id, string Label)> { (null, "Aucun (conditions uniquement)") };
         patternItems.AddRange(_patterns.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -968,26 +1002,26 @@ internal sealed partial class StrategyBuilderView : UserControl
         signal.SelectionChanged += (_, _) =>
             Update(s => s with { Signal = signal.SelectedIndex == 1 ? StrategySignalKind.Event : StrategySignalKind.State });
         mode.SelectionChanged += (_, _) => Update(s => s with { Mode = Modes[Math.Max(0, mode.SelectedIndex)].Mode });
-        _body.Children.Add(Row("Pattern déclencheur", pattern));
+        body.Children.Add(Row("Pattern déclencheur", pattern));
         if (step.PatternId != null)
-            _body.Children.Add(Muted("Une détection de pattern est un événement confirmé à la clôture ; l'occurrence est retenue pour les étapes suivantes."));
-        _body.Children.Add(Row("Signal", signal));
-        _body.Children.Add(Row("Évaluation", mode));
+            body.Children.Add(Muted("Une détection de pattern est un événement confirmé à la clôture ; l'occurrence est retenue pour les étapes suivantes."));
+        body.Children.Add(Row("Signal", signal));
+        body.Children.Add(Row("Évaluation", mode));
 
         var frames = Frames;
         var timeframe = TimeframeSelector.Create("StepTimeframeInput", step.Timeframe,
             frames is { } known ? $"Graphique actuel ({TimeframeCatalog.Label(known.ChartSeconds)})" : "Graphique actuel",
             frames?.BaseSeconds);
         timeframe.SelectionChanged += (_, _) => Update(s => s with { Timeframe = TimeframeSelector.Value(timeframe) });
-        _body.Children.Add(Row("Timeframe de l'étape", timeframe));
-        _body.Children.Add(Muted("N, l'ouverture et la clôture de l'étape et son délai en bougies suivent ce timeframe. " +
+        body.Children.Add(Row("Timeframe de l'étape", timeframe));
+        body.Children.Add(Muted("N, l'ouverture et la clôture de l'étape et son délai en bougies suivent ce timeframe. " +
             "« Graphique actuel » est figé au lancement d'une exécution ; un timeframe explicite rend le résultat indépendant du graphique."));
         if (step.PatternId != null)
         {
             var patternFrame = TimeframeSelector.Create("PatternTimeframeInput", step.PatternTimeframe, "Timeframe de l'étape",
                 frames?.BaseSeconds);
             patternFrame.SelectionChanged += (_, _) => Update(s => s with { PatternTimeframe = TimeframeSelector.Value(patternFrame) });
-            _body.Children.Add(Row("Timeframe du pattern", patternFrame));
+            body.Children.Add(Row("Timeframe du pattern", patternFrame));
         }
 
         var persistent = new CheckBox
@@ -996,7 +1030,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             IsChecked = step.Persistent
         };
         persistent.Click += (_, _) => Update(s => s with { Persistent = persistent.IsChecked == true });
-        _body.Children.Add(persistent);
+        body.Children.Add(persistent);
         var conflict = new ComboBox
         {
             ItemsSource = new[] { "Invalidation prioritaire", "Validation prioritaire" },
@@ -1006,20 +1040,20 @@ internal sealed partial class StrategyBuilderView : UserControl
         {
             Conflict = conflict.SelectedIndex == 1 ? StrategyConflictPolicy.ValidationFirst : StrategyConflictPolicy.InvalidationFirst
         });
-        _body.Children.Add(Row("Validation et invalidation simultanées", conflict));
-        _body.Children.Add(TimeoutEditor(step.Timeout));
+        body.Children.Add(Row("Validation et invalidation simultanées", conflict));
+        body.Children.Add(TimeoutEditor(step.Timeout));
 
-        _body.Children.Add(SectionTitle("CONDITIONS DE VALIDATION"));
-        RenderCondition(_body, step.Validation, true, true, scope);
-        _body.Children.Add(SectionTitle("CONDITIONS D'INVALIDATION"));
-        _body.Children.Add(Muted("Vides : l'étape attend sans échouer. Une donnée indisponible ou une erreur n'invalide jamais la tentative."));
-        RenderCondition(_body, step.Invalidation, false, true, scope);
+        body.Children.Add(SectionTitle("CONDITIONS DE VALIDATION"));
+        RenderCondition(body, step.Validation, true, true, scope);
+        body.Children.Add(SectionTitle("CONDITIONS D'INVALIDATION"));
+        body.Children.Add(Muted("Vides : l'étape attend sans échouer. Une donnée indisponible ou une erreur n'invalide jamais la tentative."));
+        RenderCondition(body, step.Invalidation, false, true, scope);
 
         var preview = _current!.Steps.Any(s => s.Id == step.Id) ? _current.ReplaceStep(step)
             : _current.AddStep(step);
         foreach (var problem in preview.Diagnose(_patterns, _presets, Frames).Where(d => d.StepId == step.Id))
-            _body.Children.Add(Problem(problem.Message));
-        _body.Children.Add(new WrapPanel
+            body.Children.Add(Problem(problem.Message));
+        body.Children.Add(new WrapPanel
         {
             Children =
             {
@@ -1034,11 +1068,17 @@ internal sealed partial class StrategyBuilderView : UserControl
         if (_step != null) _step = edit(_step);
     }
 
-    private static Control Row(string label, Control input) => new StackPanel
+    /// <summary>A labelled input of an editor, sized for the side panel (the label wraps, the input keeps its width).</summary>
+    private static Control Row(string label, Control input)
     {
-        Orientation = Orientation.Horizontal, Spacing = 8,
-        Children = { new TextBlock { Text = label, Width = 260, VerticalAlignment = VerticalAlignment.Center }, input }
-    };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,8,*") };
+        grid.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 });
+        input.HorizontalAlignment = HorizontalAlignment.Left;
+        if (input is ComboBox combo) combo.MaxWidth = 260;
+        Grid.SetColumn(input, 2);
+        grid.Children.Add(input);
+        return grid;
+    }
 
     private Control TimeoutEditor(StrategyTimeout timeout)
     {
@@ -1156,23 +1196,22 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void EditComparison(bool validation, Guid target, StrategyCondition? existing, StrategyEditorScope scope)
     {
         var step = _step!;
-        _body.Children.Clear();
-        _body.Children.Add(SectionTitle(validation ? "COMPARAISON DE VALIDATION" : "COMPARAISON D'INVALIDATION"));
-        _body.Children.Add(Muted("Entrée et N désignent ici la même bougie : la bougie évaluée · décalage vers le passé · chaque lecture calendaire porte son fuseau explicite."));
+        var body = OpenEditor(validation ? "Comparaison de validation" : "Comparaison d'invalidation", ShowStepEditor);
+        body.Children.Add(Muted("Entrée et N désignent ici la même bougie : la bougie évaluée · décalage vers le passé · chaque lecture calendaire porte son fuseau explicite."));
         var editor = new StrategyTermEditor(scope);
-        _body.Children.Add(new TextBlock { Text = "Expression gauche" });
-        var left = editor.AddTerm(_body, existing?.Comparison?.Left ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Close)));
+        body.Children.Add(new TextBlock { Text = "Expression gauche" });
+        var left = editor.AddTerm(body, existing?.Comparison?.Left ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Close)));
         var op = new ComboBox
         {
             Name = "ComparisonOperatorInput", ItemsSource = StrategyComparison.Operators,
             SelectedItem = existing?.Comparison?.Operator ?? ">", Width = 100
         };
-        _body.Children.Add(op);
-        _body.Children.Add(new TextBlock { Text = "Expression droite" });
-        var right = editor.AddTerm(_body, existing?.Comparison?.Right ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Open)));
+        body.Children.Add(op);
+        body.Children.Add(new TextBlock { Text = "Expression droite" });
+        var right = editor.AddTerm(body, existing?.Comparison?.Right ?? StrategyTerm.Of(new PatternTerm(PatternTermKind.Open)));
         var error = new TextBlock { Name = "ComparisonError", Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap };
-        _body.Children.Add(error);
-        _body.Children.Add(new WrapPanel
+        body.Children.Add(error);
+        body.Children.Add(new WrapPanel
         {
             Children =
             {

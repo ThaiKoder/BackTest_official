@@ -66,6 +66,7 @@ internal sealed partial class StrategyBuilderView
         if (_current?.Id == result.Runner.Strategy.Id) _fastRunner = result.Runner;
         RefreshRun();
         if (_step == null) ShowFlow();
+        ShowJournal(true); // The results just recorded.
         SessionChanged?.Invoke();
     }
 

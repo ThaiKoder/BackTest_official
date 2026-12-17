@@ -494,9 +494,10 @@ public sealed class MainWindowNavigationTests
             Assert.Same(summaryTab, tabs.SelectedItem);
             Assert.Equal("Résumé", summaryTab.Header);
             Assert.NotNull(window.FindControl<Button>("ResetOrderStatisticsButton"));
-            TabItem strategyTab = window.FindControl<TabItem>("StrategyBuilderTab")!;
-            Assert.Equal("Stratégie", strategyTab.Header);
-            Assert.IsType<StrategyBuilderView>(strategyTab.Content);
+            // The Strategy Builder is no longer a tab: it opens in its own window from the chart toolbar.
+            Assert.Null(window.FindControl<TabItem>("StrategyBuilderTab"));
+            Assert.Single(tabs.Items);
+            Assert.NotNull(window.FindControl<Button>("StrategyBuilderButton"));
             Assert.Equal("0", window.FindControl<TextBlock>("StopLossCountText")!.Text);
             Assert.Equal("0", window.FindControl<TextBlock>("TakeProfitCountText")!.Text);
             Assert.Equal("0", window.FindControl<TextBlock>("InvalidTradeCountText")!.Text);

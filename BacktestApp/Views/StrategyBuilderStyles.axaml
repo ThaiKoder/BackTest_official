@@ -1,0 +1,202 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Styles of the Strategy Builder, included by its view and by its window (whose title bar holds the
+       view's top bar). Its structure is built in code from the strategy being edited; its look is
+       declared here with the shared Color.* resources of App.axaml. -->
+  <!-- Bar of the window (moved into the title bar of StrategyBuilderWindow). -->
+  <Style Selector="Border.sb-topbar">
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+  </Style>
+  <Style Selector="Border.sb-separator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Margin" Value="6,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+  </Style>
+
+  <!-- Icon commands: top bar, cards, panel headers. -->
+  <Style Selector="Button.sb-icon">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="1,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sb-icon:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+  </Style>
+  <Style Selector="Button.sb-icon:disabled">
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Button.sb-icon:disabled /template/ ContentPresenter, Button.sb-tool:disabled /template/ ContentPresenter, Button.menu-item:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.sb-icon.open, Button.sb-icon.active">
+    <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+  </Style>
+  <Style Selector="Button.sb-icon.warning">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />
+  </Style>
+
+  <!-- Strategy selector and Graphique / Manuel switch. -->
+  <Style Selector="Button.sb-selector">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="220" />
+    <Setter Property="MaxWidth" Value="340" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.sb-segments">
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="Height" Value="28" />
+  </Style>
+  <Style Selector="Button.sb-segment">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sb-segment.active">
+    <Setter Property="Background" Value="{DynamicResource Color.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.OnAccent}" />
+  </Style>
+  <Style Selector="Button.sb-segment.active:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.OnAccent}" />
+  </Style>
+
+  <!-- Vertical toolbar of the scenario chart. -->
+  <Style Selector="Border.sb-toolbar">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Padding" Value="3,4" />
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+  </Style>
+  <Style Selector="Button.sb-tool, ToggleButton.sb-tool">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sb-tool:pointerover /template/ ContentPresenter, ToggleButton.sb-tool:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+  </Style>
+  <Style Selector="Button.sb-tool.open">
+    <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
+  </Style>
+  <Style Selector="ToggleButton.sb-tool:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Accent}" />
+  </Style>
+  <Style Selector="ToggleButton.sb-tool:checked">
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.OnAccent}" />
+  </Style>
+
+  <!-- Panels opened by a MenuButton (toolbar groups, selector, run, anomalies, « ⋯ »). -->
+  <Style Selector="Border.menu-surface">
+    <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Color.Background}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="MinWidth" Value="220" />
+    <Setter Property="BoxShadow" Value="0 6 18 0 #80000000" />
+  </Style>
+  <Style Selector="Button.menu-item">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.menu-item:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+  </Style>
+  <Style Selector="Button.menu-item:disabled">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="Button.menu-item.danger">
+    <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />
+  </Style>
+  <Style Selector="Border.menu-separator">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="4,4" />
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+  </Style>
+  <Style Selector="TextBlock.menu-title">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+    <Setter Property="Margin" Value="8,4,8,2" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+  </Style>
+
+  <!-- Strategy list of the selector: same density as the menu entries. -->
+  <Style Selector="ListBox#StrategyList ListBoxItem">
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+
+  <!-- Temporary side panel (step, comparison and position editors) and bottom journal. -->
+  <Style Selector="Border.sb-panel">
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Color.Surface.Elevated}" />
+  </Style>
+  <Style Selector="Border.sb-panel-header">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0,4,0" />
+    <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+  </Style>
+
+  <!-- Step cards of the « Manuel » mode. -->
+  <Style Selector="Border.sb-card">
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Color.Surface.Elevated}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+  </Style>
+  <Style Selector="Border.sb-card.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource Color.Accent}" />
+  </Style>
+
+  <!-- One-line status bar at the bottom of the window. -->
+  <Style Selector="Border.sb-statusbar">
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
+  </Style>
+  <Style Selector="TextBlock.sb-status">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Secondary}" />
+  </Style>
+</Styles>

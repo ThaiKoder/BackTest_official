@@ -1,0 +1,32 @@
+using BacktestApp.Windowing;
+
+namespace BacktestApp.Views;
+
+/// <summary>
+/// Independent, modeless window of the Strategy Builder, opened from the toolbar of the main chart.
+/// It hosts the <see cref="StrategyBuilderView"/> owned by the main window, so that closing the window
+/// keeps the strategy being edited, its unsaved changes, its history and a run in progress; reopening it
+/// shows them again. The view's commands go into the title bar, which is the only bar of the window.
+/// </summary>
+internal sealed partial class StrategyBuilderWindow : PopupWindow
+{
+    public StrategyBuilderWindow() => InitializeComponent();
+
+    internal StrategyBuilderWindow(StrategyBuilderView view) : this()
+    {
+        View = view;
+        ShowMinimizeButton = true;
+        StretchTitleBarContent = true;
+        TitleBarContent = view.DetachTopBar();
+        Content = view;
+        // The view outlives the window: it is handed back before the next opening.
+        OnLifetimeEnded(() =>
+        {
+            TitleBarContent = null;
+            Content = null;
+            view.AttachTopBar();
+        });
+    }
+
+    internal StrategyBuilderView? View { get; }
+}

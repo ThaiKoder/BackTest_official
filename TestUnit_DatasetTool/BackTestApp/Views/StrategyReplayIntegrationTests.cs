@@ -5,6 +5,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using BacktestApp.Controls;
 using BacktestApp.Views;
+using BacktestApp.Windowing;
 using DatasetToolTest.TestInfrastructure;
 using MarketData.Core;
 
@@ -15,7 +16,9 @@ public sealed class StrategyReplayIntegrationTests
 {
     private static void Click(Control root, string name)
     {
-        var button = root.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name);
+        // The commands of the Strategy Builder's top bar live in its window's title bar.
+        var controls = root.GetLogicalDescendants().Concat(root is StrategyBuilderView view ? view.TopBar.GetLogicalDescendants() : []);
+        var button = controls.OfType<Button>().Single(b => b.Name == name);
         Assert.True(button.IsEnabled, name);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
         Dispatcher.UIThread.RunJobs();
@@ -35,7 +38,10 @@ public sealed class StrategyReplayIntegrationTests
             Dispatcher.UIThread.RunJobs();
             var chart = window.AttachedChart!;
             chart.Test_SetReplayCutoff(chart.Test_GetRingCandles()[9].Ts + 60L * MarketDataFormat.NanosecondsPerSecond - 1);
-            var view = (StrategyBuilderView)window.FindControl<TabItem>("StrategyBuilderTab")!.Content!;
+            Click(window, "StrategyBuilderButton");
+            var builder = Assert.Single(WindowManager.GetChildren(window).OfType<StrategyBuilderWindow>());
+            var view = window.StrategyBuilder;
+            Assert.Same(view, builder.Content);
 
             Click(view, "NewStrategyButton");
             Click(view, "AddStepButton");
@@ -51,7 +57,7 @@ public sealed class StrategyReplayIntegrationTests
             Click(window, "NextButton");
             Click(window, "NextButton");
             Assert.Equal(12, runner.BarCount);
-            Assert.Contains("12 bougie", view.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "RunStatus").Text);
+            Assert.Contains("12 bougie", view.TopBar.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "RunStatus").Text);
             Click(window, "PreviousButton");
             Assert.Equal(11, runner.BarCount);
 
@@ -143,7 +149,7 @@ public sealed class StrategyReplayIntegrationTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
             var chart = window.AttachedChart!;
-            var view = (StrategyBuilderView)window.FindControl<TabItem>("StrategyBuilderTab")!.Content!;
+            var view = window.StrategyBuilder;
             view.NewConstruction();
             view.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "StrategyNameInput").Text = "Construction graphique";
             Dispatcher.UIThread.RunJobs();
