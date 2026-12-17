@@ -235,10 +235,11 @@ réécrit jamais une condition sans action explicite.
   confirmation de l'évaluateur), centrer. Hors mode Comparer, cliquer une
   caractéristique ouvre un menu : comparer à partir d'ici, en faire le SL, le TP ou
   l'entrée limite (avec décalage de 0, ±1 ou ±2 ticks), centrer.
-- **Presets…** affiche la galerie des presets (presets par défaut et presets
-  personnalisés des patterns enregistrés, sans doublon de nom : un conflit est
-  signalé et écarté) ; choisir un contexte N … N-5 puis un preset l'insère dans la
-  formule active de l'éditeur d'étape.
+- **Presets mathématiques** ouvre exactement la fenêtre du même bouton de Price
+  Action Studio, sur les presets du pattern local de l'étape sélectionnée (ou de la
+  première étape). Chaque modification s'applique aussitôt au pattern local et
+  s'annule comme les autres ; la bibliothèque n'est pas modifiée. Sans pattern
+  local, un message invite à en créer un.
 - « + Étape » ouvre l'éditeur d'étape existant. Bouton **Comparer** (Échap pour
   annuler) : cliquer une caractéristique, puis une
   seconde, puis choisir l'opérateur (celui observé est proposé en premier) ou le
@@ -264,14 +265,13 @@ réécrit jamais une condition sans action explicite.
 
 ### 4.4 Patterns, objets et étapes (phases 7, 9, 12)
 
-- « + Pattern… » ouvre la galerie des patterns enregistrés (miniatures du même
-  moteur de rendu). Une miniature peut être **glissée** sur le graphique : l'étape
-  est créée à l'instant du dépôt. Un double clic sur le fond crée une étape à cet
-  instant (position illustrative ; aucune condition horaire n'est créée).
-  « Nouvelle étape » crée une étape déclenchée par ce pattern
-  (référence, jamais copie) ; « Condition de l'étape » ajoute au pas sélectionné la
-  condition « occurrence de ce pattern sur N » (une étape garde un seul pattern
-  déclencheur, comme le moteur).
+- **Patterns…** ouvre exactement la fenêtre « Patterns enregistrés » de Price
+  Action Studio (recherche, catégories, renommer, supprimer, nouveau). Le pattern
+  ouvert devient celui de l'étape sélectionnée (ou de la première étape), sous la
+  forme d'une copie locale : le pattern enregistré n'est jamais modifié. Sans
+  construction, une nouvelle construction est créée pour l'accueillir. Un double
+  clic sur le fond crée une étape à cet instant (position illustrative ; aucune
+  condition horaire n'est créée).
 - Les rectangles et lignes horizontales des patterns sont dessinés avec leur
   prolongement estompé ; leurs bords (Top, Bottom) sont des caractéristiques
   comparables depuis une étape suivante (`ObjectField`).
@@ -313,8 +313,7 @@ réécrit jamais une condition sans action explicite.
   Annuler / Rétablir les couvrent.
 - **+ Étape bougies** (barre du graphique) ajoute une étape construite à la main
   comme un pattern (N Both, pattern local), sans pattern enregistré ; **+ Étape**
-  reste l'étape à conditions seules, et glisser un pattern de la galerie crée une
-  étape qui le référence. Dupliquer une étape copie son pattern local ; la
+  reste l'étape à conditions seules. Dupliquer une étape copie son pattern local ; la
   supprimer retire son pattern local s'il n'est plus utilisé.
 - **Modifier le pattern local…** ouvre l'éditeur complet de Price Action Studio
   (conditions avec `≈` et tolérance, presets, éditeur tableur, vignettes,

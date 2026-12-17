@@ -713,7 +713,10 @@ sans trade, côté inconnu, passage de session Globex).
   appliquée), ajoute un pattern puis une stratégie enregistrée aux indicateurs
   (brouillon et stratégie non enregistrée refusés), crée une étape bougies, la
   duplique avec son propre pattern local et retire le pattern d'une étape
-  supprimée. Une comparaison cliquée entre deux bougies du pattern local devient
+  supprimée. « Presets mathématiques » et « Patterns… » ouvrent les fenêtres de
+  Price Action Studio (activées et non dupliquées) : un preset enregistré
+  s'applique au pattern local et s'annule, le pattern ouvert devient une copie
+  locale de l'étape sans modifier l'original. Une comparaison cliquée entre deux bougies du pattern local devient
   une condition du pattern (les bougies s'adaptent, la plus ancienne reste en
   place, Annuler la retire) ; en invalidation, elle reste une comparaison de
   l'étape. Une nouvelle construction ouverte après une stratégie lointaine est
@@ -727,16 +730,14 @@ sans trade, côté inconnu, passage de session Globex).
   conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et
   supprimée avec la stratégie ; glisser une bougie et une poignée de mèche puis
   réinitialiser ; comparaison par deux clics et choix de l'opérateur ajoutée en ET
-  à l'étape la plus tardive ; refus d'une bougie d'étape sans pattern ; galerie de
-  patterns (nouvelle étape, condition supplémentaire) ; menu d'étape (duplication,
+  à l'étape la plus tardive ; refus d'une bougie d'étape sans pattern ; menu d'étape (duplication,
   suppression confirmée en deux temps qui nomme les dépendants) ; simulation sur le
   moteur réel puis retour en construction ; formule de prix (brouillon invalide
   conservé, formule valide appliquée) et insertion au curseur ; comparaison
   modifiée, déplacée en invalidation et supprimée depuis son badge ; SL et TP
   choisis sur une caractéristique puis niveaux glissés (constante, RR recalculé,
-  expression dynamique refusée) ; presets des patterns enregistrés insérés dans le
-  contexte choisi et réunion des presets sans conflit ; étape créée par double clic
-  ou par dépôt d'un pattern ; variante locale d'un pattern ; verrou d'aperçu et
+  expression dynamique refusée) ; réunion des presets sans conflit ; étape créée
+  par double clic ; variante locale d'un pattern ; verrou d'aperçu et
   résumé de sélection, « Placer après… », retouches numériques ; en-tête glissé
   au-delà d'une autre étape qui change l'ordre d'exécution (liste comprise) en une
   action annulable ; carte glissée dans la liste qui change l'ordre et replace le

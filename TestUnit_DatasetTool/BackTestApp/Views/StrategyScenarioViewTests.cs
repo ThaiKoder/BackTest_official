@@ -421,34 +421,6 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void PatternGallery_AddsAPatternStep_AndAPatternConditionToTheSelectedStep()
-    {
-        var signal = SavePattern("Signal");
-        var filter = SavePattern("Filtre");
-        var (window, view) = Open(StrategyDocument.New("Galerie") with { Steps = [When("A", CloseAbove(1))] });
-        try
-        {
-            var gallery = view.PatternGallery();
-            var buttons = gallery.GetLogicalDescendants().OfType<Button>().ToArray();
-            Assert.Contains(buttons, b => b.Name == "AddPatternStep_Signal");
-            Assert.False(buttons.Single(b => b.Name == "AddPatternCondition_Filtre").IsEnabled); // No step selected yet.
-
-            view.AddPatternStep(signal);
-            var step = view.Current!.Steps[1];
-            Assert.Equal(signal.Sequence.Id, step.PatternId);
-            Assert.Equal(step.Id, view.SelectedStepId);
-            Assert.Equal(StrategyScenarioStepKind.Pattern, view.Scenario!.Step(step.Id)!.Kind);
-
-            view.AddPatternCondition(filter);
-            var condition = Assert.Single(view.Current!.Steps[1].Validation.Children).Comparison!;
-            Assert.Equal(filter.Sequence.Id, condition.Left.Occurrence!.PatternId);
-            Assert.Equal(signal.Sequence.Id, view.Current.Steps[1].PatternId); // Still one trigger pattern.
-            Assert.Empty(view.Diagnostics);
-        }
-        finally { window.Close(); }
-    }
-
-    [AvaloniaFact]
     public void StepMenu_DuplicatesAndDeletesWithConfirmation()
     {
         var pattern = SavePattern();
@@ -648,41 +620,6 @@ public sealed class StrategyScenarioViewTests : IDisposable
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public void CustomPresetsOfSavedPatterns_AreOfferedAndInsertedInTheChosenContext()
-    {
-        var library = new PatternPresetLibrary();
-        var midpoint = new PatternPreset(Guid.NewGuid(), "Milieu", new PatternExpressionSyntax(library).Parse("(High + Low) / 2").Term!);
-        var pattern = Bullish("Avec preset") with { Presets = [.. library.Items, midpoint] };
-        pattern.Save(new PatternDefinitionStore(_root));
-        var (window, view) = Open(StrategyDocument.New("Presets") with { Steps = [When("A", StrategyCondition.All(CloseAbove(1)))] });
-        try
-        {
-            var panel = view.PresetPanel();
-            var gallery = panel.GetLogicalDescendants().OfType<PatternPresetGallery>().Single();
-            Assert.Contains(gallery.VisibleItems, i => i.Name == "Milieu");
-            Assert.False(view.InsertPreset("Milieu")); // No formula being edited: nothing is guessed.
-
-            Click(view, "EditStep1");
-            Click(view, "AddValidationComparisonButton");
-            var formula = view.GetLogicalDescendants().OfType<TextBox>().First(t => t.Name == "StrategyFormulaInput");
-            formula.Focus();
-            formula.Text = "";
-            Dispatcher.UIThread.RunJobs();
-            Find<ComboBox>(panel, "ScenarioPresetContextInput").SelectedIndex = 1;
-            Assert.True(view.InsertPreset("Milieu"));
-            Assert.Equal("N-1.Milieu", formula.Text);
-            Dispatcher.UIThread.RunJobs();
-            Click(view, "ApplyComparisonButton");
-            Click(view, "ApplyStepButton");
-            var left = view.Current!.Steps[0].Validation.Comparisons().Last().Left;
-            Assert.Equal(midpoint.Id, left.Price!.Reference);
-            Assert.Equal(1, left.Price.Offset);
-            Assert.Empty(view.Diagnostics);
-        }
-        finally { window.Close(); }
-    }
-
     [Fact]
     public void PresetUnionKeepsDefaultsAndLeavesClashesOut()
     {
@@ -701,9 +638,8 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void StepsAreCreatedWhereTheUserClicksOrDropsAPattern()
+    public void StepsAreCreatedWhereTheUserClicks()
     {
-        var pattern = SavePattern("Signal");
         var (window, view) = Open(StrategyDocument.New("Positions") with { Steps = [When("A", CloseAbove(1))] });
         try
         {
@@ -718,12 +654,6 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Assert.True(view.Scenario!.Step(added.Id)!.StartNanoseconds >= at);
             Assert.Equal(Json(view.Current), Json(view.Current)); // No time condition was created.
             Assert.DoesNotContain(added.Validation.Comparisons(), c => c.Left.Kind is StrategyTermKind.TimeOfDayOf or StrategyTermKind.CurrentTime);
-
-            var chart = view.ScenarioChart;
-            chart.DropPattern(pattern.Sequence.Id, new Point(chart.X(at + 7_200_000_000_000L), 200));
-            var dropped = view.Current!.Steps[2];
-            Assert.Equal(pattern.Sequence.Id, dropped.PatternId);
-            Assert.NotNull(view.Layout!.Step(dropped.Id).StartNanoseconds);
         }
         finally { window.Close(); }
     }

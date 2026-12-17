@@ -136,6 +136,81 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void PresetsMathematiques_OpensPriceActionStudiosPresetWindow_OnTheLocalPattern()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Assert.Equal("Presets mathématiques", Find<Button>(view, "ScenarioPresetsButton").Content);
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+            Click(view, "ScenarioPresetsButton");
+            var presets = Assert.IsType<PatternPresetWindow>(Assert.Single(window.OwnedWindows));
+            Assert.Equal("Presets mathématiques", presets.Title);
+            Click(view, "ScenarioPresetsButton");                       // Same as Price Action Studio: activated, not reopened.
+            Assert.Single(window.OwnedWindows);
+
+            // A preset saved in the window is applied live to the local pattern, and undone like any change.
+            presets.GetLogicalDescendants().OfType<Button>().First(b => Equals(b.Content, "Nouveau"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            presets.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "PresetName").Text = "Milieu";
+            presets.Editor.Load("(High + Low) / 2");
+            presets.GetLogicalDescendants().OfType<Button>().First(b => Equals(b.Content, "Enregistrer"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(LocalPattern(view, step.Id).Presets, p => p.Name == "Milieu");
+            Assert.Empty(new PatternDefinitionStore(_root).LoadAll());   // The library is not touched.
+            presets.Close();
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(LocalPattern(view, step.Id).Presets, p => p.Name == "Milieu");
+        }
+        finally
+        {
+            foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Patterns_OpensPriceActionStudiosLibrary_AndTheOpenedPatternBecomesTheStepsLocalPattern()
+    {
+        var store = new PatternDefinitionStore(_root);
+        var saved = PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = "Enregistré" };
+        saved = saved with { Sequence = saved.Sequence.Resize(2) };
+        saved.Save(store);
+        var (window, view) = Open();
+        try
+        {
+            Assert.Equal("Patterns…", Find<Button>(view, "ScenarioPatternsButton").Content);
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+            Guid draft = step.PatternId!.Value;
+            Click(view, "ScenarioPatternsButton");
+            var library = Assert.IsType<PatternLibraryWindow>(Assert.Single(window.OwnedWindows));
+            Assert.Equal("Patterns enregistrés", library.Title);
+            Assert.Contains(library.VisibleEntries, e => e.Definition.Name == "Enregistré");
+            library.Close();
+            Dispatcher.UIThread.RunJobs();
+
+            // What « Ouvrir » returns: the step takes a local copy, the former draft pattern is dropped.
+            view.OpenPatternInConstruction(PatternDocument.Load(store.LoadAll().Single()));
+            var local = LocalPattern(view, step.Id);
+            Assert.Equal("Enregistré", local.Name);
+            Assert.Equal(2, local.Sequence.PreviousCandleCount);
+            Assert.NotEqual(saved.Sequence.Id, local.Sequence.Id);
+            Assert.False(view.Current!.IsLocalPattern(draft));
+            Assert.Equal(saved.Sequence.Id, Assert.Single(store.LoadAll()).Id); // The saved pattern is unchanged.
+        }
+        finally
+        {
+            foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void TheLocalPattern_IsEditedByPriceActionStudiosEditor_AndSavedIntoTheStepOnly()
     {
         var (window, view) = Open();

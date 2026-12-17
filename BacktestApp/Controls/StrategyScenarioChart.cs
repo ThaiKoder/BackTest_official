@@ -59,21 +59,7 @@ internal sealed class StrategyScenarioChart : Control
         ClipToBounds = true;
         Focusable = true;
         MinHeight = 260;
-        DragDrop.SetAllowDrop(this, true);
-        AddHandler(DragDrop.DragOverEvent, (_, e) =>
-        {
-            e.DragEffects = e.DataTransfer.Contains(PatternData) ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        });
-        AddHandler(DragDrop.DropEvent, (_, e) =>
-        {
-            if (e.DataTransfer.TryGetValue(PatternData) is string text && Guid.TryParse(text, out var id)) DropPattern(id, e.GetPosition(this));
-            e.Handled = true;
-        });
     }
-
-    /// <summary>Drop of a pattern at <paramref name="at"/>: the position only gives its illustrative start.</summary>
-    internal void DropPattern(Guid patternId, Point at) => PatternDropped?.Invoke(patternId, TimeAt(at.X));
 
     // ───────────── inputs ─────────────
 
@@ -150,11 +136,6 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>Double click on an empty place: illustrative instant and price where a new step may start.</summary>
     internal event Action<long, decimal>? EmptyDoubleClicked;
 
-    /// <summary>A saved pattern was dropped on the chart (identifier, illustrative instant of the drop).</summary>
-    internal event Action<Guid, long>? PatternDropped;
-
-    /// <summary>Data format of a pattern dragged from a library towards the chart.</summary>
-    internal static readonly DataFormat<string> PatternData = DataFormat.CreateStringApplicationFormat("x-backtest-pattern");
 
     // ───────────── selection and camera commands ─────────────
 

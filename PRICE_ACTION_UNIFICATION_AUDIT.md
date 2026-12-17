@@ -72,8 +72,8 @@ inchangées.
 | Conditions | Validation et invalidation, AND/OR/NOT imbriqués ; « Comparer » (deux clics + opérateur, ajout en ET à l'étape la plus tardive) ; menu de badge (opérateur, inverser, validation/invalidation, supprimer, centrer) | `StrategyCondition`, `StrategyComparison` |
 | | Expressions typées : prix (via `PatternTerm`), temps avec fuseau explicite, instrument, objets, occurrences, `StepValidatedAt` ; zone **Formule** (syntaxe des presets) | `StrategyTerm`, `StrategyTermEditor`, `StrategyExpressionEvaluator` |
 | | Opérateurs `== != > >= < <=` (**pas de ≈**) | `StrategyComparison.Operators` |
-| Presets | Galerie « Presets… » : union des presets par défaut et des presets des patterns enregistrés, conflits de nom écartés | `PatternPresetLibrary.Union` |
-| Patterns | « + Pattern… » (galerie, glisser-déposer → étape), « Condition de l'étape » (occurrence sur N), « Créer une variante locale du pattern » | `StrategyBuilderView.Scenario` |
+| Presets | « Presets mathématiques » : fenêtre de Price Action Studio sur le pattern local de l'étape (l'ancienne galerie « Presets… » est retirée) ; union des presets des patterns enregistrés pour les formules | `PatternPresetWindow`, `PatternPresetLibrary.Union` |
+| Patterns | « Patterns… » : fenêtre de Price Action Studio, le pattern ouvert devient la copie locale de l'étape (l'ancienne galerie « + Pattern… », son glisser-déposer et « Condition de l'étape » sont retirés) ; « Créer une variante locale du pattern » | `PatternLibraryWindow`, `StrategyBuilderView.Construction` |
 | Objets | Rectangles et lignes des patterns dessinés et comparables (`ObjectField`, `LinePriceAt`) ; **pas de création** sur le graphique (phase 9 exclue) | `StrategyScenarioObject` |
 | Position | Long/Short, marché/limite, SL, TP en expression ou RR, quantité, RR minimum, expiration ; niveaux depuis le graphique (± ticks), glisser Entrée/SL/TP ; illustration `ManualRiskReward` | `StrategyPositionPlan`, `RiskRewardPresentation` |
 | Validation | Diagnostic statique complet (noms, patterns, types, disponibilité, références avant/orphelines, timeframes) | `StrategyDocument.Diagnose` |

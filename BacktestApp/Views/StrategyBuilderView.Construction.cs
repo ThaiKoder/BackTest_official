@@ -283,6 +283,86 @@ internal sealed partial class StrategyBuilderView
             ApplyLocalConditions(stepId, patternId, library, draft, updated);
     }
 
+    /// <summary>The step the Price Action Studio buttons act on: the selected step, otherwise the first one.</summary>
+    private StrategyStep? PatternTarget() =>
+        _current?.Steps.FirstOrDefault(s => s.Id == _selectedStep) ?? _current?.Steps.FirstOrDefault();
+
+    /// <summary>
+    /// « Presets mathématiques » of Price Action Studio: the same window on the presets of the target step's local
+    /// pattern, with its changes applied live (undoable), exactly as in Price Action Studio.
+    /// </summary>
+    internal void OpenPatternPresets()
+    {
+        if (Busy()) return;
+        if (PatternTarget() is not { } target || !LocalStep(target.Id, out var step, out var pattern))
+        {
+            SetScenarioStatus("Presets mathématiques : sélectionnez une étape dont le pattern est local (construction, " +
+                "« + Étape bougies » ou « Rendre le pattern local »).");
+            return;
+        }
+        Guid stepId = step.Id, patternId = step.PatternId!.Value;
+        var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+        bool IsPresetReferenced(Guid id) =>
+            pattern.Rectangles.Select(r => r.Options).SelectMany(r => r.Terms()).SelectMany(t => t.Nodes()).Any(t => t.Reference == id);
+        WindowManager.OpenOrActivate(this, ("local-presets", stepId), () =>
+        {
+            var window = new PatternPresetWindow(library, pattern.Sequence, IsPresetReferenced);
+            window.Changed += () =>
+            {
+                if (CurrentLocal(stepId, patternId) is not { } current || current.Presets.SequenceEqual(library.Items)) return;
+                ReplaceLocalPattern(current with { Presets = library.Items.ToArray(), Conditions = library.Conditions },
+                    $"Presets mathématiques du pattern local de « {step.Name} » mis à jour.");
+            };
+            return window;
+        });
+    }
+
+    /// <summary>
+    /// « Patterns… » of Price Action Studio: the same library window (search, categories, rename, delete, new). The
+    /// pattern opened there becomes the target step's pattern, as a local copy, as opening it in Price Action Studio
+    /// makes it the pattern being built; the saved pattern is never changed.
+    /// </summary>
+    internal async void OpenPatternLibrary()
+    {
+        if (Busy()) return;
+        var key = (this, nameof(PatternLibraryWindow));
+        if (WindowManager.TryActivate(this, key)) return;
+        PatternDocument Capture() =>
+            PatternTarget() is { PatternId: Guid id } && Resolved.TryGetValue(id, out var document) ? document
+                : PatternDocument.New(new PatternPresetLibrary().Items.ToArray());
+        var dialog = new PatternLibraryWindow(_patternStore, Capture, () => _dirty)
+        {
+            IsPatternActive = id => _patternStore.IsActive(id) ||
+                MarketChart?.Invoke()?.RectangleSession?.Patterns.ContainsKey(id) == true,
+            RemoveActive = id =>
+            {
+                if (MarketChart?.Invoke() is { PatternIndicators: null } chart) chart.RemoveRectangles(id);
+            }
+        };
+        if (await WindowManager.Open(this, dialog, key).Result is { } opened) OpenPatternInConstruction(opened);
+    }
+
+    /// <summary>Makes <paramref name="opened"/> the target step's pattern (a local copy), or starts a construction with it.</summary>
+    internal void OpenPatternInConstruction(PatternDocument opened)
+    {
+        if (Busy()) return;
+        if (_current == null || PatternTarget() is not { } step)
+        {
+            if (_dirty) { SetStatus("Enregistrez ou annulez les modifications avant d'ouvrir un pattern."); return; }
+            NewConstruction();
+            if (_current == null || PatternTarget() is null) return;
+            step = PatternTarget()!;
+        }
+        var copy = opened.Duplicate(opened.Name);
+        var document = step.PatternId is Guid original
+            ? Retarget(_current!, step.Id, original, copy.Sequence.Id)
+            : _current!.ReplaceStep(step with { PatternId = copy.Sequence.Id });
+        Change(document.WithLocalPattern(copy).WithoutUnusedLocalPatterns());
+        _selectedStep = step.Id;
+        ShowFlow();
+        SetScenarioStatus($"« {opened.Name} » ouvert dans « {step.Name} » (copie locale : le pattern enregistré n'est pas modifié).");
+    }
+
     /// <summary>
     /// Opens the local pattern of a step in Price Action Studio's own editor (conditions with ≈, presets, the
     /// spreadsheet editor, rectangles and lines). « Enregistrer » writes it back into the step only.

@@ -40,11 +40,6 @@ internal sealed partial class StrategyBuilderView
     private readonly CheckBox _detailed = new() { Content = "Détaillé", Name = "ScenarioDetailInput", IsChecked = true, Margin = new Thickness(3) };
     private readonly CheckBox _autoAlign = new() { Content = "Alignement auto", Name = "ScenarioAutoAlignInput", IsChecked = true, Margin = new Thickness(3) };
     private readonly CheckBox _grid = new() { Content = "Grille", Name = "ScenarioGridInput", IsChecked = true, Margin = new Thickness(3) };
-    private readonly ComboBox _presetContext = new()
-    {
-        Name = "ScenarioPresetContextInput", ItemsSource = new[] { "N", "N-1", "N-2", "N-3", "N-4", "N-5" }, SelectedIndex = 0,
-        Margin = new Thickness(3)
-    };
     private long? _pendingStart;
     private readonly NumericUpDown _priceOffset = new()
     {
@@ -83,8 +78,8 @@ internal sealed partial class StrategyBuilderView
             {
                 ButtonFor("+ Étape", AddStepFromChart, "ScenarioAddStepButton"),
                 ButtonFor("+ Étape bougies", AddCandleStep, "ScenarioAddCandleStepButton"),
-                PatternLibraryButton(),
-                PresetLibraryButton(),
+                ButtonFor("Patterns…", OpenPatternLibrary, "ScenarioPatternsButton"),
+                ButtonFor("Presets mathématiques", OpenPatternPresets, "ScenarioPresetsButton"),
                 _compare,
                 ButtonFor("Déclencheur", EditPosition, "ScenarioTriggerButton"),
                 _undo, _redo,
@@ -133,7 +128,6 @@ internal sealed partial class StrategyBuilderView
         _chart.LinkMenuRequested += ShowLinkMenu;
         _chart.TradeLevelMoved += MoveTradeLevel;
         _chart.EmptyDoubleClicked += (time, _) => AddStepAt(time);
-        _chart.PatternDropped += (id, time) => { if (_patterns.TryGetValue(id, out var pattern)) AddPatternStep(pattern, time); };
         _chart.KeyDown += (_, e) =>
         {
             if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.Z) { Undo(); e.Handled = true; }
@@ -355,106 +349,6 @@ internal sealed partial class StrategyBuilderView
         {
             StartNanoseconds = start
         });
-    }
-
-    private Control PatternLibraryButton()
-    {
-        var button = new Button { Content = "+ Pattern…", Name = "ScenarioAddPatternButton", Margin = new Thickness(3) };
-        button.Click += (_, _) =>
-        {
-            if (_current == null || Busy()) return;
-            var flyout = new Flyout { Content = PatternGallery(), Placement = PlacementMode.BottomEdgeAlignedLeft };
-            flyout.ShowAt(button);
-        };
-        return button;
-    }
-
-    /// <summary>Saved patterns as a grid of thumbnails drawn from their own candles (same renderer as Price Action Studio).</summary>
-    internal Control PatternGallery()
-    {
-        var grid = new WrapPanel { Name = "ScenarioPatternGallery", MaxWidth = 640 };
-        foreach (var pattern in _patterns.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
-        {
-            var thumbnail = new PatternIllustrationControl(PatternAnnotationStyle.Thumbnail)
-            {
-                Illustration = new PatternIllustration(pattern.Sequence.Candles.OrderByDescending(c => c.BarsAgo).ToArray(), [],
-                    pattern.Sequence.Candles.Count, null),
-                Width = 132, Height = 74
-            };
-            // Dragging the thumbnail onto the chart creates the step where it is dropped.
-            Point? pressed = null;
-            thumbnail.PointerPressed += (_, e) => pressed = e.GetPosition(thumbnail);
-            thumbnail.PointerReleased += (_, _) => pressed = null;
-            thumbnail.PointerMoved += async (_, e) =>
-            {
-                if (pressed is not { } origin || !e.GetCurrentPoint(thumbnail).Properties.IsLeftButtonPressed) return;
-                var p = e.GetPosition(thumbnail);
-                if (Math.Abs(p.X - origin.X) + Math.Abs(p.Y - origin.Y) < 6) return;
-                pressed = null;
-                var data = new DataTransfer();
-                data.Add(DataTransferItem.Create(StrategyScenarioChart.PatternData, pattern.Sequence.Id.ToString()));
-                await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Copy);
-            };
-            ToolTip.SetTip(thumbnail, "Glisser sur le graphique pour créer l'étape à cet endroit");
-            var asStep = ButtonFor("Nouvelle étape", () => AddPatternStep(pattern), $"AddPatternStep_{pattern.Name}");
-            var asCondition = ButtonFor("Condition de l'étape", () => AddPatternCondition(pattern), $"AddPatternCondition_{pattern.Name}");
-            asCondition.IsEnabled = _selectedStep != null;
-            grid.Children.Add(new Border
-            {
-                Margin = new Thickness(4), Padding = new Thickness(6), CornerRadius = new CornerRadius(5),
-                Background = new SolidColorBrush(ChartPalette.Surface),
-                Child = new StackPanel
-                {
-                    Width = 140, Spacing = 2,
-                    Children =
-                    {
-                        thumbnail,
-                        new TextBlock { Text = pattern.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                        new TextBlock { Text = $"{pattern.Sequence.Candles.Count} bougie(s) · {pattern.Rectangles.Length} dessin(s)", FontSize = 10 },
-                        asStep, asCondition
-                    }
-                }
-            });
-        }
-        if (grid.Children.Count == 0) grid.Children.Add(Muted("Aucun pattern enregistré : créez-en un dans Price Action Studio."));
-        return new ScrollViewer { Content = grid, MaxHeight = 460 };
-    }
-
-    /// <summary>New step triggered by a saved pattern, referenced by identifier (the pattern itself is never copied).</summary>
-    internal void AddPatternStep(PatternDocument pattern, long? start = null)
-    {
-        if (_current == null || Busy()) return;
-        var step = StrategyStep.New(pattern.Name) with
-        {
-            PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event, Mode = StrategyEvaluationMode.OnBarClose
-        };
-        Change(_current.AddStep(step));
-        if (start is long at) { _pendingStart = at; PlaceNewStep(step.Id); }
-        _selectedStep = step.Id;
-        ShowFlow();
-        SetScenarioStatus($"Étape « {step.Name} » ajoutée : détection du pattern enregistré, sans copie de sa définition.");
-    }
-
-    /// <summary>
-    /// Adds a pattern to the selected step as a supplementary condition: its latest occurrence must have the
-    /// step's N as its own N. A step keeps a single trigger pattern, as in the engine.
-    /// </summary>
-    internal void AddPatternCondition(PatternDocument pattern)
-    {
-        if (_current == null || Busy() || _selectedStep is not Guid id || _current.Steps.FirstOrDefault(s => s.Id == id) is not { } step) return;
-        var comparison = new StrategyComparison(
-            StrategyTerm.OccurrenceField(new StrategyOccurrenceReference(pattern.Sequence.Id), StrategyObjectField.BarTime), "==",
-            StrategyTerm.OpenOf());
-        try { StrategyExpressionEvaluator.Check(comparison, _presets, step.Mode, ScopeFor(step).References); }
-        catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException)
-        {
-            SetScenarioStatus($"Condition refusée : {error.Message}");
-            return;
-        }
-        var updated = step with { Validation = step.Validation.And(StrategyCondition.Leaf(comparison)) };
-        Change(_current.ReplaceStep(updated));
-        ShowFlow();
-        SetScenarioStatus($"Condition ajoutée à « {step.Name} » : pattern « {pattern.Name} » détecté sur N (AND avec les conditions existantes).");
     }
 
     /// <summary>
@@ -719,52 +613,6 @@ internal sealed partial class StrategyBuilderView
             Spacing = 6,
             Children = { new TextBlock { Text = barsAgo == 0 ? "Retouches de N" : $"Retouches de N-{barsAgo}", FontWeight = FontWeight.SemiBold }, grid, apply }
         };
-    }
-
-    // ───────────── presets ─────────────
-
-    private Control PresetLibraryButton()
-    {
-        var button = new Button { Content = "Presets…", Name = "ScenarioPresetsButton", Margin = new Thickness(3) };
-        button.Click += (_, _) =>
-        {
-            var flyout = new Flyout { Content = PresetPanel(), Placement = PlacementMode.BottomEdgeAlignedLeft };
-            flyout.ShowAt(button);
-        };
-        return button;
-    }
-
-    /// <summary>
-    /// The preset gallery of Price Action Studio (prices, default and custom presets of the saved patterns). A
-    /// click inserts the reference, in the chosen candle context, at the caret of the formula being edited.
-    /// </summary>
-    internal Control PresetPanel()
-    {
-        var gallery = new PatternPresetGallery(_presets) { Width = 620, Height = 420, Name = "ScenarioPresetGallery" };
-        gallery.ItemInvoked += item => InsertPreset(item.Name, item.IsPrice);
-        // The context selector is shared by every opening of the panel.
-        if (_presetContext.Parent is Panel previous) previous.Children.Remove(_presetContext);
-        var context = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Children = { new TextBlock { Text = "Contexte : bougie", VerticalAlignment = VerticalAlignment.Center }, _presetContext }
-        };
-        return new StackPanel { Spacing = 4, Children = { context, gallery } };
-    }
-
-    /// <summary>Inserts a preset or price in the active formula, in the chosen context (N, N-1…); never guesses it.</summary>
-    internal bool InsertPreset(string name, bool isPrice = false)
-    {
-        int offset = Math.Max(0, _presetContext.SelectedIndex);
-        string reference = PatternExpressionSyntax.Reference(true, offset, isPrice ? name : PatternExpressionSyntax.Token(PatternTermKind.Preset, name));
-        if (_step == null || StrategyTermEditor.ActiveFormula is not { } formula)
-        {
-            SetScenarioStatus($"« {reference} » : ouvrez une étape et placez le curseur dans une formule de prix pour l'insérer.");
-            return false;
-        }
-        StrategyTermEditor.Insert(formula, reference);
-        SetScenarioStatus($"Inséré dans la formule : {reference}");
-        return true;
     }
 
     // ───────────── trigger levels on the chart ─────────────
