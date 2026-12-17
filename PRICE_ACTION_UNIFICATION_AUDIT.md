@@ -37,7 +37,7 @@ inchangées.
 | | Direction Both/Bullish/Bearish, 4 prix de prévisualisation, Appliquer/Annuler | `CandlePreviewSettingsWindow`, `EnforceDirection`, `Reflow` (pas constant de 12, Both alignée sur la précédente) |
 | | Couleurs bleu/vert/rouge, mèche 1 px, corps ≥ 2 px | `PatternAnnotationRenderer.DrawCandle/DirectionColor`, `Palette.CandleBoth` |
 | | Survol High/Low/bords du corps, point bleu cerclé, sélection structurée (caractéristiques superposées) | `PriceActionCandleSequenceControl`, `CandleInteractionZone` → `CandleCharacteristic` |
-| Conditions | « Ajouter une comparaison… » / « Ajouter un filtre… » ; opérandes ancrés sur l'entrée **E** ou sur **N** avec décalage | `PatternRuleWindow`, `PatternTermEditor`, `PatternComparison(CandleId, …)` |
+| Conditions | « Ajouter une comparaison… » (l'ancien « Ajouter un filtre… », identique, est retiré) ; opérandes ancrés sur l'entrée **E** ou sur **N** avec décalage | `PatternRuleWindow`, `PatternTermEditor`, `PatternComparison(CandleId, …)` |
 | | Opérateurs `== != > >= < <= ≈` (≈ avec tolérance) ; Percent, Negate, Group | `PatternComparison.Operators` |
 | | Groupes AND/OR imbriqués, NOT par ligne, « Inclure » + « Grouper », compteur | `PatternRule(UseOr, Negated)` |
 | | Références directes protégeant bougies et presets | `FilterReferences`, `PatternDocument.Link/Validate` |

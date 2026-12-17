@@ -299,7 +299,7 @@ réécrit jamais une condition sans action explicite.
   **le menu contextuel du Pattern Builder** (clic droit sur une bougie), qui ouvre
   les mêmes fenêtres : « Nombre de bougies précédentes… » (sur N seulement),
   « Paramètres » (direction et quatre prix configurés, avec ses boutons de
-  conditions), « Ajouter une comparaison… », « Ajouter un filtre… » et
+  conditions), « Ajouter une comparaison… » et
   « Conditions du pattern » (éditeur de règles : opérateurs dont `≈` avec
   tolérance, groupes ET/OU, NOT, presets, références N − x). S'y ajoutent un accès
   direct à la **Direction** Both (bleue) / Bullish (verte) / Bearish (rouge),

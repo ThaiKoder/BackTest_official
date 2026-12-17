@@ -245,7 +245,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
             dialog.ConditionActions.Children.Add(button);
         }
         AddAction("Ajouter une comparaison…", true);
-        AddAction("Ajouter un filtre…", true);
         AddAction("Conditions du pattern", false);
         var settings = _documentEditors.Add(WindowManager.Open(this, dialog, key));
         if (await settings.Result is { } updated && IsCurrentRevision(revision))

@@ -474,17 +474,19 @@ dépendance manque, rétablissez-la en premier. Une saisie non enregistrée n'es
 jamais abandonnée sans confirmation. Enregistrez le pattern pour conserver
 les changements.
 
-### Comparaisons et filtres du Pattern Builder
+### Comparaisons du Pattern Builder
 
-Sur une bougie, les deux commandes **Ajouter une comparaison…** et **Ajouter
-un filtre…** ouvrent le même éditeur, également accessible par **Paramètres**.
+Sur une bougie, la commande **Ajouter une comparaison…** ouvre l'éditeur des
+conditions, également accessible par **Paramètres**. L'ancienne commande
+« Ajouter un filtre… », strictement identique, a été retirée ; dans l'éditeur,
+« + Comparaison · N-x » ajoute une comparaison au groupe ET/OU concerné.
 Chaque opérande peut viser l'entrée (la bougie choisie) ou N, avec son propre
 décalage. **Percent** représente un littéral (30 % vaut 0,30), **Negate**
 change le signe et **Group** matérialise des parenthèses. Pour ≈, indiquez
 une tolérance absolue positive ou nulle.
 
 Après **Valider la comparaison**, la fenêtre **Conditions** affiche l'ensemble
-du pattern. Le groupe initial combine les filtres par AND. Cochez **Inclure**
+du pattern. Le groupe initial combine les comparaisons par AND. Cochez **Inclure**
 sur plusieurs lignes du même niveau puis **Grouper** pour les imbriquer.
 Chaque groupe accepte AND ou OR et chaque ligne peut être inversée par NOT.
 **Appliquer** met à jour le pattern en mémoire. Depuis **Paramètres**,
@@ -495,7 +497,7 @@ empêchent la suppression des bougies et presets utilisés.
 ### Résultats de prévisualisation
 
 Le bas du graphique indique si les prix de prévisualisation respectent les
-directions et les conditions du pattern. Sans filtre, seules les directions
+directions et les conditions du pattern. Sans comparaison, seules les directions
 s'appliquent. **Conditions** détaille le résultat de chaque comparaison et
 groupe, après NOT éventuel. Le résultat est recalculé après validation des
 modifications et à la fermeture de la bibliothèque de presets.
@@ -512,7 +514,7 @@ restent visibles même dans un groupe OR déjà satisfait.
 Après application, le Pattern Builder conserve les prix configurés dans
 **Paramètres** et adapte uniquement les OHLC de prévisualisation. Le graphique
 utilise une échelle commune. Les comparaisons priment sur l'alignement vertical
-initial. La suppression des filtres rétablit les prix configurés, en tenant
+initial. La suppression des comparaisons rétablit les prix configurés, en tenant
 compte des directions. Aucune donnée de marché n'est utilisée.
 
 Le solveur Z3 conserve la référence lorsqu'elle convient et reste lisible.

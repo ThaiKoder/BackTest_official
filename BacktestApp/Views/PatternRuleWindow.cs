@@ -133,7 +133,7 @@ internal sealed class PatternRuleWindow : PopupWindow<PatternRule>
         var operation = new ComboBox { ItemsSource = new[] { "AND", "OR" }, SelectedIndex = rule.UseOr ? 1 : 0 };
         operation.SelectionChanged += (_, _) => Change(rule with { UseOr = operation.SelectedIndex == 1 });
         row.Children.Add(operation);
-        row.Children.Add(ButtonFor($"+ Filtre · {_owner.ReferenceLabel}", () => Edit(rule, null)));
+        row.Children.Add(ButtonFor($"+ Comparaison · {_owner.ReferenceLabel}", () => Edit(rule, null)));
         var choices = new Dictionary<Guid, CheckBox>();
         row.Children.Add(ButtonFor("Grouper", () =>
         {

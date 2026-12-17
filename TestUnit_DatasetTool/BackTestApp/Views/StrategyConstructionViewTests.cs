@@ -320,7 +320,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
             var items = CandleMenu(window, view, step.Id, 0);
             Assert.Contains(items, i => Equals(i.Header, "Paramètres"));
             Assert.Contains(items, i => Equals(i.Header, "Ajouter une comparaison…"));
-            Assert.Contains(items, i => Equals(i.Header, "Ajouter un filtre…"));
+            Assert.DoesNotContain(items, i => Equals(i.Header, "Ajouter un filtre…"));
             Choose(items, "Nombre de bougies précédentes…");
             var count = Assert.IsType<PreviousCandleCountWindow>(Assert.Single(window.OwnedWindows));
             count.Test_SetValue(2);

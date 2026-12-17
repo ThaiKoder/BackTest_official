@@ -123,7 +123,7 @@ public sealed class PriceActionPatternBuilderTests
 
             manager.MouseDown(body, MouseButton.Right, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(new[] { "Nombre de bougies précédentes…", "Paramètres", "Ajouter une comparaison…", "Ajouter un filtre…" },
+            Assert.Equal(new[] { "Nombre de bougies précédentes…", "Paramètres", "Ajouter une comparaison…" },
                 candleControl.ContextMenu!.Items.OfType<MenuItem>().Where(item => item.IsVisible).Select(item => item.Header));
             MenuItem countItem = candleControl.ContextMenu.Items
                 .OfType<MenuItem>()
@@ -168,7 +168,7 @@ public sealed class PriceActionPatternBuilderTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(countItem.IsVisible);
             Assert.True(candleControl.ContextMenu.IsOpen);
-            Assert.Equal(new[] { "Paramètres", "Ajouter une comparaison…", "Ajouter un filtre…" },
+            Assert.Equal(new[] { "Paramètres", "Ajouter une comparaison…" },
                 candleControl.ContextMenu.Items
                 .OfType<MenuItem>().Where(item => item.IsVisible).Select(item => item.Header));
         }

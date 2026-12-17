@@ -239,7 +239,7 @@ internal sealed partial class StrategyBuilderView
         if (await dialog.Result is int value) ResizeLocalPattern(stepId, value);
     }
 
-    /// <summary>« Ajouter une comparaison… », « Ajouter un filtre… » and « Conditions du pattern » of the Pattern Builder.</summary>
+    /// <summary>« Ajouter une comparaison… » and « Conditions du pattern » of the Pattern Builder.</summary>
     internal async void OpenLocalConditions(Guid stepId, Guid candleId, bool create)
     {
         if (Busy() || !LocalStep(stepId, out var step, out var pattern)) return;
@@ -278,7 +278,6 @@ internal sealed partial class StrategyBuilderView
             dialog.ConditionActions.Children.Add(button);
         }
         AddAction("Ajouter une comparaison…", true);
-        AddAction("Ajouter un filtre…", true);
         AddAction("Conditions du pattern", false);
         if (await WindowManager.Open(this, dialog, key).Result is { } updated)
             ApplyLocalConditions(stepId, patternId, library, draft, updated);
@@ -466,7 +465,6 @@ internal sealed partial class StrategyBuilderView
         if (barsAgo == 0) yield return Item("Nombre de bougies précédentes…", () => OpenPreviousCandleCount(stepId), _step == null);
         yield return Item("Paramètres", () => OpenCandleSettings(stepId, candle.Id), _step == null);
         yield return Item("Ajouter une comparaison…", () => OpenLocalConditions(stepId, candle.Id, true), _step == null);
-        yield return Item("Ajouter un filtre…", () => OpenLocalConditions(stepId, candle.Id, true), _step == null);
         yield return Item($"Conditions du pattern ({pattern.Conditions.Comparisons().Count()})", () => OpenLocalConditions(stepId, n, false),
             _step == null);
         yield return new MenuItem

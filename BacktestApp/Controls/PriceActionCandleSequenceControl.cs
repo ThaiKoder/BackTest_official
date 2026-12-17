@@ -144,8 +144,7 @@ internal sealed class PriceActionCandleSequenceControl : Control
             return item;
         }
         ContextMenu!.ItemsSource = ContextMenu.Items.OfType<MenuItem>()
-            .Append(Command("Ajouter une comparaison…"))
-            .Append(Command("Ajouter un filtre…")).ToArray();
+            .Append(Command("Ajouter une comparaison…")).ToArray();
     }
 
     private void UpdateContextMenuItems()

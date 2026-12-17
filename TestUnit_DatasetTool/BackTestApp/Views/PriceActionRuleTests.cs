@@ -57,7 +57,7 @@ public sealed class PriceActionRuleTests
             window.MouseMove(point);
             window.MouseDown(point, MouseButton.Right);
             window.MouseUp(point, MouseButton.Right);
-            var menu = chart.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "Ajouter un filtre…"));
+            var menu = chart.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "Ajouter une comparaison…"));
             menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             var dialog = Assert.IsType<PatternRuleWindow>(Assert.Single(window.OwnedWindows));
@@ -70,7 +70,7 @@ public sealed class PriceActionRuleTests
             Find<NumericUpDown>()[1].Value = 0.2m;
             Find<NumericUpDown>().Last().Value = 1;
             Press("Valider la comparaison");
-            Press("+ Filtre · N - 1");
+            Press("+ Comparaison · N - 1");
             Press("Valider la comparaison");
             foreach (var check in Find<CheckBox>().Where(c => Equals(c.Content, "Inclure"))) check.IsChecked = true;
             Press("Grouper");

@@ -135,7 +135,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         var linked = Link(Sequence, Conditions);
         foreach (var (candle, expected) in Sequence.Candles.Zip(linked.Candles))
             if (!(candle.FilterReferences ?? []).SequenceEqual(expected.FilterReferences!))
-                throw new InvalidDataException($"Référence de filtre incohérente sur {candle.ReferenceLabel}.");
+                throw new InvalidDataException($"Référence de condition incohérente sur {candle.ReferenceLabel}.");
         return library;
     }
 }
