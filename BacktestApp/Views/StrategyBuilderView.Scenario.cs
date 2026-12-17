@@ -157,9 +157,17 @@ internal sealed partial class StrategyBuilderView
 
     // ───────────── layout and undo ─────────────
 
+    private Guid? _framed;
+
     private void LoadLayout()
     {
         _layout = _current == null ? null : _layouts.Load(_current.Id);
+        // The camera of the previous document would show an empty area of the new one (a reload after saving keeps it).
+        if (_current?.Id != _framed)
+        {
+            _framed = _current?.Id;
+            _chart.RequestFit();
+        }
         _undoStack.Clear();
         _redoStack.Clear();
         _firstOperand = null;

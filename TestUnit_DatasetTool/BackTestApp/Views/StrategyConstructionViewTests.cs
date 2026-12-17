@@ -369,4 +369,37 @@ public sealed class StrategyConstructionViewTests : IDisposable
         }
         finally { window.Close(); }
     }
+
+    [AvaloniaFact]
+    public void ANewConstruction_IsFramedOnItsCandle_EvenAfterAnotherStrategyWasShown()
+    {
+        // A strategy with steps far away (prices around 18 000, several steps) is shown first.
+        var pattern = Bullish("Loin");
+        var far = StrategyDocument.New("Loin") with
+        {
+            Steps = [.. Enumerable.Range(0, 6).Select(i => When($"S{i}", CloseAbove(18000 + i)))]
+        };
+        new StrategyDefinitionStore(_root).Save(far);
+        var (window, view) = Open();
+        try
+        {
+            var chart = view.ScenarioChart;
+            Assert.Equal(far.Id, view.Current!.Id);
+            chart.Test_SetCamera(StrategyScenario.Origin + 50L * 3_600_000_000_000, 18_500m);
+            Click(view, "NewConstructionButton");
+            Dispatcher.UIThread.RunJobs();
+            var candle = view.Scenario!.Step(view.Current!.Steps[0].Id)!.Candle(0)!;
+            double x = chart.X(candle.OpenNanoseconds + candle.DurationNanoseconds / 2);
+            double top = chart.Y(candle.Candle.High), bottom = chart.Y(candle.Candle.Low);
+            Assert.True(chart.Plot.Contains(new Point(x, (top + bottom) / 2)), $"bougie N hors du graphique : x={x}, y={top}..{bottom}, zone={chart.Plot}");
+            Assert.True(bottom - top > 10, "bougie N trop petite pour être vue");
+
+            // Saving reloads the same construction: the user's camera is kept.
+            chart.ZoomX(2);
+            double before = chart.X(candle.OpenNanoseconds);
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(before, chart.X(candle.OpenNanoseconds), 3);
+        }
+        finally { window.Close(); }
+    }
 }

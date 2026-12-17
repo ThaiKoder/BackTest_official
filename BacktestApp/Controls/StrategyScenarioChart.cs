@@ -174,7 +174,7 @@ internal sealed class StrategyScenarioChart : Control
         InvalidateVisual();
     }
 
-    private Rect Plot => new(PriceAxisWidth, HeaderHeight, Math.Max(1, Bounds.Width - PriceAxisWidth),
+    internal Rect Plot => new(PriceAxisWidth, HeaderHeight, Math.Max(1, Bounds.Width - PriceAxisWidth),
         Math.Max(1, Bounds.Height - HeaderHeight - AxisHeight));
 
     /// <summary>Shows the whole strategy, its candles, objects and trigger.</summary>
@@ -252,6 +252,17 @@ internal sealed class StrategyScenarioChart : Control
         _priceHeight = plot.Height / (double)(range + 2 * margin);
         _viewTop = prices.High + margin;
         _fitted = true;
+        InvalidateVisual();
+    }
+
+    /// <summary>Another strategy or construction is shown: the next scenario is framed again (« Tout afficher »).</summary>
+    internal void RequestFit() => _fitted = false;
+
+    /// <summary>Test surface: moves the camera as a user pan would (time at the left edge, price at the top).</summary>
+    internal void Test_SetCamera(long left, decimal top)
+    {
+        _viewUnit = _axis.ToUnit(left);
+        _viewTop = top;
         InvalidateVisual();
     }
 

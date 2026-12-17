@@ -711,7 +711,9 @@ sans trade, côté inconnu, passage de session Globex).
   appliquée), ajoute un pattern puis une stratégie enregistrée aux indicateurs
   (brouillon et stratégie non enregistrée refusés), crée une étape bougies, la
   duplique avec son propre pattern local et retire le pattern d'une étape
-  supprimée. `StrategyReplayIntegrationTests` vérifie dans la vraie fenêtre qu'une
+  supprimée. Une nouvelle construction ouverte après une stratégie lointaine est
+  recadrée sur sa bougie N sans « Tout afficher », et l'enregistrement garde la
+  caméra. `StrategyReplayIntegrationTests` vérifie dans la vraie fenêtre qu'une
   construction définie comme pattern s'ajoute aux indicateurs du graphique.
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
   événements souris : glisser un en-tête ne change que la disposition (ordre et
