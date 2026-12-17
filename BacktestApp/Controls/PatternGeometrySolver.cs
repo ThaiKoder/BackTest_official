@@ -34,6 +34,7 @@ internal sealed class PatternGeometrySolver
     }
 
     private const int MaximumAgeSteps = 12;
+    private const decimal MoveWeight = 2m;
     // Search budget of one attempt: beyond it the result is "Non résolu", never a contradiction.
     internal const uint SearchBudgetMilliseconds = 3000;
     // Placement of the candles read by no condition (PlaceContext): path regularity first, damped moves second.
@@ -369,8 +370,10 @@ internal sealed class PatternGeometrySolver
         // Prefer re-anchoring a growing candle over moving its unchanged neighbour.
         var movement = Cost(y);
         _distances.Add(Cost(_z.MkAdd(y, _z.MkMul(Real(0.5m), change))));
-        // Chronological: moving an older candle costs more, so a condition moves its most recent candle.
-        _distances.Add(_z.MkMul(Real(age), movement));
+        // Chronological: moving an older candle costs more, so a condition moves its most recent candle. The double
+        // weight makes keeping the base of a growing candle strictly cheaper than centring it: with equal weights
+        // both cost the same and Z3 could return either one (non-deterministic).
+        _distances.Add(_z.MkMul(Real(age * MoveWeight), movement));
         _prices[(index, Open)] = open;
         _prices[(index, Close)] = close;
         _prices[(index, High)] = _z.MkAdd(bodyHigh, upperSize);
