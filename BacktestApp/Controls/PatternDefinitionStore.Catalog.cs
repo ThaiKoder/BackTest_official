@@ -62,19 +62,19 @@ internal sealed partial class PatternDefinitionStore
     internal static bool IsDefinitionError(Exception error) => error is InvalidDataException or IOException or
         UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException or OverflowException;
 
-    private readonly Dictionary<Guid, (DateTimeOffset Updated, bool Valid, bool HasRectangle)> _index = [];
+    private readonly Dictionary<Guid, (DateTimeOffset Updated, bool Valid)> _index = [];
 
     private PatternDocument? Index(SavedPatternDefinition entry)
     {
         try
         {
             var document = PatternDocument.Load(entry);
-            _index[entry.Id] = (entry.UpdatedAtUtc, true, document.Rectangles.Any(d => !d.Options.IsLine));
-            return document.Rectangles.IsEmpty ? null : document;
+            _index[entry.Id] = (entry.UpdatedAtUtc, true);
+            return document;
         }
         catch (Exception ex) when (IsDefinitionError(ex))
         {
-            _index[entry.Id] = (entry.UpdatedAtUtc, false, false);
+            _index[entry.Id] = (entry.UpdatedAtUtc, false);
             return null;
         }
     }
@@ -91,8 +91,8 @@ internal sealed partial class PatternDefinitionStore
                 item = _index[entry.Id];
             }
             if (!item.Valid) invalid++;
-            else if (item.HasRectangle || chart?.Instances.ContainsKey(entry.Id) == true)
-                entries.Add((entry.Id, entry.Name));
+            // Every valid definition can be shown: its drawings, or an occurrence marker without drawing.
+            else entries.Add((entry.Id, entry.Name));
         }
         return entries;
     }

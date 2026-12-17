@@ -158,6 +158,11 @@ public sealed partial class CandleChartControl
         double X(long ns) => WorldTimeToScreenX(TsNsToEpochSeconds(ns), plot);
         // The limit selects a tail of the detections; it never alters them.
         int firstRank = runtime.Occurrences.FirstDisplayed(instance?.MaxOccurrences);
+        if (runtime.Layers.Count == 0)
+        {
+            DrawOccurrenceMarkers(context, plot, from, to, session, runtime, firstRank);
+            return;
+        }
         foreach (var layer in runtime.Layers.Values)
             layer.Visible(from, to, item =>
             {
@@ -190,5 +195,42 @@ public sealed partial class CandleChartControl
                 context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, y2 - y1));
                 runtime.Metrics.Drawn++;
             }, firstRank);
+    }
+
+    private static readonly IBrush OccurrenceMarkerBrush = new SolidColorBrush(Color.FromRgb(0x4F, 0x8C, 0xFF));
+
+    /// <summary>
+    /// A pattern without drawing is shown by a small triangle under the Low of each detected N. The display
+    /// limit selects the same tail of detections as for drawings; detections themselves are never changed.
+    /// </summary>
+    private void DrawOccurrenceMarkers(DrawingContext context, Rect plot, long from, long to, PatternRectangleSession session,
+        PatternRectangleRuntime runtime, int firstRank)
+    {
+        var ranks = runtime.Occurrences.Ranks;
+        int start = 0, end = ranks.Count;
+        while (start < end)
+        {
+            int middle = (start + end) / 2;
+            if (ranks[middle] < firstRank) start = middle + 1; else end = middle;
+        }
+        for (int i = start; i < ranks.Count; i++)
+        {
+            var bar = runtime.Bar(ranks[i]);
+            long centre = bar.TimestampNanoseconds + session.Duration / 2;
+            if (centre < from || centre > to) continue;
+            double x = WorldTimeToScreenX(TsNsToEpochSeconds(centre), plot);
+            double y = PriceToY((double)bar.Low, plot) + 4;
+            if (y > plot.Bottom) continue;
+            var geometry = new StreamGeometry();
+            using (var g = geometry.Open())
+            {
+                g.BeginFigure(new Point(x, y), true);
+                g.LineTo(new Point(x - 4, y + 7));
+                g.LineTo(new Point(x + 4, y + 7));
+                g.EndFigure(true);
+            }
+            context.DrawGeometry(OccurrenceMarkerBrush, null, geometry);
+            runtime.Metrics.Drawn++;
+        }
     }
 }

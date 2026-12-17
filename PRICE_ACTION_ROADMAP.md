@@ -30,9 +30,8 @@ et la visibilité, sans dupliquer les définitions. Les changements d’apparenc
 doivent préserver les détections. Tester le replay, les corrections de données,
 les références manquantes et la libération des ressources à chaque extension.
 
-Le sélecteur propose actuellement les définitions avec rectangle. Les lignes
-seules restent activables depuis l’éditeur. Leur généralisation au catalogue
-reste soumise à la validation prévue pour les rectangles. Aucun flux externe
+Le sélecteur propose toutes les définitions valides ; un pattern sans dessin
+est signalé par un marqueur sous N. Aucun flux externe
 temps réel n’est branché. Un tel raccordement devra respecter la clôture de N
 et exclure toute lecture future. La mutualisation des résultats entre graphiques
 reste à étudier uniquement pour des historiques et dépendances identiques.

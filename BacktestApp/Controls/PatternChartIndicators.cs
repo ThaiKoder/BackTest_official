@@ -47,7 +47,6 @@ internal sealed class PatternChartIndicators : IDisposable
                 try
                 {
                     var document = PatternDocument.Load(entry);
-                    if (document.Rectangles.IsEmpty) continue;
                     // A saved timeframe that this dataset cannot build stays configured and is reported.
                     chart.ApplyRectangles(document, item.TimeframeSeconds);
                     _all.Add(item);

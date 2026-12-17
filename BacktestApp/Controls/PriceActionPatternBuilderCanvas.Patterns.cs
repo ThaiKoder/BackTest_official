@@ -31,7 +31,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         RedoPatternButton.IsEnabled = _redo.Count > 0;
         PatternMessage.Text = error ?? (_storedName.Length == 0 ? "Brouillon · non enregistré" :
             HasChanges ? "Modifications non enregistrées" :
-            _rectangles.IsEmpty ? "Pattern enregistré · sans dessin" : "Indicateur enregistré");
+            _rectangles.IsEmpty ? "Indicateur enregistré · marqueur sur N" : "Indicateur enregistré");
         ToolTip.SetTip(PatternMessage, PatternMessage.Text);
     }
 

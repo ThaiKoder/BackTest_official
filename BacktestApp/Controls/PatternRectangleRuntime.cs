@@ -22,6 +22,9 @@ internal sealed class PatternRectangleRuntime
     internal readonly PatternOccurrenceLog Occurrences = new();
     internal string Name { get; private set; } = "";
 
+    /// <summary>Closed bar of the session at <paramref name="rank"/> (the N of an occurrence).</summary>
+    internal PriceActionCandle Bar(int rank) => _bars[rank];
+
     internal PatternRectangleRuntime(List<PriceActionCandle> bars, long duration)
     {
         _bars = bars;
@@ -31,7 +34,6 @@ internal sealed class PatternRectangleRuntime
     internal void Configure(PatternDocument document)
     {
         var library = document.Validate();
-        if (document.Rectangles.IsEmpty) throw new InvalidDataException("Ajoutez et appliquez une ligne ou un rectangle.");
         Name = string.IsNullOrWhiteSpace(document.Name) ? "Sans nom" : document.Name;
         var presets = document.Presets.ToDictionary(p => p.Id);
         // Only definitions actually reached by an expression can change its value.
@@ -135,6 +137,7 @@ internal sealed class PatternRectangleSession(long duration)
     internal int Count => _bars.Count;
     internal long LastTime => _bars.Count == 0 ? 0 : _bars[^1].TimestampNanoseconds;
     internal long ConfirmedThrough => LastTime + duration - 1;
+    internal long Duration => duration;
 
     internal PatternRectangleRuntime Configure(PatternDocument document)
     {

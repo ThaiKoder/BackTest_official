@@ -327,8 +327,8 @@ pattern. Il ne couvre ni les opérations sur disque ni la navigation.
 **Parcours actuel.** Un nouveau document est un brouillon. **Ajouter** ou
 **Appliquer** intègre le dessin au document de travail. **Enregistrer** conserve
 le document sous son identifiant de séquence. Un pattern sans dessin reste
-chargeable dans **Patterns…**. Le menu du graphique exige un document enregistré,
-valide et doté d’un dessin. Il relit le fichier même si une modification est
+chargeable dans **Patterns…** et utilisable comme indicateur (marqueur sous N).
+Le menu du graphique exige un document enregistré et valide. Il relit le fichier même si une modification est
 en cours. L’évaluation ponctuelle et l’historique restent des outils d’essai.
 La suppression d’un pattern actif demande confirmation et retire ses dessins
 de tous les graphiques associés. Un retrait seul conserve la définition.
@@ -346,10 +346,9 @@ nom en surbrillance. Cliquer à nouveau ou utiliser la croix dans la liste des
 indicateurs actifs du graphique retire cette instance. Le menu reste ouvert
 pour sélectionner plusieurs noms. L’œil masque ou réaffiche le tracé.
 **Créer…** et le crayon ouvrent le canevas Pattern Builder.
-Les définitions valides avec rectangle sont proposées, y compris les documents
-mixtes. Les lignes seules restent accessibles par le menu de l’éditeur. Une
-ligne seule déjà active peut être gérée dans le sélecteur du graphique concerné.
-Les entrées invalides sont comptées et exclues. Le catalogue garde en mémoire
+Toutes les définitions valides sont proposées : avec rectangles, lignes ou sans
+dessin. Un pattern sans dessin (Doji, Hammer…) signale chaque détection par un
+triangle bleu sous la bougie N, soumis à la même limite d’occurrences. Les entrées invalides sont comptées et exclues. Le catalogue garde en mémoire
 la validité par identifiant et date de sauvegarde. La recherche travaille sur la
 liste déjà chargée et l’ajout relit le document sauvegardé.
 
@@ -388,7 +387,7 @@ propres à l’instance. Les styles encore utilisés sont conservés. Une sauveg
 actualise les seules instances concernées. Nom et style conservent les détections,
 les changements de géométrie ou de suivi reconstruisent les couches concernées,
 les conditions modifiées relancent la détection du pattern. Enregistrer sans
-aucun dessin retire les instances devenues inutilisables. Les indicateurs
+aucun dessin conserve les instances, affichées par leur marqueur. Les indicateurs
 standards (FVG, liquidité…) utilisent la même fenêtre, sans les sections propres
 aux patterns ; le CVD du panneau suit toujours le graphique.
 

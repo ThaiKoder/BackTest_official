@@ -87,7 +87,8 @@ public sealed class PriceActionPatternStorageTests
         File.WriteAllText(path, file.ToJsonString());
 
         var reopened = new PatternDefinitionStore(data.DirectoryPath);
-        Assert.Throws<InvalidDataException>(() => reopened.LoadIndicator(id));
+        // Legacy activation fields activate nothing; a pattern without drawing is still usable as an indicator.
+        Assert.Equal(id, reopened.LoadIndicator(id).Sequence.Id);
         var saved = PatternDocument.Load(Assert.Single(reopened.LoadAll()));
         (saved with { Name = "Renommé" }).Save(reopened);
         Assert.Equal(id, Assert.Single(reopened.LoadAll()).Id);

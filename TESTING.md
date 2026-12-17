@@ -236,7 +236,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   indépendance entre patterns, mode illimité, hausse/baisse de la limite sans
   recalcul, replay avec retour arrière, recalcul sans doublon, détections
   inchangées, persistance (anciens fichiers illimités, valeur nulle refusée),
-  rendu réel du graphique et champs du sélecteur.
+  rendu réel du graphique et champs du sélecteur, et un pattern sans dessin
+  détecté, limité, listé au catalogue et chargé comme indicateur (scénario A).
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionOccurrenceLimitTests`.
 - `PriceActionPatternBuilderTests` vérifie l’accès direct au canevas,
   une seule bougie `N` avec `X = 0` en mode Both, la géométrie OHLC

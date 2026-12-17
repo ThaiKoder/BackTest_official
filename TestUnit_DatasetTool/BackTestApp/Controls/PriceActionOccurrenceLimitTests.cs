@@ -99,6 +99,25 @@ public sealed class PriceActionOccurrenceLimitTests
     }
 
     [Fact]
+    public void PatternWithoutDrawing_IsDetectedAndLimitedLikeAnyIndicator()
+    {
+        // Scenario A: a candle pattern without rectangle or line (a Doji, here a bullish candle) is an indicator.
+        var runtime = Fill(Pattern("Sans dessin", 0, 0)).Patterns.Values.Single();
+        Assert.Empty(runtime.Layers);
+        Assert.Equal(BullishRanks, runtime.Occurrences.Ranks);
+        Assert.Equal(BullishRanks[^3], runtime.Occurrences.FirstDisplayed(3));
+        Assert.Equal(BullishRanks[^1] * Minute, runtime.Bar(BullishRanks[^1]).TimestampNanoseconds);
+
+        using var data = new TemporaryBinaryDataset();
+        var store = new PatternDefinitionStore(data.DirectoryPath);
+        var document = Pattern("Sans dessin", 0, 0);
+        document.Save(store);
+        Assert.Contains(store.Catalog(out int invalid), item => item.Id == document.Sequence.Id);
+        Assert.Equal(0, invalid);
+        Assert.Empty(store.LoadIndicator(document.Sequence.Id).Rectangles);
+    }
+
+    [Fact]
     public void Unlimited_ShowsEveryOccurrence()
     {
         var runtime = Fill(Pattern("Tout", 2, 1)).Patterns.Values.Single();

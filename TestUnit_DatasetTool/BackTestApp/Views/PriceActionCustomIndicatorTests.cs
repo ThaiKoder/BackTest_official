@@ -41,7 +41,8 @@ public sealed class PriceActionCustomIndicatorTests
         var store = PatternDefinitionStore.Shared(root);
         var draft = Zone("Support");
         var other = Zone("Résistance");
-        (Zone("Sans dessin") with { Rectangles = [] }).Save(store);
+        var plain = Zone("Sans dessin") with { Rectangles = [] };
+        plain.Save(store);
         store.Save(Guid.NewGuid(), "Cassé", "", "{");
         CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
         MainWindow? window = null;
@@ -89,10 +90,11 @@ public sealed class PriceActionCustomIndicatorTests
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(selected, Choice().IsChecked);
             }
-            Assert.Empty(Rows());
+            // A valid pattern without drawing is listed too (occurrence marker); the broken entry is not.
+            Assert.Equal(plain.Sequence.Id, Assert.Single(Rows()).Tag);
             draft.Save(store);
             other.Save(store);
-            Assert.Equal(2, Rows().Length);
+            Assert.Equal(3, Rows().Length);
             var search = picker.GetLogicalDescendants().OfType<TextBox>().Single();
             search.Text = "SUP";
             Dispatcher.UIThread.RunJobs();
@@ -115,7 +117,7 @@ public sealed class PriceActionCustomIndicatorTests
             Toggle(other.Sequence.Id, false);
             Assert.Equal("Support [M1 · graphique]", Assert.Single(active.Test_ItemNames));
             Assert.Single(chart.PatternIndicators.Instances);
-            Assert.Equal(2, store.Catalog(out int invalid).Count);
+            Assert.Equal(3, store.Catalog(out int invalid).Count);
             Assert.Equal(1, invalid);
             Press(id, "Modifier");
             var editor = window.OwnedWindows.Single(w => w.Content is PriceActionPatternBuilderCanvas);
@@ -156,7 +158,7 @@ public sealed class PriceActionCustomIndicatorTests
             menu.ShowAt(button);
             Dispatcher.UIThread.RunJobs();
             picker = Section();
-            Assert.Equal(3, Rows().Length);
+            Assert.Equal(4, Rows().Length);
             Toggle(builder.Sequence.Id, true);
             Assert.Equal(2, window.AttachedChart.PatternIndicators!.Instances.Count);
             menu.Hide();

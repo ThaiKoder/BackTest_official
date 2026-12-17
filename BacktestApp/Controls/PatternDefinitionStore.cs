@@ -73,10 +73,8 @@ internal sealed partial class PatternDefinitionStore
     {
         var entry = ReadLibrary().Definitions.SingleOrDefault(d => d.Id == id)
             ?? throw new InvalidDataException("Enregistrez d’abord le pattern.");
-        var document = PatternDocument.Load(entry);
-        if (document.Rectangles.IsEmpty)
-            throw new InvalidDataException("Ajoutez un dessin puis enregistrez le pattern.");
-        return document;
+        // A pattern without drawing is shown by an occurrence marker on its N.
+        return PatternDocument.Load(entry);
     }
 
     internal void Save(Guid id, string name, string description, string json)

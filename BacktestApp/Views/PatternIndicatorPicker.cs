@@ -166,7 +166,7 @@ internal sealed class PatternIndicatorPicker : StackPanel
             _rows.Children.Add(row);
         }
         _status.Text = _chart.Error ?? (_rows.Children.Count == 0
-            ? query.Length > 0 ? "Aucun résultat." : "Enregistrez un pattern avec un rectangle pour le retrouver ici."
+            ? query.Length > 0 ? "Aucun résultat." : "Enregistrez un pattern pour le retrouver ici."
             : $"{_chart.Instances.Count} sur le graphique · {_catalog.Count} disponibles");
         if (_invalid != 0) _status.Text += $" · {_invalid} définition(s) invalide(s)";
     }
