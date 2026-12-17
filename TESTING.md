@@ -727,7 +727,9 @@ sans trade, côté inconnu, passage de session Globex).
   duplique avec son propre pattern local et retire le pattern d'une étape
   supprimée. « Presets mathématiques » et « Patterns… » ouvrent les fenêtres de
   Price Action Studio (activées et non dupliquées) : un preset enregistré
-  s'applique au pattern local et s'annule, le pattern ouvert devient une copie
+  s'applique au pattern local et s'annule ; « Presets mathématiques » s'ouvre
+  aussi sur une étape à pattern enregistré (rendu local, annulable) et sans
+  stratégie (construction démarrée) ; le pattern ouvert devient une copie
   locale de l'étape sans modifier l'original. Une comparaison cliquée entre deux bougies du pattern local devient
   une condition du pattern (les bougies s'adaptent, la plus ancienne reste en
   place, Annuler la retire) ; en invalidation, elle reste une comparaison de

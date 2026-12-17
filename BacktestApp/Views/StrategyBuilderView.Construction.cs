@@ -289,15 +289,22 @@ internal sealed partial class StrategyBuilderView
 
     /// <summary>
     /// « Presets mathématiques » of Price Action Studio: the same window on the presets of the target step's local
-    /// pattern, with its changes applied live (undoable), exactly as in Price Action Studio.
+    /// pattern, with its changes applied live (undoable), exactly as in Price Action Studio. As there, the window
+    /// always opens: a saved pattern is first made local (the saved one is never changed) and, with no step to
+    /// target, a construction is started.
     /// </summary>
     internal void OpenPatternPresets()
     {
         if (Busy()) return;
+        if (_current == null || PatternTarget() is null)
+        {
+            if (_dirty) { SetStatus("Enregistrez ou annulez les modifications avant de démarrer une construction."); return; }
+            NewConstruction();
+        }
+        if (PatternTarget() is { PatternId: Guid id } saved && !_current!.IsLocalPattern(id)) MakePatternLocal(saved.Id);
         if (PatternTarget() is not { } target || !LocalStep(target.Id, out var step, out var pattern))
         {
-            SetScenarioStatus("Presets mathématiques : sélectionnez une étape dont le pattern est local (construction, " +
-                "« + Étape bougies » ou « Rendre le pattern local »).");
+            SetScenarioStatus("Presets mathématiques : l'étape ciblée n'a pas de pattern à éditer.");
             return;
         }
         Guid stepId = step.Id, patternId = step.PatternId!.Value;

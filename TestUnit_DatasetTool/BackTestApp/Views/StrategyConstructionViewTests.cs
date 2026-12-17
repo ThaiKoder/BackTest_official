@@ -289,6 +289,54 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void PresetsMathematiques_AlwaysOpens_MakingASavedPatternLocal_OrStartingAConstruction()
+    {
+        // A step on a saved pattern: the window opens on a local copy, the library is not touched.
+        var pattern = Bullish("Signal");
+        var library = new PatternDefinitionStore(_root);
+        pattern.Save(library);
+        string original = Assert.Single(library.LoadAll()).Json;
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        new StrategyDefinitionStore(_root).Save(StrategyDocument.New("Enregistrée") with { Steps = [first] });
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "ScenarioPresetsButton");
+            Assert.IsType<PatternPresetWindow>(Assert.Single(window.OwnedWindows));
+            var local = view.Current!.Steps[0].PatternId!.Value;
+            Assert.NotEqual(pattern.Sequence.Id, local);
+            Assert.True(view.Current.IsLocalPattern(local));
+            Assert.Equal(original, new PatternDefinitionStore(_root).LoadAll().Single(e => e.Id == pattern.Sequence.Id).Json);
+            view.Undo();                                                  // The copy is an ordinary, undoable change.
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(pattern.Sequence.Id, view.Current!.Steps[0].PatternId);
+        }
+        finally
+        {
+            foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void PresetsMathematiques_WithNoStrategy_StartsAConstructionAndOpens()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Assert.Null(view.Current);
+            Click(view, "ScenarioPresetsButton");
+            Assert.IsType<PatternPresetWindow>(Assert.Single(window.OwnedWindows));
+            Assert.Equal(StrategyConstructionKind.Draft, view.Current!.Kind);
+        }
+        finally
+        {
+            foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void ASavedPatternStep_IsMadeLocal_ReferencesFollow_AndTheLibraryIsUnchanged()
     {
         var pattern = Bullish("Signal");

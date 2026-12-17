@@ -281,8 +281,10 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 - **Presets mathématiques** ouvre exactement la fenêtre du même bouton de Price
   Action Studio, sur les presets du pattern local de l'étape sélectionnée (ou de la
   première étape). Chaque modification s'applique aussitôt au pattern local et
-  s'annule comme les autres ; la bibliothèque n'est pas modifiée. Sans pattern
-  local, un message invite à en créer un.
+  s'annule comme les autres ; la bibliothèque n'est pas modifiée. Comme dans
+  Price Action Studio, la fenêtre s'ouvre toujours : un pattern enregistré est
+  d'abord rendu local (copie annulable, original intact) et, sans étape, une
+  construction est démarrée.
 - « Ajouter une étape » ouvre l'éditeur d'étape existant. Outil **Comparaison** (Échap pour
   annuler) : cliquer une caractéristique, puis une
   seconde, puis choisir l'opérateur (celui observé est proposé en premier) ou le
