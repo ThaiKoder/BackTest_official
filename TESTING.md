@@ -155,9 +155,6 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   `PriceActionRuleTests` pour les 22 cas de la spécification Delta (§34).
   Vérifier la translation exacte, les variations indépendantes, les proportions,
   les orientations, les écarts imposés et la stabilité après recalcul et zoom.
-  Il vérifie aussi le déplacement en bloc des bougies bleues plus récentes que
-  la plus ancienne bougie comparée (`<`, `<=`, `==`, `>`, conditions ET), les
-  bougies Bullish ou Bearish restant en place.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionDeltaTests|FullyQualifiedName~PriceActionGeometryTests|FullyQualifiedName~PriceActionRuleTests"`.
   Pour la recette visuelle, comparer trois bougies Bullish avant et après
   `High(N) < High(N-1)`, puis vérifier l'inclusion, l'englobement, le gap,

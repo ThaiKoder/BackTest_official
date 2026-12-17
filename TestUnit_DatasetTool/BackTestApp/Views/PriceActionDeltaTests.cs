@@ -102,11 +102,7 @@ public sealed class PriceActionDeltaTests
         var big = solved.Candles.Single(c => c.BarsAgo == outer);
         var small = solved.Candles.Single(c => c.BarsAgo == inner);
         Assert.Equal((10m, 15m, 15m), Shape(small));
-        var original = _reference.Candles.Single(c => c.BarsAgo == inner);
-        if (inner > outer) Assert.Equal(original, small); // An older inner candle stays in place.
-        else Assert.Equal(original with { Open = small.Open, High = small.High, Low = small.Low, Close = small.Close },
-            small); // The more recent side of the comparison moves; the older outer candle keeps its base.
-        if (outer > inner) Assert.Equal(_reference.Candles.Single(c => c.BarsAgo == outer).Open, big.Open);
+        Assert.Equal(_reference.Candles.Single(c => c.BarsAgo == inner), small);
         Assert.Equal((13m, 19.5m, 19.5m), Shape(big));
         Assert.True(big.High - small.High >= 5 && small.Low - big.Low >= 5);
     }
@@ -139,81 +135,13 @@ public sealed class PriceActionDeltaTests
         Assert.Equal((10m, 15m, 15m), Shape(first.Candles[^2]));
         for (int i = 0; i < 3; i++)
         {
-            // High(N-2) < High(N-7): N-7 stays, N-6 … N move down together.
             var history = Solve(Compare(new(High, Offset: 2), "<", new(High, Offset: 7)));
             Assert.Equal(_reference.Candles.Select(Shape), history.Candles.Select(Shape));
-            Assert.Equal(_reference.Candles[0], history.Candles[0]);
-            AssertBlock(history, 7, down: true);
+            Assert.Equal(_reference.Candles.Where(c => c.BarsAgo is not (2 or 7)),
+                history.Candles.Where(c => c.BarsAgo is not (2 or 7)));
             Assert.Equal(first.Candles, Solve(rules).Candles);
             Assert.Same(_reference, Solve());
         }
-    }
-
-    /// <summary>
-    /// Candles from <paramref name="older"/> back stay in place; the more recent blue candles keep their shape and
-    /// move together by one DeltaY in the expected direction; Bullish and Bearish candles do not move.
-    /// </summary>
-    private void AssertBlock(CandleSequencePreview solved, int older, bool down)
-    {
-        var moves = new System.Collections.Generic.List<decimal>();
-        foreach (var (before, after) in _reference.Candles.Zip(solved.Candles))
-        {
-            Assert.Equal(before.BarsAgo, after.BarsAgo);
-            if (before.BarsAgo >= older || before.Direction != CandleDirectionConstraint.Both)
-            {
-                Assert.Equal(before, after);
-                continue;
-            }
-            decimal dy = after.Low - before.Low;
-            Assert.Equal((dy, dy, dy), (after.Open - before.Open, after.High - before.High, after.Close - before.Close));
-            moves.Add(dy);
-        }
-        Assert.NotEmpty(moves);
-        Assert.All(moves, dy => Assert.Equal(moves[0], dy));
-        Assert.True(down ? moves[0] < 0 : moves[0] > 0);
-    }
-
-    [Theory]
-    [InlineData("<")]
-    [InlineData("<=")]
-    [InlineData("==")]
-    public void AComparisonBetweenTwoCandlesMovesTheMoreRecentBlueCandlesTogether(string op)
-    {
-        // High(N-1) < Low(N-5): N-4 … N go down by one DeltaY, N-5 and N-6 stay.
-        _reference = CandleSequencePreview.Create(6);
-        var solved = Solve(Compare(new(High, Offset: 1), op, new(Low, Offset: 5)));
-        Assert.Equal(_reference.Candles.Select(Shape), solved.Candles.Select(Shape));
-        AssertBlock(solved, 5, down: true);
-        Assert.Equal(solved.Candles, Solve(Compare(new(High, Offset: 1), op, new(Low, Offset: 5))).Candles); // Deterministic.
-    }
-
-    [Fact]
-    public void TheBlockFollowsTheOperatorAndOnlyBlueCandlesMove()
-    {
-        // Low(N) > High(N-3): N-2 … N go up.
-        _reference = CandleSequencePreview.Create(4);
-        AssertBlock(Solve(Compare(new(Low), ">", new(High, Offset: 3))), 3, down: false);
-
-        // A Bullish N-3 inside the block keeps its place; the blue candles around it move.
-        _reference = CandleSequencePreview.Create(6);
-        var green = _reference.Candles.Single(c => c.BarsAgo == 3);
-        _reference = _reference.UpdateCandle(green with { Direction = CandleDirectionConstraint.Bullish });
-        AssertBlock(Solve(Compare(new(High, Offset: 1), "<", new(Low, Offset: 5))), 5, down: true);
-    }
-
-    [Fact]
-    public void BlockMovesCombineWithTheOtherComparisons()
-    {
-        // High(N-1) < Low(N-5) AND High(N) < Low(N-1): a staircase, N-5 and before untouched.
-        _reference = CandleSequencePreview.Create(6);
-        var solved = Solve(Compare(new(High, Offset: 1), "<", new(Low, Offset: 5)),
-            Compare(new(High), "<", new(Low, Offset: 1)));
-        Assert.Equal(_reference.Candles.Select(Shape), solved.Candles.Select(Shape));
-        decimal Move(int bar) => solved.Candles.Single(c => c.BarsAgo == bar).Low - _reference.Candles.Single(c => c.BarsAgo == bar).Low;
-        Assert.Equal((0m, 0m), (Move(6), Move(5)));
-        Assert.True(Move(4) < 0);
-        Assert.Equal([Move(4), Move(4), Move(4)], new[] { Move(3), Move(2), Move(1) });
-        Assert.True(Move(0) < Move(1));
     }
 
     [Fact]

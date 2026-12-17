@@ -33,16 +33,6 @@ internal sealed class PatternGeometrySolver
     private readonly Dictionary<PatternTerm, decimal> _factors = new(ReferenceEqualityComparer.Instance);
     private readonly List<ArithExpr> _distances = new();
     private readonly PatternPreviewEvaluator _evaluator;
-    // Vertical jump between candle k and the more recent k − 1 (DeltaStepY): it moves every more recent blue (Both)
-    // candle. A blue candle has no translation of its own except the oldest one: moving it alone takes two jumps,
-    // moving it with the more recent blue candles takes one, so a comparison between two candles moves the block.
-    private readonly Dictionary<int, ArithExpr> _jumps = new();
-    private readonly Dictionary<int, ArithExpr> _ownMoves = new();
-    private readonly int _oldest;
-    // Among equal jumps, the one right after the older compared candle wins; the oldest blue candle moving alone
-    // costs a little more than any jump, so the history before the comparison stays in place.
-    private const decimal OlderJumpPreference = 0.01m;
-    private const decimal OldestMovePenalty = 0.02m;
     private bool _fixedDenominator;
 
     private PatternGeometrySolver(Context context, Optimize optimizer, CandleSequencePreview sequence,
@@ -55,31 +45,7 @@ internal sealed class PatternGeometrySolver
         _owners = library.Conditions.Comparisons().Select(c => c.CandleId).ToHashSet();
         _candles = sequence.Candles.ToDictionary(c => c.BarsAgo);
         _definitions = library.Items.ToDictionary(p => p.Id, p => p.Expression);
-        _oldest = _candles.Keys.DefaultIfEmpty(0).Max();
-        for (int k = 1; k <= _oldest; k++)
-        {
-            var jump = _z.MkRealConst($"deltaStepY_{k}");
-            _jumps[k] = jump;
-            decimal weight = BlueMoveWeight + OlderJumpPreference * (_oldest - k) / _oldest;
-            _distances.Add(_z.MkMul(Real(weight), Cost(jump)));
-        }
     }
-
-    /// <summary>
-    /// Cost of moving a Bullish or Bearish candle alone: the candle owning a condition moves more readily than its
-    /// neighbours. Blue candles all weigh <see cref="BlueMoveWeight"/>: the owner of a condition never breaks a block.
-    /// </summary>
-    private decimal MoveWeight(CandlePreviewConfiguration candle) => _owners.Contains(candle.Id) ? 1 : 2;
-    private const decimal BlueMoveWeight = 2m;
-
-    /// <summary>
-    /// Common translation of a candle by the jumps of every older boundary: a comparison between two candles moves
-    /// the blue candles more recent than the older one together, so their shapes and spacing stay. Bullish and
-    /// Bearish candles keep their own translation only.
-    /// </summary>
-    private ArithExpr Block(int index) =>
-        _candles[index].Direction != CandleDirectionConstraint.Both || !_jumps.Keys.Any(k => k > index) ? Real(0)
-            : _z.MkAdd(_jumps.Where(j => j.Key > index).Select(j => j.Value).ToArray());
 
     internal static GeometryResult Solve(CandleSequencePreview sequence, PatternPresetLibrary library)
     {
@@ -182,11 +148,6 @@ internal sealed class PatternGeometrySolver
             if (_shape.Count > 0) _optimizer.MkMinimize(_z.MkAdd(_shape.ToArray()).Simplify());
             if (_proportions.Count > 0) _optimizer.MkMinimize(_z.MkAdd(_proportions.ToArray()).Simplify());
             if (_distances.Count > 0) _optimizer.MkMinimize(_z.MkAdd(_distances.ToArray()));
-            // Last tie-break among equally costly solutions: the least total move, older candles weighing more, so the
-            // history stays in place and the more recent side of a comparison moves.
-            if (_jumps.Count > 0)
-                _optimizer.MkMinimize(_z.MkAdd(_candles.Keys.Select(i => _z.MkMul(Real(i + 1),
-                    Cost(_ownMoves.TryGetValue(i, out var own) ? _z.MkAdd(own, Block(i)) : Block(i)))).ToArray()));
             return _optimizer.Check();
         }
         if (_visibility.Count == 0) return OptimizeShape();
@@ -215,23 +176,14 @@ internal sealed class PatternGeometrySolver
     private CandleSequencePreview ReadModel(CandleSequencePreview sequence)
     {
         using var model = _optimizer.Model;
-        decimal Value(Expr expression)
-        {
-            var value = (RatNum)model.Evaluate(expression, true);
-            return (decimal)value.BigIntNumerator / (decimal)value.BigIntDenominator;
-        }
         CandlePreviewConfiguration Adapt(CandlePreviewConfiguration candle)
         {
-            if (!_prices.ContainsKey((candle.BarsAgo, Open)))
+            if (!_prices.ContainsKey((candle.BarsAgo, Open))) return candle;
+            decimal Price(PatternTermKind kind)
             {
-                // A candle read by no condition still follows the block moves of the older boundaries.
-                decimal shift = Value(Block(candle.BarsAgo));
-                return shift == 0 ? candle : candle with
-                {
-                    Open = candle.Open + shift, High = candle.High + shift, Low = candle.Low + shift, Close = candle.Close + shift
-                };
+                var value = (RatNum)model.Evaluate(_prices[(candle.BarsAgo, kind)]);
+                return (decimal)value.BigIntNumerator / (decimal)value.BigIntDenominator;
             }
-            decimal Price(PatternTermKind kind) => Value(_prices[(candle.BarsAgo, kind)]);
             return candle with { Open = Price(Open), High = Price(High), Low = Price(Low), Close = Price(Close) };
         }
         return sequence with { Candles = sequence.Candles.Select(Adapt).ToArray() };
@@ -268,9 +220,7 @@ internal sealed class PatternGeometrySolver
         decimal top = Math.Max(candle.Open, candle.Close);
         decimal range = candle.High - candle.Low;
         decimal scale = Math.Max(_margin, range);
-        bool blue = candle.Direction == CandleDirectionConstraint.Both;
-        bool own = !blue || index == _oldest;
-        ArithExpr y = own ? _z.MkRealConst($"deltaY_{index}") : Real(0);
+        var y = _z.MkRealConst($"deltaY_{index}");
         var body = _z.MkRealConst($"deltaBody_{index}");
         var upper = _z.MkRealConst($"deltaUpperWick_{index}");
         var lower = _z.MkRealConst($"deltaLowerWick_{index}");
@@ -294,9 +244,7 @@ internal sealed class PatternGeometrySolver
         var bodySize = Dimension(top - bottom, body);
         var upperSize = Dimension(candle.High - top, upper);
         var lowerSize = Dimension(bottom - candle.Low, lower);
-        if (own) _ownMoves[index] = y;
-        var translation = _z.MkAdd(y, Block(index));
-        var bodyLow = _z.MkAdd(Real(bottom), translation);
+        var bodyLow = _z.MkAdd(Real(bottom), y);
         var bodyHigh = _z.MkAdd(bodyLow, bodySize);
         _bodies[index] = (bodyLow, bodyHigh, bodySize);
         bool ascending = candle.Direction == CandleDirectionConstraint.Bullish ||
@@ -312,8 +260,9 @@ internal sealed class PatternGeometrySolver
         else _optimizer.Assert(_z.MkGt(bodySize, zero));
 
         // Prefer re-anchoring a growing candle over moving its unchanged neighbour.
-        _distances.Add(Cost(_z.MkAdd(translation, _z.MkMul(Real(0.5m), change))));
-        if (own) _distances.Add(_z.MkMul(Real(blue ? BlueMoveWeight + OldestMovePenalty : MoveWeight(candle)), Cost(y)));
+        var movement = Cost(y);
+        _distances.Add(Cost(_z.MkAdd(y, _z.MkMul(Real(0.5m), change))));
+        _distances.Add(_z.MkMul(Real(_owners.Contains(candle.Id) ? 1 : 2), movement));
         _prices[(index, Open)] = open;
         _prices[(index, Close)] = close;
         _prices[(index, High)] = _z.MkAdd(bodyHigh, upperSize);
