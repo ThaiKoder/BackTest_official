@@ -524,8 +524,26 @@ pure ne coûte rien à ce niveau. Réduire une dimension coûte cinq fois plus
 que l'agrandir à amplitude égale. Ce rapport favorise encore la croissance
 si une mèche doit suivre un corps agrandi, sans imposer des mèches énormes
 pour un Doji. À coût égal, le solveur préserve les proportions, puis limite
-les déplacements en favorisant la bougie éditée et le réancrage de celle
+les déplacements en favorisant la bougie éditée (Bullish ou Bearish ; les
+bougies bleues suivent la règle du bloc ci-dessous) et le réancrage de celle
 qui grandit. Le moteur décimal vérifie le résultat global avant affichage.
+
+**Déplacement en bloc des bougies bleues (DeltaStepY).** Une bougie Both n'a
+pas de translation propre, sauf la plus ancienne de la séquence : sa position
+est la somme des sauts verticaux situés entre chaque paire de bougies
+voisines plus anciennes. Un saut déplace d'un même DeltaY toutes les bougies
+bleues plus récentes. Une comparaison entre deux bougies, par exemple
+`High(N-1) < Low(N-5)`, est donc illustrée par un seul saut juste après la
+plus ancienne : N-4 … N descendent ensemble, gardent leur forme et leur
+écart, tandis que N-5 et les bougies antérieures restent en place. Cela vaut
+pour tout opérateur et toute expression, et se combine avec les autres
+conditions (résolution simultanée). Les bougies Bullish et Bearish gardent
+leur translation propre et ne suivent pas le bloc. Déplacer une seule bougie
+bleue demande deux sauts, et la plus ancienne bougie bleue coûte un peu plus
+qu'un saut : le bloc est donc préféré. Parmi les sauts équivalents, le plus
+ancien l'emporte. En dernier départage, le déplacement total le plus faible
+est retenu, les bougies anciennes pesant davantage : c'est le côté le plus
+récent d'une comparaison qui bouge.
 
 Pour les différences strictes, la cible commune est de 6 pixels logiques
 à 100 %, soit quatre épaisseurs de trait de 1,5 pixel. Le calcul utilise
