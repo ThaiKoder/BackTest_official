@@ -1,0 +1,244 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using BacktestApp.Controls;
+using BacktestApp.Strategy;
+using BacktestApp.Views;
+using MarketData.Core.PriceAction;
+using System.Text.Json;
+using static BacktestApp.Controls.PatternTermKind;
+using static TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests;
+
+namespace DatasetToolTest.BackTestApp.Views;
+
+/// <summary>
+/// Common construction in the Strategy Builder (§14–18, scenarios A, H and J): a draft started like a pattern, its
+/// local pattern edited on the scenario chart and in Price Action Studio's editor, then defined as a pattern or a
+/// strategy without starting again and without overwriting what is already saved.
+/// </summary>
+public sealed class StrategyConstructionViewTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "strategy-construction-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+
+    private static T Find<T>(Control root, string name) where T : Control =>
+        root.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+
+    private static void Click(Control root, string name)
+    {
+        var button = Find<Button>(root, name);
+        Assert.True(button.IsEnabled, name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private (Window Window, StrategyBuilderView View) Open()
+    {
+        var view = new StrategyBuilderView(new StrategyDefinitionStore(_root), new PatternDefinitionStore(_root));
+        var window = new Window { Content = view, Width = 1600, Height = 1000 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, view);
+    }
+
+    private static PatternDocument LocalPattern(StrategyBuilderView view, Guid stepId)
+    {
+        var id = view.Current!.Steps.Single(s => s.Id == stepId).PatternId!.Value;
+        Assert.True(view.Current.IsLocalPattern(id));
+        return view.Current.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id];
+    }
+
+    [AvaloniaFact]
+    public void ANewConstruction_StartsLikeAPattern_AndItsCandlesAreEditedOnTheScenarioChart()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var construction = view.Current!;
+            Assert.Equal(StrategyConstructionKind.Draft, construction.Kind);
+            var step = Assert.Single(construction.Steps);
+            var pattern = LocalPattern(view, step.Id);
+            var n = Assert.Single(pattern.Sequence.Candles);
+            Assert.Equal(CandleDirectionConstraint.Both, n.Direction);
+            Assert.Empty(view.Diagnostics);
+            Assert.Null(construction.Position);                       // No trigger, no position required (§28).
+            Assert.Single(view.Scenario!.Step(step.Id)!.Candles);
+            Assert.Contains("non classée", Find<TextBlock>(view, "ConstructionKind").Text);
+
+            // Historical candles and directions are part of the local pattern's definition (§19–21).
+            view.ResizeLocalPattern(step.Id, 2);
+            view.SetCandleDirection(step.Id, 0, CandleDirectionConstraint.Bullish);
+            view.SetCandleDirection(step.Id, 1, CandleDirectionConstraint.Bearish);
+            pattern = LocalPattern(view, step.Id);
+            Assert.Equal(2, pattern.Sequence.PreviousCandleCount);
+            Assert.Equal([CandleDirectionConstraint.Both, CandleDirectionConstraint.Bearish, CandleDirectionConstraint.Bullish],
+                pattern.Sequence.Candles.Select(c => c.Direction));
+            var drawn = view.Scenario!.Step(step.Id)!;
+            Assert.Equal(3, drawn.Candles.Length);
+            Assert.Equal(CandleDirectionConstraint.Bullish, drawn.Candle(0)!.Candle.Direction);
+            Assert.True(drawn.Candle(0)!.Candle.Close > drawn.Candle(0)!.Candle.Open);
+            Assert.True(drawn.Candle(1)!.Candle.Close < drawn.Candle(1)!.Candle.Open);
+            view.ResizeLocalPattern(step.Id, 1);
+            Assert.Equal(1, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
+
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
+            Assert.Empty(new PatternDefinitionStore(_root).LoadAll()); // The library never sees a draft.
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void TheLocalPattern_IsEditedByPriceActionStudiosEditor_AndSavedIntoTheStepOnly()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+            view.EditLocalPattern(step.Id);
+            Dispatcher.UIThread.RunJobs();
+            var editor = view.LocalPatternEditor!;
+            Assert.True(editor.IsLocal);
+            Assert.False(Find<Button>(editor, "PatternsButton").IsVisible);
+
+            // A condition with ≈ and tolerance, written in the editor's own model, then « Enregistrer ».
+            var edited = editor.CapturePattern();
+            var n = edited.Sequence.Candles.Single().Id;
+            var rule = PatternRule.Group([new(Guid.NewGuid(), new(n, new(PatternTermKind.Close), "≈", new(PatternTermKind.Open), 0.5m), [])]);
+            editor.Test_Edit(edited with { Conditions = rule, Sequence = PatternDocument.Link(edited.Sequence, rule) });
+            Click(editor, "SavePatternButton");
+            var local = LocalPattern(view, step.Id);
+            var comparison = Assert.Single(local.Conditions.Comparisons());
+            Assert.Equal(("≈", 0.5m), (comparison.Operator, comparison.Tolerance));
+            Assert.Equal(edited.Sequence.Id, local.Sequence.Id);
+            Assert.True(view.IsDirty);
+            Assert.Empty(new PatternDefinitionStore(_root).LoadAll());
+            Assert.Contains("étape", Find<TextBlock>(editor, "PatternMessage").Text);
+            Assert.Empty(view.Diagnostics);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void AConstruction_IsDefinedAsAPattern_ThenProlongedIntoAStrategy_WithoutOverwritingThePattern()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var first = view.Current!.Steps[0];
+            view.SetCandleDirection(first.Id, 0, CandleDirectionConstraint.Bullish);
+            Find<TextBox>(view, "StrategyNameInput").Text = "Bougie verte";
+            Dispatcher.UIThread.RunJobs();
+
+            // Scenario A: defined as a pattern, published in the library, usable as an indicator.
+            Click(view, "DefineAsPatternButton");
+            Assert.Equal(StrategyConstructionKind.Pattern, view.Current!.Kind);
+            var store = new PatternDefinitionStore(_root);
+            var saved = Assert.Single(store.LoadAll());
+            Assert.Equal(("Bougie verte", first.PatternId!.Value), (saved.Name, saved.Id));
+            Assert.Contains(store.Catalog(out _), entry => entry.Id == saved.Id);
+            string published = saved.Json;
+
+            // A second step makes it incompatible with a pattern: what prevents it is listed, nothing is removed.
+            view.Test_Change(view.Current.AddStep(StrategyStep.New("Suite")));
+            var problems = view.DefineAsPattern();
+            Assert.Contains(problems, p => p.Contains("une seule étape"));
+            Assert.Equal(2, view.Current!.Steps.Length);
+
+            // Scenario J: the same construction continues as a strategy; the published pattern stays as it was.
+            var second = view.Current.Steps[1];
+            view.Test_Change(view.Current.ReplaceStep(second with { Validation = CloseAbove(1) }));
+            Assert.Empty(view.DefineAsStrategy());
+            Assert.Equal(StrategyConstructionKind.Strategy, view.Current!.Kind);
+            Guid local = view.Current.Steps[0].PatternId!.Value;
+            Assert.NotEqual(saved.Id, local);
+            Assert.True(view.Current.IsLocalPattern(local));
+            Assert.Single(view.Current.Locals);
+            view.SetCandleDirection(first.Id, 0, CandleDirectionConstraint.Bearish);
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(published, Assert.Single(new PatternDefinitionStore(_root).LoadAll()).Json);
+            var reloaded = Assert.Single(new StrategyDefinitionStore(_root).LoadAll());
+            Assert.Equal(StrategyConstructionKind.Strategy, reloaded.Construction);
+            Assert.False(Find<Button>(view, "DefineAsStrategyButton").IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ASavedPatternStep_IsMadeLocal_ReferencesFollow_AndTheLibraryIsUnchanged()
+    {
+        var pattern = Bullish("Signal");
+        var library = new PatternDefinitionStore(_root);
+        pattern.Save(library);
+        string original = Assert.Single(library.LoadAll()).Json;
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var high = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(High));
+        var strategy = StrategyDocument.New("Prolongée") with { Steps = [first, When("Cassure", Cmp(P(High), ">", high))] };
+        new StrategyDefinitionStore(_root).Save(strategy);
+        var (window, view) = Open();
+        try
+        {
+            view.MakePatternLocal(first.Id);
+            var local = view.Current!.Steps[0].PatternId!.Value;
+            Assert.NotEqual(pattern.Sequence.Id, local);
+            Assert.True(view.Current.IsLocalPattern(local));
+            var reference = view.Current.Steps[1].Validation.Comparisons().Single().Right.Occurrence!;
+            Assert.Equal((first.Id, local), (reference.StepId, reference.PatternId));
+            Assert.Empty(view.Diagnostics);
+            Assert.True(Assert.Single(view.Scenario!.Links).Holds);
+
+            view.ResizeLocalPattern(first.Id, 1);
+            view.PublishLocalPattern(first.Id, "Signal prolongé");
+            var entries = new PatternDefinitionStore(_root).LoadAll();
+            Assert.Equal(original, entries.Single(e => e.Id == pattern.Sequence.Id).Json);
+            var copy = entries.Single(e => e.Name == "Signal prolongé");
+            Assert.NotEqual(local, copy.Id);                             // The step keeps its own local pattern.
+            Assert.Equal(1, PatternDocument.Load(copy).Sequence.PreviousCandleCount);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void TheCandleMenuOfALocalPattern_ChangesItsDirectionAndItsHistoricalCandles()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+            view.ScenarioChart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            var at = view.ScenarioChart.TranslatePoint(view.ScenarioChart.CandleCenter(step.Id, 0), window)!.Value;
+            window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+            window.MouseDown(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
+            window.MouseUp(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            var items = (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)!.OfType<MenuItem>().ToArray();
+            var direction = items.Single(i => i.Header?.ToString()?.StartsWith("Direction") == true);
+            var bearish = direction.ItemsSource!.OfType<MenuItem>().Single(i => i.Header?.ToString()?.Contains("Bearish") == true);
+            bearish.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, bearish));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(CandleDirectionConstraint.Bearish, LocalPattern(view, step.Id).Sequence.Candles.Single().Direction);
+
+            var add = items.Single(i => i.Header?.ToString() == "Ajouter une bougie historique au pattern");
+            add.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, add));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
+            Assert.Equal(2, view.Scenario!.Step(step.Id)!.Candles.Length);
+            view.ScenarioChart.ContextMenu?.Close();
+        }
+        finally { window.Close(); }
+    }
+}

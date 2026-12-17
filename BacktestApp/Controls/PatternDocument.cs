@@ -66,6 +66,15 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         return doc;
     }
 
+    /// <summary>The saved form of the document (same format as the library), for a pattern kept inside a strategy.</summary>
+    internal string ToJson()
+    {
+        if (string.IsNullOrWhiteSpace(Name) || Name != Name.Trim())
+            throw new InvalidDataException("Donnez un nom au pattern.");
+        Validate();
+        return JsonSerializer.Serialize(this, Options);
+    }
+
     internal void Save(PatternDefinitionStore storage)
     {
         if (string.IsNullOrWhiteSpace(Name) || Name != Name.Trim())

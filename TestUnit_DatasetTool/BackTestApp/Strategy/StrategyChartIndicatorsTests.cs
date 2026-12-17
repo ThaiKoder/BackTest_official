@@ -114,4 +114,17 @@ public sealed class StrategyChartIndicatorsTests
         Assert.Null(indicators.Runner(item.InstanceId));
         Assert.Contains("condition", indicators.Problem(item.InstanceId));
     }
+
+    [Fact]
+    public void ADraftOrAPatternConstruction_IsNotAStrategyIndicator()
+    {
+        using var data = new TemporaryBinaryDataset();
+        var draft = Detection with { Id = Guid.NewGuid(), Construction = StrategyConstructionKind.Draft };
+        var (indicators, store, _) = Create(data, draft);
+        Assert.Contains("stratégie", Assert.Throws<InvalidDataException>(() => indicators.Add(draft.Id)).Message);
+        store.Save(draft with { Construction = StrategyConstructionKind.Pattern });
+        Assert.Throws<InvalidDataException>(() => indicators.Add(draft.Id));
+        store.Save(draft with { Construction = StrategyConstructionKind.Strategy });
+        Assert.NotNull(indicators.Add(draft.Id));
+    }
 }

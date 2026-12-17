@@ -139,16 +139,91 @@ internal enum StrategyMarkerFilter
 /// <summary>A problem that prevents a strategy from being executed, attached to a step when it concerns one.</summary>
 internal sealed record StrategyDiagnostic(Guid? StepId, string Message);
 
+/// <summary>What a construction of the Strategy Builder is meant to be (§14–17).</summary>
+internal enum StrategyConstructionKind
+{
+    /// <summary>Not classified yet: it can still become a pattern or a strategy without starting again.</summary>
+    Draft,
+    /// <summary>A standalone pattern: one group of candles published in the pattern library.</summary>
+    Pattern,
+    /// <summary>A strategy (the meaning of every document saved before the construction kinds).</summary>
+    Strategy
+}
+
 /// <summary>
-/// A named strategy: an ordered list of steps, each referring only to saved patterns
+/// A pattern owned by a strategy (§120, decision Q1): the same <see cref="PatternDocument"/> as a pattern of the
+/// library (candles with their directions, conditions with ≈, presets, rectangles and lines), stored inside the
+/// strategy in the library's own format and never published unless asked. A step uses it through
+/// <see cref="StrategyStep.PatternId"/> exactly like a saved pattern, so detection, references and the scenario
+/// chart are the same; the library and the other strategies never see it.
+/// </summary>
+internal sealed record StrategyLocalPattern(Guid Id, string Name, string Json)
+{
+    internal static StrategyLocalPattern From(PatternDocument pattern) => new(pattern.Sequence.Id, pattern.Name, pattern.ToJson());
+
+    internal PatternDocument Document() =>
+        PatternDocument.Load(new SavedPatternDefinition(Id, Name, "", Json, DateTimeOffset.UnixEpoch));
+}
+
+/// <summary>
+/// A named strategy: an ordered list of steps, each referring only to saved or local patterns
 /// and to the steps placed before it. Every edit returns a new document; identifiers
 /// stay stable so that references and journals survive renames and moves.
+/// <para>
+/// <see cref="LocalPatterns"/> and <see cref="Construction"/> are not written when unset, so strategies saved
+/// before them keep their file content and the fingerprint of their results.
+/// </para>
 /// </summary>
 internal sealed record StrategyDocument(Guid Id, string Name, string Description, ImmutableArray<StrategyStep> Steps,
     StrategyPositionPlan? Position = null,
-    StrategyMarkerFilter Markers = StrategyMarkerFilter.All)
+    StrategyMarkerFilter Markers = StrategyMarkerFilter.All,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<StrategyLocalPattern> LocalPatterns = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StrategyConstructionKind? Construction = null)
 {
     internal static StrategyDocument New(string name) => new(Guid.NewGuid(), name, "", []);
+
+    /// <summary>Kind of the construction: documents saved before construction kinds are strategies.</summary>
+    internal StrategyConstructionKind Kind => Construction ?? StrategyConstructionKind.Strategy;
+
+    internal ImmutableArray<StrategyLocalPattern> Locals => LocalPatterns.IsDefault ? [] : LocalPatterns;
+
+    /// <summary>Adds or replaces a local pattern (same identifier).</summary>
+    internal StrategyDocument WithLocalPattern(PatternDocument pattern)
+    {
+        var local = StrategyLocalPattern.From(pattern);
+        var list = Locals.RemoveAll(p => p.Id == local.Id).Add(local);
+        return this with { LocalPatterns = list };
+    }
+
+    /// <summary>Removes the local patterns no step and no reference uses any more (never one still used).</summary>
+    internal StrategyDocument WithoutUnusedLocalPatterns()
+    {
+        var used = PatternIds().ToHashSet();
+        var kept = Locals.Where(p => used.Contains(p.Id)).ToImmutableArray();
+        return kept.Length == Locals.Length ? this : this with { LocalPatterns = kept.IsEmpty ? default : kept };
+    }
+
+    internal bool IsLocalPattern(Guid id) => Locals.Any(p => p.Id == id);
+
+    /// <summary>
+    /// The saved patterns completed by the local ones (a local pattern is found by its identifier like a saved
+    /// one). A local pattern that cannot be read is left out and reported in <paramref name="problems"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<Guid, PatternDocument> WithLocalPatterns(IReadOnlyDictionary<Guid, PatternDocument> patterns,
+        List<StrategyDiagnostic>? problems = null)
+    {
+        if (Locals.IsEmpty) return patterns;
+        var merged = new Dictionary<Guid, PatternDocument>(patterns);
+        foreach (var local in Locals)
+        {
+            try { merged[local.Id] = local.Document(); }
+            catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error))
+            {
+                problems?.Add(new(null, $"Pattern local « {local.Name} » illisible : {error.Message}"));
+            }
+        }
+        return merged;
+    }
 
     internal int IndexOf(Guid stepId)
     {
@@ -256,6 +331,9 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
         PatternPresetLibrary presets, StrategyTimeframes? timeframes = null)
     {
         var problems = new List<StrategyDiagnostic>();
+        patterns = WithLocalPatterns(patterns, problems);
+        if (Locals.Select(p => p.Id).Distinct().Count() != Locals.Length)
+            problems.Add(new(null, "Identifiants de patterns locaux dupliqués."));
         if (string.IsNullOrWhiteSpace(Name)) problems.Add(new(null, "Nommez la stratégie."));
         if (Steps.IsEmpty) problems.Add(new(null, "Ajoutez au moins une étape."));
         if (Steps.Select(step => step.Id).Distinct().Count() != Steps.Length)

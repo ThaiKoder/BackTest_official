@@ -144,6 +144,7 @@ internal sealed class StrategyRunner
         int? chartTimeframeSeconds = null)
     {
         ArgumentNullException.ThrowIfNull(strategy);
+        patterns = strategy.WithLocalPatterns(patterns);
         var single = StrategyTimeframes.Single(barDurationNanoseconds);
         var timeframes = single with { ChartSeconds = chartTimeframeSeconds ?? single.BaseSeconds };
         var problems = strategy.Diagnose(patterns, presets, timeframes);

@@ -204,6 +204,7 @@ internal sealed class StrategyScenario
         Func<PatternDocument, GeometryResult>? solve = null, Func<Guid, string>? name = null)
     {
         name ??= id => id.ToString("N")[..8];
+        patterns = strategy.WithLocalPatterns(patterns);
         var solved = new Dictionary<Guid, GeometryResult>();
         GeometryResult Solve(PatternDocument pattern) =>
             solved.TryGetValue(pattern.Sequence.Id, out var known) ? known : solved[pattern.Sequence.Id] = solve!(pattern);

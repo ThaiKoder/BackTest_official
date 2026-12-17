@@ -73,7 +73,11 @@ internal sealed class StrategyChartIndicators
     /// <summary>Adds an instance of a saved strategy. Several instances of the same strategy may coexist.</summary>
     internal StrategyIndicatorInstance Add(Guid strategyId, StrategyIndicatorInstance? template = null)
     {
-        if (_strategies.LoadAll().All(s => s.Id != strategyId)) throw new InvalidDataException("Enregistrez d'abord la stratégie.");
+        var saved = _strategies.LoadAll().FirstOrDefault(s => s.Id == strategyId)
+            ?? throw new InvalidDataException("Enregistrez d'abord la stratégie.");
+        // A draft or a construction defined as a pattern is not a strategy: the pattern itself is the indicator.
+        if (saved.Kind != StrategyConstructionKind.Strategy)
+            throw new InvalidDataException("Définissez d'abord la construction comme stratégie.");
         var item = new StrategyIndicatorInstance(Guid.NewGuid(), strategyId, template?.Visible ?? true, template?.MaxOccurrences);
         _all.Add(item);
         Save();

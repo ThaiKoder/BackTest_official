@@ -276,6 +276,42 @@ réécrit jamais une condition sans action explicite.
   sous un nouveau nom ; l'étape et ses références `Step[…]` passent à la variante,
   l'original n'est pas modifié), Supprimer (deux confirmations ; les étapes et la position qui la référencent
   sont nommées et resteront signalées comme invalides).
+- Sous-menu **Pattern de l'étape** : « Rendre le pattern local » (copie à nouveaux
+  identifiants gardée **dans la stratégie**, références `Step[…]` suivies, pattern
+  enregistré inchangé) ; pour un pattern local, « Modifier le pattern local… » et
+  « Enregistrer comme pattern de la bibliothèque » (publication sous de nouveaux
+  identifiants, l'étape garde sa copie).
+
+### 4.4 bis Construction commune (phases 7–14)
+
+- **Nouvelle construction** (liste de gauche) : comme un nouveau pattern de Price
+  Action Studio, une étape « N » portant un **pattern local** d'une seule bougie
+  Both, sans condition, sans déclencheur ni position. Son type est « Construction
+  non classée » (`StrategyConstructionKind.Draft`), affiché sous le nom.
+- Les bougies d'un pattern local se modifient sur le graphique de scénario (clic
+  droit sur une bougie) : **Direction** Both (bleue) / Bullish (verte) / Bearish
+  (rouge), **ajouter une bougie historique**, **retirer la plus ancienne** (refusé
+  si une condition la lit). Ces changements modifient la définition du pattern
+  local, donc la détection ; Annuler / Rétablir les couvrent.
+- **Modifier le pattern local…** ouvre l'éditeur complet de Price Action Studio
+  (conditions avec `≈` et tolérance, presets, éditeur tableur, vignettes,
+  rectangles, lignes, Évaluer sur le graphique) ; « Enregistrer » renvoie le
+  document à l'étape seulement, le bouton « Patterns… » est masqué. La bibliothèque
+  n'est jamais modifiée.
+- **Définir comme pattern** : une seule étape portant un pattern local, sans
+  condition de stratégie, sans timeframe et sans position ; sinon les obstacles sont
+  listés et rien n'est supprimé. Le pattern est publié dans la bibliothèque sous le
+  nom de la construction (indicateur disponible, marqueur sur N sans dessin) ; le
+  redéfinir met à jour la même entrée.
+- **Définir comme stratégie** : le diagnostic complet doit être vide ; une
+  stratégie sans position reste une détection utilisable comme indicateur. Un
+  pattern déjà publié n'est jamais écrasé : la stratégie continue avec une copie
+  locale à nouveaux identifiants (scénario J).
+- Seules les constructions de type stratégie apparaissent dans le menu
+  Indicateurs ; un brouillon ou un pattern ne peut pas y être ajouté.
+- Persistance : `localPatterns` et `construction` ne sont écrits que s'ils sont
+  définis ; une stratégie existante garde exactement son fichier et l'empreinte de
+  ses résultats.
 
 ### 4.5 Déclencheur et RR (phase 13)
 
@@ -332,7 +368,8 @@ position.
 - Une seule détection de pattern par étape (moteur) : un pattern supplémentaire
   devient la condition « occurrence sur N » (`BarTime == OpenTime(N)`).
 - Les bougies d'une étape sans pattern ne sont pas référençables depuis une autre
-  étape ; seul son instant de validation l'est.
+  étape ; seul son instant de validation l'est. Pour les rendre référençables,
+  donner un pattern local à l'étape (ses bougies deviennent celles de l'occurrence).
 - Le solveur Z3 travaille pattern par pattern pour la forme des bougies ; entre
   étapes, seules des translations verticales sont résolues ensemble, puis un
   Delta ciblé par comparaison est essayé étape par étape. Une comparaison non

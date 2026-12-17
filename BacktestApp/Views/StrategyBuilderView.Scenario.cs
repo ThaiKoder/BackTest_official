@@ -54,7 +54,7 @@ internal sealed partial class StrategyBuilderView
     private Button? _undo, _redo;
     private readonly Stack<Snapshot> _undoStack = new();
     private readonly Stack<Snapshot> _redoStack = new();
-    private readonly Dictionary<(Guid, DateTimeOffset), GeometryResult> _solved = [];
+    private readonly Dictionary<(Guid, string), GeometryResult> _solved = [];
     private (StrategyScenarioPoint Point, string Name)? _firstOperand;
     private Guid? _deleteStepPending;
     private Guid? _selectedStep;
@@ -244,7 +244,10 @@ internal sealed partial class StrategyBuilderView
 
     private GeometryResult Solve(PatternDocument pattern)
     {
-        var key = (pattern.Sequence.Id, _patternVersions.GetValueOrDefault(pattern.Sequence.Id));
+        // A saved pattern is identified by its version; a local pattern, which has none, by its content.
+        Guid id = pattern.Sequence.Id;
+        var key = (id, _current?.Locals.FirstOrDefault(p => p.Id == id)?.Json ?? _patternVersions.GetValueOrDefault(id).ToString("O"));
+        if (_solved.Count > 512) _solved.Clear();
         if (!_solved.TryGetValue(key, out var result))
             _solved[key] = result = PatternGeometrySolver.Solve(pattern.Sequence, PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions));
         return result;
@@ -252,7 +255,7 @@ internal sealed partial class StrategyBuilderView
 
     private string NameOf(Guid id)
     {
-        var scope = new StrategyEditorScope(_presets, _patterns, _current?.Steps.Select(s => s.Info).ToArray() ?? [], Frames?.BaseSeconds);
+        var scope = new StrategyEditorScope(_presets, Resolved, _current?.Steps.Select(s => s.Info).ToArray() ?? [], Frames?.BaseSeconds);
         return scope.Name(id);
     }
 
@@ -542,7 +545,8 @@ internal sealed partial class StrategyBuilderView
                     () => ChangeLayout(l => l.With(l.Step(stepId) with { Locked = !l.Step(stepId).Locked }),
                         "Verrou graphique modifié : il protège l'illustration, jamais les conditions.")),
                 PlaceAfterMenu(step, index),
-                Item("Créer une variante locale du pattern", () => CreateVariant(stepId), step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null),
+                Item("Créer une variante du pattern dans la bibliothèque", () => CreateVariant(stepId), step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null),
+                new MenuItem { Header = "Pattern de l'étape", ItemsSource = LocalPatternItems(stepId, step).ToArray(), IsEnabled = step.PatternId != null },
                 Item(confirm ? $"Confirmer la suppression{(dependents.Count > 0 ? $" (références invalides : {string.Join(", ", dependents)})" : "")}"
                     : "Supprimer…", () => RequestStepDeletion(step, dependents), _step == null)
             }
@@ -657,7 +661,7 @@ internal sealed partial class StrategyBuilderView
                     flyout.ShowAt(_chart);
                 }),
                 Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; })
-            }
+            }.Concat(LocalCandleItems(stepId, barsAgo)).ToArray()
         };
         _chart.ContextMenu = menu;
         menu.Open(_chart);
@@ -1046,7 +1050,7 @@ internal sealed partial class StrategyBuilderView
             return StrategyTerm.Object(StrategyTerm.FromStep(step.Id, pattern), drawing, field);
         }
         var library = step.Id == owner.Id ? _presets
-            : _patterns.TryGetValue(step.PatternId ?? Guid.Empty, out var source)
+            : Resolved.TryGetValue(step.PatternId ?? Guid.Empty, out var source)
                 ? PatternPresetLibrary.FromDefinitions(source.Presets, source.Conditions) : _presets;
         var parsed = new PatternExpressionSyntax(library).Parse(PatternExpressionSyntax.Reference(true, point.BarsAgo, side.Name));
         if (parsed.Term is not { } price)

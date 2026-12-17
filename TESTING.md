@@ -634,8 +634,8 @@ sans trade, côté inconnu, passage de session Globex).
   stratégie sans position parcourt l'historique comme un suivi bougie par bougie,
   donne les tentatives du backtest visuel et recule avec le Replay ; la limite
   d'occurrences garde des tentatives entières sans les modifier ; persistance,
-  duplication, oubli avec la stratégie supprimée et diagnostic d'une stratégie
-  incomplète.
+  duplication, oubli avec la stratégie supprimée, diagnostic d'une stratégie
+  incomplète et refus d'un brouillon ou d'une construction définie comme pattern.
   `StrategyFastBacktestTests` compare sur 1 500 bougies (pattern, retour en zone,
   invalidation, position) le backtest rapide au backtest visuel avancé bougie par
   bougie : tentatives et statistiques identiques ; refus d'une bougie en formation et
@@ -688,6 +688,20 @@ sans trade, côté inconnu, passage de session Globex).
   signalées, comparaisons de trois étapes résolues ensemble en déplaçant une étape
   qui ne porte aucune comparaison) et test
   de performance (30 étapes construites et alignées sous 2 s).
+- `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
+  (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
+  local est détecté exactement comme le même pattern enregistré, persiste dans
+  `strategies.json` sans atteindre la bibliothèque ; qu'un pattern local illisible
+  est diagnostiqué et jamais exécuté ; le nettoyage des patterns locaux inutilisés
+  et les références d'occurrence vers un pattern local (diagnostic et scénario).
+  `StrategyConstructionViewTests` (headless) crée une construction (N Both, aucun
+  prérequis), change directions et bougies historiques par les méthodes et par le
+  vrai menu de bougie, annule, modifie le pattern local dans l'éditeur de Price
+  Action Studio (`≈` avec tolérance, enregistré dans l'étape seulement), définit la
+  construction comme pattern (publication, catalogue d'indicateurs), refuse une
+  seconde étape sans rien supprimer, la prolonge en stratégie sans écraser le
+  pattern publié, rend local un pattern enregistré (références suivies) et le
+  republie sous un autre nom.
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
   événements souris : glisser un en-tête ne change que la disposition (ordre et
   conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et

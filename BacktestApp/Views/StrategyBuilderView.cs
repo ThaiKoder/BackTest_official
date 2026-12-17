@@ -53,7 +53,8 @@ internal sealed partial class StrategyBuilderView : UserControl
     private readonly TextBox _description = new() { Name = "StrategyDescriptionInput", Watermark = "Description (facultative)", MinWidth = 260 };
     private readonly StackPanel _body = new() { Name = "StrategyBody", Spacing = 8, Margin = new Thickness(0, 0, 12, 12) };
     private readonly TextBlock _status = new() { Name = "StrategyStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly Button _save, _revert, _duplicate, _delete;
+    private readonly Button _save, _revert, _duplicate, _delete, _definePattern, _defineStrategy;
+    private readonly TextBlock _kind = new() { Name = "ConstructionKind", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
 
     private sealed record Entry(Guid Id, string Label)
     {
@@ -71,10 +72,13 @@ internal sealed partial class StrategyBuilderView : UserControl
         _revert = ButtonFor("Annuler les modifications", Revert, "RevertStrategyButton");
         _duplicate = ButtonFor("Dupliquer", Duplicate, "DuplicateStrategyButton");
         _delete = ButtonFor("Supprimer", Delete, "DeleteStrategyButton");
+        _definePattern = ButtonFor("Définir comme pattern", () => DefineAsPattern(), "DefineAsPatternButton");
+        _defineStrategy = ButtonFor("Définir comme stratégie", () => DefineAsStrategy(), "DefineAsStrategyButton");
 
         var left = new DockPanel { Width = 250, Margin = new Thickness(0, 0, 12, 0) };
         var leftTop = new StackPanel { Spacing = 6, Children = { SectionTitle("STRATÉGIES"),
-            new WrapPanel { Children = { ButtonFor("Nouvelle", NewStrategy, "NewStrategyButton"), _duplicate, _delete } } } };
+            new WrapPanel { Children = { ButtonFor("Nouvelle", NewStrategy, "NewStrategyButton"),
+                ButtonFor("Nouvelle construction", NewConstruction, "NewConstructionButton"), _duplicate, _delete } } } };
         DockPanel.SetDock(leftTop, Avalonia.Controls.Dock.Top);
         left.Children.Add(leftTop);
         left.Children.Add(_list);
@@ -85,6 +89,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             Children =
             {
                 new WrapPanel { Children = { _name, _description, _save, _revert } },
+                new WrapPanel { Children = { _kind, _definePattern, _defineStrategy } },
                 _status
             }
         };
@@ -199,12 +204,15 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void SetStatus(string text) => _status.Text = text;
 
+    /// <summary>Saved patterns completed by the local patterns of the current strategy (same lookup for both).</summary>
+    private IReadOnlyDictionary<Guid, PatternDocument> Resolved => _current?.WithLocalPatterns(_patterns) ?? _patterns;
+
     private StrategyEditorScope ScopeFor(StrategyStep step)
     {
         var steps = _current?.Steps ?? [];
         int index = steps.Select(s => s.Id).ToList().IndexOf(step.Id);
         var earlier = (index < 0 ? steps : steps.Take(index)).Select(s => s.Info).ToArray();
-        return new(_presets, _patterns, earlier, Frames?.BaseSeconds);
+        return new(_presets, Resolved, earlier, Frames?.BaseSeconds);
     }
 
     /// <summary>"M15", or "graphique actuel (M5)" for a step left on the chart's timeframe.</summary>
@@ -269,9 +277,10 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void RefreshList()
     {
         _syncing = true;
-        var entries = _saved.Select(s => new Entry(s.Id, s.Name)).ToList();
+        static string Label(StrategyDocument s) => s.Kind == StrategyConstructionKind.Strategy ? s.Name : $"{s.Name} · {KindLabel(s.Kind)}";
+        var entries = _saved.Select(s => new Entry(s.Id, Label(s))).ToList();
         if (_current != null && !_saved.Any(s => s.Id == _current.Id))
-            entries.Insert(0, new(_current.Id, $"{_current.Name} (non enregistrée)"));
+            entries.Insert(0, new(_current.Id, $"{Label(_current)} (non enregistrée)"));
         _list.ItemsSource = entries;
         _list.SelectedItem = entries.FirstOrDefault(e => e.Id == _current?.Id);
         _syncing = false;
@@ -286,6 +295,10 @@ internal sealed partial class StrategyBuilderView : UserControl
         bool has = _current != null;
         _name.IsEnabled = _description.IsEnabled = _duplicate.IsEnabled = _delete.IsEnabled = has;
         _save.IsEnabled = _revert.IsEnabled = has && _dirty;
+        _kind.Text = has ? $"Type : {KindLabel(_current!.Kind)}" : "";
+        _definePattern.IsEnabled = _defineStrategy.IsEnabled = has;
+        _defineStrategy.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
+        _definePattern.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
         _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer";
     }
 
@@ -464,7 +477,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     }
 
     private string Trigger(StrategyStep step) => step.PatternId is Guid id
-        ? $"Déclencheur : pattern {(_patterns.TryGetValue(id, out var p) ? p.Name : "introuvable")} (événement confirmé à la clôture)"
+        ? $"Déclencheur : pattern {(Resolved.TryGetValue(id, out var p) ? p.Name + (_current?.IsLocalPattern(id) == true ? " (local)" : "") : "introuvable")} (événement confirmé à la clôture)"
         : $"Signal : {(step.Signal == StrategySignalKind.Event ? "événement (devient vrai)" : "état (est vrai)")}";
 
     private static string ModeLabel(StrategyEvaluationMode mode) => mode switch
@@ -770,7 +783,7 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private string DescribeTerm(StrategyTerm term)
     {
-        var scope = new StrategyEditorScope(_presets, _patterns, _current!.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
+        var scope = new StrategyEditorScope(_presets, Resolved, _current!.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
         return term.Describe(scope.Name);
     }
 
@@ -813,7 +826,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         _step = StrategyStep.New("Position"); // Blocks the strategy switch while editing.
         var plan = _current.Position ?? new StrategyPositionPlan(StrategyDirection.Long, StrategyEntryKind.MarketNextOpen, null,
             StrategyTerm.Of(new PatternTerm(PatternTermKind.Low)), null, RiskReward: 2);
-        var scope = new StrategyEditorScope(_presets, _patterns, _current.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
+        var scope = new StrategyEditorScope(_presets, Resolved, _current.Steps.Select(s => s.Info).ToArray(), Frames?.BaseSeconds);
         var editor = new StrategyTermEditor(scope);
         _body.Children.Clear();
         _body.Children.Add(SectionTitle("POSITION"));
@@ -918,7 +931,9 @@ internal sealed partial class StrategyBuilderView : UserControl
         var patternItems = new List<(Guid? Id, string Label)> { (null, "Aucun (conditions uniquement)") };
         patternItems.AddRange(_patterns.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(p => ((Guid?)p.Sequence.Id, p.Name)));
-        if (step.PatternId is Guid missing && !_patterns.ContainsKey(missing))
+        if (step.PatternId is Guid local && _current?.IsLocalPattern(local) == true && Resolved.TryGetValue(local, out var own))
+            patternItems.Add((local, $"{own.Name} (pattern local)"));
+        else if (step.PatternId is Guid missing && !_patterns.ContainsKey(missing))
             patternItems.Add((missing, "Pattern introuvable (supprimé)"));
         var pattern = new ComboBox
         {

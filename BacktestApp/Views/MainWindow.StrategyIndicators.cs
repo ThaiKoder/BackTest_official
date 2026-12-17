@@ -112,7 +112,8 @@ namespace BacktestApp.Views
             }
             if (strategies.Count == 0)
                 section.Children.Add(new TextBlock { Text = "Enregistrez une stratégie pour l'afficher ici.", Margin = new Avalonia.Thickness(8, 2) });
-            foreach (var strategy in strategies.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
+            foreach (var strategy in strategies.Where(s => s.Kind == StrategyConstructionKind.Strategy)
+                         .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var toggle = new ToggleButton
                 {

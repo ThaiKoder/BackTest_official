@@ -284,6 +284,12 @@ même surface après confirmation si des modifications restent à enregistrer.
 **Supprimer** demande confirmation. Si le pattern affiché est supprimé, son
 contenu reste disponible en mémoire jusqu'au remplacement ou à la fermeture.
 
+Le même éditeur s'ouvre aussi depuis le Strategy Builder pour un **pattern
+local** d'étape (fenêtre « Pattern local · Étape ») : toutes ses fonctions
+restent disponibles, mais **Enregistrer** écrit le pattern dans l'étape et non
+dans la bibliothèque, et **Patterns…** est masqué (voir `STRATEGY_SCENARIO.md`,
+« Construction commune »).
+
 **Patterns…** présente la bibliothèque comme la grille des presets : une
 vignette par pattern, générée depuis ses bougies enregistrées, avec son nom,
 son nombre de bougies et sa catégorie. Une bougie bleue accepte les deux
