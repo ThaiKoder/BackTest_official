@@ -36,6 +36,9 @@ internal static class ChartPalette
         }
     }
 
+    /// <summary>Number (N, N-1…) of a candle modified by the user on the scenario chart: distinct from the three candle colours.</summary>
+    internal static readonly Color ModifiedCandleLabel = Color.FromRgb(0xF5, 0xB7, 0x31);
+
     internal static Color OnAccent =>
         FindThemeColor("Palette.OnAccent", Colors.White);
 

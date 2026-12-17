@@ -255,6 +255,16 @@ internal sealed class StrategyScenarioChart : Control
         InvalidateVisual();
     }
 
+    /// <summary>
+    /// Whether the user changed a candle, as the Pattern Builder marks it (direction other than Both, configured
+    /// prices, read by a condition) or by a retouch on this chart.
+    /// </summary>
+    internal static bool IsModified(StrategyScenarioCandle candle) => candle.Edited || candle.Candle.IsExplicitlyModified;
+
+    /// <summary>Colour of the candle's number: highlighted when the candle was modified.</summary>
+    internal static Color CandleLabelColor(StrategyScenarioCandle candle) =>
+        IsModified(candle) ? ChartPalette.ModifiedCandleLabel : ChartPalette.Text;
+
     /// <summary>Another strategy or construction is shown: the next scenario is framed again (« Tout afficher »).</summary>
     internal void RequestFit() => _fitted = false;
 
@@ -711,8 +721,9 @@ internal sealed class StrategyScenarioChart : Control
             if (View.Detailed && _unitWidth * (_axis.ToUnit(candle.EndNanoseconds) - _axis.ToUnit(candle.OpenNanoseconds)) > 18)
             {
                 string label = candle.BarsAgo == 0 ? "N" : $"N-{candle.BarsAgo}";
-                var size = PatternAnnotationRenderer.Text(label, 9, ChartPalette.Text);
-                TextLabel(PriorityCandle, label, new Point(x - size.Width / 2, Plot.Bottom - size.Height - 2), ChartPalette.Text, null, 9,
+                var color = CandleLabelColor(candle);
+                var size = PatternAnnotationRenderer.Text(label, 9, color);
+                TextLabel(PriorityCandle, label, new Point(x - size.Width / 2, Plot.Bottom - size.Height - 2), color, null, 9,
                     movable: false);
             }
         }

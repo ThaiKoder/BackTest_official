@@ -297,7 +297,11 @@ réécrit jamais une condition sans action explicite.
   tolérance, groupes ET/OU, NOT, presets, références N − x). S'y ajoutent un accès
   direct à la **Direction** Both (bleue) / Bullish (verte) / Bearish (rouge),
   ajouter / retirer une bougie historique et « Ouvrir dans Price Action Studio… ».
-  Une bougie lue par une condition ou un dessin n'est jamais retirée. Ces
+  Une bougie lue par une condition ou un dessin n'est jamais retirée. Le numéro
+  (N, N-1…) d'une bougie modifiée s'affiche en ambre : direction autre que Both,
+  prix configurés, bougie lue par une condition (comme le Pattern Builder) ou
+  retouche sur le graphique ; « Réinitialiser l'aperçu » n'enlève que la marque
+  des retouches. Ces
   changements modifient la définition du pattern local, donc la détection ;
   Annuler / Rétablir les couvrent.
 - **+ Étape bougies** (barre du graphique) ajoute une étape construite à la main

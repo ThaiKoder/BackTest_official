@@ -402,4 +402,31 @@ public sealed class StrategyConstructionViewTests : IDisposable
         }
         finally { window.Close(); }
     }
+
+    [AvaloniaFact]
+    public void TheNumberOfAModifiedCandle_ChangesColour()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+            view.ResizeLocalPattern(step.Id, 2);
+            StrategyScenarioCandle Candle(int barsAgo) => view.Scenario!.Step(step.Id)!.Candle(barsAgo)!;
+            Assert.All(new[] { 0, 1, 2 }, k => Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(k))));
+
+            view.SetCandleDirection(step.Id, 0, CandleDirectionConstraint.Bullish);    // Direction (Pattern Builder).
+            Assert.Equal(ChartPalette.ModifiedCandleLabel, StrategyScenarioChart.CandleLabelColor(Candle(0)));
+            Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(2)));
+
+            // A retouch on the chart marks the candle too; « Réinitialiser l'aperçu » removes the mark.
+            view.Test_RetouchCandle(step.Id, new StrategyCandleEdit(1, DeltaY: 5));
+            Assert.Equal(ChartPalette.ModifiedCandleLabel, StrategyScenarioChart.CandleLabelColor(Candle(1)));
+            Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(2)));
+            Click(view, "ScenarioResetButton");
+            Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(1)));
+            Assert.Equal(ChartPalette.ModifiedCandleLabel, StrategyScenarioChart.CandleLabelColor(Candle(0))); // Definition kept.
+        }
+        finally { window.Close(); }
+    }
 }
