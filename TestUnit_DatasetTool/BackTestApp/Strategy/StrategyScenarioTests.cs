@@ -261,6 +261,86 @@ public sealed class StrategyScenarioTests : IDisposable
         Assert.Equal(Prices(manual, step.Id)[^1], Prices(scenario, step.Id)[^1]); // N, solved by the pattern, unchanged.
     }
 
+    [Theory]
+    [InlineData("<")]
+    [InlineData("<=")]
+    [InlineData("==")]
+    public void AComparisonBetweenTwoCandles_MovesTheMoreRecentCandlesTogetherByDeltaY(string op)
+    {
+        // High(N-1) < Low(N-5): N-4 … N go down by the same DeltaY, N-5 and the shape of every candle stay.
+        var step = When("Cassure", Cmp(P(High, 1), op, P(Low, 5)));
+        var strategy = Strategy(step);
+        var manual = Build(strategy, StrategyScenarioLayout.For(strategy.Id) with { View = new(ManualOnly: true) });
+        Assert.False(Assert.Single(manual.Links).Holds);
+
+        var scenario = Build(strategy);
+        var link = Assert.Single(scenario.Links);
+        Assert.True(link.Holds);
+        Assert.Equal(op == "<" ? link.RightValue - FuturesInstrument.Nq.TickSize : link.RightValue, link.LeftValue); // Smallest move.
+        var adjustment = scenario.Step(step.Id)!.Adjustment!;
+        Assert.Equal(0, adjustment.ShiftY);
+        Assert.Equal([0, 1, 2, 3, 4], adjustment.Edits.Select(e => e.BarsAgo).Order());
+        decimal delta = adjustment.Edits[0].DeltaY;
+        Assert.True(delta < 0);
+        Assert.All(adjustment.Edits, e => Assert.Equal((delta, 0m, 0m, 0m), (e.DeltaY, e.DeltaBody, e.DeltaUpperWick, e.DeltaLowerWick)));
+        var before = Prices(manual, step.Id);
+        var after = Prices(scenario, step.Id);
+        Assert.Equal(before[0], after[0]); // N-5 stays in place.
+        for (int i = 1; i < before.Length; i++)
+            Assert.Equal((before[i].Item1, before[i].Item2 + delta, before[i].Item3 + delta, before[i].Item4 + delta, before[i].Item5 + delta), after[i]);
+        // Recomputed from the definition: nothing accumulates.
+        Assert.Equal(after, Prices(Build(strategy), step.Id));
+    }
+
+    [Fact]
+    public void TheBlockMoveFollowsTheOperator_AndCombinesWithOtherComparisonsOfTheStep()
+    {
+        // Low(N) > High(N-3): N-2 … N go up.
+        var up = When("Hausse", Cmp(P(Low), ">", P(High, 3)));
+        var raised = Build(Strategy(up));
+        Assert.True(Assert.Single(raised.Links).Holds);
+        Assert.Equal([0, 1, 2], raised.Step(up.Id)!.Adjustment!.Edits.Select(e => e.BarsAgo).Order());
+        Assert.All(raised.Step(up.Id)!.Adjustment!.Edits, e => Assert.True(e.DeltaY > 0));
+
+        // AND of two comparisons: the second block move never breaks the first, the candles go down in stairs.
+        var stairs = When("Escalier", StrategyCondition.All(Cmp(P(High, 1), "<", P(Low, 5)), Cmp(P(High), "<", P(Low, 1))));
+        var scenario = Build(Strategy(stairs));
+        Assert.All(scenario.Links, l => Assert.True(l.Holds));
+        var edits = scenario.Step(stairs.Id)!.Adjustment!.Edits.ToDictionary(e => e.BarsAgo, e => e.DeltaY);
+        Assert.False(edits.ContainsKey(5));
+        Assert.True(edits[0] < edits[1]);
+        Assert.Equal(edits[1], edits[4]);
+
+        // A locked step is never moved: the comparison is reported, never removed.
+        var strategy = Strategy(When("Verrou", Cmp(P(High, 1), "<", P(Low, 5))));
+        var locked = StrategyScenarioLayout.For(strategy.Id);
+        locked = locked.With(locked.Step(strategy.Steps[0].Id) with { Locked = true });
+        var frozen = Build(strategy, locked);
+        Assert.False(Assert.Single(frozen.Links).Holds);
+        Assert.Contains(frozen.Problems, p => p.Contains("verrouillée"));
+    }
+
+    [Fact]
+    public void InAPatternStep_TheOlderContextBlockMovesInsteadOfThePatternCandles()
+    {
+        // High(N) < Low(N-2) on a one-candle pattern: N is solved by the pattern, so N-2 (context) goes up.
+        var pattern = Bullish("Signal");
+        var step = StrategyStep.New("Confirmation") with
+        {
+            PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event,
+            Validation = StrategyCondition.All(Cmp(P(High), "<", P(Low, 2)))
+        };
+        var strategy = Strategy(step);
+        var manual = Build(strategy, StrategyScenarioLayout.For(strategy.Id) with { View = new(ManualOnly: true) }, pattern);
+        var scenario = Build(strategy, null, pattern);
+
+        Assert.True(Assert.Single(scenario.Links).Holds);
+        var edit = Assert.Single(scenario.Step(step.Id)!.Adjustment!.Edits);
+        Assert.Equal(2, edit.BarsAgo);
+        Assert.True(edit.DeltaY > 0);
+        Assert.Equal(Prices(manual, step.Id)[1..], Prices(scenario, step.Id)[1..]); // N-1 and the pattern's N unchanged.
+    }
+
     [Fact]
     public void ALongChainOfStepsIsBuiltAndAlignedQuickly()
     {

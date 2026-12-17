@@ -342,7 +342,9 @@ internal sealed class StrategyScenario
     /// Moves the illustrative prices so that the required comparisons of each step hold on the drawing.
     /// Steps are handled in business order and only the step owning a comparison moves (earlier steps are
     /// already placed, other steps are never deformed). A translation of the whole step (DeltaStepY) is
-    /// preferred; when it cannot satisfy a comparison (bodies, wicks…), one targeted Delta of a candle read by
+    /// preferred; a comparison between two candles of the step then moves the blue candles more recent than the
+    /// older one together by DeltaY (the older block when the recent one belongs to a pattern); when that cannot
+    /// satisfy a comparison either (bodies, wicks…), one targeted Delta of a candle read by
     /// the comparison is changed. The smallest change that keeps every required comparison of the step true is
     /// chosen, so manual retouches are kept whenever they are compatible. Locked steps never move. The result
     /// is never saved: it is recomputed from the definition, so nothing accumulates or drifts. A comparison
@@ -376,6 +378,30 @@ internal sealed class StrategyScenario
             }
             if (crossing.Length > 0)
                 scenario = Solve(scenario, step.Id, targets, (l, t) => l with { ShiftY = l.ShiftY + t });
+            // Two candles of the step compared to each other, such as High(N-1) < Low(N-5): the blue candles more recent
+            // than the older one (N-4 … N) move together by DeltaY, so their shape and the older history stay as drawn.
+            // When those cannot move (candles of a pattern), the older block (N-5 and before) moves instead.
+            foreach (var id in targets)
+            {
+                if (Link(scenario, id) is not { Holds: false } link) continue;
+                var read = Bars(link).ToArray();
+                if (read.Length < 2) continue;
+                int older = read.Max();
+                var drawnBars = scenario.Step(step.Id)!.Candles;
+                foreach (var block in new[]
+                {
+                    drawnBars.Where(c => c.BarsAgo < older).ToArray(), drawnBars.Where(c => c.BarsAgo >= older).ToArray()
+                })
+                {
+                    if (block.Length == 0 || !block.All(c => Editable(c.BarsAgo) && c.Candle.Direction == CandleDirectionConstraint.Both))
+                        continue;
+                    var before = auto.GetValueOrDefault(step.Id);
+                    var moved = Solve(scenario, step.Id, targets, (l, t) => block.Aggregate(l,
+                        (layoutStep, c) => layoutStep.WithEdit(layoutStep.Edit(c.BarsAgo) with { DeltaY = layoutStep.Edit(c.BarsAgo).DeltaY + t })));
+                    if (Link(moved, id)?.Holds == true) { scenario = moved; break; }
+                    if (before == null) auto.Remove(step.Id); else auto[step.Id] = before;
+                }
+            }
             // Translation is not enough (or not involved): one targeted Delta of a candle read by a false comparison.
             foreach (var id in targets.Where(id => Link(scenario, id)?.Holds == false).ToArray())
             {

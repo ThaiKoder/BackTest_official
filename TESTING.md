@@ -663,8 +663,10 @@ sans trade, côté inconnu, passage de session Globex).
   mêmes niveaux que `ManualRiskReward.FromLevels`), `StrategyCondition.And` sans
   changement de sens, duplication d'étape, série synthétique réagrégée exécutée
   par le vrai `StrategyRunner`, stockage séparé de la disposition ; alignement
-  automatique (plus petite translation de l'étape la plus tardive, Delta ciblé
-  quand la translation ne suffit pas, bougie de contexte d'une étape à pattern
+  automatique (plus petite translation de l'étape la plus tardive, déplacement
+  en bloc par DeltaY des bougies plus récentes qu'une bougie comparée avec
+  `<`, `<=`, `==`, `>`, en ET et sur le bloc ancien d'une étape à pattern, Delta
+  ciblé quand la translation ne suffit pas, bougie de contexte d'une étape à pattern
   seule retouchée, première branche d'un OU, étape verrouillée signalée) et test
   de performance (30 étapes construites et alignées sous 2 s).
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
