@@ -683,7 +683,10 @@ sans trade, côté inconnu, passage de session Globex).
   par le vrai `StrategyRunner`, stockage séparé de la disposition ; alignement
   automatique (plus petite translation de l'étape la plus tardive, Delta ciblé
   quand la translation ne suffit pas, bougie de contexte d'une étape à pattern
-  seule retouchée, première branche d'un OU, étape verrouillée signalée) et test
+  seule retouchée, première branche d'un OU, étape propriétaire verrouillée
+  compensée par la translation de l'étape précédente, deux étapes verrouillées
+  signalées, comparaisons de trois étapes résolues ensemble en déplaçant une étape
+  qui ne porte aucune comparaison) et test
   de performance (30 étapes construites et alignées sous 2 s).
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
   événements souris : glisser un en-tête ne change que la disposition (ordre et

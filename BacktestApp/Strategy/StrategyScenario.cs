@@ -354,6 +354,9 @@ internal sealed class StrategyScenario
         var auto = new Dictionary<Guid, StrategyStepLayout>();
         var notes = new List<string>();
         decimal tick = FuturesInstrument.Nq.TickSize;
+        // §94–95: the comparisons between steps are first solved together, every unlocked step being able to move.
+        var initial = scenario;
+        scenario = Coordinate(strategy, layout, scenario, auto, assemble);
         foreach (var step in strategy.Steps)
         {
             if (scenario.Step(step.Id) is not { HasCandles: true } drawn) continue;
@@ -366,8 +369,8 @@ internal sealed class StrategyScenario
             bool Editable(int bar) => bar > fixedBars;
             var targets = links.Where(l => fixedBars < 0 || crossing.Contains(l.ConditionId) || Bars(l).Any(Editable))
                 .Select(l => l.ConditionId).ToArray();
+            if (firstBranch && targets.Any(id => Link(initial, id)?.Holds == false)) notes.Add($"{step.Name} : condition OU, la branche 1 est illustrée (les autres restent possibles).");
             if (targets.Length == 0 || targets.All(id => Link(scenario, id)?.Holds != false)) continue;
-            if (firstBranch) notes.Add($"{step.Name} : condition OU, la branche 1 est illustrée (les autres restent possibles).");
             if (layout.Step(step.Id).Locked)
             {
                 foreach (var id in targets.Where(id => Link(scenario, id)?.Holds == false))
@@ -440,6 +443,113 @@ internal sealed class StrategyScenario
             auto[stepId] = apply(baseline, value);
             return assemble(auto);
         }
+    }
+
+    /// <summary>Weight of moving a step that does not own a false comparison: it moves only when its owner cannot.</summary>
+    private const decimal OtherStepMoveWeight = 4;
+
+    /// <summary>
+    /// Global coordination of the steps (§94–95): one vertical translation per unlocked step drawn with candles,
+    /// all solved together so that every required comparison between steps holds at once. The step owning a
+    /// false comparison is preferred (weight 1), so a scenario already illustrable step by step is unchanged;
+    /// an earlier or later step moves only when needed (owner locked, several steps constraining each other).
+    /// Each comparison is measured on the assembled drawing at t = 0 and with each step translated by one point,
+    /// so the problem stays linear; the result is assembled again and kept only if every comparison holds.
+    /// Steps are never linked Open/Close to each other (their spacing in time is not specified, §96) and the
+    /// business order of validation is never changed. Otherwise the scenario is returned as it was.
+    /// </summary>
+    private static StrategyScenario Coordinate(StrategyDocument strategy, StrategyScenarioLayout layout, StrategyScenario scenario,
+        Dictionary<Guid, StrategyStepLayout> auto, Func<IReadOnlyDictionary<Guid, StrategyStepLayout>, StrategyScenario> assemble)
+    {
+        decimal tick = FuturesInstrument.Nq.TickSize;
+        var targets = new List<Guid>();
+        foreach (var step in strategy.Steps)
+        {
+            if (scenario.Step(step.Id) is not { HasCandles: true }) continue;
+            var required = Required(step.Validation, out _);
+            targets.AddRange(scenario.Links.Where(l => l.OwnerStepId == step.Id && !l.Invalidation && required.Contains(l.ConditionId) &&
+                l.Comparison.Operator != "!=" && ReadsOtherStep(l.Comparison, step.Id)).Select(l => l.ConditionId));
+        }
+        if (targets.All(id => Link(scenario, id)?.Holds != false)) return scenario;
+        var movable = scenario.Steps.Where(s => s.HasCandles && !layout.Step(s.StepId).Locked).Select(s => s.StepId).ToArray();
+        if (movable.Length == 0) return scenario;
+        var owners = targets.Where(id => Link(scenario, id)!.Holds == false).Select(id => Link(scenario, id)!.OwnerStepId).ToHashSet();
+
+        static decimal? Difference(StrategyScenario drawn, Guid id) =>
+            Link(drawn, id) is { LeftValue: decimal left, RightValue: decimal right } ? left - right : null;
+        var slopes = new Dictionary<Guid, decimal[]>();
+        for (int s = 0; s < movable.Length; s++)
+        {
+            var probeLayouts = new Dictionary<Guid, StrategyStepLayout>(auto);
+            var baseline = probeLayouts.GetValueOrDefault(movable[s]) ?? new StrategyStepLayout(movable[s]);
+            probeLayouts[movable[s]] = baseline with { ShiftY = baseline.ShiftY + 1 };
+            var probe = assemble(probeLayouts);
+            foreach (var id in targets)
+            {
+                if (Difference(scenario, id) is not decimal d0 || Difference(probe, id) is not decimal d1) continue;
+                if (!slopes.TryGetValue(id, out var row)) slopes[id] = row = new decimal[movable.Length];
+                row[s] = d1 - d0;
+            }
+        }
+        if (slopes.Count == 0) return scenario;
+
+        decimal[]? Solve(bool wholeTicks)
+        {
+            using var context = new Microsoft.Z3.Context();
+            using var optimizer = context.MkOptimize();
+            optimizer.Set("timeout", 2000);
+            Microsoft.Z3.RatNum Number(decimal value) => context.MkReal(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var shifts = movable.Select((_, i) => wholeTicks
+                ? (Microsoft.Z3.ArithExpr)context.MkMul(Number(tick), context.MkInt2Real(context.MkIntConst($"ticks_{i}")))
+                : context.MkRealConst($"shift_{i}")).ToArray();
+            foreach (var (id, row) in slopes)
+            {
+                var link = Link(scenario, id)!;
+                if (row.All(v => v == 0)) continue;
+                var value = (Microsoft.Z3.ArithExpr)context.MkAdd(row.Select((slope, i) => (Microsoft.Z3.ArithExpr)context.MkMul(Number(slope), shifts[i]))
+                    .Append(Number(Difference(scenario, id)!.Value)).ToArray());
+                optimizer.Assert(link.Comparison.Operator switch
+                {
+                    ">" => context.MkGe(value, Number(tick)),
+                    ">=" => context.MkGe(value, Number(0)),
+                    "<" => context.MkLe(value, Number(-tick)),
+                    "<=" => context.MkLe(value, Number(0)),
+                    _ => context.MkEq(value, Number(0))
+                });
+            }
+            var costs = movable.Select((stepId, i) =>
+            {
+                var cost = (Microsoft.Z3.ArithExpr)context.MkRealConst($"cost_{i}");
+                optimizer.Assert(context.MkGe(cost, shifts[i]), context.MkGe(cost, context.MkUnaryMinus(shifts[i])));
+                return (Microsoft.Z3.ArithExpr)context.MkMul(Number(owners.Contains(stepId) ? 1 : OtherStepMoveWeight), cost);
+            }).ToArray();
+            optimizer.MkMinimize(context.MkAdd(costs));
+            if (optimizer.Check() != Microsoft.Z3.Status.SATISFIABLE) return null;
+            using var model = optimizer.Model;
+            return shifts.Select(shift =>
+            {
+                var number = (Microsoft.Z3.RatNum)model.Evaluate(shift, true);
+                return decimal.Round((decimal)number.BigIntNumerator / (decimal)number.BigIntDenominator, 4);
+            }).ToArray();
+        }
+
+        // Whole ticks keep the labels readable; exact values when the comparisons need a finer step.
+        foreach (bool wholeTicks in new[] { true, false })
+        {
+            if (Solve(wholeTicks) is not { } values || values.All(v => v == 0)) continue;
+            var candidate = new Dictionary<Guid, StrategyStepLayout>(auto);
+            for (int i = 0; i < movable.Length; i++)
+            {
+                if (values[i] == 0) continue;
+                var baseline = candidate.GetValueOrDefault(movable[i]) ?? new StrategyStepLayout(movable[i]);
+                candidate[movable[i]] = baseline with { ShiftY = baseline.ShiftY + values[i] };
+            }
+            var placed = assemble(candidate);
+            if (!targets.All(id => Link(placed, id)?.Holds != false)) continue;
+            foreach (var (id, value) in candidate) auto[id] = value;
+            return placed;
+        }
+        return scenario;
     }
 
     /// <summary>Candles of its own step read by a comparison: its drawn ends and the N − x of its price expressions.</summary>

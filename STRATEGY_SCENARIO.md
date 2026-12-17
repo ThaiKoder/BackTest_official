@@ -202,15 +202,22 @@ réécrit jamais une condition sans action explicite.
 - Menu de bougie (clic droit) : inverser l'orientation d'une bougie Both (elle
   reste Both), réinitialiser, ajouter une bougie précédente, **retouches
   numériques** (DeltaY, corps, mèches au tick près), comparer.
-- **Alignement automatique** (case « Alignement auto », activée par défaut) : pour
-  chaque étape, dans l'ordre métier, les comparaisons obligatoires (branches ET ;
-  pour un OU, la première branche seulement ; les négations ne sont pas forcées)
-  fausses sur le dessin sont illustrées par la plus petite translation verticale
-  de l'étape la plus tardive (inter-étapes), puis si besoin par **un** Delta ciblé
+- **Alignement automatique** (case « Alignement auto », activée par défaut) : les
+  comparaisons obligatoires entre étapes (branches ET ; pour un OU, la première
+  branche seulement ; les négations et `!=` ne sont pas forcées) sont d'abord
+  résolues **ensemble** (§94–95) : une translation verticale par étape non
+  verrouillée, la plus petite possible, l'étape qui porte une comparaison fausse
+  bougeant de préférence (poids 1) et les autres seulement si nécessaire (poids 4,
+  par exemple quand l'étape propriétaire est verrouillée ou quand trois étapes se
+  contraignent mutuellement). Aucune continuité Open/Close n'est imposée entre deux
+  étapes, dont l'écart temporel n'est pas spécifié (§96), et l'ordre métier ne
+  change pas. Ensuite, pour chaque étape dans l'ordre métier, ce qui reste faux est
+  illustré par la plus petite translation de l'étape la plus tardive, puis si besoin par **un** Delta ciblé
   (corps, puis mèche haute, puis mèche basse) d'une bougie lue par la comparaison.
   Les bougies d'un pattern restent celles du solveur Z3 : seules les bougies de
   contexte ajoutées avant lui (lues en N − x) sont retouchées. Une étape
-  **verrouillée** (menu d'étape) n'est jamais ajustée. Ce qui reste non
+  **verrouillée** (menu d'étape) n'est jamais ajustée ; ce sont alors les autres
+  étapes qui bougent si elles le peuvent. Ce qui reste non
   illustrable est signalé : la condition reste valide et sera évaluée par le
   moteur. Les ajustements automatiques ne sont pas enregistrés et ne modifient
   jamais une condition.
@@ -326,10 +333,13 @@ position.
   devient la condition « occurrence sur N » (`BarTime == OpenTime(N)`).
 - Les bougies d'une étape sans pattern ne sont pas référençables depuis une autre
   étape ; seul son instant de validation l'est.
-- Le solveur Z3 travaille pattern par pattern. L'alignement automatique entre
-  étapes ne translate que l'étape la plus tardive et n'essaie qu'**un** Delta
-  ciblé par comparaison ; un OU n'illustre que sa première branche. Un cas non
-  couvert est signalé comme non illustrable (la règle reste valide).
+- Le solveur Z3 travaille pattern par pattern pour la forme des bougies ; entre
+  étapes, seules des translations verticales sont résolues ensemble, puis un
+  Delta ciblé par comparaison est essayé étape par étape. Une comparaison non
+  linéaire entre étapes (produit de deux mesures de deux étapes) n'est résolue
+  globalement que si sa mesure locale suffit ; un OU n'illustre que sa première
+  branche. Un cas non couvert est signalé comme non illustrable (la règle reste
+  valide).
 - Les barres plates de remplissage de la simulation peuvent elles-mêmes valider un
   pattern sans condition ; la position reste ouverte faute de barres après le
   scénario (aucun prix futur n'est inventé au-delà de la marge finale).

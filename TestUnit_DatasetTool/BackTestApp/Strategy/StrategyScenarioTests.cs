@@ -195,13 +195,43 @@ public sealed class StrategyScenarioTests : IDisposable
         raised = raised.With(raised.Step(second.Id) with { ShiftY = 10 });
         Assert.Null(Build(strategy, raised, pattern).Step(second.Id)!.Adjustment);
 
-        // A graphic lock wins over the alignment: the comparison is reported, never removed.
+        // The owner locked: the earlier step moves instead (§95), translated only, the business order unchanged.
         var locked = StrategyScenarioLayout.For(strategy.Id);
         locked = locked.With(locked.Step(second.Id) with { Locked = true });
+        var earlier = Build(strategy, locked, pattern);
+        Assert.True(Assert.Single(earlier.Links).Holds);
+        Assert.Null(earlier.Step(second.Id)!.Adjustment);
+        Assert.Equal(-FuturesInstrument.Nq.TickSize, earlier.Step(first.Id)!.Adjustment!.ShiftY);
+        Assert.Empty(earlier.Step(first.Id)!.Adjustment!.Edits);
+        Assert.Equal([first.Id, second.Id], earlier.Steps.OrderBy(s => s.StartNanoseconds).Select(s => s.StepId));
+
+        // Both locked: a graphic lock wins over the alignment, the comparison is reported, never removed.
+        locked = locked.With(locked.Step(first.Id) with { Locked = true });
         var frozen = Build(strategy, locked, pattern);
         Assert.False(Assert.Single(frozen.Links).Holds);
         Assert.Contains(frozen.Problems, p => p.Contains("verrouillée"));
         Assert.Single(strategy.Steps[1].Validation.Comparisons());
+    }
+
+    [Fact]
+    public void ComparisonsBetweenSeveralStepsAreSolvedTogether()
+    {
+        // C must be above A and below B, while B must be below A + 10: step by step, moving only C cannot work
+        // if B sits too low; solved together, every comparison holds and no step is deformed (§94).
+        var pattern = Bullish("Signal");
+        var a = StrategyStep.New("A") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var aHigh = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(a.Id, pattern.Sequence.Id), new PatternTerm(High));
+        var b = StrategyStep.New("B") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var bLow = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(b.Id, pattern.Sequence.Id), new PatternTerm(Low));
+        var c = When("C", StrategyCondition.All(Cmp(P(Low), ">", aHigh), Cmp(P(High), "<", bLow)));
+        var strategy = Strategy(a, b, c);
+        var layout = StrategyScenarioLayout.For(strategy.Id);
+        var scenario = Build(strategy, layout, pattern);
+        Assert.NotNull(scenario.Step(b.Id)!.Adjustment); // B, which owns no comparison, had to move.
+        Assert.All(scenario.Links, l => Assert.True(l.Holds, l.Text));
+        Assert.All(scenario.Steps.SelectMany(s => s.Candles), candle => Assert.True(candle.Candle.IsValid));
+        Assert.Equal(Prices(scenario, b.Id), Prices(Build(strategy, layout, pattern), b.Id)); // Deterministic.
+        Assert.DoesNotContain(scenario.Problems, p => p.Contains("illustrable"));
     }
 
     private static (int, decimal, decimal, decimal, decimal)[] Prices(StrategyScenario scenario, Guid step) =>

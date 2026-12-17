@@ -772,7 +772,10 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Assert.True(view.Layout!.Step(second.Id).Locked);
             Assert.True(view.Scenario!.Step(second.Id)!.Locked);
             Assert.Contains("aperçu verrouillé", view.Selection(second.Id));
-            Assert.False(Assert.Single(view.Scenario.Links, l => l.OwnerStepId == second.Id).Holds);
+            // The locked step stays still; the earlier step moves instead (§95), so the comparison still holds.
+            Assert.Null(view.Scenario.Step(second.Id)!.Adjustment);
+            Assert.True(Assert.Single(view.Scenario.Links, l => l.OwnerStepId == second.Id).Holds);
+            Assert.NotNull(view.Scenario.Step(first.Id)!.Adjustment);
 
             Find<CheckBox>(view, "ScenarioAutoAlignInput").IsChecked = false;
             Dispatcher.UIThread.RunJobs();
