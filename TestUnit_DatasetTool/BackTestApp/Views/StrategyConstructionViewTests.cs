@@ -99,6 +99,43 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void AComparisonClickedOnTheCandlesOfALocalPattern_JoinsItsConditions_AndTheCandlesAdapt()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+            view.ResizeLocalPattern(step.Id, 1);
+            var before = view.Scenario!.Step(step.Id)!;
+            Assert.False(before.Candle(0)!.Candle.Low > before.Candle(1)!.Candle.High);
+            StrategyScenarioPoint Point(int barsAgo, string name) =>
+                new(step.Id, barsAgo, view.Scenario!.Characteristics(step.Id, barsAgo).First(c => c.Names.Contains(name)).Annotation);
+
+            Assert.Null(view.AddComparison((Point(0, "Low"), "Low"), ">", (Point(1, "High"), "High"), false));
+
+            // Same path as « Ajouter une comparaison… »: a condition of the local pattern, not of the strategy step.
+            var comparison = Assert.Single(LocalPattern(view, step.Id).Conditions.Comparisons());
+            Assert.Equal(">", comparison.Operator);
+            Assert.True(view.Current!.Steps[0].Validation.IsEmpty);
+            var after = view.Scenario!.Step(step.Id)!;
+            Assert.True(after.Candle(0)!.Candle.Low > after.Candle(1)!.Candle.High);       // The candles adapt.
+            Assert.Equal(before.Candle(1)!.Candle.High, after.Candle(1)!.Candle.High);     // The earlier candle stays.
+            Assert.Contains("pattern local", Find<TextBlock>(view, "ScenarioStatus").Text);
+
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(LocalPattern(view, step.Id).Conditions.Comparisons());
+
+            // An invalidation has no equivalent in a pattern: it stays a comparison of the strategy step.
+            Assert.Null(view.AddComparison((Point(0, "Low"), "Low"), "<", (Point(1, "Low"), "Low"), true));
+            Assert.Empty(LocalPattern(view, step.Id).Conditions.Comparisons());
+            Assert.Single(view.Current!.Steps[0].Invalidation.Children);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void TheLocalPattern_IsEditedByPriceActionStudiosEditor_AndSavedIntoTheStepOnly()
     {
         var (window, view) = Open();

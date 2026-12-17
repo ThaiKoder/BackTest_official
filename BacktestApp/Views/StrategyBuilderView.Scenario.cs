@@ -1030,6 +1030,7 @@ internal sealed partial class StrategyBuilderView
         int li = _current.IndexOf(left.Point.StepId), ri = _current.IndexOf(right.Point.StepId);
         if (li < 0 || ri < 0) return Refuse("Étape introuvable.");
         var owner = _current.Steps[Math.Max(li, ri)];
+        if (!invalidation && TryAddLocalPatternComparison(owner, left, op, right, out var refused)) return refused;
         try
         {
             var comparison = new StrategyComparison(TermFor(left, owner), op, TermFor(right, owner));
@@ -1054,6 +1055,44 @@ internal sealed partial class StrategyBuilderView
             SetScenarioStatus("Comparaison non créée : " + message);
             return message;
         }
+    }
+
+    /// <summary>
+    /// Two characteristics of the same step whose pattern is local (a construction or « + Étape bougies »): the
+    /// comparison joins the pattern's own conditions, as « Ajouter une comparaison… » of the candle menu does, so the
+    /// Delta solver adapts the candles. Returns false when the comparison is not a pattern condition (another step, a
+    /// drawing, a saved pattern, an illustrative candle outside the pattern): it then stays a strategy comparison.
+    /// </summary>
+    private bool TryAddLocalPatternComparison(StrategyStep owner, (StrategyScenarioPoint Point, string Name) left, string op,
+        (StrategyScenarioPoint Point, string Name) right, out string? error)
+    {
+        error = null;
+        if (left.Point.StepId != owner.Id || right.Point.StepId != owner.Id || left.Point.DrawingId != null ||
+            right.Point.DrawingId != null || !LocalStep(owner.Id, out _, out var pattern)) return false;
+        var candles = pattern.Sequence.Candles;
+        if (candles.FirstOrDefault(c => c.BarsAgo == Math.Min(left.Point.BarsAgo, right.Point.BarsAgo)) is not { } candle ||
+            candles.All(c => c.BarsAgo != Math.Max(left.Point.BarsAgo, right.Point.BarsAgo))) return false;
+        var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+        var syntax = new PatternExpressionSyntax(library);
+        var a = syntax.Parse(PatternExpressionSyntax.Reference(true, left.Point.BarsAgo, left.Name));
+        var b = syntax.Parse(PatternExpressionSyntax.Reference(true, right.Point.BarsAgo, right.Name));
+        if (a.Term is not { } leftTerm || b.Term is not { } rightTerm) return false;
+        var rule = new PatternRule(Guid.NewGuid(), new PatternComparison(candle.Id, leftTerm, op, rightTerm), []);
+        var root = library.Conditions;
+        // Same place as the rule window's new comparison: an AND of the existing conditions and the new one.
+        root = root.Comparison == null && !root.UseOr && !root.Negated
+            ? root with { Children = root.Children.Add(rule) }
+            : PatternRule.Group([root, rule]);
+        string text = new PatternComparison(candle.Id, leftTerm, op, rightTerm).Describe(library);
+        if (!ApplyLocalConditions(owner.Id, pattern.Sequence.Id, library, root))
+        {
+            error = "Comparaison non ajoutée au pattern local.";
+            return true;
+        }
+        _selectedStep = owner.Id;
+        _compare.IsChecked = false;
+        SetScenarioStatus($"Condition ajoutée au pattern local de « {owner.Name} » : {text} (les bougies s'adaptent).");
+        return true;
     }
 
     private StrategyTerm TermFor((StrategyScenarioPoint Point, string Name) side, StrategyStep owner)

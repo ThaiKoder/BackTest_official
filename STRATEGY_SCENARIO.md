@@ -246,6 +246,13 @@ réécrit jamais une condition sans action explicite.
   à l'étape la plus tardive des deux, validée par `StrategyExpressionEvaluator`
   avant tout enregistrement. Une feuille ou un groupe OU existant est enveloppé
   dans un nouveau ET : son sens ne change pas.
+- Exception : si les deux caractéristiques appartiennent aux bougies d'une même
+  étape dont le pattern est local (construction, « + Étape bougies », copie
+  locale), la comparaison de validation suit le chemin de « Ajouter une
+  comparaison… » du menu de bougie. Elle devient une condition du pattern local
+  (en ET), le solveur Delta adapte les bougies, et Annuler la retire. Une
+  comparaison d'invalidation, entre deux étapes, sur un dessin ou sur un pattern
+  enregistré reste une comparaison de l'étape.
 - Une bougie d'une étape sans pattern n'est lisible que par sa propre étape ; une
   caractéristique d'une étape à pattern est lue depuis une étape suivante comme
   occurrence retenue (`Step[…]`). Un cas non exprimable est refusé avec un message.

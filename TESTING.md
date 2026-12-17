@@ -713,7 +713,10 @@ sans trade, côté inconnu, passage de session Globex).
   appliquée), ajoute un pattern puis une stratégie enregistrée aux indicateurs
   (brouillon et stratégie non enregistrée refusés), crée une étape bougies, la
   duplique avec son propre pattern local et retire le pattern d'une étape
-  supprimée. Une nouvelle construction ouverte après une stratégie lointaine est
+  supprimée. Une comparaison cliquée entre deux bougies du pattern local devient
+  une condition du pattern (les bougies s'adaptent, la plus ancienne reste en
+  place, Annuler la retire) ; en invalidation, elle reste une comparaison de
+  l'étape. Une nouvelle construction ouverte après une stratégie lointaine est
   recadrée sur sa bougie N sans « Tout afficher », et l'enregistrement garde la
   caméra. Le numéro d'une bougie modifiée (direction, retouche) change de couleur
   et reprend la couleur normale après réinitialisation d'une simple retouche.

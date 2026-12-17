@@ -207,22 +207,22 @@ internal sealed partial class StrategyBuilderView
         LocalStep(stepId, out var step, out var pattern) && step.PatternId == patternId ? pattern : null;
 
     /// <summary>Applies conditions edited in the Pattern Builder's rule window (presets created there included).</summary>
-    private void ApplyLocalConditions(Guid stepId, Guid patternId, PatternPresetLibrary library, PatternRule root,
+    private bool ApplyLocalConditions(Guid stepId, Guid patternId, PatternPresetLibrary library, PatternRule root,
         CandlePreviewConfiguration? candle = null)
     {
         if (CurrentLocal(stepId, patternId) is not { } current)
         {
             SetScenarioStatus("L'étape ou son pattern local a changé : modification abandonnée.");
-            return;
+            return false;
         }
         var sequence = current.Sequence;
         try { if (candle != null) sequence = sequence.UpdateCandle(candle); }
         catch (ArgumentException error)
         {
             SetScenarioStatus($"Paramètres refusés : {error.Message}");
-            return;
+            return false;
         }
-        ReplaceLocalPattern(current with
+        return ReplaceLocalPattern(current with
         {
             Presets = library.Items.ToArray(), Conditions = root, Sequence = PatternDocument.Link(sequence, root)
         }, candle != null ? $"{candle.ReferenceLabel} : paramètres appliqués au pattern local."
