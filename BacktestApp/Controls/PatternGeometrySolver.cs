@@ -20,6 +20,12 @@ internal sealed class PatternGeometrySolver
     // Six logical pixels at normal zoom, rounded up to a whole preview unit.
     private const decimal VisiblePixels = 6m;
     private const decimal ReductionCost = 5m;
+    // Search budget of one attempt: beyond it the result is "Non résolu", never a contradiction.
+    internal const uint SearchBudgetMilliseconds = 3000;
+    // Placement of the candles read by no condition (PlaceContext): path regularity first, damped moves second.
+    private const decimal SmoothnessWeight = 1m;
+    private const decimal MoveWeight = 0.05m;
+    private const decimal ManualMoveWeight = 0.4m;
     private readonly decimal _margin;
     private readonly HashSet<Guid> _owners;
     private readonly List<ArithExpr> _shape = new();
@@ -79,7 +85,7 @@ internal sealed class PatternGeometrySolver
             if (initial.Value == true && IsLegible(library.Conditions, false)) return unchanged;
             using var context = new Context();
             using var optimizer = context.MkOptimize();
-            optimizer.Set("timeout", 500u);
+            optimizer.Set("timeout", SearchBudgetMilliseconds);
             var solver = new PatternGeometrySolver(context, optimizer, sequence, library, evaluator);
             var result = solver.Search(sequence, library);
             return initial.Value == true && (result.Status != GeometryStatus.Satisfied ||
@@ -113,7 +119,7 @@ internal sealed class PatternGeometrySolver
 
         var candidate = ReadModel(sequence);
         if (Verified(candidate, library))
-            return new(candidate, GeometryStatus.Satisfied, "Vrai · géométrie adaptée");
+            return new(Scenario(sequence, candidate, library), GeometryStatus.Satisfied, "Vrai · géométrie adaptée");
 
         // An exact fraction on a boundary can round to the wrong side in decimal.
         // Retry on a decimal grid, never treating grid infeasibility as a contradiction.
@@ -136,9 +142,116 @@ internal sealed class PatternGeometrySolver
         {
             candidate = ReadModel(sequence);
             if (Verified(candidate, library))
-                return new(candidate, GeometryStatus.Satisfied, "Vrai · géométrie adaptée");
+                return new(Scenario(sequence, candidate, library), GeometryStatus.Satisfied, "Vrai · géométrie adaptée");
         }
         return new(sequence, GeometryStatus.Unresolved, "Non résolu · résultat non confirmé en précision décimale.");
+    }
+
+    /// <summary>
+    /// Builds the whole scenario around the candles placed by the search: the candles read by no condition follow
+    /// the moves (<see cref="PlaceContext"/>), then the free Both orientations favour Close → Open continuity
+    /// (<see cref="OrientForContinuity"/>). Both steps keep every condition true (checked by the real evaluator),
+    /// otherwise the searched candidate is kept as it is.
+    /// </summary>
+    private CandleSequencePreview Scenario(CandleSequencePreview reference, CandleSequencePreview candidate, PatternPresetLibrary library)
+    {
+        var placed = PlaceContext(reference, candidate);
+        if (placed != candidate && !Verified(placed, library)) placed = candidate;
+        return OrientForContinuity(reference, placed, library);
+    }
+
+    /// <summary>
+    /// Vertical move of a candle between its reference and its solved geometry: zero when one range contains the
+    /// other (the candle was only resized, as for an inclusion or a body condition), otherwise the smallest
+    /// translation that explains the shift. A dimension condition therefore never drags the neighbours (§40).
+    /// </summary>
+    internal static decimal Shift(CandlePreviewConfiguration reference, CandlePreviewConfiguration solved)
+    {
+        decimal low = solved.Low - reference.Low, high = solved.High - reference.High;
+        if (low >= 0 && high >= 0) return Math.Min(low, high);
+        if (low <= 0 && high <= 0) return Math.Max(low, high);
+        return 0;
+    }
+
+    /// <summary>
+    /// Places the candles read by no condition (they have no constraint, only translation; their shape stays)
+    /// around the moves of the solved candles, which stay fixed: between two anchors they follow the move, after
+    /// the last one they may continue it and before the first one they may lead to it. The objective is a regular
+    /// path of the moves (second differences: a linear move and its continuation cost nothing) then small moves,
+    /// which damp a continuation over many candles and weigh more on manually set prices. Without any move,
+    /// nothing changes. This is a graphic preference only: it adds no condition.
+    /// </summary>
+    private CandleSequencePreview PlaceContext(CandleSequencePreview reference, CandleSequencePreview candidate)
+    {
+        var chronological = candidate.Candles.OrderByDescending(c => c.BarsAgo).ToArray();
+        var original = reference.Candles.ToDictionary(c => c.Id);
+        bool Anchor(CandlePreviewConfiguration c) => _prices.ContainsKey((c.BarsAgo, Open));
+        var anchors = chronological.Where(Anchor).ToDictionary(c => c.BarsAgo, c => Shift(original[c.Id], c));
+        if (anchors.Count == chronological.Length || anchors.Values.All(v => v == 0)) return candidate;
+        using var context = new Context();
+        using var optimizer = context.MkOptimize();
+        optimizer.Set("timeout", SearchBudgetMilliseconds);
+        RatNum Number(decimal value) => context.MkReal(value.ToString(CultureInfo.InvariantCulture));
+        var moves = chronological.Select(c => anchors.TryGetValue(c.BarsAgo, out var fixedMove)
+            ? (ArithExpr)Number(fixedMove) : context.MkRealConst($"move_{c.BarsAgo}")).ToArray();
+        decimal scale = Math.Max(_margin, chronological.Average(c => c.High - c.Low));
+        var costs = new List<ArithExpr>();
+        ArithExpr Absolute(ArithExpr value, decimal weight)
+        {
+            var cost = (ArithExpr)context.MkFreshConst("cost", context.RealSort);
+            optimizer.Assert(context.MkGe(cost, value), context.MkGe(cost, context.MkUnaryMinus(value)));
+            return context.MkMul(Number(weight / scale), cost);
+        }
+        for (int k = 1; k + 1 < moves.Length; k++)
+            costs.Add(Absolute(context.MkAdd(context.MkSub(moves[k - 1], context.MkMul(Number(2), moves[k])), moves[k + 1]),
+                SmoothnessWeight));
+        for (int k = 0; k < moves.Length; k++)
+            if (!Anchor(chronological[k]))
+                costs.Add(Absolute(moves[k], chronological[k].IsOhlcExplicitlyModified ? ManualMoveWeight : MoveWeight));
+        optimizer.MkMinimize(context.MkAdd(costs.ToArray()));
+        if (optimizer.Check() != Status.SATISFIABLE) return candidate;
+        using var model = optimizer.Model;
+        var placed = new Dictionary<int, decimal>();
+        for (int k = 0; k < moves.Length; k++)
+        {
+            if (Anchor(chronological[k])) continue;
+            var value = (RatNum)model.Evaluate(moves[k], true);
+            // Keep previews on a readable decimal grid; the result is checked again afterwards.
+            placed[chronological[k].BarsAgo] = decimal.Round((decimal)value.BigIntNumerator / (decimal)value.BigIntDenominator, 4);
+        }
+        return candidate with
+        {
+            Candles = candidate.Candles.Select(c => placed.TryGetValue(c.BarsAgo, out var move) && move != 0
+                ? c with { Open = c.Open + move, High = c.High + move, Low = c.Low + move, Close = c.Close + move } : c).ToArray()
+        };
+    }
+
+    /// <summary>
+    /// Internal orientation of the Both candles after the search: from the oldest to N, each candle that moved
+    /// (<see cref="Shift"/>) takes the orientation that brings its Open closest to the previous Close and its Close
+    /// closest to the next Open. A candle only resized or unmoved keeps its orientation, so a still sequence is
+    /// never reshaped. Each change is checked by the real evaluator and undone if any condition fails; Bullish and
+    /// Bearish candles never change, and the result is deterministic.
+    /// </summary>
+    internal static CandleSequencePreview OrientForContinuity(CandleSequencePreview reference, CandleSequencePreview solved,
+        PatternPresetLibrary library)
+    {
+        var candles = solved.Candles.ToArray();
+        var original = reference.Candles.ToDictionary(c => c.Id);
+        for (int i = 0; i < candles.Length; i++)
+        {
+            var candle = candles[i];
+            if (candle.Direction != CandleDirectionConstraint.Both || candle.Open == candle.Close ||
+                !original.TryGetValue(candle.Id, out var before) || Shift(before, candle) == 0) continue;
+            var flipped = candle with { Open = candle.Close, Close = candle.Open };
+            decimal Gaps(CandlePreviewConfiguration c) =>
+                (i > 0 ? Math.Abs(c.Open - candles[i - 1].Close) : 0) + (i + 1 < candles.Length ? Math.Abs(candles[i + 1].Open - c.Close) : 0);
+            if (Gaps(flipped) >= Gaps(candle)) continue;
+            candles[i] = flipped;
+            if (new PatternPreviewEvaluator(solved with { Candles = candles.ToArray() }, library).Evaluate(library.Conditions).Value != true)
+                candles[i] = candle;
+        }
+        return solved with { Candles = candles };
     }
 
     private Status CheckWithVisibility()

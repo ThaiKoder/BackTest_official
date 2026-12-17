@@ -45,13 +45,16 @@ public sealed class PriceActionDeltaTests
     [InlineData(CandleDirectionConstraint.Bullish, "<")]
     [InlineData(CandleDirectionConstraint.Bearish, ">")]
     [InlineData(CandleDirectionConstraint.Bullish, "==")]
-    public void TranslateOnlyTheOwner(CandleDirectionConstraint direction, string op)
+    public void TranslateOnlyTheOwnerAmongComparedCandles(CandleDirectionConstraint direction, string op)
     {
         foreach (var c in _reference.Candles)
             _reference = _reference.UpdateCandle(c with { Direction = direction });
         var kind = direction == CandleDirectionConstraint.Bearish ? Low : High;
         var solved = Solve(Compare(new(kind), op, new(kind, Offset: 1)));
-        Assert.Equal(_reference.Candles.Take(2), solved.Candles.Take(2));
+        // The compared N − 1 stays; N − 2, read by no condition, may follow the move without changing shape.
+        Assert.Equal(_reference.Candles[1], solved.Candles[1]);
+        Assert.Equal(Shape(_reference.Candles[0]), Shape(solved.Candles[0]));
+        Assert.Equal(direction, solved.Candles[0].Direction);
         var a = _reference.Candles.Last();
         var b = solved.Candles.Last();
         decimal dy = b.Open - a.Open;
@@ -137,8 +140,9 @@ public sealed class PriceActionDeltaTests
         {
             var history = Solve(Compare(new(High, Offset: 2), "<", new(High, Offset: 7)));
             Assert.Equal(_reference.Candles.Select(Shape), history.Candles.Select(Shape));
-            Assert.Equal(_reference.Candles.Where(c => c.BarsAgo is not (2 or 7)),
-                history.Candles.Where(c => c.BarsAgo is not (2 or 7)));
+            // The candles between N − 7 and N − 2 follow the move instead of staying behind (global continuity).
+            decimal Centre(int barsAgo) => history.Candles.Single(c => c.BarsAgo == barsAgo) is var c ? c.High + c.Low : 0;
+            for (int k = 7; k > 2; k--) Assert.True(Centre(k - 1) < Centre(k));
             Assert.Equal(first.Candles, Solve(rules).Candles);
             Assert.Same(_reference, Solve());
         }

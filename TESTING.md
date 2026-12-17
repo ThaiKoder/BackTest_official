@@ -156,6 +156,16 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Vérifier la translation exacte, les variations indépendantes, les proportions,
   les orientations, les écarts imposés et la stabilité après recalcul et zoom.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionDeltaTests|FullyQualifiedName~PriceActionGeometryTests|FullyQualifiedName~PriceActionRuleTests"`.
+- `PriceActionContinuityTests` vérifie la continuité globale du solveur :
+  bougies intermédiaires qui accompagnent `N-5.High < N-10.Low`, continuation
+  à droite, retournement avec `N.Low > N-5.High`, séquences mixtes Both, Bullish
+  et Bearish, contraintes croisées, absence de tendance pour des conditions de
+  dimensions, FVG conservé, contradiction diagnostiquée, recalculs identiques et
+  temps de résolution sur 11 et 31 bougies (scénarios C à G et P).
+  `PriceActionLibrarySolverTests` résout deux fois les 118 patterns de
+  `Patterns/PriceAction/price-action-workspaces.json` : chacun doit rester vrai,
+  garder ses directions et sa définition enregistrée, avec un résultat identique.
+  Filtre : `FullyQualifiedName~PriceActionContinuityTests|FullyQualifiedName~PriceActionLibrarySolverTests`.
   Pour la recette visuelle, comparer trois bougies Bullish avant et après
   `High(N) < High(N-1)`, puis vérifier l'inclusion, l'englobement, le gap,
   le Doji et le retour à la référence à la suppression. Le mode de test

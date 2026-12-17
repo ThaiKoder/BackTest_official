@@ -527,6 +527,27 @@ pour un Doji. À coût égal, le solveur préserve les proportions, puis limite
 les déplacements en favorisant la bougie éditée et le réancrage de celle
 qui grandit. Le moteur décimal vérifie le résultat global avant affichage.
 
+**Continuité globale du scénario.** Le solveur place d'abord les bougies lues
+par les conditions, puis toutes les autres bougies de la séquence. Celles-ci
+gardent leur forme et suivent le mouvement par translation. Entre deux bougies
+contraintes, elles accompagnent la montée ou la baisse. Après la dernière, elles
+peuvent prolonger le mouvement, avec un amortissement sur une longue suite.
+Avant la première, elles peuvent y mener. Ainsi, avec `N-5.High < N-10.Low` sur
+des bougies Both, N-9 à N-6 descendent progressivement et N-4 à N poursuivent
+la baisse. Ajouter `N.Low > N-5.High` produit une descente puis une remontée.
+Un simple changement de dimension (inclusion, corps, mèches) ne déplace pas les
+voisines. Une bougie dont les prix ont été saisis dans **Paramètres** résiste
+davantage à ce mouvement.
+
+Les bougies Both déplacées choisissent ensuite leur orientation interne pour
+rapprocher le Close de chaque bougie de l'Open de la suivante : elles
+deviennent baissières dans une descente et haussières dans une montée. Elles
+restent bleues et de type Both. Les Bullish et Bearish ne changent jamais
+d'orientation. Une bougie qui n'a pas bougé garde son orientation. Chaque
+placement et chaque orientation sont revérifiés par le moteur : ils ne
+referment ni un gap ni un FVG imposé et n'ajoutent aucune condition. Le
+résultat est identique à chaque recalcul.
+
 Pour les différences strictes, la cible commune est de 6 pixels logiques
 à 100 %, soit quatre épaisseurs de trait de 1,5 pixel. Le calcul utilise
 l'amplitude de référence sur 116 pixels et arrondit au prix entier supérieur
@@ -541,7 +562,7 @@ pour lire les valeurs et ΔY des huit dernières bougies modifiées ou filtrées
 
 - **Contradiction** indique une incompatibilité démontrée par le solveur.
 - **Non résolu** conserve les prix configurés si la recherche est incomplète
-  (500 ms par tentative) ou si l'arrondi décimal empêche la validation.
+  (budget de 3 s par tentative) ou si l'arrondi décimal empêche la validation.
   Les divisions par une expression variable sont recherchées à dénominateur
   constant, fixé à sa valeur initiale. Un échec dans ce cas reste non résolu.
 - **Résolution non prise en charge** indique notamment un produit de deux
