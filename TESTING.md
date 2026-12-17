@@ -688,6 +688,10 @@ sans trade, côté inconnu, passage de session Globex).
   signalées, comparaisons de trois étapes résolues ensemble en déplaçant une étape
   qui ne porte aucune comparaison) et test
   de performance (30 étapes construites et alignées sous 2 s).
+- `PriceActionCompatibilityTests` relit une stratégie écrite au format antérieur
+  (littéral) : type stratégie, réécriture octet pour octet, empreinte de résultats
+  inchangée, exécution identique, passage par le magasin ; charge les 118 patterns
+  versionnés et vérifie qu'ils sont tous proposés comme indicateurs.
 - `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
   (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
   local est détecté exactement comme le même pattern enregistré, persiste dans

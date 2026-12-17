@@ -97,5 +97,9 @@ public sealed class StrategyLocalPatternTests
         var scenario = StrategyScenario.Build(strategy, StrategyScenarioLayout.For(strategy.Id), new Dictionary<Guid, PatternDocument>(), new PatternPresetLibrary());
         Assert.Equal(StrategyScenarioStepKind.Pattern, scenario.Step(first.Id)!.Kind);
         Assert.True(Assert.Single(scenario.Links).Holds);
+        // The local pattern's rectangle is drawn and comparable like a saved pattern's (§100–104).
+        var drawing = Assert.Single(scenario.Objects);
+        Assert.Equal(pattern.Rectangles[0].Id, drawing.DrawingId);
+        Assert.Equal(first.Id, drawing.StepId);
     }
 }

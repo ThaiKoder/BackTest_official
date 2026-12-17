@@ -294,3 +294,69 @@ canevas) peut maintenant être modifié, ce qu'impose cette demande.
 
 **Q6 — Ancien Pattern Builder.** Proposition : le garder accessible jusqu'à la
 phase 17 pour les comparaisons (§159).
+
+## 10. Bilan des phases 2 à 18
+
+L'utilisateur a demandé d'enchaîner toutes les phases sans validation
+intermédiaire. Les décisions Q1 à Q6 ont donc été prises selon les propositions
+ci-dessus, avec un écart pour Q3 (voir ci-dessous).
+
+### 10.1 Réalisé
+
+| Phases | Commit | Contenu |
+|---|---|---|
+| 2–6 solveur | `617b9b3` | Deux étages dans `PatternGeometrySolver` : recherche Z3 inchangée pour les bougies lues par les conditions, puis `PlaceContext` (translation seule des autres bougies : régularité de trajectoire, déplacements pondérés, propagation à gauche et à droite) et `OrientForContinuity` (orientation des Both déplacées par continuité Open/Close, vérifiée par le moteur réel). Budget de 3 s par tentative. Scénarios C à G, FVG, contradiction, déterminisme, performance 31 bougies ; les 118 patterns de la bibliothèque restent vrais. |
+| 4 (§94–96) | `1c115b3` | `StrategyScenario.Coordinate` : une translation par étape non verrouillée, toutes les comparaisons entre étapes résolues dans un seul problème Z3 ; l'étape propriétaire bouge de préférence, une étape précédente ou suivante seulement si nécessaire ; aucune continuité Open/Close imposée entre étapes, ordre métier inchangé. `Align` reste le repli étape par étape (Delta ciblé). |
+| 7–14 construction | `c2ef968` | Construction non classée (`StrategyConstructionKind`), pattern local d'étape (`StrategyLocalPattern`, Q1), direction et bougies historiques sur le graphique de scénario, éditeur complet de Price Action Studio en mode local (conditions `≈`, presets, éditeur tableur, rectangles, lignes), « Rendre le pattern local », « Enregistrer comme pattern de la bibliothèque », « Définir comme pattern », « Définir comme stratégie » (prolongement sans écraser le pattern publié). |
+| 10 objets | `c2ef968` | Les rectangles et lignes d'un pattern local sont dessinés et comparables sur le graphique de scénario comme ceux d'un pattern enregistré ; leur création passe par l'éditeur hébergé (la création directe sur le graphique de scénario reste exclue, décision antérieure de l'utilisateur, `STRATEGY_SCENARIO.md` §5). L'outil RR est inchangé. |
+| 15 (Q2) | `df10abe` | Pattern sans dessin utilisable comme indicateur (marqueur sous N), même limite d'occurrences. |
+| 16 | `20005e7` | Stratégie comme indicateur : clé `strategy:`, même moteur que le backtest visuel, historique récent parcouru puis Replay suivi, tentatives entières limitées, persistance, diagnostic. Seules les constructions de type stratégie y sont proposées. |
+| 17–18 | ce commit | Tests de compatibilité (`PriceActionCompatibilityTests`), bilan et documentation. |
+
+**Écart à Q3** : la construction n'est pas un `PatternDocument` mais un
+`StrategyDocument` de type `Draft` dont l'unique étape porte un pattern local.
+Le graphique commun étant celui du Strategy Builder, ce choix évite un second
+format de brouillon et une conversion au moment du choix ; le pattern reste un
+`PatternDocument` complet, publié tel quel par « Définir comme pattern ».
+
+### 10.2 Compatibilité (phase 17)
+
+- Stratégies : `localPatterns` et `construction` ne sont écrits que s'ils sont
+  définis. Une stratégie au format antérieur est relue, réécrite octet pour
+  octet, garde l'empreinte de ses résultats et s'exécute à l'identique.
+- Patterns : format v5 inchangé ; les 118 patterns versionnés se chargent, sont
+  proposés comme indicateurs (y compris sans dessin) et restent vrais avec le
+  nouveau solveur.
+- Presets : statu quo (Q4) ; un pattern local embarque ses presets comme un
+  pattern enregistré.
+- Backtests : le moteur (`StrategyRunner`, détection, exécution) n'est modifié que
+  pour résoudre les patterns locaux par identifiant ; les tests d'équivalence
+  backtest rapide / visuel restent verts.
+
+### 10.3 Code redondant — suppressions proposées, non effectuées
+
+1. « Créer une variante du pattern dans la bibliothèque » (`CreateVariant`)
+   recoupe « Rendre le pattern local » ; à retirer si l'usage confirme que la
+   variante locale suffit.
+2. `StrategyScenario.Align` (translation de l'étape la plus tardive) est
+   devenu un repli de `Coordinate` ; seule sa partie Delta ciblé reste
+   indispensable.
+3. `PatternDocument.Zoom/OffsetX/OffsetY` : présentation stockée dans la
+   définition métier (§155), à déplacer dans un fichier de disposition avec
+   migration.
+4. La fenêtre Price Action Studio n'est **pas** redondante : elle héberge
+   l'éditeur des patterns locaux (Q6 levée dans ce sens).
+
+### 10.4 Limites restantes
+
+- **Aucune vérification graphique réelle** (§192) : seuls des tests headless
+  Avalonia ont été exécutés.
+- Les conditions de stratégie d'une étape (arbre `StrategyCondition`) n'ont
+  toujours pas `≈` ; on l'obtient dans le pattern local de l'étape.
+- Les prix OHLC configurés d'une bougie de pattern local se règlent dans
+  l'éditeur hébergé ; sur le graphique de scénario, les retouches restent des
+  retouches de présentation (quatre Deltas), comme avant.
+- Le solveur reste synchrone sur le thread UI (§166) ; budget borné à 3 s par
+  tentative.
+- Entre étapes, seules des translations sont coordonnées globalement ; la forme
+  des bougies reste résolue pattern par pattern.
