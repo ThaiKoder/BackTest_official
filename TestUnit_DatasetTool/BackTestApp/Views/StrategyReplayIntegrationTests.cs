@@ -76,4 +76,56 @@ public sealed class StrategyReplayIntegrationTests
             CandleChartControl.Test_SetDefaultDataDirectory(null);
         }
     }
+
+    [AvaloniaFact]
+    public void SavedStrategy_IsAddedAsChartIndicatorDuplicatedAndRemoved()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
+        string storage = Path.Combine(data.DirectoryPath, "studio");
+        var strategy = global::BacktestApp.Strategy.StrategyDocument.New("Indicateur") with
+        {
+            Steps = [TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.When("A",
+                TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests.CloseAbove(0))]
+        };
+        new global::BacktestApp.Strategy.StrategyDefinitionStore(storage).Save(strategy);
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, null, storage);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var chart = window.AttachedChart!;
+            chart.Test_SetReplayCutoff(chart.Test_GetRingCandles()[9].Ts + 60L * MarketDataFormat.NanosecondsPerSecond - 1);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(chart.StrategyLayer);
+
+            var indicators = window.Test_StrategyIndicators!;
+            Guid instance = window.AddStrategyIndicator(strategy.Id)!.Value;
+            Dispatcher.UIThread.RunJobs();
+            string key = MainWindow.StrategyKeyPrefix + instance;
+            var list = window.FindControl<ActiveIndicatorListControl>("ChartActiveIndicators")!;
+            Assert.Contains(key, list.Test_ItemKeys);
+            Assert.Contains("Indicateur [stratégie]", list.Test_ItemNames);
+            Assert.NotNull(chart.StrategyLayer);
+            var runner = indicators.Runner(instance)!;
+            Assert.NotEmpty(runner.Attempts);
+            Assert.Null(indicators.Problem(instance));
+
+            window.Test_DuplicateIndicator(key);
+            Assert.Equal(2, indicators.All.Count);
+            foreach (var item in indicators.All.ToArray())
+                window.Test_RemoveIndicator(MainWindow.StrategyKeyPrefix + item.InstanceId);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(indicators.All);
+            Assert.DoesNotContain(list.Test_ItemKeys, k => k.StartsWith(MainWindow.StrategyKeyPrefix));
+            Assert.Null(chart.StrategyLayer);
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
 }

@@ -45,6 +45,7 @@ namespace BacktestApp.Views
         private readonly Dictionary<string, IGraphIndicator> _activeGraphIndicators =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly StrategyBuilderView _strategyBuilder;
+        private readonly StrategyDefinitionStore _strategyBuilderStore;
 
         private static readonly string[] ReplaySpeeds =
         [
@@ -90,9 +91,9 @@ namespace BacktestApp.Views
                 Path.Combine(Path.GetDirectoryName(_defaultDataDirectory)!, "datasets"));
             _patterns = PatternDefinitionStore.Shared(priceActionStorageDirectory);
             InitializeComponent();
-            _strategyBuilder = new StrategyBuilderView(
-                new StrategyDefinitionStore(priceActionStorageDirectory),
-                _patterns);
+            _strategyBuilderStore = new StrategyDefinitionStore(priceActionStorageDirectory);
+            _strategyBuilder = new StrategyBuilderView(_strategyBuilderStore, _patterns);
+            InitializeStrategyIndicators(_strategyBuilderStore);
             StrategyBuilderTab.Content = _strategyBuilder;
             _strategyBuilder.ReplaySource = () => _chart is { } chart ? StrategyInput(chart, false) : null;
             _strategyBuilder.FastSource = () => _chart is { } chart ? StrategyInput(chart, true) : null;
@@ -299,6 +300,7 @@ namespace BacktestApp.Views
             // bar is not the replay cursor, and syncing would rewind the visual run.
             if (_chart?.IsReplayCursorLoaded != false)
                 _strategyBuilder.SyncReplay();
+            SyncStrategyIndicators();
             _chart?.InvalidateVisual();
         }
 
@@ -306,11 +308,21 @@ namespace BacktestApp.Views
         {
             if (_chart is not { } chart) return;
             var view = _strategyBuilder;
-            chart.StrategyLayer = view.DisplayedRunner is { } runner
-                ? (context, plot, timeToX, priceToY) => StrategyChartLayer.Render(
-                    context, plot, timeToX, priceToY, runner, view.MarkerFilter, view.HighlightedAttempt,
-                    chart.ActiveCandleDurationNanoseconds)
-                : null;
+            var runner = view.DisplayedRunner;
+            // The Strategy Builder's run, then the strategies added as indicators (each with its own settings).
+            // No layer at all while there is nothing to draw.
+            if (runner == null && _strategyIndicators is not { All.Count: > 0 })
+            {
+                chart.StrategyLayer = null;
+                return;
+            }
+            chart.StrategyLayer = (context, plot, timeToX, priceToY) =>
+            {
+                if (runner != null)
+                    StrategyChartLayer.Render(context, plot, timeToX, priceToY, runner, view.MarkerFilter, view.HighlightedAttempt,
+                        chart.ActiveCandleDurationNanoseconds);
+                DrawStrategyIndicators(context, plot, timeToX, priceToY);
+            };
         }
 
         /// <summary>
@@ -957,6 +969,7 @@ namespace BacktestApp.Views
                 _activeBaseDirectory,
                 _activeBaseInterval.Slug,
                 replayInterval.Seconds);
+            RestartStrategyIndicators();
         }
 
 
@@ -1041,6 +1054,11 @@ namespace BacktestApp.Views
                 items.Children.Add(separator);
                 items.Children.Add(new PatternIndicatorPicker(_patterns, patterns, OpenPatternEditor));
             }
+
+            var strategySeparator = new Border();
+            strategySeparator.Classes.Add("indicator-picker-separator");
+            items.Children.Add(strategySeparator);
+            items.Children.Add(StrategyIndicatorMenuSection());
 
             var scroller = new ScrollViewer
             {
@@ -1151,6 +1169,11 @@ namespace BacktestApp.Views
                 RemoveIndicatorPreset(key);
                 return;
             }
+            if (IsStrategyKey(key, out var strategyInstance))
+            {
+                _strategyIndicators?.Remove(strategyInstance);
+                return;
+            }
             if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                 Guid.TryParse(key.AsSpan("pattern:".Length), out var patternId))
             {
@@ -1224,6 +1247,7 @@ namespace BacktestApp.Views
                         item.Visible ? name : $"{name} (masqué)", CanDuplicate: true));
                 }
             }
+            chartItems.AddRange(StrategyIndicatorItems());
             foreach (var (key, instance) in _presetInstances)
             {
                 string tag = TimeframeTag(_chart?.GraphIndicatorTimeframe(instance));
@@ -1252,6 +1276,7 @@ namespace BacktestApp.Views
             if (_chart is null) return null;
             int chart = _chart.ChartTimeframeSeconds;
             int? baseSeconds = _chart.BaseIntervalSeconds;
+            if (IsStrategyKey(key, out var strategyInstance)) return StrategySettingsRequest(strategyInstance);
             if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                 Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId))
             {
@@ -1281,7 +1306,9 @@ namespace BacktestApp.Views
             if (_chart is null) return;
             try
             {
-                if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
+                if (IsStrategyKey(key, out var strategyInstance))
+                    _strategyIndicators?.Configure(strategyInstance, settings.Visible, settings.MaxOccurrences);
+                else if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                     Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId))
                     _chart.PatternIndicators?.Configure(instanceId, settings);
                 else if ((_presetInstances.TryGetValue(key, out var presetIndicator) ? presetIndicator : null) is IGraphIndicator indicator ||
@@ -1303,6 +1330,15 @@ namespace BacktestApp.Views
 
         private void DuplicateIndicator(string key)
         {
+            if (IsStrategyKey(key, out var strategyInstance))
+            {
+                if (_strategyIndicators?.Find(strategyInstance) is { } existing)
+                {
+                    _strategyIndicators.Add(existing.StrategyId, existing);
+                    SyncStrategyIndicators();
+                }
+                return;
+            }
             if (_chart?.PatternIndicators is not { } patterns ||
                 !key.StartsWith("pattern:", StringComparison.Ordinal) ||
                 !Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId) ||

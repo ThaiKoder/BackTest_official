@@ -25,31 +25,28 @@ internal static class StrategyChartLayer
     private static readonly IPen InvalidPen = new Pen(InvalidBrush, 2);
     private static readonly Typeface Font = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
 
-    internal static StrategyMarkerFilter Category(StrategyAttempt attempt) => attempt.Outcome switch
-    {
-        StrategyAttemptOutcome.Active => StrategyMarkerFilter.InProgress,
-        StrategyAttemptOutcome.Invalidated or StrategyAttemptOutcome.Expired => StrategyMarkerFilter.Invalid,
-        StrategyAttemptOutcome.Completed => StrategyMarkerFilter.Completed,
-        StrategyAttemptOutcome.TakeProfit => StrategyMarkerFilter.TakeProfit,
-        StrategyAttemptOutcome.StopLoss => StrategyMarkerFilter.StopLoss,
-        _ => StrategyMarkerFilter.Other
-    };
+    internal static StrategyMarkerFilter Category(StrategyAttempt attempt) => StrategyChartIndicators.StrategyMarkerFilterOf(attempt);
 
     /// <param name="chartDurationNanoseconds">
     /// Duration of the candles displayed: a marker of a base bar is drawn at the centre of
     /// the chart candle that contains it (candles are aligned on the UTC epoch).
     /// </param>
     internal static void Render(DrawingContext context, Rect plot, Func<long, double> timeToX, Func<decimal, double> priceToY,
-        StrategyRunner runner, StrategyMarkerFilter filter, int? highlighted = null, long? chartDurationNanoseconds = null)
+        StrategyRunner runner, StrategyMarkerFilter filter, int? highlighted = null, long? chartDurationNanoseconds = null,
+        int? maxOccurrences = null)
     {
         var bars = runner.Bars;
         if (bars.Count == 0) return;
         long duration = runner.BarDurationNanoseconds;
         long candle = chartDurationNanoseconds is > 0 and long chart ? Math.Max(chart, duration) : duration;
         using var clip = context.PushClip(plot);
+        // An occurrence limit keeps whole attempts (every marker and the position of each), never parts of them.
+        var shown = maxOccurrences == null ? null
+            : StrategyChartIndicators.Displayed(runner.Attempts, filter, maxOccurrences).Select(a => a.Number).ToHashSet();
         foreach (var attempt in runner.Attempts)
         {
             if ((Category(attempt) & filter) == 0 && attempt.Number != highlighted) continue;
+            if (shown != null && !shown.Contains(attempt.Number) && attempt.Number != highlighted) continue;
             bool emphasized = attempt.Number == highlighted;
             if (attempt.Position is { EntryPrice: decimal entry, FilledAtNanoseconds: long filled } position)
             {

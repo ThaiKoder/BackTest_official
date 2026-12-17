@@ -366,6 +366,12 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
   Le graphique n'est lu que pour savoir quelles bougies sont clôturées
   (`CaptureClosedHistory`) ; le dessin passe par le crochet `CandleChartControl.StrategyLayer`
   (`StrategyChartLayer` : étapes numérotées, croix d'invalidation, zones RR de la position) ;
+- stratégie comme indicateur : `MainWindow.StrategyIndicators` (clé `strategy:<instance>`
+  dans le menu Indicateurs, la liste active et la fenêtre Paramètres) confie chaque
+  instance à `StrategyChartIndicators`, qui démarre par `StrategyReplaySession.Scan`
+  (les 5 000 dernières bougies de base clôturées, chacune évaluée sans les suivantes)
+  puis suit le Replay comme le backtest visuel. Le même crochet `StrategyLayer` dessine
+  l'exécution du Strategy Builder puis les instances visibles ; il est nul sans rien à dessiner ;
 - journal (phase 13) : `StrategyStatistics` calcule depuis les seules tentatives les
   quatre résultats principaux, l'entonnoir par étape (atteinte, validée, invalidée,
   expirée), les motifs d'échec et les résultats financiers des positions clôturées
@@ -419,7 +425,8 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 | `StrategyRunnerState`, `StrategyRunner` | `BacktestApp/Strategy/StrategyRunner.cs` | Moteur séquentiel multi-timeframe piloté par l'horloge commune sur la série de base : chaque étape évaluée dans son timeframe, activation, validation successive et en cascade, événements et états, invalidations, persistance, délais en bougies du timeframe de l'étape, réinitialisation et réarmement ; état conservé par bougie de base pour le recul du Replay. |
 | `StrategyDirection`, `StrategyEntryKind`, `StrategyPositionPlan` | `BacktestApp/Strategy/StrategyDocument.cs` | Paramètres de construction de la position d'une stratégie, enregistrés avec elle et diagnostiqués comme les étapes. |
 | `StrategyPositionStatus`, `StrategyPosition`, `StrategyExecution` | `BacktestApp/Strategy/StrategyExecution.cs` | Construire, valider, exécuter et clôturer la position d'une tentative avec le moteur `SimulatedOrderOverlay` existant, en gardant le lien tentative → position. |
-| `StrategyReplayInput`, `StrategyReplaySession`, `StrategyRunnerFactory` | `BacktestApp/Strategy/StrategyReplaySession.cs` | Aligner un moteur de stratégie sur le Replay (avance et recul) à partir des seules bougies de base clôturées et du timeframe du graphique figé au lancement, avec une période de préchauffage sans tentative couvrant le plus grand timeframe. |
+| `StrategyReplayInput`, `StrategyReplaySession`, `StrategyRunnerFactory` | `BacktestApp/Strategy/StrategyReplaySession.cs` | Aligner un moteur de stratégie sur le Replay (avance et recul) à partir des seules bougies de base clôturées et du timeframe du graphique figé au lancement, avec une période de préchauffage sans tentative couvrant le plus grand timeframe (backtest visuel) ou un parcours de l'historique récent (indicateur). |
+| `StrategyIndicatorInstance`, `StrategyChartIndicators`, `StrategyDependencies` | `BacktestApp/Strategy/StrategyChartIndicators.cs` | Stratégies enregistrées ajoutées comme indicateurs du graphique principal : instances persistées (`Strategies/strategy-indicators.json`, visibilité, limite d'occurrences), une `StrategyReplaySession` par instance qui parcourt l'historique récent puis suit le Replay, diagnostic d'une stratégie inutilisable sans la modifier, chargement commun des patterns et presets dépendants. |
 | `StrategyMarkerFilter`, `StrategyChartLayer` | `BacktestApp/Views/StrategyChartLayer.cs` | Dessiner sur le graphique les étapes validées, les invalidations, les refus et les positions (zones TP/SL, entrée) d'une exécution, filtrés par résultat. |
 | `StrategyStepStatistics`, `StrategyFinancialStatistics`, `StrategyStatistics` | `BacktestApp/Strategy/StrategyStatistics.cs` | Statistiques d'une exécution : résultats, entonnoir de validation, motifs d'échec et statistiques financières. |
 | `StrategyFastBacktest`, `StrategyFastBacktestResult` | `BacktestApp/Strategy/StrategyFastBacktest.cs` | Backtest automatique rapide : exécuter le même moteur que le backtest visuel sur une série complète, sans rendu, annulable, avec durée mesurée. |

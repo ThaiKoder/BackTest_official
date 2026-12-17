@@ -228,31 +228,20 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void LoadPatterns()
     {
-        var patterns = new Dictionary<Guid, PatternDocument>();
         var versions = new Dictionary<Guid, DateTimeOffset>();
         _invalidPatterns = 0;
         try
         {
-            foreach (var entry in _patternStore.LoadAll())
-            {
-                try
-                {
-                    patterns[entry.Id] = PatternDocument.Load(entry);
-                    versions[entry.Id] = entry.UpdatedAtUtc;
-                }
-                catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error)) { _invalidPatterns++; }
-            }
+            // Custom presets live in the saved patterns: they are offered to every strategy (same identifiers).
+            (_patterns, _presets) = StrategyDependencies.Load(_patternStore, out _invalidPatterns, out int clashes, versions);
+            if (clashes > 0)
+                SetStatus($"{clashes} pattern(s) ont des presets en conflit (même nom ou même identifiant) : ces presets ne sont pas proposés aux stratégies.");
         }
         catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error))
         {
             SetStatus($"Bibliothèque de patterns illisible : {error.Message}");
+            (_patterns, _presets) = ([], PatternPresetLibrary.Union([], out _));
         }
-        _patterns = patterns;
-        // Custom presets live in the saved patterns: they are offered to every strategy (same identifiers).
-        _presets = PatternPresetLibrary.Union(patterns.Values.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(p => p.Presets.AsEnumerable()), out int clashes);
-        if (clashes > 0)
-            SetStatus($"{clashes} pattern(s) ont des presets en conflit (même nom ou même identifiant) : ces presets ne sont pas proposés aux stratégies.");
         _patternVersions = versions;
     }
 

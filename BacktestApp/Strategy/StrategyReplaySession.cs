@@ -42,6 +42,22 @@ internal sealed class StrategyReplaySession(StrategyRunner runner)
         return session;
     }
 
+    /// <summary>
+    /// Chart indicator start: the last <paramref name="historyBars"/> closed bars are evaluated too,
+    /// each with only the bars before it (no look-ahead), then the Replay is followed like
+    /// <see cref="Start"/>. Earlier bars are not read: conditions needing them are simply false.
+    /// </summary>
+    internal static StrategyReplaySession Scan(StrategyRunnerFactory factory, StrategyReplayInput input, int historyBars)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(historyBars);
+        var closed = input.Closed;
+        int first = Math.Max(0, closed.Count - historyBars);
+        long from = closed.Count == 0 ? long.MinValue : closed[first].TimestampNanoseconds;
+        var session = new StrategyReplaySession(factory(input.BarDurationNanoseconds, from));
+        for (int i = first; i < closed.Count; i++) session.Runner.Append(closed[i]);
+        return session;
+    }
+
     /// <summary>Aligns the runner on <paramref name="closed"/>; returns whether anything changed.</summary>
     internal bool Sync(IReadOnlyList<PriceActionCandle> closed)
     {

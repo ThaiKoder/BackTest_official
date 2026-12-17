@@ -628,7 +628,14 @@ sans trade, côté inconnu, passage de session Globex).
   `StrategyReplaySessionTests` vérifie le préchauffage sans tentative, le suivi en
   avant, le recul du Replay et la reprise identique à une exécution continue ;
   `StrategyReplayIntegrationTests` lance une stratégie depuis l'onglet dans la vraie
-  fenêtre, avance et recule le Replay par ses boutons et vérifie le calque du graphique.
+  fenêtre, avance et recule le Replay par ses boutons et vérifie le calque du graphique ;
+  il ajoute aussi une stratégie enregistrée comme indicateur (liste active, calque,
+  duplication, retrait). `StrategyChartIndicatorsTests` vérifie qu'un indicateur de
+  stratégie sans position parcourt l'historique comme un suivi bougie par bougie,
+  donne les tentatives du backtest visuel et recule avec le Replay ; la limite
+  d'occurrences garde des tentatives entières sans les modifier ; persistance,
+  duplication, oubli avec la stratégie supprimée et diagnostic d'une stratégie
+  incomplète.
   `StrategyFastBacktestTests` compare sur 1 500 bougies (pattern, retour en zone,
   invalidation, position) le backtest rapide au backtest visuel avancé bougie par
   bougie : tentatives et statistiques identiques ; refus d'une bougie en formation et

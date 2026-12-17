@@ -304,6 +304,22 @@ position.
   un résultat statistique ; aucune donnée historique n'est utilisée ou modifiée.
   « Construction » ou toute modification revient au mode construction.
 
+### 4.7 Stratégie comme indicateur du graphique principal
+
+- Menu **Indicateurs** → section « STRATEGY BUILDER » : chaque stratégie enregistrée
+  peut être ajoutée au graphique principal, avec ou sans position (une stratégie sans
+  position est une détection séquentielle). Elle apparaît dans la liste des
+  indicateurs actifs sous « Nom [stratégie] », peut être dupliquée, masquée, retirée
+  et limitée à ses N dernières occurrences (tentatives entières, jamais tronquées)
+  depuis **Paramètres** ; chaque étape garde le timeframe défini dans la stratégie.
+- L'instance exécute le même `StrategyRunner` que le backtest visuel : les 5 000
+  dernières bougies de base clôturées sont parcourues à l'ajout (chacune sans voir
+  les suivantes), puis l'indicateur suit le Replay en avant et en arrière.
+- Une stratégie incomplète ou dont un pattern manque est signalée dans la liste
+  (« Nom [stratégie] · motif ») et n'est pas exécutée ; elle n'est jamais modifiée.
+  Supprimer la stratégie retire ses instances. Les instances sont enregistrées dans
+  `Strategies/strategy-indicators.json`.
+
 ## 5. Limites connues
 
 - Une seule détection de pattern par étape (moteur) : un pattern supplémentaire
