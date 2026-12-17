@@ -128,4 +128,36 @@ public sealed class StrategyReplayIntegrationTests
             CandleChartControl.Test_SetDefaultDataDirectory(null);
         }
     }
+
+    [AvaloniaFact]
+    public void AConstructionDefinedAsAPattern_IsAddedToTheMainChartsIndicators()
+    {
+        using var data = new TemporaryBinaryDataset();
+        data.WriteNavigationDataset(fileCount: 1, candlesPerFile: 30);
+        string storage = Path.Combine(data.DirectoryPath, "studio");
+        CandleChartControl.Test_SetDefaultDataDirectory(data.DirectoryPath);
+        MainWindow? window = null;
+        try
+        {
+            window = new MainWindow(data.DirectoryPath, null, storage);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var chart = window.AttachedChart!;
+            var view = (StrategyBuilderView)window.FindControl<TabItem>("StrategyBuilderTab")!.Content!;
+            view.NewConstruction();
+            view.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "StrategyNameInput").Text = "Construction graphique";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(view.DefineAsPattern());
+            Assert.Null(view.AddToIndicators());
+            Guid pattern = view.Current!.Steps[0].PatternId!.Value;
+            Assert.True(chart.PatternIndicators!.Instances.ContainsKey(pattern));
+            var list = window.FindControl<ActiveIndicatorListControl>("ChartActiveIndicators")!;
+            Assert.Contains(list.Test_ItemNames, name => name.StartsWith("Construction graphique", StringComparison.Ordinal));
+        }
+        finally
+        {
+            window?.Close();
+            CandleChartControl.Test_SetDefaultDataDirectory(null);
+        }
+    }
 }

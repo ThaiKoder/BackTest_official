@@ -705,7 +705,14 @@ sans trade, côté inconnu, passage de session Globex).
   construction comme pattern (publication, catalogue d'indicateurs), refuse une
   seconde étape sans rien supprimer, la prolonge en stratégie sans écraser le
   pattern publié, rend local un pattern enregistré (références suivies) et le
-  republie sous un autre nom.
+  republie sous un autre nom. Il ouvre aussi par le vrai menu de bougie les
+  fenêtres du Pattern Builder (nombre de bougies précédentes sur N seulement,
+  Paramètres avec direction et prix, règle `≈` avec tolérance validée puis
+  appliquée), ajoute un pattern puis une stratégie enregistrée aux indicateurs
+  (brouillon et stratégie non enregistrée refusés), crée une étape bougies, la
+  duplique avec son propre pattern local et retire le pattern d'une étape
+  supprimée. `StrategyReplayIntegrationTests` vérifie dans la vraie fenêtre qu'une
+  construction définie comme pattern s'ajoute aux indicateurs du graphique.
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
   événements souris : glisser un en-tête ne change que la disposition (ordre et
   conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et

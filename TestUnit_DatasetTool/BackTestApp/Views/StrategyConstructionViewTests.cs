@@ -241,4 +241,132 @@ public sealed class StrategyConstructionViewTests : IDisposable
         }
         finally { window.Close(); }
     }
+
+    private static MenuItem[] CandleMenu(Window window, StrategyBuilderView view, Guid stepId, int barsAgo)
+    {
+        view.ScenarioChart.ContextMenu?.Close();
+        view.ScenarioChart.FitAll();
+        Dispatcher.UIThread.RunJobs();
+        var at = view.ScenarioChart.TranslatePoint(view.ScenarioChart.CandleCenter(stepId, barsAgo), window)!.Value;
+        window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        return (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)!.OfType<MenuItem>().ToArray();
+    }
+
+    private static void Choose(MenuItem[] items, string header)
+    {
+        var item = items.Single(i => Equals(i.Header, header) || i.Header?.ToString()?.StartsWith(header, StringComparison.Ordinal) == true);
+        Assert.True(item.IsEnabled, header);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Press(Window dialog, string label)
+    {
+        var button = dialog.GetLogicalDescendants().OfType<Button>().First(b => Equals(b.Content, label));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void ThePatternBuildersCandleMenu_WorksOnTheStrategyBuilderChart_WithTheSameWindows()
+    {
+        var (window, view) = Open();
+        try
+        {
+            Click(view, "NewConstructionButton");
+            var step = view.Current!.Steps[0];
+
+            // N: « Nombre de bougies précédentes… » (Pattern Builder window).
+            var items = CandleMenu(window, view, step.Id, 0);
+            Assert.Contains(items, i => Equals(i.Header, "Paramètres"));
+            Assert.Contains(items, i => Equals(i.Header, "Ajouter une comparaison…"));
+            Assert.Contains(items, i => Equals(i.Header, "Ajouter un filtre…"));
+            Choose(items, "Nombre de bougies précédentes…");
+            var count = Assert.IsType<PreviousCandleCountWindow>(Assert.Single(window.OwnedWindows));
+            count.Test_SetValue(2);
+            Press(count, "Appliquer");
+            Assert.Equal(2, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
+            Assert.Equal(3, view.Scenario!.Step(step.Id)!.Candles.Length);
+
+            // N-1: « Nombre de bougies précédentes… » only on N, as in the Pattern Builder; « Paramètres » sets direction and prices.
+            items = CandleMenu(window, view, step.Id, 1);
+            Assert.DoesNotContain(items, i => Equals(i.Header, "Nombre de bougies précédentes…"));
+            Choose(items, "Paramètres");
+            var settings = Assert.IsType<CandlePreviewSettingsWindow>(Assert.Single(window.OwnedWindows));
+            settings.Test_SetValues(CandleDirectionConstraint.Bearish, 60, 65, 40, 45);
+            Press(settings, "Appliquer");
+            var n1 = LocalPattern(view, step.Id).Sequence.Candles.Single(c => c.BarsAgo == 1);
+            Assert.Equal((CandleDirectionConstraint.Bearish, 60m, 65m, 40m, 45m), (n1.Direction, n1.Open, n1.High, n1.Low, n1.Close));
+
+            // N: « Ajouter une comparaison… » opens the Pattern Builder's rule window; ≈ with a tolerance is kept.
+            items = CandleMenu(window, view, step.Id, 0);
+            Choose(items, "Ajouter une comparaison…");
+            var rules = Assert.IsType<PatternRuleWindow>(Assert.Single(window.OwnedWindows));
+            T[] Find<T>() => rules.GetLogicalDescendants().OfType<T>().ToArray();
+            Find<ComboBox>().Single(c => Equals(c.SelectedItem, ">")).SelectedItem = "≈";
+            Find<NumericUpDown>()[1].Value = 0.25m;
+            Press(rules, "Valider la comparaison");
+            Press(rules, "Appliquer");
+            var pattern = LocalPattern(view, step.Id);
+            var comparison = Assert.Single(pattern.Conditions.Comparisons());
+            Assert.Equal(("≈", 0.25m), (comparison.Operator, comparison.Tolerance));
+            Assert.NotEmpty(pattern.Sequence.Candles.Single(c => c.BarsAgo == 0).FilterReferences!);
+            Assert.Contains("Conditions du pattern (1)", CandleMenu(window, view, step.Id, 0).Select(i => i.Header?.ToString()));
+            view.ScenarioChart.ContextMenu?.Close();
+
+            // A candle read by a condition is kept, as in the Pattern Builder.
+            Assert.Empty(new PatternDefinitionStore(_root).LoadAll());
+            Assert.Empty(view.Diagnostics);
+        }
+        finally
+        {
+            foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void APatternOrAStrategyIsAddedToTheIndicators_AndManualOrDraggedStepsComplete_AStrategy()
+    {
+        var (window, view) = Open();
+        var addedPatterns = new List<Guid>();
+        var addedStrategies = new List<Guid>();
+        view.AddPatternIndicator = id => { addedPatterns.Add(id); return null; };
+        view.AddStrategyIndicator = id => { addedStrategies.Add(id); return null; };
+        try
+        {
+            Click(view, "NewConstructionButton");
+            Assert.False(Find<Button>(view, "AddToIndicatorsButton").IsVisible);
+            Assert.NotNull(view.AddToIndicators());                        // A draft is neither a pattern nor a strategy.
+            Find<TextBox>(view, "StrategyNameInput").Text = "Doji maison";
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "DefineAsPatternButton");
+            Click(view, "AddToIndicatorsButton");
+            Assert.Equal([view.Current!.Steps[0].PatternId!.Value], addedPatterns);
+
+            // A step built by hand (candles) and a step with conditions only, then a strategy shown as an indicator.
+            Click(view, "ScenarioAddCandleStepButton");
+            var manual = view.Current!.Steps[1];
+            Assert.True(view.Current.IsLocalPattern(manual.PatternId!.Value));
+            view.SetCandleDirection(manual.Id, 0, CandleDirectionConstraint.Bullish);
+            view.DuplicateStep(manual.Id);
+            var copy = view.Current!.Steps[2];
+            Assert.NotEqual(manual.PatternId, copy.PatternId);             // The copy owns its own local pattern.
+            view.SetCandleDirection(copy.Id, 0, CandleDirectionConstraint.Bearish);
+            Assert.Equal(CandleDirectionConstraint.Bullish, LocalPattern(view, manual.Id).Sequence.Candles[^1].Direction);
+            int locals = view.Current.Locals.Length;
+            view.Test_Change(view.Current.RemoveStep(copy.Id).WithoutUnusedLocalPatterns());
+            Assert.Equal(locals - 1, view.Current!.Locals.Length);
+
+            Assert.Empty(view.DefineAsStrategy());
+            Assert.NotNull(view.AddToIndicators());                        // Not saved yet.
+            Click(view, "SaveStrategyButton");
+            Click(view, "AddToIndicatorsButton");
+            Assert.Equal([view.Current!.Id], addedStrategies);
+        }
+        finally { window.Close(); }
+    }
 }

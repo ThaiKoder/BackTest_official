@@ -53,7 +53,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private readonly TextBox _description = new() { Name = "StrategyDescriptionInput", Watermark = "Description (facultative)", MinWidth = 260 };
     private readonly StackPanel _body = new() { Name = "StrategyBody", Spacing = 8, Margin = new Thickness(0, 0, 12, 12) };
     private readonly TextBlock _status = new() { Name = "StrategyStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly Button _save, _revert, _duplicate, _delete, _definePattern, _defineStrategy;
+    private readonly Button _save, _revert, _duplicate, _delete, _definePattern, _defineStrategy, _addIndicator;
     private readonly TextBlock _kind = new() { Name = "ConstructionKind", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
 
     private sealed record Entry(Guid Id, string Label)
@@ -74,6 +74,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         _delete = ButtonFor("Supprimer", Delete, "DeleteStrategyButton");
         _definePattern = ButtonFor("Définir comme pattern", () => DefineAsPattern(), "DefineAsPatternButton");
         _defineStrategy = ButtonFor("Définir comme stratégie", () => DefineAsStrategy(), "DefineAsStrategyButton");
+        _addIndicator = ButtonFor("Ajouter aux indicateurs", () => AddToIndicators(), "AddToIndicatorsButton");
 
         var left = new DockPanel { Width = 250, Margin = new Thickness(0, 0, 12, 0) };
         var leftTop = new StackPanel { Spacing = 6, Children = { SectionTitle("STRATÉGIES"),
@@ -88,8 +89,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             Spacing = 6, Margin = new Thickness(0, 0, 0, 8),
             Children =
             {
-                new WrapPanel { Children = { _name, _description, _save, _revert } },
-                new WrapPanel { Children = { _kind, _definePattern, _defineStrategy } },
+                new WrapPanel { Children = { _name, _description, _save, _revert, _kind, _definePattern, _defineStrategy, _addIndicator } },
                 _status
             }
         };
@@ -299,6 +299,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         _definePattern.IsEnabled = _defineStrategy.IsEnabled = has;
         _defineStrategy.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
         _definePattern.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
+        _addIndicator.IsVisible = has && _current!.Kind != StrategyConstructionKind.Draft;
         _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer";
     }
 
@@ -672,7 +673,8 @@ internal sealed partial class StrategyBuilderView : UserControl
     {
         if (_current == null) return;
         var dependents = _current.StepsReferring(step.Id).Where(s => s.Id != step.Id).Select(s => s.Name).ToArray();
-        Change(_current.RemoveStep(step.Id));
+        // Its local pattern goes with it, unless an occurrence reference still names it (reported, never rewritten).
+        Change(_current.RemoveStep(step.Id).WithoutUnusedLocalPatterns());
         ShowFlow();
         SetStatus(dependents.Length == 0 ? $"Étape supprimée : {step.Name}."
             : $"Étape supprimée : {step.Name}. Références devenues invalides dans : {string.Join(", ", dependents)}.");

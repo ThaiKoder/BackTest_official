@@ -21,6 +21,39 @@ internal sealed partial class StrategyBuilderView
     /// <summary>Chart of the main window, for « Évaluer sur le graphique » in the local pattern editor.</summary>
     internal Func<CandleChartControl?>? MarketChart { get; set; }
 
+    /// <summary>
+    /// Adds a saved pattern to the main chart's indicators (as the Indicators menu does); returns an error message or
+    /// null. Set by the main window; null without a chart.
+    /// </summary>
+    internal Func<Guid, string?>? AddPatternIndicator { get; set; }
+
+    /// <summary>Adds a saved strategy to the main chart's indicators; returns an error message or null.</summary>
+    internal Func<Guid, string?>? AddStrategyIndicator { get; set; }
+
+    /// <summary>
+    /// « Ajouter aux indicateurs » (§112, §130): the pattern published by « Définir comme pattern » or the saved
+    /// strategy is shown on the main chart through the existing indicator system, with its usual settings.
+    /// </summary>
+    internal string? AddToIndicators()
+    {
+        if (_current == null || Busy()) return "Aucune construction.";
+        string? error;
+        if (_current.Kind == StrategyConstructionKind.Draft)
+            error = "Définissez d'abord la construction comme pattern ou comme stratégie.";
+        else if (_current.Kind == StrategyConstructionKind.Pattern)
+        {
+            var id = _current.Steps.FirstOrDefault()?.PatternId;
+            error = id is not Guid pattern || !_patterns.ContainsKey(pattern) ? "Le pattern n'est pas enregistré dans la bibliothèque."
+                : AddPatternIndicator == null ? "Aucun graphique principal." : AddPatternIndicator(pattern);
+        }
+        else
+            error = _dirty ? "Enregistrez d'abord la stratégie."
+                : AddStrategyIndicator == null ? "Aucun graphique principal." : AddStrategyIndicator(_current.Id);
+        SetStatus(error == null ? "Ajouté aux indicateurs du graphique principal (réglages : liste des indicateurs actifs → Paramètres)."
+            : $"Non ajouté aux indicateurs : {error}");
+        return error;
+    }
+
     /// <summary>Editor windows of local patterns opened from this view (tests and closing).</summary>
     internal PriceActionPatternBuilderCanvas? LocalPatternEditor { get; private set; }
 
@@ -68,6 +101,25 @@ internal sealed partial class StrategyBuilderView
         ShowFlow();
         SetStatus("Construction non classée : une bougie N (Both). Ajoutez des bougies et des conditions, puis définissez-la " +
             "comme pattern ou comme stratégie.");
+    }
+
+    /// <summary>
+    /// A step built by hand like a pattern (§116): a new local pattern with a single Both candle N, added after the
+    /// other steps. No saved pattern is needed; the step is then edited with the Pattern Builder's candle menu.
+    /// </summary>
+    internal void AddCandleStep()
+    {
+        if (_current == null || Busy()) return;
+        string name = $"Étape {_current.Steps.Length + 1}";
+        var pattern = PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = name };
+        var step = StrategyStep.New(name) with
+        {
+            PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event, Mode = StrategyEvaluationMode.OnBarClose
+        };
+        Change(_current.AddStep(step).WithLocalPattern(pattern));
+        _selectedStep = step.Id;
+        ShowFlow();
+        SetScenarioStatus($"« {name} » ajoutée : une bougie N (Both) à construire comme un pattern (clic droit sur la bougie).");
     }
 
     private bool LocalStep(Guid stepId, out StrategyStep step, out PatternDocument pattern)
@@ -120,16 +172,113 @@ internal sealed partial class StrategyBuilderView
     internal void ResizeLocalPattern(Guid stepId, int previousCandles)
     {
         if (Busy() || !LocalStep(stepId, out _, out var pattern) || previousCandles == pattern.Sequence.PreviousCandleCount) return;
-        CandleSequencePreview sequence;
-        try { sequence = pattern.Sequence.Resize(previousCandles); }
-        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        // Same checks as the Pattern Builder: a candle read by a condition or by a drawing is never removed.
+        if (pattern.Conditions.Comparisons().Any(c => c.RequiredHistory(pattern.Sequence) > previousCandles))
         {
-            SetScenarioStatus($"Bougie conservée : elle est utilisée par une condition du pattern ({error.Message}).");
+            SetScenarioStatus("Réduction impossible · bougie utilisée dans Conditions");
+            return;
+        }
+        CandleSequencePreview sequence;
+        try
+        {
+            sequence = pattern.Sequence.Resize(previousCandles);
+            var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+            foreach (var rectangle in pattern.Rectangles)
+            {
+                rectangle.Validate(sequence);
+                rectangle.Options.Validate(sequence, library, [rectangle.Id]);
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or System.IO.InvalidDataException)
+        {
+            SetScenarioStatus($"Bougie conservée : elle est utilisée par une condition ou un dessin du pattern ({error.Message}).");
             return;
         }
         ReplaceLocalPattern(pattern with { Sequence = sequence }, previousCandles > pattern.Sequence.PreviousCandleCount
-            ? $"Bougie N-{previousCandles} ajoutée au pattern local."
-            : $"Bougie N-{pattern.Sequence.PreviousCandleCount} retirée du pattern local.");
+            ? $"Pattern local : {previousCandles} bougie(s) précédente(s)."
+            : $"Pattern local : {previousCandles} bougie(s) précédente(s) (bougies les plus anciennes retirées).");
+    }
+
+    /// <summary>The local pattern of a step as it is now (it may have changed while a window was open).</summary>
+    private PatternDocument? CurrentLocal(Guid stepId, Guid patternId) =>
+        LocalStep(stepId, out var step, out var pattern) && step.PatternId == patternId ? pattern : null;
+
+    /// <summary>Applies conditions edited in the Pattern Builder's rule window (presets created there included).</summary>
+    private void ApplyLocalConditions(Guid stepId, Guid patternId, PatternPresetLibrary library, PatternRule root,
+        CandlePreviewConfiguration? candle = null)
+    {
+        if (CurrentLocal(stepId, patternId) is not { } current)
+        {
+            SetScenarioStatus("L'étape ou son pattern local a changé : modification abandonnée.");
+            return;
+        }
+        var sequence = current.Sequence;
+        try { if (candle != null) sequence = sequence.UpdateCandle(candle); }
+        catch (ArgumentException error)
+        {
+            SetScenarioStatus($"Paramètres refusés : {error.Message}");
+            return;
+        }
+        ReplaceLocalPattern(current with
+        {
+            Presets = library.Items.ToArray(), Conditions = root, Sequence = PatternDocument.Link(sequence, root)
+        }, candle != null ? $"{candle.ReferenceLabel} : paramètres appliqués au pattern local."
+            : $"Conditions du pattern local : {root.Comparisons().Count()} comparaison(s).");
+    }
+
+    /// <summary>« Nombre de bougies précédentes… » of the Pattern Builder (menu of N).</summary>
+    internal async void OpenPreviousCandleCount(Guid stepId)
+    {
+        if (Busy() || !LocalStep(stepId, out _, out var pattern)) return;
+        var key = ("local-count", stepId);
+        if (WindowManager.TryActivate(this, key)) return;
+        var dialog = WindowManager.Open(this, new PreviousCandleCountWindow(pattern.Sequence.PreviousCandleCount), key);
+        if (await dialog.Result is int value) ResizeLocalPattern(stepId, value);
+    }
+
+    /// <summary>« Ajouter une comparaison… », « Ajouter un filtre… » and « Conditions du pattern » of the Pattern Builder.</summary>
+    internal async void OpenLocalConditions(Guid stepId, Guid candleId, bool create)
+    {
+        if (Busy() || !LocalStep(stepId, out var step, out var pattern)) return;
+        var key = ("local-conditions", stepId);
+        if (WindowManager.TryActivate(this, key)) return;
+        Guid patternId = step.PatternId!.Value;
+        var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+        var original = library.Conditions;
+        var editor = WindowManager.Open(this, new PatternRuleWindow(library, pattern.Sequence, candleId, original, create), key);
+        if (await editor.Result is { } root && !ReferenceEquals(root, original))
+            ApplyLocalConditions(stepId, patternId, library, root);
+    }
+
+    /// <summary>« Paramètres » of the Pattern Builder: direction and the four configured prices, with its condition buttons.</summary>
+    internal async void OpenCandleSettings(Guid stepId, Guid candleId)
+    {
+        if (Busy() || !LocalStep(stepId, out var step, out var pattern) ||
+            pattern.Sequence.Candles.FirstOrDefault(c => c.Id == candleId) is not { } candle) return;
+        var key = ("local-settings", stepId, candleId);
+        if (WindowManager.TryActivate(this, key)) return;
+        Guid patternId = step.PatternId!.Value;
+        var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+        var dialog = new CandlePreviewSettingsWindow(candle);
+        var draft = library.Conditions;
+        void AddAction(string label, bool create)
+        {
+            var button = new Button { Content = label, Margin = new Avalonia.Thickness(2) };
+            button.Click += async (_, _) =>
+            {
+                if (WindowManager.TryActivate(dialog, nameof(PatternRuleWindow))) return;
+                if (dialog.CreateResult() is not { } pending) return;
+                var rules = WindowManager.Open(dialog,
+                    new PatternRuleWindow(library, pattern.Sequence.UpdateCandle(pending), candleId, draft, create), nameof(PatternRuleWindow));
+                draft = await rules.Result ?? draft;
+            };
+            dialog.ConditionActions.Children.Add(button);
+        }
+        AddAction("Ajouter une comparaison…", true);
+        AddAction("Ajouter un filtre…", true);
+        AddAction("Conditions du pattern", false);
+        if (await WindowManager.Open(this, dialog, key).Result is { } updated)
+            ApplyLocalConditions(stepId, patternId, library, draft, updated);
     }
 
     /// <summary>
@@ -308,10 +457,18 @@ internal sealed partial class StrategyBuilderView
         if (!LocalStep(stepId, out _, out var pattern)) yield break;
         var candle = pattern.Sequence.Candles.FirstOrDefault(c => c.BarsAgo == barsAgo);
         if (candle == null) yield break;
+        var n = pattern.Sequence.Candles.Single(c => c.BarsAgo == 0).Id;
         yield return new Separator();
+        // The Pattern Builder's own candle menu, on the same windows.
+        if (barsAgo == 0) yield return Item("Nombre de bougies précédentes…", () => OpenPreviousCandleCount(stepId), _step == null);
+        yield return Item("Paramètres", () => OpenCandleSettings(stepId, candle.Id), _step == null);
+        yield return Item("Ajouter une comparaison…", () => OpenLocalConditions(stepId, candle.Id, true), _step == null);
+        yield return Item("Ajouter un filtre…", () => OpenLocalConditions(stepId, candle.Id, true), _step == null);
+        yield return Item($"Conditions du pattern ({pattern.Conditions.Comparisons().Count()})", () => OpenLocalConditions(stepId, n, false),
+            _step == null);
         yield return new MenuItem
         {
-            Header = "Direction (définition du pattern local)",
+            Header = "Direction",
             ItemsSource = new[]
             {
                 (CandleDirectionConstraint.Both, "Both (bleue)"),
@@ -319,10 +476,9 @@ internal sealed partial class StrategyBuilderView
                 (CandleDirectionConstraint.Bearish, "Bearish (rouge)")
             }.Select(d => Item((candle.Direction == d.Item1 ? "✓ " : "") + d.Item2, () => SetCandleDirection(stepId, barsAgo, d.Item1))).ToArray()
         };
-        yield return Item("Ajouter une bougie historique au pattern", () => ResizeLocalPattern(stepId, pattern.Sequence.PreviousCandleCount + 1),
-            pattern.Sequence.PreviousCandleCount < 100);
+        yield return Item("Ajouter une bougie historique au pattern", () => ResizeLocalPattern(stepId, pattern.Sequence.PreviousCandleCount + 1));
         yield return Item($"Retirer N-{pattern.Sequence.PreviousCandleCount} du pattern",
             () => ResizeLocalPattern(stepId, pattern.Sequence.PreviousCandleCount - 1), pattern.Sequence.PreviousCandleCount > 0);
-        yield return Item("Modifier le pattern local…", () => EditLocalPattern(stepId), _step == null);
+        yield return Item("Ouvrir dans Price Action Studio… (rectangles, lignes, presets)", () => EditLocalPattern(stepId), _step == null);
     }
 }

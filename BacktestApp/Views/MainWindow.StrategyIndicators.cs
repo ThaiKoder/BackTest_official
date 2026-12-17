@@ -57,18 +57,40 @@ namespace BacktestApp.Views
             SyncStrategyIndicators();
         }
 
-        internal Guid? AddStrategyIndicator(Guid strategyId)
+        /// <summary>A pattern published from the Strategy Builder, added like a click in the Indicators menu.</summary>
+        private string? AddPatternIndicatorFromBuilder(Guid patternId)
         {
+            if (_chart?.PatternIndicators is not { } patterns) return "Aucun graphique principal.";
+            try
+            {
+                patterns.Add(patternId);
+                RefreshActiveIndicatorViews();
+                _chart.InvalidateVisual();
+                return null;
+            }
+            catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error))
+            {
+                return error.Message;
+            }
+        }
+
+        internal Guid? AddStrategyIndicator(Guid strategyId) => AddStrategyIndicator(strategyId, out _);
+
+        private Guid? AddStrategyIndicator(Guid strategyId, out string? error)
+        {
+            error = "Aucun graphique principal.";
             if (_strategyIndicators is not { } indicators) return null;
             try
             {
                 var item = indicators.Add(strategyId);
                 SyncStrategyIndicators();
+                error = null;
                 return item.InstanceId;
             }
             catch (InvalidDataException exception)
             {
                 DebugMessage.Write($"Strategy indicator refused: {exception.Message}");
+                error = exception.Message;
                 return null;
             }
         }

@@ -82,6 +82,7 @@ internal sealed partial class StrategyBuilderView
             Children =
             {
                 ButtonFor("+ Étape", AddStepFromChart, "ScenarioAddStepButton"),
+                ButtonFor("+ Étape bougies", AddCandleStep, "ScenarioAddCandleStepButton"),
                 PatternLibraryButton(),
                 PresetLibraryButton(),
                 _compare,
@@ -634,6 +635,15 @@ internal sealed partial class StrategyBuilderView
     {
         if (_current == null || Busy()) return;
         var document = _current.DuplicateStep(stepId, out var copy);
+        // A local pattern is copied with the step: editing one copy never changes the other.
+        if (copy.PatternId is Guid local && document.IsLocalPattern(local) &&
+            document.WithLocalPatterns(new Dictionary<Guid, PatternDocument>()).TryGetValue(local, out var pattern))
+        {
+            var own = pattern.Duplicate(pattern.Name);
+            var renamed = copy with { PatternId = own.Sequence.Id };
+            document = document.ReplaceStep(renamed).WithLocalPattern(own);
+            copy = renamed;
+        }
         var source = (_layout ?? StrategyScenarioLayout.For(_current.Id)).Step(stepId);
         Change(document);
         _layout = (_layout ?? StrategyScenarioLayout.For(_current.Id)).With(source with { StepId = copy.Id, StartNanoseconds = null });

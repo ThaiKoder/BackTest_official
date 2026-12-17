@@ -288,11 +288,23 @@ réécrit jamais une condition sans action explicite.
   Action Studio, une étape « N » portant un **pattern local** d'une seule bougie
   Both, sans condition, sans déclencheur ni position. Son type est « Construction
   non classée » (`StrategyConstructionKind.Draft`), affiché sous le nom.
-- Les bougies d'un pattern local se modifient sur le graphique de scénario (clic
-  droit sur une bougie) : **Direction** Both (bleue) / Bullish (verte) / Bearish
-  (rouge), **ajouter une bougie historique**, **retirer la plus ancienne** (refusé
-  si une condition la lit). Ces changements modifient la définition du pattern
-  local, donc la détection ; Annuler / Rétablir les couvrent.
+- Les bougies d'un pattern local se construisent sur le graphique de scénario avec
+  **le menu contextuel du Pattern Builder** (clic droit sur une bougie), qui ouvre
+  les mêmes fenêtres : « Nombre de bougies précédentes… » (sur N seulement),
+  « Paramètres » (direction et quatre prix configurés, avec ses boutons de
+  conditions), « Ajouter une comparaison… », « Ajouter un filtre… » et
+  « Conditions du pattern » (éditeur de règles : opérateurs dont `≈` avec
+  tolérance, groupes ET/OU, NOT, presets, références N − x). S'y ajoutent un accès
+  direct à la **Direction** Both (bleue) / Bullish (verte) / Bearish (rouge),
+  ajouter / retirer une bougie historique et « Ouvrir dans Price Action Studio… ».
+  Une bougie lue par une condition ou un dessin n'est jamais retirée. Ces
+  changements modifient la définition du pattern local, donc la détection ;
+  Annuler / Rétablir les couvrent.
+- **+ Étape bougies** (barre du graphique) ajoute une étape construite à la main
+  comme un pattern (N Both, pattern local), sans pattern enregistré ; **+ Étape**
+  reste l'étape à conditions seules, et glisser un pattern de la galerie crée une
+  étape qui le référence. Dupliquer une étape copie son pattern local ; la
+  supprimer retire son pattern local s'il n'est plus utilisé.
 - **Modifier le pattern local…** ouvre l'éditeur complet de Price Action Studio
   (conditions avec `≈` et tolérance, presets, éditeur tableur, vignettes,
   rectangles, lignes, Évaluer sur le graphique) ; « Enregistrer » renvoie le
@@ -307,8 +319,12 @@ réécrit jamais une condition sans action explicite.
   stratégie sans position reste une détection utilisable comme indicateur. Un
   pattern déjà publié n'est jamais écrasé : la stratégie continue avec une copie
   locale à nouveaux identifiants (scénario J).
-- Seules les constructions de type stratégie apparaissent dans le menu
-  Indicateurs ; un brouillon ou un pattern ne peut pas y être ajouté.
+- **Ajouter aux indicateurs** (à côté du nom, une fois le type défini) : un pattern
+  est ajouté au graphique principal comme par le menu Indicateurs (paramètres,
+  timeframe, limite d'occurrences, duplication dans la liste des indicateurs
+  actifs) ; une stratégie enregistrée est ajoutée comme indicateur de stratégie.
+  Seules les constructions de type stratégie apparaissent dans la section
+  « STRATEGY BUILDER » du menu Indicateurs ; un brouillon n'est ajouté nulle part.
 - Persistance : `localPatterns` et `construction` ne sont écrits que s'ils sont
   définis ; une stratégie existante garde exactement son fichier et l'empreinte de
   ses résultats.
