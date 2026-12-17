@@ -206,15 +206,8 @@ réécrit jamais une condition sans action explicite.
   chaque étape, dans l'ordre métier, les comparaisons obligatoires (branches ET ;
   pour un OU, la première branche seulement ; les négations ne sont pas forcées)
   fausses sur le dessin sont illustrées par la plus petite translation verticale
-  de l'étape la plus tardive (inter-étapes). Une comparaison entre deux bougies
-  de la même étape (par exemple `High(N-1) < Low(N-5)`, quel que soit
-  l'opérateur) déplace ensuite **en bloc**, du même DeltaY, les bougies bleues
-  (Both) plus récentes que la plus ancienne lue (ici N-4 … N) : leur forme et
-  l'historique antérieur restent intacts, et le plus petit déplacement qui garde
-  vraies les autres comparaisons de l'étape est retenu. Si ce bloc contient des
-  bougies de pattern, c'est le bloc ancien (N-5 et avant) qui se déplace. Si
-  besoin, **un** Delta ciblé (corps, puis mèche haute, puis mèche basse) d'une
-  bougie lue par la comparaison complète l'illustration.
+  de l'étape la plus tardive (inter-étapes), puis si besoin par **un** Delta ciblé
+  (corps, puis mèche haute, puis mèche basse) d'une bougie lue par la comparaison.
   Les bougies d'un pattern restent celles du solveur Z3 : seules les bougies de
   contexte ajoutées avant lui (lues en N − x) sont retouchées. Une étape
   **verrouillée** (menu d'étape) n'est jamais ajustée. Ce qui reste non
