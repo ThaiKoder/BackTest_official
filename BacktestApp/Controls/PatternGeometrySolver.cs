@@ -20,14 +20,24 @@ internal sealed class PatternGeometrySolver
     // Six logical pixels at normal zoom, rounded up to a whole preview unit.
     private const decimal VisiblePixels = 6m;
     private const decimal ReductionCost = 5m;
+
+    /// <summary>
+    /// Chronological priority: every change of a candle (shape or move) is weighted by its age, each candle back
+    /// costing more than any change of the more recent ones (reductions included), so a condition is satisfied by
+    /// adapting its most recent candle to the older ones. Capped so that long sequences stay numerically small.
+    /// </summary>
+    private static decimal AgeWeight(int barsAgo)
+    {
+        decimal weight = 1;
+        for (int i = 0; i < Math.Min(barsAgo, MaximumAgeSteps); i++) weight *= ReductionCost + 1;
+        return weight;
+    }
+
+    private const int MaximumAgeSteps = 12;
     // Search budget of one attempt: beyond it the result is "Non résolu", never a contradiction.
     internal const uint SearchBudgetMilliseconds = 3000;
     // Placement of the candles read by no condition (PlaceContext): path regularity first, damped moves second.
-    private const decimal SmoothnessWeight = 1m;
-    private const decimal MoveWeight = 0.05m;
-    private const decimal ManualMoveWeight = 0.4m;
     private readonly decimal _margin;
-    private readonly HashSet<Guid> _owners;
     private readonly List<ArithExpr> _shape = new();
     private readonly List<ArithExpr> _proportions = new();
     private readonly Dictionary<int, (ArithExpr Bottom, ArithExpr Top, ArithExpr Size)> _bodies = new();
@@ -48,7 +58,6 @@ internal sealed class PatternGeometrySolver
         _optimizer = optimizer;
         _evaluator = evaluator;
         _margin = VisibilityMargin(sequence);
-        _owners = library.Conditions.Comparisons().Select(c => c.CandleId).ToHashSet();
         _candles = sequence.Candles.ToDictionary(c => c.BarsAgo);
         _definitions = library.Items.ToDictionary(p => p.Id, p => p.Expression);
     }
@@ -174,50 +183,33 @@ internal sealed class PatternGeometrySolver
     }
 
     /// <summary>
-    /// Places the candles read by no condition (they have no constraint, only translation; their shape stays)
-    /// around the moves of the solved candles, which stay fixed: between two anchors they follow the move, after
-    /// the last one they may continue it and before the first one they may lead to it. The objective is a regular
-    /// path of the moves (second differences: a linear move and its continuation cost nothing) then small moves,
-    /// which damp a continuation over many candles and weigh more on manually set prices. Without any move,
-    /// nothing changes. This is a graphic preference only: it adds no condition.
+    /// Places the candles read by no condition, chronologically: a candle depends on the candles before it, never on
+    /// the ones after it. Candles older than the first candle read by a condition never move. Between two such
+    /// candles the move is interpolated, so the intermediates descend or rise progressively from one to the other.
+    /// After the last one, each candle keeps its place relative to its previous candle (a Both candle stays at the
+    /// level of the previous one, its base property), i.e. it follows the last move. Candles are only translated,
+    /// their shape is kept; without any move nothing changes. This is a graphic preference only: no condition added.
     /// </summary>
     private CandleSequencePreview PlaceContext(CandleSequencePreview reference, CandleSequencePreview candidate)
     {
         var chronological = candidate.Candles.OrderByDescending(c => c.BarsAgo).ToArray();
         var original = reference.Candles.ToDictionary(c => c.Id);
-        bool Anchor(CandlePreviewConfiguration c) => _prices.ContainsKey((c.BarsAgo, Open));
-        var anchors = chronological.Where(Anchor).ToDictionary(c => c.BarsAgo, c => Shift(original[c.Id], c));
-        if (anchors.Count == chronological.Length || anchors.Values.All(v => v == 0)) return candidate;
-        using var context = new Context();
-        using var optimizer = context.MkOptimize();
-        optimizer.Set("timeout", SearchBudgetMilliseconds);
-        RatNum Number(decimal value) => context.MkReal(value.ToString(CultureInfo.InvariantCulture));
-        var moves = chronological.Select(c => anchors.TryGetValue(c.BarsAgo, out var fixedMove)
-            ? (ArithExpr)Number(fixedMove) : context.MkRealConst($"move_{c.BarsAgo}")).ToArray();
-        decimal scale = Math.Max(_margin, chronological.Average(c => c.High - c.Low));
-        var costs = new List<ArithExpr>();
-        ArithExpr Absolute(ArithExpr value, decimal weight)
-        {
-            var cost = (ArithExpr)context.MkFreshConst("cost", context.RealSort);
-            optimizer.Assert(context.MkGe(cost, value), context.MkGe(cost, context.MkUnaryMinus(value)));
-            return context.MkMul(Number(weight / scale), cost);
-        }
-        for (int k = 1; k + 1 < moves.Length; k++)
-            costs.Add(Absolute(context.MkAdd(context.MkSub(moves[k - 1], context.MkMul(Number(2), moves[k])), moves[k + 1]),
-                SmoothnessWeight));
-        for (int k = 0; k < moves.Length; k++)
-            if (!Anchor(chronological[k]))
-                costs.Add(Absolute(moves[k], chronological[k].IsOhlcExplicitlyModified ? ManualMoveWeight : MoveWeight));
-        optimizer.MkMinimize(context.MkAdd(costs.ToArray()));
-        if (optimizer.Check() != Status.SATISFIABLE) return candidate;
-        using var model = optimizer.Model;
+        var anchors = new SortedDictionary<int, decimal>();
+        for (int k = 0; k < chronological.Length; k++)
+            if (_prices.ContainsKey((chronological[k].BarsAgo, Open)))
+                anchors[k] = Shift(original[chronological[k].Id], chronological[k]);
+        if (anchors.Count == 0 || anchors.Count == chronological.Length || anchors.Values.All(v => v == 0)) return candidate;
+        var keys = anchors.Keys.ToArray();
         var placed = new Dictionary<int, decimal>();
-        for (int k = 0; k < moves.Length; k++)
+        for (int k = keys[0] + 1; k < chronological.Length; k++)
         {
-            if (Anchor(chronological[k])) continue;
-            var value = (RatNum)model.Evaluate(moves[k], true);
+            if (anchors.ContainsKey(k)) continue;
+            int next = Array.FindIndex(keys, a => a > k);
+            int previous = keys[next < 0 ? keys.Length - 1 : next - 1];
+            decimal move = next < 0 ? anchors[previous]
+                : anchors[previous] + (anchors[keys[next]] - anchors[previous]) * (k - previous) / (keys[next] - previous);
             // Keep previews on a readable decimal grid; the result is checked again afterwards.
-            placed[chronological[k].BarsAgo] = decimal.Round((decimal)value.BigIntNumerator / (decimal)value.BigIntDenominator, 4);
+            placed[chronological[k].BarsAgo] = decimal.Round(move, 4);
         }
         return candidate with
         {
@@ -228,8 +220,8 @@ internal sealed class PatternGeometrySolver
 
     /// <summary>
     /// Internal orientation of the Both candles after the search: from the oldest to N, each candle that moved
-    /// (<see cref="Shift"/>) takes the orientation that brings its Open closest to the previous Close and its Close
-    /// closest to the next Open. A candle only resized or unmoved keeps its orientation, so a still sequence is
+    /// (<see cref="Shift"/>) takes the orientation that brings its Open closest to the previous Close (the candles
+    /// after it never decide). A candle only resized or unmoved keeps its orientation, so a still sequence is
     /// never reshaped. Each change is checked by the real evaluator and undone if any condition fails; Bullish and
     /// Bearish candles never change, and the result is deterministic.
     /// </summary>
@@ -244,9 +236,10 @@ internal sealed class PatternGeometrySolver
             if (candle.Direction != CandleDirectionConstraint.Both || candle.Open == candle.Close ||
                 !original.TryGetValue(candle.Id, out var before) || Shift(before, candle) == 0) continue;
             var flipped = candle with { Open = candle.Close, Close = candle.Open };
-            decimal Gaps(CandlePreviewConfiguration c) =>
-                (i > 0 ? Math.Abs(c.Open - candles[i - 1].Close) : 0) + (i + 1 < candles.Length ? Math.Abs(candles[i + 1].Open - c.Close) : 0);
-            if (Gaps(flipped) >= Gaps(candle)) continue;
+            // Chronological: only the previous candle decides (its Close is where this candle opens).
+            if (i == 0) continue;
+            decimal Gap(CandlePreviewConfiguration c) => Math.Abs(c.Open - candles[i - 1].Close);
+            if (Gap(flipped) >= Gap(candle)) continue;
             candles[i] = flipped;
             if (new PatternPreviewEvaluator(solved with { Candles = candles.ToArray() }, library).Evaluate(library.Conditions).Value != true)
                 candles[i] = candle;
@@ -333,6 +326,7 @@ internal sealed class PatternGeometrySolver
         decimal top = Math.Max(candle.Open, candle.Close);
         decimal range = candle.High - candle.Low;
         decimal scale = Math.Max(_margin, range);
+        decimal age = AgeWeight(candle.BarsAgo);
         var y = _z.MkRealConst($"deltaY_{index}");
         var body = _z.MkRealConst($"deltaBody_{index}");
         var upper = _z.MkRealConst($"deltaUpperWick_{index}");
@@ -344,7 +338,7 @@ internal sealed class PatternGeometrySolver
         {
             var size = _z.MkAdd(Real(original), delta);
             _optimizer.Assert(_z.MkGe(size, zero));
-            _shape.Add(_z.MkDiv(Cost(delta, ReductionCost), Real(scale)));
+            _shape.Add(_z.MkDiv(_z.MkMul(Real(age), Cost(delta, ReductionCost)), Real(scale)));
             if (range > 0)
             {
                 // Tie-break between equally costly shapes by preserving the original shares.
@@ -375,7 +369,8 @@ internal sealed class PatternGeometrySolver
         // Prefer re-anchoring a growing candle over moving its unchanged neighbour.
         var movement = Cost(y);
         _distances.Add(Cost(_z.MkAdd(y, _z.MkMul(Real(0.5m), change))));
-        _distances.Add(_z.MkMul(Real(_owners.Contains(candle.Id) ? 1 : 2), movement));
+        // Chronological: moving an older candle costs more, so a condition moves its most recent candle.
+        _distances.Add(_z.MkMul(Real(age), movement));
         _prices[(index, Open)] = open;
         _prices[(index, Close)] = close;
         _prices[(index, High)] = _z.MkAdd(bodyHigh, upperSize);

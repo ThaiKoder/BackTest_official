@@ -98,15 +98,16 @@ public sealed class PriceActionDeltaTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 0)]
-    public void InclusionExpandsOuterBarProportionally(int outer, int inner)
+    public void InclusionAdaptsTheLaterBarProportionally(int outer, int inner)
     {
         var solved = Solve(Compare(new(High, Offset: outer), ">", new(High, Offset: inner)),
             Compare(new(Low, Offset: outer), "<", new(Low, Offset: inner)));
         var big = solved.Candles.Single(c => c.BarsAgo == outer);
         var small = solved.Candles.Single(c => c.BarsAgo == inner);
-        Assert.Equal((10m, 15m, 15m), Shape(small));
-        Assert.Equal(_reference.Candles.Single(c => c.BarsAgo == inner), small);
-        Assert.Equal((13m, 19.5m, 19.5m), Shape(big));
+        // Chronological rule: the earlier candle keeps its geometry, the later one adapts proportionally.
+        var (earlier, later) = outer > inner ? (big, small) : (small, big);
+        Assert.Equal(_reference.Candles.Single(c => c.Id == earlier.Id), earlier);
+        Assert.Equal(outer > inner ? (7m, 10.5m, 10.5m) : (13m, 19.5m, 19.5m), Shape(later));
         Assert.True(big.High - small.High >= 5 && small.Low - big.Low >= 5);
     }
 

@@ -157,8 +157,10 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   les orientations, les écarts imposés et la stabilité après recalcul et zoom.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~PriceActionDeltaTests|FullyQualifiedName~PriceActionGeometryTests|FullyQualifiedName~PriceActionRuleTests"`.
 - `PriceActionContinuityTests` vérifie la continuité globale du solveur :
-  bougies intermédiaires qui accompagnent `N-5.High < N-10.Low`, continuation
-  à droite, retournement avec `N.Low > N-5.High`, séquences mixtes Both, Bullish
+  règle chronologique (une condition ne déplace jamais les bougies antérieures
+  à sa plus ancienne bougie, la plus récente s'adapte), bougies intermédiaires
+  qui accompagnent `N-5.High < N-10.Low`, bougies bleues suivantes maintenues
+  au nouveau niveau, retournement avec `N.Low > N-5.High`, séquences mixtes Both, Bullish
   et Bearish, contraintes croisées, absence de tendance pour des conditions de
   dimensions, FVG conservé, contradiction diagnostiquée, recalculs identiques et
   temps de résolution sur 11 et 31 bougies (scénarios C à G et P).

@@ -54,16 +54,25 @@ public sealed class PriceActionContinuityTests(ITestOutputHelper output)
         (Math.Abs(c.Close - c.Open), c.High - Math.Max(c.Open, c.Close), Math.Min(c.Open, c.Close) - c.Low);
 
     [Fact]
-    public void ScenarioC_IntermediateCandlesFollowTheMoveAndTheLaterOnesContinueIt()
+    public void ScenarioC_IntermediateCandlesFollowTheMoveAndTheLaterOnesStayAtTheNewLevel()
     {
         var solved = Solve(Compare(High, 5, "<", Low, 10));
         for (int k = 10; k > 5; k--) Assert.True(Center(solved, k - 1) < Center(solved, k), $"N-{k - 1} should be lower than N-{k}");
-        for (int k = 5; k > 0; k--) Assert.True(Center(solved, k - 1) <= Center(solved, k), $"N-{k - 1} should not rise");
-        Assert.True(Center(solved, 0) < Center(solved, 5));
+        // Chronological rule: the earlier N-10 never moves and unchanged blue candles after N-5 keep its new level.
+        Assert.Equal(Center(_sequence, 10), Center(solved, 10));
+        for (int k = 5; k > 0; k--) Assert.True(Center(solved, k - 1) == Center(solved, k), $"N-{k - 1} should stay at the level of N-{k}");
         Assert.Equal(_sequence.Candles.Select(Shape), solved.Candles.Select(Shape));
         Assert.All(solved.Candles, c => Assert.Equal(CandleDirectionConstraint.Both, c.Direction));
         // Both candles of a falling move take a bearish internal orientation: Close of one near Open of the next.
         Assert.All(solved.Candles.Where(c => c.BarsAgo is <= 9 and >= 5), c => Assert.True(c.Close < c.Open));
+    }
+
+    [Fact]
+    public void ACondition_NeverMovesTheCandlesBeforeItsEarliestCandle()
+    {
+        var solved = Solve(Compare(Low, 0, ">", High, 5));
+        for (int k = 10; k >= 5; k--) Assert.Equal(Center(_sequence, k), Center(solved, k));
+        Assert.True(Center(solved, 0) > Center(solved, 5));
     }
 
     [Fact]

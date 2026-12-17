@@ -526,32 +526,39 @@ de référence de préférence et autorise son inversion si nécessaire.
 Le solveur minimise d'abord les changements de forme rapportés au range de
 référence (avec la marge comme plancher de normalisation). Une translation
 pure ne coûte rien à ce niveau. Réduire une dimension coûte cinq fois plus
-que l'agrandir à amplitude égale. Ce rapport favorise encore la croissance
+que l'agrandir à amplitude égale, sur une même bougie ; chaque bougie plus
+ancienne multiplie ce coût par six (plafonné à douze barres), si bien que la
+bougie la plus récente s'adapte en premier. Ce rapport favorise encore la croissance
 si une mèche doit suivre un corps agrandi, sans imposer des mèches énormes
 pour un Doji. À coût égal, le solveur préserve les proportions, puis limite
-les déplacements en favorisant la bougie éditée et le réancrage de celle
-qui grandit. Le moteur décimal vérifie le résultat global avant affichage.
+les déplacements en favorisant la bougie la plus récente. Le moteur décimal
+vérifie le résultat global avant affichage.
 
-**Continuité globale du scénario.** Le solveur place d'abord les bougies lues
-par les conditions, puis toutes les autres bougies de la séquence. Celles-ci
-gardent leur forme et suivent le mouvement par translation. Entre deux bougies
-contraintes, elles accompagnent la montée ou la baisse. Après la dernière, elles
-peuvent prolonger le mouvement, avec un amortissement sur une longue suite.
-Avant la première, elles peuvent y mener. Ainsi, avec `N-5.High < N-10.Low` sur
-des bougies Both, N-9 à N-6 descendent progressivement et N-4 à N poursuivent
-la baisse. Ajouter `N.Low > N-5.High` produit une descente puis une remontée.
-Un simple changement de dimension (inclusion, corps, mèches) ne déplace pas les
-voisines. Une bougie dont les prix ont été saisis dans **Paramètres** résiste
-davantage à ce mouvement.
+**Continuité globale du scénario (règle chronologique).** Le solveur lit la
+séquence de la plus ancienne à la plus récente : une bougie s'adapte aux
+précédentes, jamais aux suivantes. Pour satisfaire une condition, c'est la
+bougie la plus récente qu'elle lit qui change de préférence : le coût d'une
+modification (forme ou position) croît fortement avec l'ancienneté. Ainsi,
+dans une inclusion où N-1 est la bougie externe, N rétrécit et N-1 reste
+intacte ; si N est la bougie externe, N grandit.
 
-Les bougies Both déplacées choisissent ensuite leur orientation interne pour
-rapprocher le Close de chaque bougie de l'Open de la suivante : elles
-deviennent baissières dans une descente et haussières dans une montée. Elles
-restent bleues et de type Both. Les Bullish et Bearish ne changent jamais
-d'orientation. Une bougie qui n'a pas bougé garde son orientation. Chaque
-placement et chaque orientation sont revérifiés par le moteur : ils ne
-referment ni un gap ni un FVG imposé et n'ajoutent aucune condition. Le
-résultat est identique à chaque recalcul.
+Les bougies non lues par les conditions gardent leur forme et suivent par
+translation. Avant la première bougie lue, rien ne bouge. Entre deux bougies
+lues, elles accompagnent la montée ou la baisse. Après la dernière, une bougie
+bleue sans modification reste au niveau atteint par la précédente, propriété de
+base des bougies Both. Ainsi, avec `N-5.High < N-10.Low`, N-10 ne bouge pas,
+N-9 à N-6 descendent progressivement et N-4 à N restent au niveau de N-5.
+Ajouter `N.Low > N-5.High` produit une descente puis une remontée. Un simple
+changement de dimension (inclusion, corps, mèches) ne déplace pas les voisines.
+
+Les bougies Both déplacées choisissent ensuite leur orientation interne en
+fonction de la seule bougie précédente : le Close de la précédente se
+rapproche de leur Open. Elles deviennent baissières dans une descente et
+haussières dans une montée. Elles restent bleues et de type Both. Les Bullish
+et Bearish ne changent jamais d'orientation. Une bougie qui n'a pas bougé
+garde son orientation. Chaque placement et chaque orientation sont revérifiés
+par le moteur : ils ne referment ni un gap ni un FVG imposé et n'ajoutent
+aucune condition. Le résultat est identique à chaque recalcul.
 
 Pour les différences strictes, la cible commune est de 6 pixels logiques
 à 100 %, soit quatre épaisseurs de trait de 1,5 pixel. Le calcul utilise
