@@ -668,8 +668,9 @@ sans trade, côté inconnu, passage de session Globex).
   historique, graphique occupant la largeur, détails des cartes à la demande ;
   éditeurs dans le panneau latéral (graphique visible, retour de la comparaison
   à l'étape, aucune édition remplacée, Échap) ; indicateur d'anomalies et
-  blocage de l'exécution ; recherche du sélecteur et refus d'un changement de
-  stratégie non enregistrée ; outils contextuels désactivés avec leur motif ;
+  blocage de l'exécution ; recherche du sélecteur et, avec des modifications non
+  enregistrées, choix Enregistrer / Abandonner / Annuler avant de changer de
+  stratégie ou d'en créer une (nouvelle stratégie après une construction) ; outils contextuels désactivés avec leur motif ;
   journal à la demande. `StrategyScenarioViewTests` couvre aussi les clics droits
   sur la zone RR et sur le vide, et `StrategyReplayIntegrationTests` ouvre la
   fenêtre par le bouton du graphique principal.

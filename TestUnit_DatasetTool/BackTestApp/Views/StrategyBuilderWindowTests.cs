@@ -251,6 +251,48 @@ public sealed class StrategyBuilderWindowTests : IDisposable
             Assert.Equal(before, view.Current!.Id);
             Assert.Contains("Enregistrez ou annulez", view.Status);
             Assert.Equal("Renommée", Find<TextBlock>(view, "StrategySelectorName").Text);
+            // The selector asks instead of refusing silently; « Annuler » keeps the work, discarding changes strategy.
+            Assert.True(Find<StackPanel>(view, "UnsavedGuard").IsVisible);
+            Click(view, "GuardCancelButton");
+            Assert.False(Find<StackPanel>(view, "UnsavedGuard").IsVisible);
+            Assert.Equal("Renommée", view.Current!.Name);
+            list.SelectedItem = other;
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "GuardDiscardButton");
+            Assert.NotEqual(before, view.Current!.Id);
+            Assert.False(view.IsDirty);
+            Assert.Contains(store.LoadAll(), s => s.Id == before && s.Name == saved);   // The discarded rename is not written.
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void NewStrategyAndNewConstruction_WorkAfterAnUnsavedOne_BySavingOrDiscardingIt()
+    {
+        var (window, view) = Open();
+        try
+        {
+            // A new construction is unsaved: « Nouvelle stratégie » used to do nothing after it.
+            Click(view, "NewConstructionButton");
+            Guid construction = view.Current!.Id;
+            Assert.True(view.IsDirty);
+            Click(view, "NewStrategyButton");
+            Assert.Equal(construction, view.Current!.Id);                            // Nothing is lost silently…
+            Assert.True(Find<StackPanel>(view, "UnsavedGuard").IsVisible);          // …and the choice is offered.
+            Click(view, "GuardDiscardButton");
+            Assert.NotEqual(construction, view.Current!.Id);
+            Assert.Equal("Nouvelle stratégie", view.Current!.Name);
+            Assert.Equal(StrategyConstructionKind.Strategy, view.Current!.Kind);
+            Assert.False(Find<StackPanel>(view, "UnsavedGuard").IsVisible);
+
+            // « Enregistrer puis continuer » saves the new strategy, then starts the construction.
+            Guid strategy = view.Current!.Id;
+            Click(view, "NewConstructionButton");
+            Assert.Equal(strategy, view.Current!.Id);
+            Click(view, "GuardSaveButton");
+            Assert.Contains(new StrategyDefinitionStore(_root).LoadAll(), s => s.Id == strategy);
+            Assert.Equal(StrategyConstructionKind.Draft, view.Current!.Kind);
+            Assert.NotEqual(strategy, view.Current!.Id);
         }
         finally { window.Close(); }
     }

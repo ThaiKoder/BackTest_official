@@ -158,7 +158,7 @@ le graphique » d'une carte revient au mode Graphique et cadre l'étape.
 
 | Fonction (ancien emplacement) | Nouvel emplacement |
 |---|---|
-| Colonne STRATÉGIES : liste, Nouvelle, Nouvelle construction, Dupliquer, Supprimer | Sélecteur de la barre (nom, type, ● modifications non enregistrées) : recherche, liste, Nouvelle stratégie, Nouvelle construction, Dupliquer, Propriétés…, Supprimer la stratégie (second clic pour confirmer) |
+| Colonne STRATÉGIES : liste, Nouvelle, Nouvelle construction, Dupliquer, Supprimer | Sélecteur de la barre (nom, type, ● modifications non enregistrées) : recherche, liste, Nouvelle stratégie, Nouvelle construction, Dupliquer, Propriétés…, Supprimer la stratégie (second clic pour confirmer). Avec des modifications non enregistrées, ouvrir, créer une stratégie ou une construction propose dans le sélecteur : Enregistrer puis continuer, Abandonner les modifications et continuer, Annuler |
 | Champs Nom et Description, « Type : … » | Propriétés… (sélecteur ou « ⋯ ») |
 | Enregistrer / Annuler les modifications | Icône Enregistrer (Ctrl+S) / « ⋯ » → Annuler les modifications |
 | Définir comme pattern / comme stratégie, Ajouter aux indicateurs | « ⋯ » → section CONSTRUCTION (mêmes conditions d'affichage et d'éligibilité) |

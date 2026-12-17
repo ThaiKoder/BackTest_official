@@ -278,18 +278,15 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void ListSelectionChanged()
     {
         if (_syncing || _list.SelectedItem is not Entry entry || entry.Id == _current?.Id) return;
-        if (_dirty || _step != null)
+        // The selection stays on the current strategy until the change really happens.
+        if (_dirty || _step != null) RefreshList();
+        GuardUnsaved("changer de stratégie", () =>
         {
-            RefreshList();
-            SetStatus("Enregistrez ou annulez les modifications avant de changer de stratégie.");
-            _pickerHint.Text = _status.Text;
-            _pickerHint.IsVisible = true;
-            return;
-        }
-        _deletePending = false;
-        Reload(entry.Id);
-        _picker.IsOpen = false;
-        SetStatus($"Stratégie chargée : {_current?.Name}.");
+            _deletePending = false;
+            Reload(entry.Id);
+            _picker.IsOpen = false;
+            SetStatus($"Stratégie chargée : {_current?.Name}.");
+        });
     }
 
     private bool Busy()

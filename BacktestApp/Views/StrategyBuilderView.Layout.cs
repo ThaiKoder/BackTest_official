@@ -61,6 +61,9 @@ internal sealed partial class StrategyBuilderView
     private readonly TextBlock _dirtyMark = new() { Name = "DirtyIndicator", Text = "●", FontSize = 9, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
     private readonly TextBox _search = new() { Name = "StrategySearchInput", Watermark = "Rechercher une stratégie…", Margin = new Thickness(4, 2, 4, 4) };
     private readonly TextBlock _pickerHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(8, 2), IsVisible = false, MaxWidth = 320 };
+    private readonly TextBlock _guardText = new() { Name = "UnsavedGuardText", TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(8, 4), MaxWidth = 320 };
+    private readonly StackPanel _guard = new() { Name = "UnsavedGuard", IsVisible = false };
+    private Action? _pendingPick;
     private readonly Popup _properties = new() { Name = "StrategyPropertiesPopup", IsLightDismissEnabled = true, Placement = PlacementMode.BottomEdgeAlignedLeft, VerticalOffset = 4 };
     private MenuButton _runMenu = null!;
     private readonly Decorator _runHost = new() { Name = "RunHost" };
@@ -196,6 +199,7 @@ internal sealed partial class StrategyBuilderView
         _picker.Opened += () =>
         {
             _pickerHint.IsVisible = false;
+            CancelPick();
             Dispatcher.UIThread.Post(() => _search.Focus());
         };
         _properties.PlacementTarget = _picker.Trigger;
@@ -323,16 +327,72 @@ internal sealed partial class StrategyBuilderView
         AsItem(_delete).Classes.AddRange(["danger", MenuButton.KeepOpenClass]);
         _pickerHint.Classes.Add("popup-error");
         var properties = MenuItem("Propriétés…", OpenProperties, "StrategyPropertiesButton");
+        _guardText.Classes.Add("popup-error");
+        _guard.Children.Add(_guardText);
+        _guard.Children.Add(MenuItem("Enregistrer puis continuer", () => ResolvePick(save: true), "GuardSaveButton", closes: false));
+        _guard.Children.Add(MenuItem("Abandonner les modifications et continuer", () => ResolvePick(save: false), "GuardDiscardButton", closes: false));
+        _guard.Children.Add(MenuItem("Annuler", CancelPick, "GuardCancelButton", closes: false));
+        _guard.Children.Add(MenuSeparator());
         return new StackPanel
         {
             Children =
             {
-                _search, _pickerHint, _list, MenuSeparator(),
-                AsItem(ButtonFor("Nouvelle stratégie", NewStrategy, "NewStrategyButton")),
-                AsItem(ButtonFor("Nouvelle construction", NewConstruction, "NewConstructionButton")),
+                _search, _pickerHint, _guard, _list, MenuSeparator(),
+                MenuItem("Nouvelle stratégie", () => GuardUnsaved("créer une stratégie", () => { NewStrategy(); _picker.IsOpen = false; }),
+                    "NewStrategyButton", closes: false),
+                MenuItem("Nouvelle construction", () => GuardUnsaved("commencer une construction", () => { NewConstruction(); _picker.IsOpen = false; }),
+                    "NewConstructionButton", closes: false),
                 _duplicate, properties, MenuSeparator(), _delete
             }
         };
+    }
+
+    /// <summary>
+    /// Runs a selector command that replaces the current strategy. Unsaved changes are never lost silently, and the
+    /// command is not refused silently either: the selector stays open and asks to save, discard or cancel.
+    /// </summary>
+    private void GuardUnsaved(string action, Action proceed)
+    {
+        _pickerHint.IsVisible = false;
+        if (Busy())
+        {
+            _pickerHint.Text = _status.Text;
+            _pickerHint.IsVisible = true;
+            return;
+        }
+        if (!_dirty)
+        {
+            CancelPick();
+            proceed();
+            return;
+        }
+        _pendingPick = proceed;
+        SetStatus($"Enregistrez ou annulez les modifications avant de {action}.");
+        _guardText.Text = $"« {_current?.Name} » a des modifications non enregistrées. Pour {action} :";
+        _guard.IsVisible = true;
+    }
+
+    private void ResolvePick(bool save)
+    {
+        if (_pendingPick is not { } proceed) return;
+        if (save)
+        {
+            Save();
+            if (_dirty) return;                                   // Not saved: the reason is in the status, the choice stays.
+        }
+        else
+        {
+            _dirty = false;
+            _step = null;
+        }
+        CancelPick();
+        proceed();
+    }
+
+    private void CancelPick()
+    {
+        _pendingPick = null;
+        _guard.IsVisible = false;
     }
 
     private static Button AsItem(Button button)
