@@ -205,16 +205,6 @@ internal sealed partial class StrategyBuilderView
             : $"Conditions du pattern local : {root.Comparisons().Count()} comparaison(s).");
     }
 
-    /// <summary>« Nombre de bougies précédentes… » of the Pattern Builder (menu of N).</summary>
-    internal async void OpenPreviousCandleCount(Guid stepId)
-    {
-        if (Busy() || !LocalStep(stepId, out _, out var pattern)) return;
-        var key = ("local-count", stepId);
-        if (WindowManager.TryActivate(this, key)) return;
-        var dialog = WindowManager.Open(this, new PreviousCandleCountWindow(pattern.Sequence.PreviousCandleCount), key);
-        if (await dialog.Result is int value) ResizeLocalPattern(stepId, value);
-    }
-
     /// <summary>« Ajouter une comparaison… » and « Conditions du pattern » of the Pattern Builder.</summary>
     internal async void OpenLocalConditions(Guid stepId, Guid candleId, bool create)
     {
@@ -491,33 +481,32 @@ internal sealed partial class StrategyBuilderView
                 step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null);
     }
 
-    /// <summary>Items of the candle menu that change a local pattern's definition (direction, historical candles).</summary>
+    /// <summary>
+    /// The candle menu of a local pattern (step or free object), refonte §16 and §18: the direction is a segmented
+    /// selector and the historical candles a numeric input (same limits and checks as the Pattern Builder: a candle
+    /// read by a condition or a drawing is never removed); the Pattern Builder's windows stay one click away.
+    /// </summary>
     private IEnumerable<object> LocalCandleItems(Guid stepId, int barsAgo)
     {
         if (!LocalStep(stepId, out _, out var pattern)) yield break;
         var candle = pattern.Sequence.Candles.FirstOrDefault(c => c.BarsAgo == barsAgo);
         if (candle == null) yield break;
         var n = pattern.Sequence.Candles.Single(c => c.BarsAgo == 0).Id;
-        yield return new Separator();
-        // The Pattern Builder's own candle menu, on the same windows.
-        if (barsAgo == 0) yield return Item("Nombre de bougies précédentes…", () => OpenPreviousCandleCount(stepId), _step == null);
-        yield return Item("Paramètres", () => OpenCandleSettings(stepId, candle.Id), _step == null);
-        yield return Item("Ajouter une comparaison…", () => OpenLocalConditions(stepId, candle.Id, true), _step == null);
-        yield return Item($"Conditions du pattern ({pattern.Conditions.Comparisons().Count()})", () => OpenLocalConditions(stepId, n, false),
-            _step == null);
-        yield return new MenuItem
+        bool idle = _step == null;
+        var direction = Segments("CandleDirectionInput", new[]
         {
-            Header = "Direction",
-            ItemsSource = new[]
-            {
-                (CandleDirectionConstraint.Both, "Both (bleue)"),
-                (CandleDirectionConstraint.Bullish, "Bullish (verte)"),
-                (CandleDirectionConstraint.Bearish, "Bearish (rouge)")
-            }.Select(d => Item((candle.Direction == d.Item1 ? "✓ " : "") + d.Item2, () => SetCandleDirection(stepId, barsAgo, d.Item1))).ToArray()
-        };
-        yield return Item("Ajouter une bougie historique au pattern", () => ResizeLocalPattern(stepId, pattern.Sequence.PreviousCandleCount + 1));
-        yield return Item($"Retirer N-{pattern.Sequence.PreviousCandleCount} du pattern",
-            () => ResizeLocalPattern(stepId, pattern.Sequence.PreviousCandleCount - 1), pattern.Sequence.PreviousCandleCount > 0);
-        yield return Item("Ouvrir dans Price Action Studio… (rectangles, lignes, presets)", () => EditLocalPattern(stepId), _step == null);
+            (CandleDirectionConstraint.Both, "Both"), (CandleDirectionConstraint.Bullish, "Bullish"), (CandleDirectionConstraint.Bearish, "Bearish")
+        }, candle.Direction, d => SetCandleDirection(stepId, barsAgo, d));
+        direction.IsEnabled = idle;
+        var history = Count("PreviousCandlesInput", pattern.Sequence.PreviousCandleCount, 0, int.MaxValue, c => ResizeLocalPattern(stepId, c));
+        history.IsEnabled = idle;
+        yield return MenuInput("Direction", direction);
+        yield return MenuInput("Bougies précédentes", history);
+        yield return new Separator();
+        yield return Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; });
+        yield return Item("Paramètres", () => OpenCandleSettings(stepId, candle.Id), idle);
+        yield return Item("Ajouter une comparaison…", () => OpenLocalConditions(stepId, candle.Id, true), idle);
+        yield return Item($"Conditions du pattern ({pattern.Conditions.Comparisons().Count()})", () => OpenLocalConditions(stepId, n, false), idle);
+        yield return Item("Ouvrir dans Price Action Studio… (rectangles, lignes, presets)", () => EditLocalPattern(stepId), idle);
     }
 }

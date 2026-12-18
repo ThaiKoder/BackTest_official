@@ -670,6 +670,28 @@ internal static class StrategyConstructionEditor
         return Extract(document, steps, group.Members.Contains(StrategyElementRef.Position), group.Name);
     }
 
+    /// <summary>
+    /// « Enregistrer dans les presets » of a local group (refonte §14): a pattern group gives a pattern preset, a strategy
+    /// group a strategy preset, each an independent copy (new identifiers) under the group's name. The construction is
+    /// not changed; a strategy that cannot run is refused with its diagnostic.
+    /// </summary>
+    internal static StrategyConstructionResult PublishGroup(StrategyDocument document, Guid groupId,
+        IReadOnlyDictionary<Guid, PatternDocument> patterns, PatternPresetLibrary presets)
+    {
+        switch (document.Space.Group(groupId))
+        {
+            case { Kind: StrategyGroupKind.Pattern } group
+                when document.WithLocalPatterns(new Dictionary<Guid, PatternDocument>()).TryGetValue(group.Members[0].Id, out var pattern):
+                return new(document, [], pattern.Duplicate(group.Name));
+            case { Kind: StrategyGroupKind.Strategy } group when Extract(document, groupId) is { } strategy:
+                var preset = strategy.Duplicate(group.Name) with { Construction = StrategyConstructionKind.Strategy };
+                var problems = preset.Diagnose(patterns, presets).Select(d => "Preset non exécutable : " + d.Message).ToArray();
+                return problems.Length > 0 ? StrategyConstructionResult.Refused(document, problems) : new(document, [], null, preset);
+            default:
+                return StrategyConstructionResult.Refused(document, "Sélectionnez un groupe pattern ou stratégie.");
+        }
+    }
+
     // ───────────── dissociation, duplication, deletion ─────────────
 
     /// <summary>

@@ -54,6 +54,8 @@ internal sealed partial class StrategyBuilderView
     private readonly Stack<Snapshot> _redoStack = new();
     private readonly Dictionary<(Guid, string), GeometryResult> _solved = [];
     private (StrategyScenarioPoint Point, string Name)? _firstOperand;
+    // An end of a comparison being moved to another characteristic (refonte §19): the next characteristic clicked.
+    private (StrategyScenarioLink Link, bool Left)? _relink;
     private Guid? _deleteStepPending;
     private Guid? _selectedStep;
     private bool _simulated;
@@ -175,7 +177,11 @@ internal sealed partial class StrategyBuilderView
             SelectStep(id, false);
             if (id is Guid selected && Selection(selected) is { } summary) SetScenarioStatus(summary);
         };
-        _chart.StepEditRequested += id => { if (_current?.Steps.FirstOrDefault(s => s.Id == id) is { } step && !Busy()) EditStep(step, false); };
+        _chart.StepEditRequested += id =>
+        {
+            if (EnterGroupAt(id)) return;
+            if (_current?.Steps.FirstOrDefault(s => s.Id == id) is { } step && !Busy()) EditStep(step, false);
+        };
         _chart.StepMenuRequested += ShowStepMenu;
         _chart.CandleMenuRequested += ShowCandleMenu;
         _chart.StepMoved += MoveStepGraphically;
@@ -191,6 +197,7 @@ internal sealed partial class StrategyBuilderView
             else if (e.Key == Key.Escape)
             {
                 _compare.IsChecked = false;
+                _relink = null;
                 if (_current != null) _selection = _selection.Focus != null ? _selection.Leave() : _selection.Clear();
                 _creationPanel.IsVisible = false;
                 PushSelection();
@@ -539,56 +546,49 @@ internal sealed partial class StrategyBuilderView
             OpenObjectMenu(stepId, target);
             return;
         }
+        if (OpenGroupMenu(stepId, target)) return;
         var step = _current.Steps[index];
         var dependents = _current.StepsReferring(stepId).Where(s => s.Id != stepId).Select(s => s.Name).ToList();
         if (_current.PositionRefers(stepId)) dependents.Add("position");
         bool confirm = _deleteStepPending == stepId;
-        var menu = new ContextMenu
+        var element = StrategyElementRef.Step(stepId);
+        bool dissociable = (StrategyElements.Capabilities(_current, element) & StrategyElementCapabilities.Dissociate) != 0;
+        // Refonte §16: the essential actions of a step; its order of execution is an input, framing and display
+        // are in the toolbar (their reference place), the pattern commands are listed flat (no cascade).
+        var items = new List<object>
         {
-            ItemsSource = new object[]
-            {
-                Item("Modifier…", () => { if (!Busy()) EditStep(step, false); }),
-                Item("Centrer", () => _chart.FitStep(stepId)),
-                Item("Dupliquer", () => DuplicateStep(stepId), _step == null),
-                Item("Monter (ordre d'exécution)", () => MoveStep(step, index - 1), index > 0 && _step == null),
-                Item("Descendre (ordre d'exécution)", () => MoveStep(step, index + 1), index < _current.Steps.Length - 1 && _step == null),
-                Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(stepId) with { StartNanoseconds = null, ShiftY = 0 }),
-                    "Position automatique rétablie.")),
-                PlaceAfterMenu(step, index),
-                Item("Créer une variante du pattern dans la bibliothèque", () => CreateVariant(stepId), step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null),
-                new MenuItem { Header = "Pattern de l'étape", ItemsSource = LocalPatternItems(stepId, step).ToArray(), IsEnabled = step.PatternId != null },
-                Item(confirm ? $"Confirmer la suppression{(dependents.Count > 0 ? $" (références invalides : {string.Join(", ", dependents)})" : "")}"
-                    : "Supprimer…", () => RequestStepDeletion(step, dependents), _step == null)
-            }
+            Item("Modifier…", () => { if (!Busy()) EditStep(step, false); }),
+            Item("Dupliquer", () => DuplicateStep(stepId), _step == null),
+            MenuInput("Ordre d'exécution", OrderChoice(step, index)),
+            Item("Dissocier (bougies libres)", () => { _selection = new([element]); DissociateSelection(); }, dissociable && _step == null),
+            Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(stepId) with { StartNanoseconds = null, ShiftY = 0 }),
+                "Position automatique rétablie.")),
+            new Separator()
         };
+        items.AddRange(LocalPatternItems(stepId, step));
+        if (step.PatternId is Guid p && _patterns.ContainsKey(p))
+            items.Add(Item("Créer une variante du pattern dans la bibliothèque", () => CreateVariant(stepId), _step == null));
+        items.Add(new Separator());
+        items.Add(Item(confirm ? $"Confirmer la suppression{(dependents.Count > 0 ? $" (références invalides : {string.Join(", ", dependents)})" : "")}"
+            : "Supprimer…", () => RequestStepDeletion(step, dependents), _step == null));
+        var menu = new ContextMenu { ItemsSource = items.ToArray() };
         target.ContextMenu = menu;
         menu.Open(target);
     }
 
-    /// <summary>Right click on an empty place of the chart: add a step there, framing and display.</summary>
+    /// <summary>
+    /// Right click on an empty place of the chart (refonte §16–17): only what depends on the clicked place, adding an
+    /// object there. Framing, grid, alignment, detail, time compression and display settings are in the toolbar.
+    /// </summary>
     private void ShowEmptyMenu(long time, decimal price)
     {
         bool has = _current != null;
-        string Check(bool on, string label) => (on ? "✓ " : "") + label;
-        var view = _layout?.Display ?? new();
         var menu = new ContextMenu
         {
             ItemsSource = new object[]
             {
-                Item("Ajouter une étape ici", () => AddStepAt(time), has && _step == null),
-                Item("Ajouter une étape bougies", AddCandleStep, has && _step == null),
                 Item("Ajouter des bougies libres", AddFreeCandles, _step == null),
-                new Separator(),
-                Item("Tout afficher", () => _chart.FitAll()),
-                Item("Centrer la sélection", () => _chart.FitSelection()),
-                Item("Centrer le RR", () => _chart.FitTrade(), _current?.Position != null),
-                new Separator(),
-                Item(Check(view.TimeAxis == StrategyTimeAxisMode.Compressed, "Temps compressé"),
-                    () => _timeAxis.SelectedIndex = _timeAxis.SelectedIndex == 1 ? 0 : 1, has),
-                Item(Check(view.Detailed, "Détaillé"), () => _detailed.IsChecked = _detailed.IsChecked != true, has),
-                Item(Check(!view.ManualOnly, "Alignement auto"), () => _autoAlign.IsChecked = _autoAlign.IsChecked != true, has),
-                Item(Check(view.Grid, "Grille"), () => _grid.IsChecked = _grid.IsChecked != true, has),
-                Item("Paramètres d'affichage…", OpenDisplaySettings)
+                Item("Ajouter une étape ici", () => AddStepAt(time), has && _step == null)
             }
         };
         _chart.ContextMenu = menu;
@@ -603,7 +603,6 @@ internal sealed partial class StrategyBuilderView
             ItemsSource = new object[]
             {
                 Item("Configurer la position…", EditPosition, _current != null && _step == null),
-                Item("Centrer la position", () => _chart.FitTrade()),
                 Item("Retirer la position", RemovePosition, _current?.Position != null && _step == null)
             }
         };
@@ -611,18 +610,23 @@ internal sealed partial class StrategyBuilderView
         menu.Open(_chart);
     }
 
-    /// <summary>Connections: the step is explicitly placed after another one in the business order.</summary>
-    private MenuItem PlaceAfterMenu(StrategyStep step, int index)
+    /// <summary>
+    /// Order of execution as a drop-down list (refonte §18, « Placer après une étape »): first, or after any other step.
+    /// The choice goes through the same move as the Manuel mode's reorderable cards.
+    /// </summary>
+    private ComboBox OrderChoice(StrategyStep step, int index)
     {
-        var targets = new List<MenuItem> { Item("En premier", () => MoveStep(step, 0), index > 0 && _step == null) };
+        var options = new List<(int, string)> { (0, "En premier") };
         for (int i = 0; i < _current!.Steps.Length; i++)
         {
             if (i == index) continue;
-            int target = i < index ? i + 1 : i;
-            var other = _current.Steps[i];
-            targets.Add(Item($"Après « {i + 1} · {other.Name} »", () => MoveStep(step, target), target != index && _step == null));
+            options.Add((i < index ? i + 1 : i, $"Après « {i + 1} · {_current.Steps[i].Name} »"));
         }
-        return new MenuItem { Header = "Placer après… (ordre d'exécution)", ItemsSource = targets };
+        var box = Choice("StepOrderInput", options, index, target => MoveStep(step, target));
+        // The current place: after the previous step (or first).
+        box.SelectedIndex = index == 0 ? 0 : options.FindIndex(o => o.Item1 == index);
+        box.IsEnabled = _step == null && _current.Steps.Length > 1;
+        return box;
     }
 
     /// <summary>
@@ -709,13 +713,11 @@ internal sealed partial class StrategyBuilderView
 
     private void ShowCandleMenu(Guid stepId, int barsAgo)
     {
-        if (Scenario?.Step(stepId)?.Candle(barsAgo) == null) return;
+        if (Scenario?.Step(stepId)?.Candle(barsAgo) == null || OpenGroupMenu(stepId, _chart)) return;
         var menu = new ContextMenu
         {
-            ItemsSource = new object[]
-            {
-                Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; })
-            }.Concat(LocalCandleItems(stepId, barsAgo)).ToArray()
+            ItemsSource = LocalCandleItems(stepId, barsAgo).DefaultIfEmpty(
+                Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; })).ToArray()
         };
         _chart.ContextMenu = menu;
         menu.Open(_chart);
@@ -835,20 +837,27 @@ internal sealed partial class StrategyBuilderView
     {
         if (Find(link) is not { } found) return;
         var comparison = found.Node.Comparison!;
-        var operators = StrategyComparison.Operators.Select(op => Item(op == comparison.Operator ? $"✓ {op}" : op,
-            () => EditComparison(link, c => c with { Operator = op }))).ToArray();
-        string mirrored = comparison.Operator switch { ">" => "<", ">=" => "<=", "<" => ">", "<=" => ">=", var same => same };
+        // Refonte §16 and §18: the operator is a compact selector and the role a validation / invalidation switch;
+        // modify (advanced editor) and delete stay commands. Every change keeps the node and its logical group.
+        var current = link;
         var menu = new ContextMenu
         {
             ItemsSource = new object[]
             {
                 new MenuItem { Header = link.Text, IsEnabled = false },
-                new MenuItem { Header = "Opérateur", ItemsSource = operators },
-                Item("Inverser les opérandes", () => EditComparison(link, c => new StrategyComparison(c.Right, mirrored, c.Left))),
-                Item(link.Invalidation ? "Déplacer en validation" : "Déplacer en invalidation", () => MoveComparison(link)),
+                MenuInput("Opérateur", Segments("ComparisonOperatorInput", OperatorOptions, comparison.Operator,
+                    op => EditComparison(current, c => c with { Operator = op }))),
+                MenuInput("Rôle", Segments("ComparisonRoleInput", ConditionRoles, link.Invalidation, invalidation =>
+                {
+                    if (invalidation == current.Invalidation) return;
+                    MoveComparison(current);
+                    current = current with { Invalidation = invalidation };
+                })),
+                Item("Inverser les opérandes", () => SwapComparison(current)),
+                Item("Remplacer l'opérande gauche…", () => BeginRelink(current, true)),
+                Item("Remplacer l'opérande droit…", () => BeginRelink(current, false)),
                 Item("Modifier dans l'éditeur…", () => { if (!Busy()) EditStep(found.Step, false); }),
-                Item("Centrer", () => _chart.FitLink(link)),
-                Item("Supprimer la comparaison", () => RemoveComparison(link))
+                Item("Supprimer la comparaison", () => RemoveComparison(current))
             }
         };
         _chart.ContextMenu = menu;
@@ -872,6 +881,41 @@ internal sealed partial class StrategyBuilderView
         SetScenarioStatus($"Comparaison modifiée : {comparison.Describe(NameOf)}");
         return null;
     }
+
+    /// <summary>Waits for the characteristic that replaces one end of a drawn comparison (Échap cancels).</summary>
+    internal void BeginRelink(StrategyScenarioLink link, bool left)
+    {
+        if (Busy() || Find(link) == null) return;
+        _compare.IsChecked = false;
+        _relink = (link, left);
+        SetScenarioStatus($"Cliquez la caractéristique qui remplace l'opérande {(left ? "gauche" : "droit")} de « {link.Text} » (Échap pour annuler).");
+    }
+
+    /// <summary>
+    /// Moves one end of a comparison to another characteristic (refonte §19): same node, same operator, same logical
+    /// group; the new reference is built and checked exactly as for a new comparison, and a refusal changes nothing.
+    /// </summary>
+    internal string? ReplaceComparisonEnd(StrategyScenarioLink link, bool left, (StrategyScenarioPoint Point, string Name) end)
+    {
+        if (Busy() || Find(link) is not { } found) return "Comparaison introuvable.";
+        if (_current!.IndexOf(end.Point.StepId) < 0)
+        {
+            const string refusal = "un objet de bougies libre n'est pas une étape : créez d'abord une étape avec lui.";
+            SetScenarioStatus("Modification refusée : " + refusal);
+            return refusal;
+        }
+        StrategyTerm term;
+        try { term = TermFor(end, found.Step); }
+        catch (InvalidOperationException error)
+        {
+            SetScenarioStatus("Modification refusée : " + error.Message);
+            return error.Message;
+        }
+        return EditComparison(link, c => left ? c with { Left = term } : c with { Right = term });
+    }
+
+    /// <summary>Swaps the operands, the operator being mirrored so that the comparison keeps its meaning.</summary>
+    internal string? SwapComparison(StrategyScenarioLink link) => EditComparison(link, StrategyComparisonEditing.Swap);
 
     /// <summary>Removes a comparison; the candles and objects it reads are kept.</summary>
     internal void RemoveComparison(StrategyScenarioLink link)
@@ -916,6 +960,12 @@ internal sealed partial class StrategyBuilderView
 
     private void Picked(StrategyScenarioPoint point, string name)
     {
+        if (_relink is { } relink)
+        {
+            _relink = null;
+            ReplaceComparisonEnd(relink.Link, relink.Left, (point, name));
+            return;
+        }
         string label = $"{Scenario?.Step(point.StepId)?.Name} · {Reference(point, name)} = {point.Value:0.##}";
         if (_compare.IsChecked != true)
         {
@@ -935,8 +985,7 @@ internal sealed partial class StrategyBuilderView
                     Item("Comparer à partir d'ici", () => { _compare.IsChecked = true; Picked(point, name); }),
                     LevelMenu("Stop Loss du déclencheur", "SL", point, name, _current != null),
                     LevelMenu("Take Profit du déclencheur", "TP", point, name, hasPlan),
-                    LevelMenu("Entrée limite du déclencheur", "Entry", point, name, hasPlan),
-                    Item("Centrer", () => _chart.FitSelection())
+                    LevelMenu("Entrée limite du déclencheur", "Entry", point, name, hasPlan)
                 }
             };
             _chart.ContextMenu = menu;
@@ -956,19 +1005,27 @@ internal sealed partial class StrategyBuilderView
         ChooseOperator(first, (point, name));
     }
 
+    /// <summary>
+    /// Second characteristic picked (refonte §19): a compact selector offers every supported operator (the one that is
+    /// true on the drawn candles first) and the validation / invalidation choice, then creates the comparison through
+    /// the same command as the step editor.
+    /// </summary>
     private void ChooseOperator((StrategyScenarioPoint Point, string Name) left, (StrategyScenarioPoint Point, string Name) right)
     {
         decimal a = left.Point.Value, b = right.Point.Value;
-        string suggested = a > b ? ">" : a < b ? "<" : "==";
-        var operators = StrategyComparison.Operators.OrderBy(o => o == suggested ? 0 : 1).ToArray();
-        var validation = operators.Select(op => Item($"{Reference(left.Point, left.Name)} {op} {Reference(right.Point, right.Name)}",
-            () => AddComparison(left, op, right, false))).ToArray();
-        var invalidation = new MenuItem
+        string op = a > b ? ">" : a < b ? "<" : "==";
+        bool invalidation = false;
+        var menu = new ContextMenu
         {
-            Header = "En condition d'invalidation",
-            ItemsSource = operators.Select(op => Item(op, () => AddComparison(left, op, right, true))).ToArray()
+            ItemsSource = new object[]
+            {
+                new MenuItem { Header = $"{Reference(left.Point, left.Name)} ? {Reference(right.Point, right.Name)}", IsEnabled = false },
+                MenuInput("Opérateur", Segments("NewComparisonOperatorInput", OperatorOptions, op, chosen => op = chosen)),
+                MenuInput("Rôle", Segments("NewComparisonRoleInput", ConditionRoles, false, chosen => invalidation = chosen)),
+                Item("Créer la comparaison", () => AddComparison(left, op, right, invalidation)),
+                Item("Annuler", () => SetScenarioStatus("Comparaison abandonnée."))
+            }
         };
-        var menu = new ContextMenu { ItemsSource = validation.Cast<object>().Append(invalidation).Append(Item("Annuler", () => { })).ToArray() };
         _chart.ContextMenu = menu;
         menu.Open(_chart);
     }

@@ -99,17 +99,20 @@ internal sealed partial class StrategyBuilderView
         };
         Style(_creationPanel);
         _creationPanel.Padding = new Thickness(10);
-        _creationPanel.Margin = new Thickness(0, 48, 0, 0);
+        // Above the bar, which stays visible to show what the popup applies to.
+        _creationPanel.Margin = new Thickness(0, 0, 0, StrategyScenarioChart.AxisHeight + 52);
 
         _chart.ElementClicked += (id, additive) => SelectElement(id, additive);
         _chart.RectangleSelected += (ids, additive) => SelectInside(ids, additive);
         return new Panel { Children = { _chart, _selectionBar, _creationPanel } };
 
+        // At the bottom of the chart, above the time axis: the headers of the steps (drawn at the top, where a right
+        // click opens their menu) are never covered.
         static void Style(Border border)
         {
             border.HorizontalAlignment = HorizontalAlignment.Center;
-            border.VerticalAlignment = VerticalAlignment.Top;
-            border.Margin = new Thickness(0, 8, 0, 0);
+            border.VerticalAlignment = VerticalAlignment.Bottom;
+            border.Margin = new Thickness(0, 0, 0, StrategyScenarioChart.AxisHeight + 8);
             border.Classes.Add("menu-surface");
         }
 
@@ -434,18 +437,20 @@ internal sealed partial class StrategyBuilderView
 
     // ───────────── menu of a free object ─────────────
 
-    /// <summary>Right click on a free candle object: its settings, the step it can become, duplication and deletion.</summary>
+    /// <summary>
+    /// Right click on a free candle object (refonte §16): its settings, the step it can become, duplication and
+    /// deletion. Framing is in the toolbar, its reference place.
+    /// </summary>
     private void OpenObjectMenu(Guid objectId, Control target)
     {
-        if (_current == null || !_current.Space.ObjectList.Contains(objectId)) return;
+        if (_current == null || !_current.Space.ObjectList.Contains(objectId) || OpenGroupMenu(objectId, target)) return;
         var element = StrategyElementRef.Candles(objectId);
         var menu = new ContextMenu
         {
             ItemsSource = new object[]
             {
-                Item("Ouvrir dans Price Action Studio… (conditions, presets, rectangles)", () => EditLocalPattern(objectId), _step == null),
+                Item("Paramètres… (Price Action Studio : conditions, presets, rectangles)", () => EditLocalPattern(objectId), _step == null),
                 Item("Créer une étape", () => { _selection = new([element]); PushSelection(); OpenCreation(CreationKind.Step); }, _step == null),
-                Item("Centrer", () => _chart.FitStep(objectId)),
                 Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(objectId) with { StartNanoseconds = null, ShiftY = 0 }),
                     "Position automatique rétablie.")),
                 Item("Dupliquer", () => { _selection = new([element]); DuplicateSelection(); }, _step == null),
@@ -454,5 +459,55 @@ internal sealed partial class StrategyBuilderView
         };
         target.ContextMenu = menu;
         menu.Open(target);
+    }
+
+    // ───────────── groups ─────────────
+
+    /// <summary>The selected group (not entered) drawn under <paramref name="drawnId"/>, if any.</summary>
+    private StrategyElementRef? SelectedGroupAt(Guid drawnId) =>
+        _current != null && SelectedItems.Count == 1 && SelectedItems[0] is { Kind: StrategyElementKind.Group } group &&
+        DrawnOf(group).Contains(drawnId) ? group : null;
+
+    /// <summary>
+    /// Right click on a selected group (refonte §16): modify (enter it), duplicate, dissociate, save in the presets,
+    /// delete — the same commands as the contextual bar. Returns false when no selected group is there.
+    /// </summary>
+    private bool OpenGroupMenu(Guid drawnId, Control target)
+    {
+        if (SelectedGroupAt(drawnId) is not { } element) return false;
+        bool idle = _step == null;
+        var menu = new ContextMenu
+        {
+            ItemsSource = new object[]
+            {
+                new MenuItem { Header = Describe(element), IsEnabled = false },
+                Item("Modifier (entrer dans le groupe)", EnterSelectedGroup),
+                Item("Dupliquer", () => DuplicateSelection(), idle),
+                Item("Dissocier", () => DissociateSelection(), idle),
+                Item("Enregistrer dans les presets", () => PublishSelectedGroup(), idle),
+                Item("Supprimer", () => DeleteSelection(), idle)
+            }
+        };
+        target.ContextMenu = menu;
+        menu.Open(target);
+        return true;
+    }
+
+    /// <summary>A double click on a selected group enters it (refonte §8); returns false when no selected group is there.</summary>
+    internal bool EnterGroupAt(Guid drawnId)
+    {
+        if (SelectedGroupAt(drawnId) == null) return false;
+        EnterSelectedGroup();
+        return true;
+    }
+
+    /// <summary>« Enregistrer dans les presets » of the selected group: an independent copy, the construction unchanged.</summary>
+    internal IReadOnlyList<string> PublishSelectedGroup()
+    {
+        if (_current == null || Busy() || SelectedItems.Count != 1 || SelectedItems[0].Kind != StrategyElementKind.Group)
+            return ["Sélectionnez un groupe."];
+        string label = Describe(SelectedItems[0]);
+        var result = StrategyConstructionEditor.PublishGroup(_current, SelectedItems[0].Id, _patterns, _presets);
+        return Apply(result, $"{label} enregistré dans les presets (copie indépendante) ; la construction est inchangée.");
     }
 }

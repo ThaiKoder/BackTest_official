@@ -90,6 +90,18 @@ public sealed class StrategyScenarioViewTests : IDisposable
     private static MenuItem[] MenuItems(StrategyBuilderView view) =>
         (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)?.OfType<MenuItem>().ToArray() ?? [];
 
+    /// <summary>An input placed in a context menu (refonte §18), by its name.</summary>
+    private static T MenuInput<T>(IEnumerable<MenuItem> items, string name) where T : Control =>
+        items.Select(i => i.Header).OfType<Control>().SelectMany(c => c.GetLogicalDescendants().Prepend(c)).OfType<T>().Single(c => c.Name == name);
+
+    /// <summary>Clicks one option of a segmented selector of a context menu.</summary>
+    private static void PickSegment(IEnumerable<MenuItem> items, string name, string option)
+    {
+        var button = MenuInput<Border>(items, name).GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, option));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        Dispatcher.UIThread.RunJobs();
+    }
+
     private static void Choose(StrategyBuilderView view, Func<string, bool> header)
     {
         var item = MenuItems(view).First(i => header(i.Header?.ToString() ?? ""));
@@ -374,12 +386,16 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Assert.NotNull(chart.PendingPoint);
 
             Tap(window, OnWindow(view, window, chart.CharacteristicPoint(second.Id, 0, "Close")));
-            if (chart.PendingPoint != null || !MenuItems(view).Any(i => i.Header?.ToString()?.Contains(" > ") == true))
-                Choose(view, h => h.EndsWith(".Close", StringComparison.Ordinal));
-            // The operator menu proposes the relation seen on the chart first, then the others and the invalidation.
-            var operators = MenuItems(view);
-            Assert.Contains(operators, i => i.Header?.ToString() == "En condition d'invalidation");
-            Choose(view, h => h.Contains(" < ", StringComparison.Ordinal));
+            if (chart.PendingPoint != null) Choose(view, h => h.EndsWith(".Close", StringComparison.Ordinal));
+            // A compact selector (refonte §19): every supported operator, the relation seen on the chart preselected,
+            // and the validation / invalidation choice; nothing is created before « Créer la comparaison ».
+            var operators = MenuInput<Border>(MenuItems(view), "NewComparisonOperatorInput").GetLogicalDescendants().OfType<Button>().ToArray();
+            Assert.Equal(StrategyComparison.Operators, operators.Select(b => (string)b.Content!));
+            Assert.Single(operators, b => b.Classes.Contains("active"));
+            Assert.NotNull(MenuInput<Border>(MenuItems(view), "NewComparisonRoleInput"));
+            Assert.Equal(second.Validation, view.Current!.Steps[1].Validation);
+            PickSegment(MenuItems(view), "NewComparisonOperatorInput", "<");
+            Choose(view, h => h == "Créer la comparaison");
 
             var updated = view.Current!.Steps[1];
             Assert.Equal(2, updated.Validation.Children.Length); // The original leaf AND the new comparison.
@@ -596,22 +612,22 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Dispatcher.UIThread.RunJobs();
 
             Tap(window, OnWindow(view, window, view.ScenarioChart.TradeLevelPoint("SL")!.Value), MouseButton.Right);
-            Assert.Equal(["Configurer la position…", "Centrer la position", "Retirer la position"],
-                MenuItems(view).Select(i => i.Header?.ToString()));
+            // Refonte §16: configure and remove; framing is in the toolbar.
+            Assert.Equal(["Configurer la position…", "Retirer la position"], MenuItems(view).Select(i => i.Header?.ToString()));
             Choose(view, h => h == "Retirer la position");
             Assert.Null(view.Current!.Position);
             view.Undo();
             Dispatcher.UIThread.RunJobs();
             Assert.NotNull(view.Current!.Position);
 
-            // An empty place of the plot: add a step there, framing and display.
+            // An empty place of the plot: only what depends on the place (refonte §16–17); framing and display are
+            // in the toolbar, their reference place, and are no longer duplicated here.
             var chart = view.ScenarioChart;
             var empty = OnWindow(view, window, new Point(StrategyScenarioChart.PriceAxisWidth + 4, chart.Bounds.Height - StrategyScenarioChart.AxisHeight - 6));
             Tap(window, empty, MouseButton.Right);
-            var headers = MenuItems(view).Select(i => i.Header?.ToString()).ToArray();
-            Assert.Contains("Ajouter une étape ici", headers);
-            Assert.Contains("Tout afficher", headers);
-            Assert.Contains(headers, h => h!.EndsWith("Grille"));
+            Assert.Equal(["Ajouter des bougies libres", "Ajouter une étape ici"], MenuItems(view).Select(i => i.Header?.ToString()));
+            Assert.NotNull(Find<Button>(view, "ScenarioFitButton"));
+            Assert.NotNull(Find<CheckBox>(view, "ScenarioGridInput"));
             Choose(view, h => h == "Ajouter une étape ici");
             Assert.True(view.IsEditorOpen);
         }
@@ -745,12 +761,80 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Assert.True(view.Layout!.Display.ManualOnly);
 
             Tap(window, OnWindow(view, window, chart.HeaderPoint(third.Id)), MouseButton.Right);
-            var placeAfter = MenuItems(view).Single(i => i.Header?.ToString()?.StartsWith("Placer après") == true);
-            var target = placeAfter.ItemsSource!.OfType<MenuItem>().Single(i => i.Header?.ToString() == "Après « 1 · Pattern »");
-            target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
+            // The order of execution is a drop-down list (refonte §18), the current place selected.
+            var order = MenuInput<ComboBox>(MenuItems(view), "StepOrderInput");
+            Assert.Equal("Après « 2 · Cassure »", order.SelectedItem);
+            Assert.DoesNotContain(MenuItems(view), i => i.Header?.ToString()?.StartsWith("Monter") == true);
+            order.SelectedItem = "Après « 1 · Pattern »";
             chart.ContextMenu?.Close();
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(["Pattern", "Fin", "Cassure"], view.Current!.Steps.Select(s => s.Name));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void TheBadgeOfAComparison_EditsItWithInputs_SwapsItsOperands_AndMovesItsEndsGraphically()
+    {
+        var pattern = SavePattern("Signal");
+        var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var high = StrategyTerm.AtOccurrence(StrategyTerm.FromStep(first.Id, pattern.Sequence.Id), new PatternTerm(High));
+        var second = When("Cassure", Cmp(P(High), ">", high));
+        var (window, view) = Open(StrategyDocument.New("Badge") with { Steps = [first, second] });
+        try
+        {
+            var chart = view.ScenarioChart;
+            chart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            StrategyComparison Single(bool invalidation) =>
+                Assert.Single((invalidation ? view.Current!.Steps[1].Invalidation : view.Current!.Steps[1].Validation).Comparisons());
+            StrategyScenarioLink Link() => Assert.Single(view.Scenario!.Links, l => l.OwnerStepId == second.Id);
+
+            // A click on the badge opens the comparison menu (refonte §16, §18–19): inputs, no cascade, no framing.
+            Tap(window, OnWindow(view, window, chart.LinkBox(Link().ConditionId)!.Value.Center));
+            var items = MenuItems(view);
+            Assert.DoesNotContain(items, i => i.ItemsSource != null);
+            Assert.DoesNotContain(items, i => i.Header?.ToString() == "Centrer");
+            var operators = MenuInput<Border>(items, "ComparisonOperatorInput").GetLogicalDescendants().OfType<Button>().ToArray();
+            Assert.Equal(StrategyComparison.Operators, operators.Select(b => (string)b.Content!));
+            PickSegment(items, "ComparisonOperatorInput", ">=");
+            Assert.Equal(">=", Single(false).Operator);
+            PickSegment(items, "ComparisonRoleInput", "Invalidation");
+            Assert.Empty(view.Current!.Steps[1].Validation.Comparisons());
+            Assert.Equal(">=", Single(true).Operator);                      // Same comparison, moved, not rebuilt.
+            chart.ContextMenu?.Close();
+            Dispatcher.UIThread.RunJobs();
+
+            // Swapping the operands mirrors the operator: the comparison keeps its meaning.
+            Tap(window, OnWindow(view, window, chart.LinkBox(Link().ConditionId)!.Value.Center));
+            Choose(view, h => h == "Inverser les opérandes");
+            var swapped = Single(true);
+            Assert.Equal(("<=", StrategyTermKind.OccurrencePrice), (swapped.Operator, swapped.Left.Kind));
+
+            // An end is moved to another characteristic by clicking it; the node and its operator are kept.
+            Guid node = Link().ConditionId;
+            view.BeginRelink(Link(), left: false);
+            chart.ContextMenu = null;
+            Tap(window, OnWindow(view, window, chart.CharacteristicPoint(second.Id, 0, "Low")));
+            if (MenuItems(view).Length > 0) Choose(view, h => h.EndsWith(".Low", StringComparison.Ordinal));
+            var moved = Single(true);
+            Assert.Equal(("<=", swapped.Left), (moved.Operator, moved.Left));
+            Assert.Equal(PatternTermKind.Low, moved.Right.Price!.Kind);
+            Assert.Equal(node, Link().ConditionId);
+
+            // A free object is not a step: refused, nothing changed.
+            view.AddFreeCandles();
+            var free = view.Current!.Space.ObjectList.Single();
+            var before = view.Current;
+            var refusal = view.ReplaceComparisonEnd(Link(), true,
+                (new StrategyScenarioPoint(free, 0, view.Scenario!.Characteristics(free, 0).First().Annotation), "High"));
+            Assert.Contains("pas une étape", refusal);
+            Assert.Same(before, view.Current);
+
+            view.Undo();                                                   // Free object.
+            view.Undo();                                                   // Moved end.
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(swapped, Single(true));
         }
         finally { window.Close(); }
     }

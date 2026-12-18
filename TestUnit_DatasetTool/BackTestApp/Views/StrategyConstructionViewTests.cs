@@ -413,17 +413,22 @@ public sealed class StrategyConstructionViewTests : IDisposable
             window.MouseUp(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             var items = (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)!.OfType<MenuItem>().ToArray();
-            var direction = items.Single(i => i.Header?.ToString()?.StartsWith("Direction") == true);
-            var bearish = direction.ItemsSource!.OfType<MenuItem>().Single(i => i.Header?.ToString()?.Contains("Bearish") == true);
-            bearish.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, bearish));
-            Dispatcher.UIThread.RunJobs();
+            // Refonte §18: the direction is a segmented selector, the historical candles a numeric input.
+            Assert.DoesNotContain(items, i => i.Header?.ToString()?.StartsWith("Direction") == true || i.ItemsSource != null);
+            PickSegment(items, "CandleDirectionInput", "Bearish");
             Assert.Equal(CandleDirectionConstraint.Bearish, LocalPattern(view, step.Id).Sequence.Candles.Single().Direction);
+            Assert.True(MenuInput<Border>(items, "CandleDirectionInput").GetLogicalDescendants().OfType<Button>()
+                .Single(b => Equals(b.Content, "Bearish")).Classes.Contains("active"));
 
-            var add = items.Single(i => i.Header?.ToString() == "Ajouter une bougie historique au pattern");
-            add.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, add));
+            var history = MenuInput<NumericUpDown>(items, "PreviousCandlesInput");
+            Assert.Equal((0m, 0m), (history.Value!.Value, history.Minimum));
+            history.Value = 1;
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(1, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
             Assert.Equal(2, view.Scenario!.Step(step.Id)!.Candles.Length);
+            view.Undo();                                                   // Each input change is an ordinary undoable edit.
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
             view.ScenarioChart.ContextMenu?.Close();
         }
         finally { window.Close(); }
@@ -440,6 +445,18 @@ public sealed class StrategyConstructionViewTests : IDisposable
         window.MouseUp(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
         return (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)!.OfType<MenuItem>().ToArray();
+    }
+
+    /// <summary>An input placed in a context menu (refonte §18), by its name.</summary>
+    private static T MenuInput<T>(IEnumerable<MenuItem> items, string name) where T : Control =>
+        items.Select(i => i.Header).OfType<Control>().SelectMany(c => c.GetLogicalDescendants().Prepend(c)).OfType<T>().Single(c => c.Name == name);
+
+    /// <summary>Clicks one option of a segmented selector of a context menu.</summary>
+    private static void PickSegment(IEnumerable<MenuItem> items, string name, string option)
+    {
+        var button = MenuInput<Border>(items, name).GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, option));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static void Choose(MenuItem[] items, string header)
@@ -466,21 +483,21 @@ public sealed class StrategyConstructionViewTests : IDisposable
             StartWithAStep(view);
             var step = view.Current!.Steps[0];
 
-            // N: « Nombre de bougies précédentes… » (Pattern Builder window).
+            // N: the number of previous candles is a numeric input of the menu (refonte §18), not a window any more.
             var items = CandleMenu(window, view, step.Id, 0);
             Assert.Contains(items, i => Equals(i.Header, "Paramètres"));
             Assert.Contains(items, i => Equals(i.Header, "Ajouter une comparaison…"));
             Assert.DoesNotContain(items, i => Equals(i.Header, "Ajouter un filtre…"));
-            Choose(items, "Nombre de bougies précédentes…");
-            var count = Assert.IsType<PreviousCandleCountWindow>(Assert.Single(window.OwnedWindows));
-            count.Test_SetValue(2);
-            Press(count, "Appliquer");
+            Assert.DoesNotContain(items, i => Equals(i.Header, "Nombre de bougies précédentes…"));
+            MenuInput<NumericUpDown>(items, "PreviousCandlesInput").Value = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(window.OwnedWindows);
             Assert.Equal(2, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
             Assert.Equal(3, view.Scenario!.Step(step.Id)!.Candles.Length);
 
-            // N-1: « Nombre de bougies précédentes… » only on N, as in the Pattern Builder; « Paramètres » sets direction and prices.
+            // N-1: « Paramètres » (Pattern Builder window) sets direction and prices.
             items = CandleMenu(window, view, step.Id, 1);
-            Assert.DoesNotContain(items, i => Equals(i.Header, "Nombre de bougies précédentes…"));
+            Assert.Equal(2m, MenuInput<NumericUpDown>(items, "PreviousCandlesInput").Value);
             Choose(items, "Paramètres");
             var settings = Assert.IsType<CandlePreviewSettingsWindow>(Assert.Single(window.OwnedWindows));
             settings.Test_SetValues(CandleDirectionConstraint.Bearish, 60, 65, 40, 45);

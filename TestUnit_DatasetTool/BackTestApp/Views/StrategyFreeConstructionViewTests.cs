@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -265,6 +268,100 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
 
             view.Undo();
             Assert.Equal(2, view.Current!.Space.ObjectList.Length);
+        }
+        finally { window.Close(); }
+    }
+
+    private static MenuItem[] RightClick(Window window, StrategyBuilderView view, Point chartPoint)
+    {
+        view.ScenarioChart.ContextMenu?.Close();
+        var at = view.ScenarioChart.TranslatePoint(chartPoint, window)!.Value;
+        window.MouseMove(at, RawInputModifiers.None);
+        window.MouseDown(at, MouseButton.Right, RawInputModifiers.None);
+        window.MouseUp(at, MouseButton.Right, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        return (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)?.OfType<MenuItem>().ToArray() ?? [];
+    }
+
+    private static void Choose(StrategyBuilderView view, MenuItem[] items, string header)
+    {
+        var item = items.Single(i => Equals(i.Header, header));
+        Assert.True(item.IsEnabled, header);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+        view.ScenarioChart.ContextMenu?.Close();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void ASelectedGroup_HasItsOwnMenu_IsEnteredByDoubleClick_AndIsSavedInThePresetsOnRequest()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var objects = Objects(view, 2);
+            view.SelectElement(objects[0], false);
+            view.SelectElement(objects[1], true);
+            Assert.Empty(view.CreatePatternFromSelection(new("Double", Regroup: true, SaveAsPreset: false)));
+            var group = Assert.Single(view.ConstructionSelection.Items);
+            Assert.Equal(StrategyElementKind.Group, group.Kind);
+            var joined = Assert.Single(view.Current!.Space.ObjectList);
+            view.ScenarioChart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+
+            // Refonte §16: modify, duplicate, dissociate, save in the presets, delete — nothing else.
+            var items = RightClick(window, view, view.ScenarioChart.HeaderPoint(joined));
+            Assert.Equal(["Modifier (entrer dans le groupe)", "Dupliquer", "Dissocier", "Enregistrer dans les presets", "Supprimer"],
+                items.Skip(1).Select(i => i.Header?.ToString()));
+            var before = view.Current;
+            Choose(view, items, "Enregistrer dans les presets");
+            var preset = Assert.Single(new PatternDefinitionStore(_root).LoadAll());
+            Assert.Equal("Double", preset.Name);
+            Assert.NotEqual(joined, preset.Id);                          // An independent copy…
+            Assert.Same(before, view.Current);                            // …and the construction is unchanged.
+
+            // A double click on the group enters it; its components are then selected one by one.
+            Assert.True(view.EnterGroupAt(joined));
+            Assert.Equal(group, view.ConstructionSelection.Focus);
+            Assert.False(view.EnterGroupAt(joined));                      // Inside, nothing more to enter.
+            items = RightClick(window, view, view.ScenarioChart.HeaderPoint(joined));
+            Assert.DoesNotContain(items, i => Equals(i.Header, "Enregistrer dans les presets"));
+
+            // A strategy group that cannot run is not published: its diagnostic is given, nothing is written.
+            view.SelectElement(Guid.Empty, false);
+            view.SelectElement(joined, false);
+            Assert.Empty(view.CreateStepFromSelection("Étape"));
+            Assert.Empty(view.CreateStrategyFromSelection(new("Locale", Regroup: true, SaveAsPreset: false)));
+            Assert.Empty(view.PublishSelectedGroup());
+            var strategy = Assert.Single(new StrategyDefinitionStore(_root).LoadAll());
+            Assert.Equal(("Locale", StrategyConstructionKind.Strategy), (strategy.Name, strategy.Kind));
+            Assert.NotEqual(view.Current!.Id, strategy.Id);
+            Assert.Null(strategy.Workspace);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void TheMenuOfAFreeObject_KeepsItsEssentialActions_AndItsCandleMenuUsesInputs()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.SelectElement(Guid.Empty, false);
+            view.ScenarioChart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            var items = RightClick(window, view, view.ScenarioChart.HeaderPoint(id));
+            Assert.Equal(["Paramètres… (Price Action Studio : conditions, presets, rectangles)", "Créer une étape", "Placer automatiquement",
+                "Dupliquer", "Supprimer"], items.Select(i => i.Header?.ToString()));
+
+            items = RightClick(window, view, view.ScenarioChart.CandleCenter(id, 0));
+            Assert.DoesNotContain(items, i => i.ItemsSource != null);    // No cascading sub-menu.
+            var history = items.Select(i => i.Header).OfType<Control>().SelectMany(c => c.GetLogicalDescendants())
+                .OfType<NumericUpDown>().Single(n => n.Name == "PreviousCandlesInput");
+            history.Value = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3, view.Scenario!.Step(id)!.Candles.Length);
+            view.ScenarioChart.ContextMenu?.Close();
         }
         finally { window.Close(); }
     }

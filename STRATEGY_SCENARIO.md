@@ -176,7 +176,7 @@ le graphique » d'une carte revient au mode Graphique et cadre l'étape.
 | Bandeau et liste des anomalies | Indicateur de la barre (✓ ou ⚠ et nombre) ; sa liste propose « Localiser » pour une anomalie d'étape ; Manuel : bandeau et anomalies des cartes. Les blocages d'exécution et de publication sont inchangés |
 | Cartes d'étapes (✎ Modifier, ⌖ Voir sur le graphique, 🗑 Supprimer, glisser pour réordonner) | Mode Manuel : cartes compactes (déclencheur, timeframe, validation, invalidation) ; ⌄ détails (description, timeframes, délai, persistance, conflit, références) ; ✎, ⌖, ⧉ Dupliquer, ⋯ menu d'étape complet, 🗑 ; glisser-déposer conservé |
 | Éditeurs d'étape, de comparaison et de position (à la place de la liste) | Panneau latéral temporaire et redimensionnable à droite, dans les deux modes : le graphique reste visible et cliquable (insertion d'une caractéristique dans la formule active) ; « × » ou Échap annule, la comparaison revient à son étape |
-| Menus du clic droit (étape, bougie, comparaison, caractéristique) | Inchangés ; nouveaux menus : vide (ajouter une étape ici, étape bougies, cadrage, affichage) et zone RR (configurer, centrer, retirer la position) |
+| Menus du clic droit (étape, bougie, comparaison, caractéristique) | Refondus (refonte §16–18, voir §4.4) : actions essentielles seulement, valeurs en champs et sélecteurs ; menus vide (ajouter des bougies libres, une étape ici), zone RR (configurer, retirer), objet libre et groupe |
 
 Les commandes qui dépendent de l'étape sélectionnée restent visibles mais sont
 désactivées, avec leur motif en infobulle, lorsqu'elles ne s'appliquent pas.
@@ -270,11 +270,17 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   comparaison existante est tracée en tirets entre ses deux points, avec un badge
   ✓ / ✗ / ? selon les prix illustratifs. Filtre : toutes, celles de l'étape, celles
   de la bougie sélectionnée, aucune.
-- Cliquer (ou clic droit sur) le badge d'une comparaison ouvre son menu : changer
-  l'opérateur, la passer en validation ou en invalidation, la supprimer (avec
-  confirmation de l'évaluateur), centrer. Hors mode Comparer, cliquer une
+- Cliquer (ou clic droit sur) le badge d'une comparaison ouvre son menu
+  (refonte §16, §18–19) : **sélecteur compact de l'opérateur** (tous les
+  opérateurs supportés), **sélecteur Validation / Invalidation**, Inverser les
+  opérandes (opérateur miroir, règle `StrategyComparisonEditing` commune aux
+  éditions graphique et manuelle), **Remplacer l'opérande gauche / droit…** (le
+  clic suivant sur une caractéristique devient la nouvelle référence : même nœud,
+  même opérateur, même groupe logique, vérifié comme une création ; Échap
+  annule ; un objet libre est refusé), Modifier dans l'éditeur…, Supprimer.
+  Chaque changement est annulable. Hors mode Comparer, cliquer une
   caractéristique ouvre un menu : comparer à partir d'ici, en faire le SL, le TP ou
-  l'entrée limite (avec décalage de 0, ±1 ou ±2 ticks), centrer.
+  l'entrée limite.
 - **Presets mathématiques** ouvre exactement la fenêtre du même bouton de Price
   Action Studio, sur les presets du pattern local de l'étape sélectionnée (ou de la
   première étape). Chaque modification s'applique aussitôt au pattern local et
@@ -284,8 +290,9 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   construction est démarrée.
 - « Ajouter une étape » ouvre l'éditeur d'étape existant. Outil **Comparaison** (Échap pour
   annuler) : cliquer une caractéristique, puis une
-  seconde, puis choisir l'opérateur (celui observé est proposé en premier) ou le
-  sous-menu « En condition d'invalidation ». La comparaison est ajoutée **en ET**
+  seconde : un sélecteur compact propose tous les opérateurs (celui observé est
+  présélectionné) et le rôle Validation / Invalidation, puis « Créer la
+  comparaison ». La comparaison est ajoutée **en ET**
   à l'étape la plus tardive des deux, validée par `StrategyExpressionEvaluator`
   avant tout enregistrement. Une feuille ou un groupe OU existant est enveloppé
   dans un nouveau ET : son sens ne change pas.
@@ -317,18 +324,32 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 - Les rectangles et lignes horizontales des patterns sont dessinés avec leur
   prolongement estompé ; leurs bords (Top, Bottom) sont des caractéristiques
   comparables depuis une étape suivante (`ObjectField`).
-- Menu d'étape (clic droit sur l'en-tête) : Modifier (aussi double clic), Centrer,
-  Dupliquer (nouveaux identifiants, placée après l'originale), Monter, Descendre,
-  Placer automatiquement (efface aussi la translation), **Placer après…** (connexion : change l'ordre
-  d'exécution réel), **Créer une variante locale du pattern** (copie enregistrée
+- Menu d'étape (clic droit sur l'en-tête) : Modifier (aussi double clic),
+  Dupliquer (nouveaux identifiants, placée après l'originale), **Ordre
+  d'exécution** (liste déroulante « En premier / Après « … » », qui remplace
+  Monter, Descendre et Placer après…), Dissocier (rend ses bougies libres quand
+  c'est compatible), Placer automatiquement (efface aussi la translation), puis à
+  plat les commandes du pattern, **Créer une variante locale du pattern** (copie enregistrée
   sous un nouveau nom ; l'étape et ses références `Step[…]` passent à la variante,
   l'original n'est pas modifié), Supprimer (deux confirmations ; les étapes et la position qui la référencent
-  sont nommées et resteront signalées comme invalides).
-- Sous-menu **Pattern de l'étape** : « Rendre le pattern local » (copie à nouveaux
+  sont nommées et resteront signalées comme invalides). Le cadrage (Centrer)
+  est dans la barre d'outils, son emplacement de référence.
+- Commandes du pattern (à plat, sans sous-menu) : « Rendre le pattern local » (copie à nouveaux
   identifiants gardée **dans la stratégie**, références `Step[…]` suivies, pattern
   enregistré inchangé) ; pour un pattern local, « Modifier le pattern local… » et
   « Enregistrer comme pattern de la bibliothèque » (publication sous de nouveaux
   identifiants, l'étape garde sa copie).
+- Menu d'un **objet libre** : Paramètres… (Price Action Studio), Créer une étape,
+  Placer automatiquement, Dupliquer, Supprimer. Menu d'un **groupe sélectionné** :
+  Modifier (entrer dans le groupe, aussi par double clic sur un de ses en-têtes),
+  Dupliquer, Dissocier, Enregistrer dans les presets (copie indépendante ; une
+  stratégie non exécutable est refusée avec son diagnostic), Supprimer.
+- Menu du vide : Ajouter des bougies libres, Ajouter une étape ici. Menu de la
+  zone RR : Configurer la position…, Retirer la position. Cadrage, grille,
+  alignement, détail, compression et paramètres d'affichage ne sont plus dupliqués
+  dans les menus : ils restent dans la barre d'outils (et le raccourci F).
+- La barre contextuelle de sélection et sa popup de création sont en bas du
+  graphique, au-dessus de l'axe du temps : elles ne recouvrent jamais les en-têtes.
 
 ### 4.4 bis Construction commune (phases 7–14)
 
@@ -338,14 +359,15 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   devient une étape par « Créer une étape » (barre contextuelle) ; le même pattern
   local porte alors l'étape.
 - Les bougies d'un pattern local se construisent sur le graphique de scénario avec
-  **le menu contextuel du Pattern Builder** (clic droit sur une bougie), qui ouvre
-  les mêmes fenêtres : « Nombre de bougies précédentes… » (sur N seulement),
-  « Paramètres » (direction et quatre prix configurés, avec ses boutons de
-  conditions), « Ajouter une comparaison… » et
+  **le menu de bougie** (clic droit sur une bougie) : la **Direction** est un
+  sélecteur segmenté Both / Bullish / Bearish et le nombre de **bougies
+  précédentes** un champ numérique (refonte §18 ; il remplace « Nombre de bougies
+  précédentes… » et ajouter / retirer une bougie historique, mêmes contrôles) ;
+  puis les fenêtres du Pattern Builder : « Paramètres » (direction et quatre prix
+  configurés, avec ses boutons de conditions), « Ajouter une comparaison… » et
   « Conditions du pattern » (éditeur de règles : opérateurs dont `≈` avec
-  tolérance, groupes ET/OU, NOT, presets, références N − x). S'y ajoutent un accès
-  direct à la **Direction** Both (bleue) / Bullish (verte) / Bearish (rouge),
-  ajouter / retirer une bougie historique et « Ouvrir dans Price Action Studio… ».
+  tolérance, groupes ET/OU, NOT, presets, références N − x), et « Ouvrir dans
+  Price Action Studio… ».
   Une bougie lue par une condition ou un dessin n'est jamais retirée. Le numéro
   (N, N-1…) d'une bougie modifiée s'affiche en ambre : direction autre que Both,
   prix configurés, bougie lue par une condition (comme le Pattern Builder). Ces

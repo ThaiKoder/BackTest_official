@@ -380,6 +380,39 @@ public sealed class StrategyConstructionTests
     }
 
     [Fact]
+    public void PublishGroup_SavesALocalGroupLater_AsAnIndependentPreset_WithoutChangingTheConstruction()
+    {
+        var (free, ids, start) = WithObjects(0, 1);
+        var grouped = StrategyConstructionEditor.CreatePattern(free, [C(ids[0]), C(ids[1])], new("Double", true, false), start);
+        Assert.True(grouped.Succeeded, string.Join(" ", grouped.Problems));
+        var pattern = grouped.Document;
+        var groupId = grouped.Created!.Value.Id;
+        string before = Json(pattern);
+        var published = StrategyConstructionEditor.PublishGroup(pattern, groupId, NoPatterns, Presets);
+        Assert.True(published.Succeeded);
+        Assert.Equal(before, Json(published.Document));
+        Assert.Equal("Double", published.PatternPreset!.Name);
+        Assert.NotEqual(pattern.Space.Group(groupId)!.Members[0].Id, published.PatternPreset.Sequence.Id);
+        Assert.Null(published.StrategyPreset);
+
+        var (document, e1, e2, steps) = TwoSteps();
+        var local = StrategyConstructionEditor.CreateStrategy(document, [StrategyElementRef.Step(e1.Id), StrategyElementRef.Step(e2.Id)],
+            new("Cassure", true, false), NoPatterns, Presets, steps);
+        var strategy = StrategyConstructionEditor.PublishGroup(local.Document, local.Created!.Value.Id, NoPatterns, Presets);
+        Assert.True(strategy.Succeeded, string.Join(" ", strategy.Problems));
+        Assert.Equal(("Cassure", StrategyConstructionKind.Strategy), (strategy.StrategyPreset!.Name, strategy.StrategyPreset.Kind));
+        Assert.Empty(strategy.StrategyPreset.Steps.Select(s => s.Id).Intersect(local.Document.Steps.Select(s => s.Id)));
+
+        // A strategy group that cannot run is refused with its diagnostic; anything but a group is refused.
+        var broken = local.Document.ReplaceStep(local.Document.Steps[1] with { Validation = Cmp(P(Close), ">", StrategyTerm.AtOccurrence(StrategyTerm.FromStep(Guid.NewGuid(), Guid.NewGuid()), new PatternTerm(High))) });
+        var refused = StrategyConstructionEditor.PublishGroup(broken, local.Created!.Value.Id, NoPatterns, Presets);
+        Assert.False(refused.Succeeded);
+        Assert.All(refused.Problems, p => Assert.StartsWith("Preset non exécutable", p));
+        Assert.Same(broken, refused.Document);
+        Assert.False(StrategyConstructionEditor.PublishGroup(document, Guid.NewGuid(), NoPatterns, Presets).Succeeded);
+    }
+
+    [Fact]
     public void CreateStrategy_RegroupOnly_SaveOnly_Both_AndNeither()
     {
         var (document, e1, e2, start) = TwoSteps();

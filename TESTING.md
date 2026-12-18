@@ -670,9 +670,11 @@ sans trade, côté inconnu, passage de session Globex).
   à l'étape, aucune édition remplacée, Échap) ; indicateur d'anomalies et
   blocage de l'exécution ; recherche du sélecteur et, avec des modifications non
   enregistrées, choix Enregistrer / Abandonner / Annuler avant de changer de
-  stratégie ou d'en créer une (nouvelle stratégie après une construction) ; outils contextuels désactivés avec leur motif ;
+  construction ou d'en créer une (seule « Nouvelle construction », sans « Nouvelle
+  stratégie ») ; outils contextuels désactivés avec leur motif ;
   journal à la demande. `StrategyScenarioViewTests` couvre aussi les clics droits
-  sur la zone RR et sur le vide, et `StrategyReplayIntegrationTests` ouvre la
+  sur la zone RR et sur le vide (actions exactes, cadrage et affichage restés
+  dans la barre d'outils), et `StrategyReplayIntegrationTests` ouvre la
   fenêtre par le bouton du graphique principal.
 - `StrategyBuilderViewTests` pilote le Strategy Builder en headless par ses vrais
   boutons (glisser-déposer des cartes en mode Manuel) : création, ajout de deux étapes avec comparaison, réordonnancement,
@@ -724,7 +726,9 @@ sans trade, côté inconnu, passage de session Globex).
   refusée puis incluse explicitement, comparaison et position ; objets libres
   structurés seulement sur choix explicite ; duplication de groupes (références
   internes remappées) ; suppression (références signalées, jamais réécrites) ;
-  inversion des opérandes et structure ET/OU/NON conservée ; constructions
+  inversion des opérandes et structure ET/OU/NON conservée ; `PublishGroup`
+  (groupe pattern ou stratégie enregistré plus tard comme preset indépendant,
+  construction inchangée, stratégie non exécutable refusée) ; constructions
   enregistrées à part des presets de stratégies, migrées une seule fois depuis
   `strategies.json` (laissé intact), jamais recopiées depuis des presets publiés
   ensuite, rien d'écrit si la bibliothèque est illisible.
@@ -740,7 +744,10 @@ sans trade, côté inconnu, passage de session Globex).
   sans modifier la construction ; « Créer une étape » depuis un objet, comparaison
   objet libre / étape refusée, preset de stratégie indépendant ; « une étape par
   objet » explicite ; preset de stratégie absent du sélecteur de constructions ;
-  dupliquer, dissocier et supprimer depuis la barre, avec annulation.
+  dupliquer, dissocier et supprimer depuis la barre, avec annulation ; menu d'un
+  groupe sélectionné (actions exactes, enregistrement dans les presets sans
+  modifier la construction, groupe stratégie publié), entrée dans le groupe ;
+  menu d'un objet libre et champ numérique des bougies précédentes.
 - `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
   (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
   local est détecté exactement comme le même pattern enregistré, persiste dans
@@ -779,16 +786,19 @@ sans trade, côté inconnu, passage de session Globex).
   événements souris : glisser un en-tête ne change que la disposition (ordre et
   conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et
   supprimée avec la stratégie ; glisser une bougie ne la retouche plus et les
-  commandes de l'ancien aperçu ont disparu des menus ; comparaison par deux clics et choix de l'opérateur ajoutée en ET
+  commandes de l'ancien aperçu ont disparu des menus ; comparaison par deux clics et sélecteur compact (tous les opérateurs, relation observée présélectionnée, rôle) ajoutée en ET
   à l'étape la plus tardive ; refus d'une bougie d'étape sans pattern ; menu d'étape (duplication,
   suppression confirmée en deux temps qui nomme les dépendants) ; simulation sur le
   moteur réel puis retour en construction ; formule de prix (brouillon invalide
   conservé, formule valide appliquée) et insertion au curseur ; comparaison
-  modifiée, déplacée en invalidation et supprimée depuis son badge ; SL et TP
+  modifiée, déplacée en invalidation et supprimée depuis son badge ; badge :
+  sélecteurs d'opérateur et de rôle, opérandes inversés avec opérateur miroir,
+  extrémité déplacée sur une autre caractéristique (même nœud), objet libre
+  refusé, annulation ; SL et TP
   choisis sur une caractéristique puis niveaux glissés (constante, RR recalculé,
   expression dynamique refusée) ; réunion des presets sans conflit ; étape créée
   par double clic ; variante locale d'un pattern ; alignement automatique et
-  résumé de sélection, « Placer après… » ; en-tête glissé
+  résumé de sélection, ordre d'exécution par liste déroulante ; en-tête glissé
   au-delà d'une autre étape qui change l'ordre d'exécution (liste comprise) en une
   action annulable ; carte glissée dans la liste qui change l'ordre et replace le
   graphique (cartes qui glissent pendant le geste, rien de modifié avant le

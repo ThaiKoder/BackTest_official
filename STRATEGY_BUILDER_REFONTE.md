@@ -114,7 +114,25 @@ du pattern local.
 | 5 | Création pattern / étape / stratégie depuis une sélection | ✅ modèle et interface : barre contextuelle (créer, dupliquer, dissocier, supprimer selon les capacités), popup compacte (nom, Regrouper / Enregistrer indépendants, validation désactivée sans choix, dépendances, « une étape par objet ») ; presets publiés seulement sur demande |
 | 6 | Séparation construction / presets | ✅ `constructions.json` distinct (migration unique, presets intacts), sélecteur réservé aux constructions, « Enregistrer » sans publication, « Enregistrer comme preset de stratégie » explicite (republier = mise à jour), « Ajouter aux indicateurs » sur le preset publié |
 | 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » est la seule création et démarre par un objet libre sélectionné (« Nouvelle stratégie » et le choix du type supprimés) |
-| 8 | Menus contextuels et inputs | à faire |
+| 8 | Menus contextuels et inputs | ✅ voir §4 : menus réduits aux actions essentielles, valeurs en contrôles compacts, doublons de cadrage et d'affichage retirés, menus d'objet libre et de groupe, entrée dans un groupe par double clic, extrémités d'une comparaison déplacées graphiquement |
 | 9 | Popups et éditeurs mutualisés | à faire |
 | 10 | Suppression de l'ancien aperçu | ✅ retouches, poignées, verrou, bougies illustratives, inversion et réinitialisation retirés ; anciennes dispositions relues sans perte du placement (test de migration) |
 | 11 | Migrations, tests, régressions | continu |
+
+## 4. Menus contextuels après la phase 8
+
+| Menu | Avant (§1.4) | Après |
+|---|---|---|
+| Vide | Ajouter une étape ici, étape bougies, cadrage (3), affichage (5) | Ajouter des bougies libres, Ajouter une étape ici ; cadrage et affichage restent dans la barre d'outils (emplacement de référence, raccourci F) |
+| Étape | Modifier, Centrer, Dupliquer, Monter, Descendre, Placer automatiquement, Placer après… ▸, variante, Pattern de l'étape ▸, Supprimer | Modifier, Dupliquer, **Ordre d'exécution** (liste déroulante), Dissocier, Placer automatiquement, commandes du pattern à plat, variante, Supprimer |
+| Bougie (pattern local) | Comparer, Nombre de bougies précédentes…, Paramètres, Ajouter une comparaison…, Conditions, Direction ▸, Ajouter / Retirer une bougie historique, Ouvrir dans Price Action Studio | **Direction** (sélecteur segmenté), **Bougies précédentes** (champ numérique), Comparer, Paramètres, Ajouter une comparaison…, Conditions, Ouvrir dans Price Action Studio |
+| Comparaison | Opérateur ▸, Inverser, Déplacer en (in)validation, Modifier, Centrer, Supprimer | **Opérateur** (sélecteur), **Rôle** Validation / Invalidation (sélecteur), Inverser, Remplacer l'opérande gauche / droit…, Modifier dans l'éditeur…, Supprimer |
+| Création d'une comparaison | une commande par opérateur + Invalidation ▸ | sélecteur d'opérateur (relation observée présélectionnée), sélecteur de rôle, Créer la comparaison |
+| Zone RR | Configurer, Centrer, Retirer | Configurer, Retirer |
+| Caractéristique | Comparer, SL ▸, TP ▸, Entrée limite ▸, Centrer | Comparer, SL ▸, TP ▸, Entrée limite ▸ (Centrer retiré ; les niveaux passent par la popup de la phase 9) |
+| Objet libre | — | Paramètres…, Créer une étape, Placer automatiquement, Dupliquer, Supprimer |
+| Groupe sélectionné | — | Modifier (entrer, aussi double clic), Dupliquer, Dissocier, Enregistrer dans les presets, Supprimer |
+
+Doublons retirés : « Nouvelle stratégie », « Définir comme pattern / stratégie »
+(phase 6), « Centrer » des menus, options d'affichage du menu vide, « Ajouter une
+étape bougies » du menu vide (reste dans la barre d'outils).
