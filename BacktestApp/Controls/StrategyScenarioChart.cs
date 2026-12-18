@@ -157,6 +157,11 @@ internal sealed class StrategyScenarioChart : Control
     internal event Action<Guid>? StepMenuRequested;
     internal event Action<Guid, int>? CandleMenuRequested;
 
+    /// <summary>Left click on a drawing (step, drawing); true when the host opened its configuration.</summary>
+    internal Func<Guid, Guid, bool>? DrawingClicked;
+    /// <summary>Right click on a drawing, with the level under the pointer if any; true when the host opened its menu.</summary>
+    internal Func<Guid, Guid, StrategyScenarioPoint?, IReadOnlyList<string>, bool>? DrawingMenuRequested;
+
     /// <summary>A step was dragged: new illustrative start (aligned on its timeframe) and translation delta.</summary>
     internal event Action<Guid, long, decimal>? StepMoved;
 
@@ -520,6 +525,20 @@ internal sealed class StrategyScenarioChart : Control
             if (p.X >= X(step.StartNanoseconds) && p.X <= X(step.EndNanoseconds) && p.Y >= Plot.Top && p.Y <= Plot.Bottom)
                 return new(HitKind.Zone, step.StepId);
         return new(HitKind.Empty);
+    }
+
+    /// <summary>The drawing under the pointer: one of its levels, else its surface where nothing else is hit.</summary>
+    private (Guid Step, Guid Drawing)? DrawingAt(Point p, Hit hit)
+    {
+        if (hit.Point is { DrawingId: Guid level } point) return (point.StepId, level);
+        if (_scenario == null || hit.Kind is not (HitKind.Zone or HitKind.Empty) || !Plot.Contains(p) || InTrade(p)) return null;
+        // The smallest one wins, so that a drawing nested inside another stays reachable.
+        var shape = _scenario.Objects
+            .Select(o => (Object: o, Bounds: DrawingBounds(o, Plot, default).Inflate(4)))
+            .Where(o => o.Bounds.Contains(p))
+            .OrderBy(o => o.Bounds.Width * o.Bounds.Height)
+            .Select(o => o.Object).FirstOrDefault();
+        return shape == null ? null : (shape.StepId, shape.DrawingId);
     }
 
     private static double Distance(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
@@ -1134,6 +1153,8 @@ internal sealed class StrategyScenarioChart : Control
         if (point.Properties.IsRightButtonPressed)
         {
             if (hit.Link is { } clicked) LinkMenuRequested?.Invoke(clicked);
+            else if (DrawingAt(p, hit) is { } drawn &&
+                DrawingMenuRequested?.Invoke(drawn.Step, drawn.Drawing, hit.Point, hit.Names ?? []) == true) { }
             else if (hit.Kind == HitKind.Level || hit.Kind is HitKind.Zone or HitKind.Empty && InTrade(p)) TradeMenuRequested?.Invoke();
             else if (hit.StepId is Guid step)
             {
@@ -1328,6 +1349,7 @@ internal sealed class StrategyScenarioChart : Control
         var hit = _pressHit;
         bool dragged = _dragging;
         var offset = _dragOffset;
+        var pressed = _pressPoint;
         _pressPoint = null;
         _pressHit = null;
         _dragging = false;
@@ -1351,6 +1373,12 @@ internal sealed class StrategyScenarioChart : Control
                     TradeLevelMoved?.Invoke(level, Round(price + deltaPrice));
                     break;
             }
+            InvalidateVisual();
+            return;
+        }
+        if (e.InitialPressMouseButton == MouseButton.Left && !e.KeyModifiers.HasFlag(KeyModifiers.Control) &&
+            pressed is { } at && DrawingAt(at, hit) is { } shape && DrawingClicked?.Invoke(shape.Step, shape.Drawing) == true)
+        {
             InvalidateVisual();
             return;
         }

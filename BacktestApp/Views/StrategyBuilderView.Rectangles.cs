@@ -6,6 +6,7 @@ using BacktestApp.Controls;
 using BacktestApp.Strategy;
 using MarketData.Core.PriceAction;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace BacktestApp.Views;
@@ -42,11 +43,8 @@ internal sealed partial class StrategyBuilderView
             SetScenarioStatus("Sélectionnez des bougies libres ou rendez le pattern sélectionné local avant de dessiner.");
             return;
         }
-        _selectTool.IsChecked = _compare.IsChecked = false;
+        PrepareDrawing();
         _activeDrawingTool = tool;
-        _relink = null;
-        _creationPanel.IsVisible = _selectionBar.IsVisible = false;
-        _chart.Focus();
         var picker = new ComboBox
         {
             Name = "DrawingOwnerInput", HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top,
@@ -60,11 +58,58 @@ internal sealed partial class StrategyBuilderView
         picker.SelectionChanged += (_, _) =>
         {
             if (picker.SelectedIndex < 0) return;
-            var id = candidates[picker.SelectedIndex].StepId;
-            StartDrawing(id, kind, selected is { Kind: StrategyElementKind.Drawing } drawing && drawing.Owner == id ? drawing.Id : null);
+            // A tool only creates; an existing drawing is configured by clicking it.
+            StartDrawing(candidates[picker.SelectedIndex].StepId, kind, null);
         };
         picker.SelectedIndex = candidates.Length == 1 ? 0 : Array.FindIndex(candidates, s => s.StepId == owner);
         if (picker.SelectedIndex < 0) SetScenarioStatus("Choisissez la séquence de bougies à laquelle rattacher le dessin.");
+    }
+
+    private void PrepareDrawing()
+    {
+        _selectTool.IsChecked = _compare.IsChecked = false;
+        _relink = null;
+        _creationPanel.IsVisible = _selectionBar.IsVisible = false;
+        _chart.Focus();
+    }
+
+    /// <summary>A drawing of a local pattern can be configured; a library pattern is never changed from here.</summary>
+    private bool CanConfigureDrawing(Guid owner, Guid drawing) =>
+        _current != null && !IsEditorOpen && LocalStep(owner, out _, out var pattern) &&
+        pattern.Rectangles.Any(r => r.Id == drawing);
+
+    /// <summary>Opens the configuration panel of an existing drawing (kept as is when already open on it).</summary>
+    internal bool ConfigureDrawing(Guid owner, Guid drawing)
+    {
+        if (!CanConfigureDrawing(owner, drawing) || !LocalStep(owner, out _, out var pattern)) return false;
+        if (_drawingEditor?.DraftDrawingId == drawing && _chart.DrawingOwner == owner) return true;
+        CloseDrawingPanel();
+        PrepareDrawing();
+        _drawingPanel.IsVisible = true;
+        StartDrawing(owner, pattern.Rectangles.First(r => r.Id == drawing).Options.Kind, drawing);
+        return true;
+    }
+
+    /// <summary>Left click: comparisons and replacements keep picking the level instead.</summary>
+    private bool DrawingClicked(Guid owner, Guid drawing) =>
+        _compare.IsChecked != true && _selectTool.IsChecked != true && _relink == null && ConfigureDrawing(owner, drawing);
+
+    private bool ShowDrawingMenu(Guid owner, Guid drawing, StrategyScenarioPoint? point, IReadOnlyList<string> names)
+    {
+        if (!CanConfigureDrawing(owner, drawing)) return false;
+        var items = new List<object>
+        {
+            Item("Paramètres…", () => { if (ConfigureDrawing(owner, drawing)) _drawingEditor?.OpenDrawingSettings(); })
+        };
+        if (point != null && names.Count > 0)
+        {
+            items.Add(new Separator());
+            items.AddRange(LevelItems(point, names[0]));
+        }
+        var menu = new ContextMenu { ItemsSource = items.ToArray() };
+        _chart.ContextMenu = menu;
+        menu.Open(_chart);
+        return true;
     }
 
     private void StartDrawing(Guid owner, PatternDrawingKind kind, Guid? selected)

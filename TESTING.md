@@ -744,6 +744,10 @@ sans trade, côté inconnu, passage de session Globex).
   répété et l’absence de création implicite, le choix du propriétaire, le
   brouillon, les bornes invalides, les dimensions en bougies et ticks, la
   persistance locale, l’historique et la protection d’un dessin lu par un SL.
+- `Drawing_ClickOpensItsPanel_AndSettingsPopupHoldsAppearanceExtensionsAndInvalidation`
+  (même classe) vérifie qu’un clic sur un dessin ouvre son panneau sans liste de
+  sélection, et que « Paramètres » (clic droit) ouvre l’apparence, les prolongements
+  et l’invalidation dans un popup, avec « Annuler » et « Appliquer ».
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
   libre dans la vue : proportions de mèches et de corps des bougies vertes
   et rouges reprises des presets mathématiques, sans modifier le pattern ; objets de bougies libres dessinés sans étape, édités par les

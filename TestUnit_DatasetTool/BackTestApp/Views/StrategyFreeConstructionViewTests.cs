@@ -108,7 +108,16 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             Assert.Equal(drawing.Id, Assert.Single(view.ConstructionSelection.Items).Id);
             tool.IsChecked = true;
             Dispatcher.UIThread.RunJobs();
+            // The tool creates, even with the line selected; clicking the line configures it.
+            Assert.Equal(1, Find<ComboBox>(view, "RectangleList").SelectedIndex);
+            tool.IsChecked = false;
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = false;
+            chart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            at = chart.ComponentBounds().Single(c => c.Element.Kind == StrategyElementKind.Drawing).Bounds.Center;
+            Gesture(chart, at, at);
             Assert.Equal(2, Find<ComboBox>(view, "RectangleList").SelectedIndex);
+            Assert.False(Find<ComboBox>(view, "RectangleList").IsVisible);
             Click(view, "PickLinePrice");
             chart.FitAll();
             var high = chart.CharacteristicPoint(id, 0, "High");
@@ -257,21 +266,19 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             var point = new StrategyScenarioPoint(step.Id, 0,
                 new PatternAnnotation(PatternAnnotationKind.Level, 0, zone.Bottom!.Value, zone.Bottom.Value, "Bottom"), zone.DrawingId);
             Assert.Null(view.SetTradeLevel("SL", point, "Bottom"));
-            tool.IsChecked = true;
-            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Assert.True(view.ConfigureDrawing(step.Id, zone.DrawingId));
             Find<TextBox>(view, "RightBar").Text = "4";
             Dispatcher.UIThread.RunJobs();
             Click(view, "ApplyRectangle");
             Assert.Equal(zone.DrawingId, Assert.Single(view.Scenario!.Objects).DrawingId);
             Assert.Equal(zone.DrawingId, view.Current!.Position!.StopLoss.DrawingId);
             var before = view.Current;
-            tool.IsChecked = true;
-            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Assert.True(view.ConfigureDrawing(step.Id, zone.DrawingId));
             Dispatcher.UIThread.RunJobs();
             Click(view, "RemoveRectangle");
             Assert.Contains("Suppression impossible", Find<TextBlock>(view, "RectangleHint").Text);
             Assert.Same(before, view.Current);
-            Assert.True(tool.IsChecked);
+            Assert.True(Find<DockPanel>(view, "ScenarioDrawingPanel").IsVisible);
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Assert.False(tool.IsChecked);
@@ -321,9 +328,7 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             var rect = Assert.Single(saved[ids[1]].Rectangles);
             Assert.Equal((WidthMode.BarsRight, 3, HeightMode.TicksDown, 8m),
                 (rect.Options.Width, rect.Options.Span, rect.Options.Height, rect.Options.Distance));
-            view.SelectElement(ids[1], false);
-            tool.IsChecked = true;
-            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Assert.True(view.ConfigureDrawing(ids[1], drawn.DrawingId));
             Click(view, "RemoveRectangle");
             Assert.Empty(view.Scenario!.Objects);
             view.Undo();
@@ -378,13 +383,92 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             Assert.Same(original, view.Current);
             view.Redo();
             Assert.Equal(rect.Id, Assert.Single(view.Scenario!.Objects).DrawingId);
-            tool.IsChecked = true;
-            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Assert.True(view.ConfigureDrawing(id, rect.Id));
             Find<TextBox>(view, "RightBar").Text = "-2";
             Dispatcher.UIThread.RunJobs();
             Assert.False(Find<Button>(view, "ApplyRectangle").IsEnabled);
-            tool.IsChecked = false;
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Assert.Equal(shape, Assert.Single(view.Scenario!.Objects));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Drawing_ClickOpensItsPanel_AndSettingsPopupHoldsAppearanceExtensionsAndInvalidation()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.ResizeLocalPattern(id, 2);
+            var chart = view.ScenarioChart;
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            DragLevels(window, view, id, 2, "High", 0, "Low");
+            Click(view, "ApplyRectangle");
+            var shape = Assert.Single(view.Scenario!.Objects);
+            var panel = Find<DockPanel>(view, "ScenarioDrawingPanel");
+            Point Inside()
+            {
+                chart.FitAll();
+                Dispatcher.UIThread.RunJobs();
+                var bounds = chart.ComponentBounds().Single(c => c.Element.Kind == StrategyElementKind.Drawing).Bounds;
+                // Between two candles: a candle keeps its own click and menu.
+                var x = (chart.CharacteristicPoint(id, 2, "High").X + chart.CharacteristicPoint(id, 1, "High").X) / 2;
+                return chart.TranslatePoint(new Point(x, bounds.Center.Y), window)!.Value;
+            }
+            void Press(MouseButton button)
+            {
+                var at = Inside();
+                window.MouseDown(at, button, RawInputModifiers.None);
+                window.MouseUp(at, button, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Press(MouseButton.Left);
+            Assert.True(panel.IsVisible);
+            Assert.False(Find<ComboBox>(view, "RectangleList").IsVisible);
+            // Appearance, extensions and invalidations are no longer duplicated in the panel.
+            Assert.DoesNotContain(panel.GetLogicalDescendants().OfType<StackPanel>(), p => p.Name == "DrawingSettings");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(panel.IsVisible);
+
+            Press(MouseButton.Right);
+            MenuItem Settings() => chart.ContextMenu!.Items.OfType<MenuItem>().Single(i => i.Header as string == "Paramètres…");
+            Window OpenSettings()
+            {
+                Settings().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                chart.ContextMenu!.Close();
+                Dispatcher.UIThread.RunJobs();
+                return Assert.Single(window.OwnedWindows);
+            }
+            var popup = OpenSettings();
+            Assert.Equal(["Apparence", "Prolongements", "Invalidation"],
+                popup.GetLogicalDescendants().OfType<Expander>().Select(e => (string)e.Header!));
+            CheckBox Fill() => popup.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Remplissage");
+            void Uncheck()
+            {
+                var box = Fill();
+                box.IsChecked = false;
+                box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, box));
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Uncheck();
+            Assert.False(chart.DraftShape!.Style.ShowFill);
+            Click(popup, "CancelDrawingSettings");
+            Assert.Empty(window.OwnedWindows);
+            Assert.True(chart.DraftShape!.Style.ShowFill);
+
+            popup = OpenSettings();
+            Assert.True(Fill().IsChecked);
+            Uncheck();
+            Click(popup, "ApplyDrawingSettings");
+            Assert.Empty(window.OwnedWindows);
+            Assert.False(panel.IsVisible);
+            var saved = Assert.Single(view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Rectangles);
+            Assert.Equal((shape.DrawingId, false), (saved.Id, saved.Options.Style.ShowFill));
         }
         finally { window.Close(); }
     }

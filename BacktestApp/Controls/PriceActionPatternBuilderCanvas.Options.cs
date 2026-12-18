@@ -19,6 +19,55 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     // Expression and condition editors of the rectangle panel: closed with the panel or when other options load.
     private readonly PopupScope _rectangleEditors = new();
 
+    private PopupHandle? _settings;
+    // Sub-editors opened from « Paramètres » are its children, so they stay above it.
+    private Avalonia.Visual SettingsOwner => _settings is { IsOpen: true } open ? open.Window : this;
+
+    /// <summary>
+    /// « Paramètres » of the hosted drawing: appearance, extensions and invalidations, previewed on the host's chart.
+    /// « Appliquer » commits the drawing; any other way of closing restores the values found at opening.
+    /// </summary>
+    internal void OpenDrawingSettings()
+    {
+        if (_applyDrawing == null) return;
+        if (_settings is { IsOpen: true })
+        {
+            _settings.Activate();
+            return;
+        }
+        var initial = _options;
+        foreach (var section in DrawingSettings.Children.OfType<Expander>()) section.IsExpanded = true;
+        var error = Caption("");
+        error[!TextBlock.TextProperty] = RectangleHint[!TextBlock.TextProperty];
+        var dialog = new PopupWindow
+        {
+            Title = _options.IsLine ? "Paramètres de la ligne" : "Paramètres du rectangle", Width = 380, Height = 640
+        };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var apply = Command("Appliquer", () => ApplyRectangle_Click(null, new()));
+        apply.Name = "ApplyDrawingSettings";
+        var cancel = Command("Annuler", dialog.Close);
+        cancel.Name = "CancelDrawingSettings";
+        actions.Children.Add(apply);
+        actions.Children.Add(cancel);
+        var footer = new StackPanel { Spacing = 5, Children = { error, actions } };
+        DockPanel.SetDock(footer, Avalonia.Controls.Dock.Bottom);
+        var scroll = new ScrollViewer { Content = DrawingSettings, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        dialog.Content = new DockPanel { Margin = new Thickness(14), Children = { footer, scroll } };
+        dialog.Closed += (_, _) =>
+        {
+            scroll.Content = null; // The sections keep their controls for the next opening.
+            if (_applyDrawing == null) return; // Applied or panel closed: nothing to restore.
+            LoadOptions(_options with
+            {
+                Style = initial.Style, Left = initial.Left, Right = initial.Right, Up = initial.Up, Down = initial.Down,
+                Invalidations = initial.Invalidations
+            });
+            DrawRectangles();
+        };
+        _settings = WindowManager.Open(this, dialog);
+    }
+
     private static TextBlock Caption(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
     private static Button Command(string label, Action action)
     {
@@ -163,7 +212,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             catch (InvalidOperationException ex) { error.Text = ex.Message; }
         }));
         body.Children.Add(Command("Annuler", () => dialog.Close()));
-        return await _rectangleEditors.Add(WindowManager.Open(this, dialog)).Result;
+        return await _rectangleEditors.Add(WindowManager.Open(SettingsOwner, dialog)).Result;
     }
 
     private async Task<PatternRule?> EditRule(PatternRule? rule, bool tracking)
@@ -171,7 +220,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         if (_rectangleEditors.ActivateFirst()) return null;
         var editor = new PatternRuleWindow(_presets, Sequence, Sequence.Candles[^1].Id,
             rule ?? PatternRule.Group([]), rule == null, tracking, true, _options.IsLine);
-        return await _rectangleEditors.Add(WindowManager.Open(this, editor)).Result;
+        return await _rectangleEditors.Add(WindowManager.Open(SettingsOwner, editor)).Result;
     }
 
     private string Describe(PatternTerm term) => term.Describe(id =>

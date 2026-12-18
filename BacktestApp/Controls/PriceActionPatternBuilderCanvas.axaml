@@ -76,7 +76,7 @@
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Rectangles et lignes" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock x:Name="RectangleTitle" Text="Rectangles et lignes" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <Button Grid.Column="1" Content="Fermer" Click="CloseRectangles_Click"/>
             </Grid>
             <ComboBox x:Name="RectangleList" HorizontalAlignment="Stretch"/>
@@ -144,6 +144,7 @@
             </Grid>
             </StackPanel>
             <StackPanel x:Name="FormulaFields" Spacing="5"/>
+            <StackPanel x:Name="DrawingSettings" Spacing="8">
             <Expander Header="Apparence" HorizontalAlignment="Stretch">
               <StackPanel x:Name="StyleFields" Spacing="5"/>
             </Expander>
@@ -153,6 +154,7 @@
             <Expander Header="Invalidation" HorizontalAlignment="Stretch">
               <StackPanel x:Name="InvalidationFields" Spacing="5"/>
             </Expander>
+            </StackPanel>
           </StackPanel>
           </ScrollViewer>
           <StackPanel Grid.Row="2" Spacing="5">

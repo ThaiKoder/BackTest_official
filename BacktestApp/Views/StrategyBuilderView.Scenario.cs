@@ -129,9 +129,9 @@ internal sealed partial class StrategyBuilderView
         ConfigureTool(_selectTool, LucideIconNames.SquareDashedMousePointer, "Sélectionner",
             "Sélectionner pour créer un pattern, une étape ou une stratégie. Cliquez ou tracez un rectangle. Ctrl pour ajouter ou retirer. Échap pour quitter.");
         ConfigureTool(_drawRectangle, LucideIconNames.Square, "Rectangle",
-            "Créer un rectangle sur les bougies locales ou modifier le rectangle sélectionné.");
+            "Créer un rectangle sur les bougies locales. Cliquez un rectangle existant pour le configurer.");
         ConfigureTool(_drawLine, LucideIconNames.Minus, "Ligne horizontale",
-            "Créer une ligne horizontale sur les bougies locales ou modifier la ligne sélectionnée.");
+            "Créer une ligne horizontale sur les bougies locales. Cliquez une ligne existante pour la configurer.");
         ConfigureTool(_compare, LucideIconNames.Spline, "Comparer",
             "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.");
         var position = Group("Position", LucideIconNames.Target, "ToolPositionButton",
@@ -213,6 +213,8 @@ internal sealed partial class StrategyBuilderView
         };
         _chart.StepMenuRequested += ShowStepMenu;
         _chart.CandleMenuRequested += ShowCandleMenu;
+        _chart.DrawingClicked = DrawingClicked;
+        _chart.DrawingMenuRequested = ShowDrawingMenu;
         _chart.StepMoved += MoveStepGraphically;
         _chart.CharacteristicPicked += CharacteristicPicked;
         _chart.LinkMenuRequested += ShowLinkMenu;
@@ -975,6 +977,21 @@ internal sealed partial class StrategyBuilderView
         Picked(point, names[0]);
     }
 
+    /// <summary>Commands on a picked level, shared by the candle characteristics and the drawing menu.</summary>
+    private IEnumerable<object> LevelItems(StrategyScenarioPoint point, string name)
+    {
+        bool hasPlan = _current?.Position != null;
+        yield return new MenuItem
+        {
+            Header = $"{Scenario?.Step(point.StepId)?.Name} · {Reference(point, name)} = {point.Value:0.##}", IsEnabled = false
+        };
+        yield return Item("Comparer à partir d'ici", () => { _compare.IsChecked = true; Picked(point, name); });
+        // Refonte §20: the main chart's order ticket, on this dynamic reference.
+        yield return Item("Définir le SL…", () => OpenLevelTicket("SL", point, name), _current != null);
+        yield return Item("Définir le TP…", () => OpenLevelTicket("TP", point, name), hasPlan);
+        yield return Item("Définir une entrée limite…", () => OpenLevelTicket("Entry", point, name), hasPlan);
+    }
+
     private static string Reference(StrategyScenarioPoint point, string name) =>
         point.DrawingId != null ? point.Annotation.Label : PatternExpressionSyntax.Reference(true, point.BarsAgo, name);
 
@@ -996,19 +1013,7 @@ internal sealed partial class StrategyBuilderView
                 return;
             }
             SetScenarioStatus(label);
-            bool hasPlan = _current?.Position != null;
-            var menu = new ContextMenu
-            {
-                ItemsSource = new object[]
-                {
-                    new MenuItem { Header = label, IsEnabled = false },
-                    Item("Comparer à partir d'ici", () => { _compare.IsChecked = true; Picked(point, name); }),
-                    // Refonte §20: the main chart's order ticket, on this dynamic reference.
-                    Item("Définir le SL…", () => OpenLevelTicket("SL", point, name), _current != null),
-                    Item("Définir le TP…", () => OpenLevelTicket("TP", point, name), hasPlan),
-                    Item("Définir une entrée limite…", () => OpenLevelTicket("Entry", point, name), hasPlan)
-                }
-            };
+            var menu = new ContextMenu { ItemsSource = LevelItems(point, name).ToArray() };
             _chart.ContextMenu = menu;
             menu.Open(_chart);
             return;

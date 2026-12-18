@@ -55,6 +55,10 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         Content = RectanglePanel;
         MarketRectanglesButton.IsVisible = false;
         RectanglePanel.IsVisible = true;
+        // The host selects the drawing on its chart and creates one with its tools: no list here, and
+        // appearance, extensions and invalidations are edited in « Paramètres » only.
+        RectangleList.IsVisible = false;
+        ((Panel)DrawingSettings.Parent!).Children.Remove(DrawingSettings);
         RefreshRectangles(Array.FindIndex(_rectangles.ToArray(), r => r.Id == selected && r.Options.Kind == kind), kind);
     }
 
@@ -63,6 +67,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         _previewDrawing = null;
         _applyDrawing = null;
         _closeDrawing = null;
+        _settings?.Close();
         _rectangleEditors.CloseAll();
         RectanglePanel.IsVisible = false;
     }
@@ -267,6 +272,10 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         }
         ApplyRectangle.Content = item == null ? "Ajouter" : "Appliquer";
         RemoveRectangle.IsEnabled = item != null;
+        if (_applyDrawing != null)
+            RectangleTitle.Text = options.IsLine
+                ? item == null ? "Nouvelle ligne horizontale" : $"Ligne horizontale {SelectedRectangle + 1}"
+                : item == null ? "Nouveau rectangle" : $"Rectangle {SelectedRectangle + 1}";
         _loadingRectangle = false;
         DrawRectangles();
     }

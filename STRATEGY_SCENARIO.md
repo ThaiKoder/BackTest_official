@@ -200,12 +200,13 @@ pattern local ». Le preset d’origine reste intact.
    bougie d’une série. Deux points au même prix sur des bougies différentes
    définissent un bord horizontal. L’autre bord reprend l’extrême opposé de
    la première bougie. Le volet permet ensuite d’ajuster les bornes, les unités,
-   les expressions, le style, les prolongements et l’invalidation.
+   et les expressions. Le style, les prolongements et l’invalidation se règlent
+   ensuite dans **Paramètres**.
 3. Vérifier le brouillon sur le graphique et cliquer sur **Ajouter** ou
    **Appliquer**. Échap ou Fermer abandonne le brouillon. Appliquer avant de
    changer de séquence, de dessin ou de mode.
-4. Pour modifier un rectangle, le sélectionner puis ouvrir Rectangle, ou le choisir
-   dans la liste du volet. Son identifiant est conservé. Une référence dans une
+4. L’outil crée toujours un nouveau rectangle. Pour modifier un rectangle créé,
+   cliquer dessus : son volet de configuration s’ouvre. Son identifiant est conservé. Une référence dans une
    condition ou une position bloque la suppression. Les dessins appliqués sont
    annulables et enregistrés avec la construction.
 
@@ -220,10 +221,19 @@ que Rectangle. Choisir une séquence libre ou le pattern local d’une étape.
   de N à N+1. Si la largeur est calculée ou ouverte, un clic de prix conserve
   cette largeur.
 - Utiliser **X de A**, **X de B** ou **Prix** pour changer une seule référence.
-  Le volet permet de régler la largeur, l’expression de prix, le style, les
-  prolongements et l’invalidation. Cliquer sur **Ajouter** pour valider.
-- Pour modifier une ligne, la sélectionner puis ouvrir **Ligne horizontale**.
+  Le volet permet de régler la largeur et l’expression de prix. Cliquer sur
+  **Ajouter** pour valider.
+- Pour modifier une ligne créée, cliquer dessus.
   **Appliquer** conserve son identifiant. Échap abandonne le brouillon.
+
+**Paramètres d’un dessin.** Clic droit sur un rectangle ou une ligne, puis
+**Paramètres…** : un popup réunit l’apparence, les prolongements et l’invalidation,
+avec aperçu sur le graphique. **Appliquer** enregistre le dessin ; **Annuler** ou
+la fermeture rétablit les valeurs précédentes. Sur un bord ou une ligne, le même
+menu propose aussi la comparaison et les niveaux SL, TP et entrée limite, que le
+clic gauche n’ouvre plus (il les désigne encore en mode Comparer ou pendant le
+remplacement d’un opérande). Les dessins d’un pattern de bibliothèque ne sont pas
+configurables ici : rendre d’abord le pattern local.
 
 Une création à partir d’une partie de séquence libre conserve les autres
 bougies en séquences distinctes. Les portions sélectionnées sont réunies dans
