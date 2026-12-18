@@ -1,0 +1,135 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using BacktestApp.Controls;
+using BacktestApp.Strategy;
+using MarketData.Core.PriceAction;
+using System;
+using System.Linq;
+
+namespace BacktestApp.Views;
+
+internal sealed partial class StrategyBuilderView
+{
+    private readonly ToggleButton _drawRectangle = new() { Name = "ScenarioRectangleButton", Margin = new Thickness(3) };
+    private readonly DockPanel _drawingPanel = new() { Name = "ScenarioDrawingPanel", IsVisible = false, Width = 310 };
+    private PriceActionPatternBuilderCanvas? _drawingEditor;
+
+    private void OpenDrawingPanel()
+    {
+        var candidates = Scenario?.Drawn.Where(s => s.HasCandles && LocalStep(s.StepId, out _, out _)).ToArray() ?? [];
+        if (_current == null || IsEditorOpen || candidates.Length == 0)
+        {
+            _drawRectangle.IsChecked = false;
+            SetScenarioStatus(IsEditorOpen ? "Terminez l’édition en cours." :
+                "Ajoutez des bougies libres ou rendez le pattern de l’étape local pour y dessiner.");
+            return;
+        }
+        var selected = SelectedItems.Count == 1 ? SelectedItems[0] : (StrategyElementRef?)null;
+        var owner = selected?.Owner ?? (selected.HasValue ? DrawnOf(selected.Value).FirstOrDefault() : _selectedStep);
+        if (owner is Guid target && target != Guid.Empty && !candidates.Any(s => s.StepId == target))
+        {
+            _drawRectangle.IsChecked = false;
+            SetScenarioStatus("Sélectionnez des bougies libres ou rendez le pattern sélectionné local avant de dessiner.");
+            return;
+        }
+        _selectTool.IsChecked = _compare.IsChecked = false;
+        _relink = null;
+        _creationPanel.IsVisible = _selectionBar.IsVisible = false;
+        _chart.Focus();
+        var picker = new ComboBox
+        {
+            Name = "DrawingOwnerInput", HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8),
+            PlaceholderText = "Choisir les bougies du dessin",
+            ItemsSource = candidates.Select((s, i) => $"{i + 1} · {s.Name}").ToArray()
+        };
+        DockPanel.SetDock(picker, Avalonia.Controls.Dock.Top);
+        _drawingPanel.Children.Add(picker);
+        _drawingPanel.IsVisible = true;
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0) return;
+            var id = candidates[picker.SelectedIndex].StepId;
+            StartDrawing(id, selected is { Kind: StrategyElementKind.Drawing } drawing && drawing.Owner == id ? drawing.Id : null);
+        };
+        picker.SelectedIndex = candidates.Length == 1 ? 0 : Array.FindIndex(candidates, s => s.StepId == owner);
+        if (picker.SelectedIndex < 0) SetScenarioStatus("Choisissez la séquence de bougies à laquelle rattacher le rectangle.");
+    }
+
+    private void StartDrawing(Guid owner, Guid? selected)
+    {
+        if (!LocalStep(owner, out _, out var pattern) || Scenario?.Step(owner) is not { } target) return;
+        ClearDrawingEditor();
+        var editor = _drawingEditor = new PriceActionPatternBuilderCanvas { Name = "ScenarioDrawingEditor" };
+        _drawingPanel.Children.Add(editor);
+        _chart.DrawingOwner = owner;
+        editor.HostDrawingEditor(pattern, target.Sequence, selected, Preview, ApplyDrawing, CloseDrawingPanel);
+        SetScenarioStatus($"Dessin sur « {target.Name} » · cliquez sur les niveaux des bougies. Échap pour annuler.");
+
+        void Preview(PatternRectangle? drawing, RectangleGeometry? geometry)
+        {
+            _chart.DraftShape = drawing == null || geometry == null ? null :
+                StrategyScenario.ProjectDrawing(target, drawing, geometry, "Brouillon");
+            _chart.InvalidateVisual();
+        }
+
+        string? ApplyDrawing(PatternRectangle? drawing, RectanglePreviewAxis axis)
+        {
+            if (_current == null || !LocalStep(owner, out _, out var current) ||
+                current.ToJson() != pattern.ToJson()) return "Les bougies ont changé. Rouvrez l’outil.";
+            var previous = pattern.Rectangles.FirstOrDefault(r => r.Id == editor.DraftDrawingId);
+            if (drawing == null && (previous == null || _current.ReferencesDrawing(previous.Id)))
+                return "Suppression impossible. Une condition ou la position utilise ce dessin.";
+            var drawings = drawing == null ? pattern.Rectangles.Remove(previous!)
+                : previous == null ? pattern.Rectangles.Add(drawing) : pattern.Rectangles.Replace(previous, drawing);
+            var updated = pattern with { Rectangles = drawings, PreviewAxis = axis };
+            try { updated.Validate(); }
+            catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error)) { return error.Message; }
+            CloseDrawingPanel();
+            return ReplaceLocalPattern(updated, drawing == null ? "Dessin supprimé." : $"Dessin appliqué à « {target.Name} ».")
+                ? null : "Modification refusée.";
+        }
+    }
+
+    private void PickDrawingPoint(int bar, decimal price)
+    {
+        if (_drawingEditor == null || _chart.DrawingOwner is not Guid owner ||
+            Scenario?.Step(owner)?.Candle(bar)?.Candle is not { } candle) return;
+        var field = Enum.GetValues<CandleCharacteristic>().MinBy(c => Math.Abs(candle.Value(c) - price));
+        var value = candle.Value(field);
+        var zone = field switch
+        {
+            CandleCharacteristic.High => CandleInteractionZone.High,
+            CandleCharacteristic.Low => CandleInteractionZone.Low,
+            _ => value == Math.Max(candle.Open, candle.Close) ? CandleInteractionZone.BodyTop : CandleInteractionZone.BodyBottom
+        };
+        var equivalent = Enum.GetValues<CandleCharacteristic>().Where(c => candle.Value(c) == value).ToArray();
+        _drawingEditor.PickDrawingPoint(new(_drawingEditor.Sequence.Id, candle.Id, bar, candle.ReferenceLabel, zone,
+            field, value, $"{field}({candle.ReferenceLabel})", equivalent));
+    }
+
+    private void ClearDrawingEditor()
+    {
+        if (_drawingEditor != null)
+        {
+            _drawingEditor.EndDrawingEditor();
+            _drawingPanel.Children.Remove(_drawingEditor);
+            _drawingEditor = null;
+        }
+        _chart.DrawingOwner = null;
+        _chart.DraftShape = null;
+        _chart.InvalidateVisual();
+    }
+
+    private void CloseDrawingPanel()
+    {
+        if (!_drawingPanel.IsVisible) return;
+        _drawingPanel.IsVisible = false;
+        ClearDrawingEditor();
+        _drawingPanel.Children.Clear();
+        _drawRectangle.IsChecked = false;
+        PushSelection();
+    }
+}

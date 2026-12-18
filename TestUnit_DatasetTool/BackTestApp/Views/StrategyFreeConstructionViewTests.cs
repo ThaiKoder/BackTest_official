@@ -60,6 +60,157 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
         new(drawnId, barsAgo, view.Scenario!.Characteristics(drawnId, barsAgo).First(c => c.Names.Contains(name)).Annotation);
 
     [AvaloniaFact]
+    public void RectangleTool_LocalStepKeepsDynamicPositionReferenceAndRefusesDeletion()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.SelectElement(id, false);
+            Assert.Empty(view.CreateStepFromSelection("Signal"));
+            var step = Assert.Single(view.Current!.Steps);
+            var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton");
+            tool.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyRectangle");
+            var zone = Assert.Single(view.Scenario!.Objects);
+            Assert.Equal(step.Id, zone.StepId);
+            view.AddCandleStep(); // Only a subsequent step can read the detected pattern's drawing.
+            view.SelectElement(step.Id, false);
+            var point = new StrategyScenarioPoint(step.Id, 0,
+                new PatternAnnotation(PatternAnnotationKind.Level, 0, zone.Bottom!.Value, zone.Bottom.Value, "Bottom"), zone.DrawingId);
+            Assert.Null(view.SetTradeLevel("SL", point, "Bottom"));
+            tool.IsChecked = true;
+            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Find<TextBox>(view, "RightBar").Text = "4";
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyRectangle");
+            Assert.Equal(zone.DrawingId, Assert.Single(view.Scenario!.Objects).DrawingId);
+            Assert.Equal(zone.DrawingId, view.Current!.Position!.StopLoss.DrawingId);
+            var before = view.Current;
+            tool.IsChecked = true;
+            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "RemoveRectangle");
+            Assert.Contains("Suppression impossible", Find<TextBlock>(view, "RectangleHint").Text);
+            Assert.Same(before, view.Current);
+            Assert.True(tool.IsChecked);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.False(tool.IsChecked);
+            Assert.Null(view.ScenarioChart.DraftShape);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RectangleTool_DragOnOneCandle_UsesStudioOptions_AndPersistsOnlyInConstruction()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var ids = Objects(view, 2);
+            var chart = view.ScenarioChart;
+            var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton");
+            tool.IsChecked = true;
+            var picker = Find<ComboBox>(view, "DrawingOwnerInput");
+            Assert.Equal(-1, picker.SelectedIndex);
+            picker.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            chart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(ids[1], chart.DrawingOwner);
+            var from = chart.TranslatePoint(chart.CharacteristicPoint(ids[1], 0, "High"), window)!.Value;
+            var to = chart.TranslatePoint(chart.CharacteristicPoint(ids[1], 0, "Low"), window)!.Value;
+            window.MouseDown(from, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(chart.DraftShape);
+            Find<ComboBox>(view, "WidthModeBox").SelectedIndex = (int)WidthMode.BarsRight;
+            Find<TextBox>(view, "WidthValue").Text = "3";
+            Find<ComboBox>(view, "HeightModeBox").SelectedIndex = (int)HeightMode.TicksDown;
+            Find<TextBox>(view, "HeightValue").Text = "8";
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyRectangle");
+            var drawn = Assert.Single(view.Scenario!.Objects);
+            Assert.Equal(ids[1], drawn.StepId);
+            Assert.Equal(2m, drawn.Top - drawn.Bottom);
+            Click(view, "SaveStrategyButton");
+            var store = new StrategyDefinitionStore(_root);
+            Assert.Empty(store.LoadAll());
+            var saved = Assert.Single(store.Constructions().LoadAll()).WithLocalPatterns(new Dictionary<Guid, PatternDocument>());
+            Assert.Empty(saved[ids[0]].Rectangles);
+            var rect = Assert.Single(saved[ids[1]].Rectangles);
+            Assert.Equal((WidthMode.BarsRight, 3, HeightMode.TicksDown, 8m),
+                (rect.Options.Width, rect.Options.Span, rect.Options.Height, rect.Options.Distance));
+            view.SelectElement(ids[1], false);
+            tool.IsChecked = true;
+            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Click(view, "RemoveRectangle");
+            Assert.Empty(view.Scenario!.Objects);
+            view.Undo();
+            Assert.Equal(drawn.DrawingId, Assert.Single(view.Scenario!.Objects).DrawingId);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RectangleTool_PicksTwoLevelsOnFreeCandles_PreviewsAndCommitsOnlyOnApply()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.ResizeLocalPattern(id, 2);
+            var chart = view.ScenarioChart;
+            var original = view.Current;
+            var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton");
+            void Tap(Control target, Point position)
+            {
+                var at = target.TranslatePoint(position, window)!.Value;
+                window.MouseMove(at, RawInputModifiers.None);
+                window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Tap(tool, new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2));
+            Assert.True(Find<DockPanel>(view, "ScenarioDrawingPanel").IsVisible);
+            Assert.Equal(6, Find<ComboBox>(view, "AnchorMode").ItemCount);
+            chart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            Tap(chart, chart.CharacteristicPoint(id, 1, "High"));
+            Assert.False(Find<Button>(view, "ApplyRectangle").IsEnabled);
+            Tap(chart, chart.CharacteristicPoint(id, 0, "Low"));
+            Assert.NotNull(chart.DraftShape);
+            Assert.Same(original, view.Current);
+            Assert.Empty(view.Scenario!.Objects);
+            Click(view, "ApplyRectangle");
+            Assert.False(tool.IsChecked);
+            Assert.Null(chart.DraftShape);
+            var shape = Assert.Single(view.Scenario!.Objects);
+            var pattern = view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id];
+            var rect = Assert.Single(pattern.Rectangles);
+            Assert.Equal((-1, 0), (rect.Left, rect.Right));
+            Assert.Equal(new RectangleLevel(view.Scenario.Step(id)!.Candle(1)!.Candle.Id, CandleCharacteristic.High), rect.Top);
+            Assert.Equal(new RectangleLevel(view.Scenario.Step(id)!.Candle(0)!.Candle.Id, CandleCharacteristic.Low), rect.Bottom);
+            Assert.Equal(rect.Id, shape.DrawingId);
+            view.Undo();
+            Assert.Same(original, view.Current);
+            view.Redo();
+            Assert.Equal(rect.Id, Assert.Single(view.Scenario!.Objects).DrawingId);
+            tool.IsChecked = true;
+            Find<ComboBox>(view, "RectangleList").SelectedIndex = 2;
+            Find<TextBox>(view, "RightBar").Text = "-2";
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(Find<Button>(view, "ApplyRectangle").IsEnabled);
+            tool.IsChecked = false;
+            Assert.Equal(shape, Assert.Single(view.Scenario!.Objects));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void GreenAndRedCandles_HaveTheWickAndBodyProportionsOfTheMathematicalPresets()
     {
         var (window, view) = Open();

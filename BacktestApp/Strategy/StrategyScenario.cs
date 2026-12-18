@@ -713,8 +713,7 @@ internal sealed class StrategyScenario
         var objects = ImmutableArray.CreateBuilder<StrategyScenarioObject>();
         foreach (var step in steps)
         {
-            if (step.PatternId is not Guid id || !patterns.TryGetValue(id, out var pattern) || step.Candle(0) is not { } n) continue;
-            long Time(double position) => n.OpenNanoseconds + (long)Math.Round(position * n.DurationNanoseconds) + n.DurationNanoseconds / 2;
+            if (step.PatternId is not Guid id || !patterns.TryGetValue(id, out var pattern) || step.Candle(0) == null) continue;
             for (int i = 0; i < pattern.Rectangles.Length; i++)
             {
                 var drawing = pattern.Rectangles[i];
@@ -722,13 +721,7 @@ internal sealed class StrategyScenario
                 try
                 {
                     var geometry = RectangleGeometry.Preview(drawing, pattern.PreviewAxis, step.Sequence, step.Library);
-                    var initial = geometry.Initial;
-                    var effective = geometry.Effective;
-                    long start = initial.Left is double l ? Time(l) : step.StartNanoseconds;
-                    long end = initial.Right is double r ? Time(r) : step.EndNanoseconds;
-                    objects.Add(new(step.StepId, drawing.Id, label, drawing.Options.IsLine, drawing.Options.Style, start, end,
-                        effective.Left is double el ? Time(el) : null, effective.Right is double er ? Time(er) : null,
-                        effective.Top, effective.Bottom, initial.Top, initial.Bottom));
+                    objects.Add(ProjectDrawing(step, drawing, geometry, label));
                 }
                 catch (Exception error) when (error is System.IO.InvalidDataException or InvalidOperationException or ArithmeticException)
                 {
@@ -737,6 +730,20 @@ internal sealed class StrategyScenario
             }
         }
         return objects.ToImmutable();
+    }
+
+    internal static StrategyScenarioObject ProjectDrawing(StrategyScenarioStep step, PatternRectangle drawing,
+        RectangleGeometry geometry, string label)
+    {
+        var n = step.Candle(0) ?? throw new InvalidOperationException("Bougie N introuvable.");
+        long Time(double position) => n.OpenNanoseconds + (long)Math.Round(position * n.DurationNanoseconds) + n.DurationNanoseconds / 2;
+        var initial = geometry.Initial;
+        var effective = geometry.Effective;
+        long start = initial.Left is double l ? Time(l) : step.StartNanoseconds;
+        long end = initial.Right is double r ? Time(r) : step.EndNanoseconds;
+        return new(step.StepId, drawing.Id, label, drawing.Options.IsLine, drawing.Options.Style, start, end,
+            effective.Left is double el ? Time(el) : null, effective.Right is double er ? Time(er) : null,
+            effective.Top, effective.Bottom, initial.Top, initial.Bottom);
     }
 
     private static void Overlaps(ImmutableArray<StrategyScenarioStep> steps, List<string> problems)

@@ -229,7 +229,7 @@ internal sealed partial class StrategyBuilderView
     private void RefreshSelectionBar()
     {
         var items = _selection.Items.IsDefault ? [] : _selection.Items;
-        _selectionBar.IsVisible = _current != null && items.Length > 0;
+        _selectionBar.IsVisible = !_drawingPanel.IsVisible && _current != null && items.Length > 0;
         if (!_selectionBar.IsVisible || _current == null) return;
         _selectionText.Text = items.Length == 1 ? Describe(items[0]) : $"{items.Length} éléments";
         bool idle = _step == null;

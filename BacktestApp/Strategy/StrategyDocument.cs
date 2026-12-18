@@ -312,6 +312,9 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
             .Select(term => term.Occurrence?.PatternId).OfType<Guid>())
         .Where(id => id != Guid.Empty).Distinct();
 
+    internal bool ReferencesDrawing(Guid id) =>
+        Steps.SelectMany(Terms).Concat(Position?.Terms().SelectMany(t => t.Nodes()) ?? []).Any(t => t.DrawingId == id);
+
     private static IEnumerable<StrategyTerm> Terms(StrategyStep step) =>
         step.Validation.Comparisons().Concat(step.Invalidation.Comparisons())
             .SelectMany(comparison => comparison.Left.Nodes().Concat(comparison.Right.Nodes()));

@@ -128,6 +128,8 @@ internal sealed partial class StrategyBuilderView
         }
         ConfigureTool(_selectTool, LucideIconNames.SquareDashedMousePointer, "Sélectionner",
             "Sélectionner pour créer un pattern, une étape ou une stratégie. Cliquez ou tracez un rectangle. Ctrl pour ajouter ou retirer. Échap pour quitter.");
+        ConfigureTool(_drawRectangle, LucideIconNames.Square, "Rectangle",
+            "Créer un rectangle sur les bougies locales ou modifier le dessin sélectionné.");
         ConfigureTool(_compare, LucideIconNames.Spline, "Comparer",
             "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.");
         var position = Group("Position", LucideIconNames.Target, "ToolPositionButton",
@@ -155,15 +157,22 @@ internal sealed partial class StrategyBuilderView
             MenuSeparator(), _detailed, _autoAlign, _grid, offset);
         _displayMenu = display;
 
-        var tools = new StackPanel { Children = { _selectTool, construction, patterns, _compare, position, framing, display } };
+        var tools = new StackPanel { Children = { _selectTool, construction, _drawRectangle, patterns, _compare, position, framing, display } };
         var toolbar = new Border { Child = tools };
         toolbar.Classes.Add("sb-toolbar");
         foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
 
+        _chart.DrawingPointPicked += PickDrawingPoint;
+        _drawRectangle.IsCheckedChanged += (_, _) =>
+        {
+            if (_drawRectangle.IsChecked == true) OpenDrawingPanel();
+            else CloseDrawingPanel();
+        };
         _selectTool.IsCheckedChanged += (_, _) =>
         {
             _chart.RectangleSelection = _selectTool.IsChecked == true;
             if (!_chart.RectangleSelection) return;
+            CloseDrawingPanel();
             _compare.IsChecked = false;
             _relink = null;
             _chart.Focus();
@@ -171,7 +180,11 @@ internal sealed partial class StrategyBuilderView
         };
         _compare.IsCheckedChanged += (_, _) =>
         {
-            if (_compare.IsChecked == true) _selectTool.IsChecked = false;
+            if (_compare.IsChecked == true)
+            {
+                CloseDrawingPanel();
+                _selectTool.IsChecked = false;
+            }
             _firstOperand = null;
             _chart.PendingPoint = null;
             _chart.InvalidateVisual();
@@ -213,7 +226,8 @@ internal sealed partial class StrategyBuilderView
             else if (e.Key == Key.F) { _chart.FitAll(); e.Handled = true; }
             else if (e.Key == Key.Escape)
             {
-                ExitSelection();
+                if (_drawingPanel.IsVisible) CloseDrawingPanel();
+                else ExitSelection();
                 e.Handled = true;
             }
         };
@@ -224,6 +238,8 @@ internal sealed partial class StrategyBuilderView
         var panel = new DockPanel { Name = "GraphView" };
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Left);
         panel.Children.Add(toolbar);
+        DockPanel.SetDock(_drawingPanel, Avalonia.Controls.Dock.Right);
+        panel.Children.Add(_drawingPanel);
         panel.Children.Add(WorkspaceOverlay());
         return panel;
 

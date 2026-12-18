@@ -29,6 +29,48 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private CandleZoneSelection? _pendingAnchor;
     private CandleZoneSelection? _firstAnchor;
 
+    // The Strategy Builder hosts this same form on its own chart. Only the drawing and
+    // its time axis may change, never the hosting pattern's candles or camera.
+    private Func<PatternRectangle?, RectanglePreviewAxis, string?>? _applyDrawing;
+    private Action<PatternRectangle?, RectangleGeometry?>? _previewDrawing;
+    private Action? _closeDrawing;
+    internal Guid DraftDrawingId => _draftId;
+
+    internal void HostDrawingEditor(PatternDocument pattern, CandleSequencePreview sequence, Guid? selected,
+        Action<PatternRectangle?, RectangleGeometry?> preview, Func<PatternRectangle?, RectanglePreviewAxis, string?> apply,
+        Action close)
+    {
+        _presets = pattern.Validate();
+        _configured = pattern.Sequence;
+        CurrentCandle.Sequence = sequence;
+        _previewAxis = pattern.PreviewAxis;
+        _rectangles = pattern.Rectangles;
+        _applyDrawing = apply;
+        _previewDrawing = preview;
+        _closeDrawing = close;
+        // Keep the original name scope and popup owner, but only display the shared form.
+        ((Grid)RectanglePanel.Parent!).Children.Remove(RectanglePanel);
+        Content = RectanglePanel;
+        MarketRectanglesButton.IsVisible = false;
+        RectanglePanel.IsVisible = true;
+        RefreshRectangles(Array.FindIndex(_rectangles.ToArray(), r => r.Id == selected));
+    }
+
+    internal void EndDrawingEditor()
+    {
+        _previewDrawing = null;
+        _applyDrawing = null;
+        _closeDrawing = null;
+        _rectangleEditors.CloseAll();
+        RectanglePanel.IsVisible = false;
+    }
+
+    internal void PickDrawingPoint(CandleZoneSelection point)
+    {
+        if (_pickStep == 0 && !_options.IsLine) _pickStep = 1;
+        PickRectangleAnchor(point);
+    }
+
     private void InitializeRectangles()
     {
         InitializeOptions();
@@ -128,7 +170,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         menu.Open(MarketRectanglesButton);
     }
 
-    private void CloseRectangles_Click(object? sender, RoutedEventArgs e) => CloseRectangleEditor();
+    private void CloseRectangles_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_closeDrawing != null) _closeDrawing();
+        else CloseRectangleEditor();
+    }
 
     private void CloseRectangleEditor()
     {
@@ -198,6 +244,14 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         BottomCandle.SelectedIndex = Sequence.Candles.FirstOrDefault(c => c.Id == item?.Bottom?.CandleId)?.BarsAgo ?? 0;
         TopField.SelectedItem = item?.Top.Characteristic ?? CandleCharacteristic.High;
         BottomField.SelectedItem = item?.Bottom.Characteristic ?? CandleCharacteristic.Low;
+        if (_applyDrawing != null && item == null && !options.IsLine)
+        {
+            AnchorMode.SelectedIndex = (int)(Sequence.PreviousCandleCount == 0 ? RectangleAnchors.Left : RectangleAnchors.TopLeftBottomRight);
+            SetPosition(LeftUnit, LeftBar, null, -Sequence.PreviousCandleCount);
+            SetPosition(RightUnit, RightBar, null, Sequence.PreviousCandleCount == 0 ? 1 : 0);
+            TopCandle.SelectedIndex = Sequence.PreviousCandleCount;
+            AnchorInstructions.Text = "Reliez deux niveaux des bougies par glissement ou deux clics. Ajustez les bornes ci-dessous.";
+        }
         ApplyRectangle.Content = item == null ? "Ajouter" : "Appliquer";
         RemoveRectangle.IsEnabled = item != null;
         _loadingRectangle = false;
@@ -348,6 +402,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private void DrawRectangles()
     {
         if (_loadingRectangle) return;
+        _previewDrawing?.Invoke(null, null);
         if (_pickStep != 2) _firstAnchor = null;
         if (_pickStep != 0 || !RectanglePanel.IsVisible) _pendingAnchor = null;
         AnchorChoice.IsVisible = _pendingAnchor != null;
@@ -368,14 +423,17 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             try { axis = DraftAxis(); }
             catch (InvalidDataException ex) { RectangleHint.Text = ex.Message; return; }
         }
-        int invalid = 0;
-        foreach (var item in _rectangles)
+        if (_previewDrawing == null)
         {
-            if (RectanglePanel.IsVisible && item.Id == _draftId) continue;
-            try { DrawRectangle(item, false, axis); }
-            catch (InvalidDataException) { invalid++; }
+            int invalid = 0;
+            foreach (var item in _rectangles)
+            {
+                if (RectanglePanel.IsVisible && item.Id == _draftId) continue;
+                try { DrawRectangle(item, false, axis); }
+                catch (InvalidDataException) { invalid++; }
+            }
+            ToolTip.SetTip(RectanglesButton, invalid > 0 ? $"{invalid} dessin(s) sans géométrie valide" : null);
         }
-        ToolTip.SetTip(RectanglesButton, invalid > 0 ? $"{invalid} dessin(s) sans géométrie valide" : null);
         if (!RectanglePanel.IsVisible) return;
         ApplyRectangle.IsEnabled = false;
         PickAnchors.Content = _pickStep == 0 ? "Choisir les deux points" : "Arrêter la sélection";
@@ -392,7 +450,12 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         {
             var draft = Draft();
             ValidateAxisChange(axis, draft.Id);
-            DrawRectangle(draft, true, axis);
+            if (_previewDrawing == null) DrawRectangle(draft, true, axis);
+            else
+            {
+                _previewDrawing(draft, GeometryFor(draft, axis));
+                RectangleHint.Text = "Aperçu sur le graphique · appliquez pour conserver le dessin.";
+            }
             ApplyRectangle.IsEnabled = true;
         }
         catch (InvalidDataException ex) { RectangleHint.Text = ex.Message; }
@@ -523,6 +586,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             var axis = DraftAxis();
             ValidateAxisChange(axis, draft.Id);
             GeometryFor(draft, axis);
+            if (_applyDrawing != null)
+            {
+                if (_applyDrawing(draft, axis) is string error) RectangleHint.Text = error;
+                return;
+            }
             var before = CapturePattern();
             _previewAxis = axis;
             _rectangles = SelectedRectangle < 0 ? _rectangles.Add(draft) : _rectangles.SetItem(SelectedRectangle, draft);
@@ -535,6 +603,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private void RemoveRectangle_Click(object? sender, RoutedEventArgs e)
     {
         if (SelectedRectangle < 0) return;
+        if (_applyDrawing != null)
+        {
+            if (_applyDrawing(null, _previewAxis) is string error) RectangleHint.Text = error;
+            return;
+        }
         var before = CapturePattern();
         _rectangles = _rectangles.RemoveAt(SelectedRectangle);
         RecordChange(before);

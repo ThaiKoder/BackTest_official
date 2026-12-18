@@ -644,7 +644,7 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = true;
             Dispatcher.UIThread.RunJobs();
             // Badge hit boxes are populated by the render pass after FitAll changes the camera.
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+            using (var context = new DrawingGroup().Open()) chart.Render(context);
             var before = view.Current;
             var link = view.Scenario!.Links.First(l => l.OwnerStepId == second.Id);
             Tap(window, OnWindow(view, window, chart.LinkBox(link.ConditionId)!.Value.Center));

@@ -447,6 +447,7 @@ internal sealed partial class StrategyBuilderView
     internal void SetMode(bool graph)
     {
         if (IsGraphMode == graph) return;
+        CloseDrawingPanel();
         CloseMenus();
         IsGraphMode = graph;
         _graphView.IsVisible = graph;
@@ -476,6 +477,7 @@ internal sealed partial class StrategyBuilderView
     /// <summary>Opens the side panel for an editor; <paramref name="cancel"/> is what its « × » does.</summary>
     private StackPanel OpenEditor(string title, Action cancel)
     {
+        CloseDrawingPanel();
         CloseMenus();
         _editorTitle.Text = title;
         _editorCancel = cancel;
@@ -639,6 +641,7 @@ internal sealed partial class StrategyBuilderView
         if (control && e.Key == Key.S) { Save(); e.Handled = true; }
         else if (control && e.Key == Key.Z) { Undo(); e.Handled = true; }
         else if (control && e.Key == Key.Y) { Redo(); e.Handled = true; }
+        else if (e.Key == Key.Escape && _drawingPanel.IsVisible) { CloseDrawingPanel(); e.Handled = true; }
         else if (e.Key == Key.Escape && _editorCancel is { } cancel) { cancel(); e.Handled = true; }
         else if (e.Key == Key.Escape && IsGraphMode && (_selectTool.IsChecked == true || !_selection.IsEmpty || _creationPanel.IsVisible))
         {

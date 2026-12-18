@@ -133,6 +133,18 @@ internal sealed class StrategyScenarioChart : Control
 
     /// <summary>Selection tool: dragging on an empty place draws a selection rectangle instead of moving the view.</summary>
     internal bool RectangleSelection { get; set; }
+    internal Guid? DrawingOwner { get; set; }
+    internal StrategyScenarioObject? DraftShape { get; set; }
+    internal event Action<int, decimal>? DrawingPointPicked;
+    private (Guid Owner, int Bar)? _drawingStart;
+
+    private int? DrawingBar(Guid owner, Point point)
+    {
+        if (_scenario?.Step(owner) is not { HasCandles: true } step) return null;
+        var candle = step.Candles.MinBy(c => Math.Abs(CandleBox(c).Center - point.X))!;
+        var box = CandleBox(candle);
+        return Math.Abs(box.Center - point.X) <= Math.Max(8, box.Body / 2 + 3) ? candle.BarsAgo : null;
+    }
 
     private Point? _rectangleStart;
     private Point _rectangleEnd;
@@ -740,8 +752,7 @@ internal sealed class StrategyScenarioChart : Control
         }
         foreach (var shape in _scenario.Objects)
         {
-            if (shape.Top is not decimal top || !shape.IsLine && shape.Bottom == null) continue;
-            var bounds = new Rect(new Point(X(shape.Start), Y(top)), new Point(X(shape.End), Y(shape.IsLine ? top : shape.Bottom ?? top))).Normalize();
+            var bounds = DrawingBounds(shape, Plot, default);
             yield return (new(StrategyElementKind.Drawing, shape.DrawingId, shape.StepId), bounds.Inflate(1));
         }
         if (_trade is { IsComplete: true } trade)
@@ -828,39 +839,44 @@ internal sealed class StrategyScenarioChart : Control
         }
     }
 
+    private Rect DrawingBounds(StrategyScenarioObject shape, Rect plot, Vector offset)
+    {
+        double margin = (double)shape.Style.Thickness + 2;
+        double left = shape.ExtendedStart is long start ? X(start) + offset.X : plot.Left - margin;
+        double right = shape.ExtendedEnd is long end ? X(end) + offset.X : plot.Right + margin;
+        double top = shape.Top is decimal high ? Y(high) + offset.Y : plot.Top - margin;
+        double bottom = shape.Bottom is decimal low ? Y(low) + offset.Y : plot.Bottom + margin;
+        return new Rect(new Point(left, top), new Point(right, shape.IsLine ? top : bottom)).Normalize();
+    }
+
     private void Objects(DrawingContext context, Rect plot)
     {
-        foreach (var o in _scenario!.Objects)
+        IEnumerable<StrategyScenarioObject> drawings = _scenario!.Objects;
+        if (DraftShape is { } draft)
+            drawings = drawings.Where(o => o.StepId != draft.StepId || o.DrawingId != draft.DrawingId).Append(draft);
+        foreach (var o in drawings)
         {
             var offset = _scenario.Step(o.StepId) is { } owner ? Offset(owner) : default;
             var stroke = Parse(o.Style.Border, o.Style.BorderOpacity / 100.0);
-            double left = X(o.Start) + offset.X, right = X(o.End) + offset.X;
-            // Prolongation: drawn lighter up to its configured end, or to the edge of the chart when open.
-            double extendedRight = o.ExtendedEnd is long er ? X(er) + offset.X : plot.Right;
-            double extendedLeft = o.ExtendedStart is long el ? X(el) + offset.X : left;
-            if (o.Top is not decimal top) continue;
-            double y1 = Y(top) + offset.Y;
+            var rect = DrawingBounds(o, plot, offset);
+            var dash = o.Style.Stroke switch
+            {
+                StrokePattern.Dashed => DashStyle.Dash,
+                StrokePattern.Dotted => DashStyle.Dot,
+                _ => null
+            };
+            var pen = new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity), (double)o.Style.Thickness, dash);
             if (o.IsLine)
             {
-                context.DrawLine(new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity), (double)o.Style.Thickness), new Point(left, y1), new Point(right, y1));
-                context.DrawLine(new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity * 0.45), 1, new DashStyle([4, 3], 0)),
-                    new Point(right, y1), new Point(extendedRight, y1));
+                context.DrawLine(pen, rect.TopLeft, rect.TopRight);
             }
-            else if (o.Bottom is decimal bottom)
+            else
             {
-                double y2 = Y(bottom) + offset.Y;
-                var rect = new Rect(new Point(left, y1), new Point(right, y2));
                 var fill = Parse(o.Style.Fill, o.Style.FillOpacity / 100.0);
                 if (o.Style.ShowFill) context.FillRectangle(new SolidColorBrush(fill.Color, fill.Opacity), rect);
-                if (o.Style.ShowBorder) context.DrawRectangle(null, new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity), (double)o.Style.Thickness), rect);
-                if (extendedRight > right || extendedLeft < left)
-                {
-                    var extension = new Rect(new Point(Math.Min(extendedLeft, left), y1), new Point(extendedRight, y2));
-                    context.FillRectangle(new SolidColorBrush(fill.Color, fill.Opacity * 0.4), extension);
-                    context.DrawRectangle(null, new Pen(new SolidColorBrush(stroke.Color, stroke.Opacity * 0.4), 1, new DashStyle([4, 3], 0)), extension);
-                }
+                if (o.Style.ShowBorder) context.DrawRectangle(null, pen, rect);
             }
-            if (View.Detailed) TextLabel(PriorityText, o.Label, new Point(left + 3, y1 - 14), ChartPalette.Text, null, 9, new Point(left + 3, y1));
+            if (View.Detailed) TextLabel(PriorityText, o.Label, new Point(rect.Left + 3, rect.Top - 14), ChartPalette.Text, null, 9, new Point(rect.Left + 3, rect.Top));
         }
     }
 
@@ -949,6 +965,8 @@ internal sealed class StrategyScenarioChart : Control
     private void Characteristics(DrawingContext context)
     {
         var shown = new List<(Guid Step, int Bar)>();
+        if (DrawingOwner is Guid owner && _scenario?.Step(owner) is { } target)
+            shown.AddRange(target.Candles.Select(c => (owner, c.BarsAgo)));
         if (_hover is { StepId: Guid hs, Kind: HitKind.Candle or HitKind.Characteristic } h && h.Point?.DrawingId == null) shown.Add((hs, h.BarsAgo));
         if (SelectedCandle is { } selected) shown.Add(selected);
         foreach (var (stepId, bar) in shown.Distinct())
@@ -1140,6 +1158,17 @@ internal sealed class StrategyScenarioChart : Control
             e.Handled = true;
             return;
         }
+        if (DrawingOwner is Guid owner && point.Properties.IsLeftButtonPressed && Plot.Contains(p))
+        {
+            if (DrawingBar(owner, p) is int bar)
+            {
+                _drawingStart = (owner, bar);
+                _rectangleStart = _rectangleEnd = p;
+                e.Pointer.Capture(this);
+            }
+            e.Handled = true;
+            return;
+        }
         if (e.ClickCount == 2 && hit.Kind is HitKind.Header && hit.StepId is Guid edit)
         {
             StepEditRequested?.Invoke(edit);
@@ -1258,6 +1287,16 @@ internal sealed class StrategyScenarioChart : Control
             InvalidateVisual();
             if (_scenario == null) return;
             bool click = area.Width < DragThreshold && area.Height < DragThreshold;
+            if (_drawingStart is { } anchor)
+            {
+                _drawingStart = null;
+                if (DrawingOwner != anchor.Owner) return;
+                DrawingPointPicked?.Invoke(anchor.Bar, PriceAt(from.Y));
+                var end = e.GetPosition(this);
+                if (!click && DrawingBar(anchor.Owner, end) is int bar)
+                    DrawingPointPicked?.Invoke(bar, PriceAt(end.Y));
+                return;
+            }
             var hits = ComponentBounds().Where(c => click ? c.Bounds.Inflate(3).Contains(from) : c.Bounds.Intersects(area));
             // Text is drawn above shapes. Keep thin lines reachable where they cross candles.
             var inside = (click ? hits.OrderBy(c => c.Element.Kind switch

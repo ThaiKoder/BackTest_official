@@ -734,6 +734,10 @@ sans trade, côté inconnu, passage de session Globex).
   enregistrées à part des presets de stratégies, migrées une seule fois depuis
   `strategies.json` (laissé intact), jamais recopiées depuis des presets publiés
   ensuite, rien d'écrit si la bibliothèque est illisible.
+- Les tests `RectangleTool_` de `StrategyFreeConstructionViewTests` vérifient les
+  ancrages graphiques par clic et glissement, le choix du propriétaire, le
+  brouillon, les bornes invalides, les dimensions en bougies et ticks, la
+  persistance locale, l’historique et la protection d’un dessin lu par un SL.
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
   libre dans la vue : proportions de mèches et de corps des bougies vertes
   et rouges reprises des presets mathématiques, sans modifier le pattern ; objets de bougies libres dessinés sans étape, édités par les

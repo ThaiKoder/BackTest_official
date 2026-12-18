@@ -183,6 +183,29 @@ d’un groupe pour le cibler directement. Un double-clic sur l’en-tête du gro
 sélectionné permet d’entrer dans ce groupe. Le cadrage de la sélection tient
 compte des composants choisis.
 
+**Dessiner un rectangle.** Dans la barre verticale, ouvrir **Rectangle** (carré
+sous le bouton +). Choisir la séquence dans le volet si plusieurs sont disponibles.
+Le dessin appartient à une séquence libre ou au pattern local d’une étape.
+Pour dessiner sur un pattern de bibliothèque, utiliser d’abord « Rendre le
+pattern local ». Le preset d’origine reste intact.
+
+1. Relier deux niveaux sur les bougies de cette séquence, par deux clics ou
+   en glissant du premier au second. L’outil retient la caractéristique la plus
+   proche. Les champs du volet permettent de préciser la référence, notamment
+   quand plusieurs niveaux se superposent.
+2. Par défaut, une bougie seule utilise le bord gauche et une largeur d’une
+   bougie. Avec plusieurs bougies, les points définissent la diagonale du coin
+   supérieur gauche au coin inférieur droit. Le sélecteur propose les six modes
+   de Price Action Studio. On peut aussi saisir les bornes, choisir les unités,
+   définir les expressions, le style, les prolongements et l’invalidation.
+3. Vérifier le brouillon sur le graphique et cliquer sur **Ajouter** ou
+   **Appliquer**. Échap ou Fermer abandonne le brouillon. Appliquer avant de
+   changer de séquence, de dessin ou de mode.
+4. Pour modifier un dessin, le sélectionner puis ouvrir Rectangle, ou le choisir
+   dans la liste du volet. Son identifiant est conservé. Une référence dans une
+   condition ou une position bloque la suppression. Les dessins appliqués sont
+   annulables et enregistrés avec la construction.
+
 Une création à partir d’une partie de séquence libre conserve les autres
 bougies en séquences distinctes. Les portions sélectionnées sont réunies dans
 l’ordre du graphique pour un pattern. Une condition qui traverse la découpe

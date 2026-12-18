@@ -404,6 +404,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     /// </summary>
     private void ShowFlow()
     {
+        CloseDrawingPanel();
         _body.Children.Clear();
         RefreshScenario();
         if (_step == null) CloseEditorPanel();
