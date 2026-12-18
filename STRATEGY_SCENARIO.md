@@ -91,14 +91,14 @@ commun X/Y** construit exclusivement avec les composants existants :
    └─ Simulation graphique : StrategyScenario.ToBaseSeries → StrategyRunner + StrategyFastBacktest (moteur réel)
 ```
 
-Principes :
-
 Les bougies vertes et rouges dont l'utilisateur n'a pas fixé l'OHLC sont
 dessinées avec les proportions des « Presets mathématiques » (longue mèche haute
 pour une verte, basse pour une rouge, corps d'environ un quart de la hauteur,
 corps étroit d'au plus 25 px). C'est un affichage : le pattern enregistré n'est
 pas modifié, et si ces proportions empêchent de satisfaire les conditions, les
 prix d'origine sont utilisés.
+
+Principes :
 
 1. **Métier et présentation séparés.** La disposition (positions illustratives,
    translations, mode d'affichage) est enregistrée dans un
