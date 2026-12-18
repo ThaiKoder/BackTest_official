@@ -108,11 +108,11 @@ du pattern local.
 |---|---|---|
 | 1 | Inventaire et dépendances | ✅ ce document |
 | 2 | Modèle de construction libre, objets indépendants | ✅ modèle (`StrategyDocument.Workspace`, objets de bougies libres, persistance, empreinte inchangée) ; interface : voir phase 7 |
-| 3 | Sélection générique | ✅ modèle (`StrategySelection`, références et capacités génériques) ; branchement sur le graphique : à faire |
+| 3 | Sélection générique | ✅ modèle (`StrategySelection`, références et capacités génériques) et graphique (clic, Ctrl+clic, rectangle Ctrl+glisser, contours de sélection et de groupes, Échap) |
 | 4 | Regroupements et dépendances | ✅ modèle (groupes pattern/stratégie, imbrication, dissociation, duplication, suppression, dépendances, cycles) |
-| 5 | Création pattern / étape / stratégie depuis une sélection | ✅ modèle (options Regrouper / Enregistrer indépendantes) ; barre contextuelle et popup : à faire |
+| 5 | Création pattern / étape / stratégie depuis une sélection | ✅ modèle et interface : barre contextuelle (créer, dupliquer, dissocier, supprimer selon les capacités), popup compacte (nom, Regrouper / Enregistrer indépendants, validation désactivée sans choix, dépendances, « une étape par objet ») ; presets publiés seulement sur demande |
 | 6 | Séparation construction / presets | à faire |
-| 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) |
+| 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » démarre encore par une étape : à faire |
 | 8 | Menus contextuels et inputs | à faire |
 | 9 | Popups et éditeurs mutualisés | à faire |
 | 10 | Suppression de l'ancien aperçu | ✅ retouches, poignées, verrou, bougies illustratives, inversion et réinitialisation retirés ; anciennes dispositions relues sans perte du placement (test de migration) |

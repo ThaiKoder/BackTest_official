@@ -126,8 +126,10 @@ internal sealed partial class StrategyBuilderView
     {
         step = null!;
         pattern = null!;
-        if (_current?.Steps.FirstOrDefault(s => s.Id == stepId) is not { PatternId: Guid id } found || !_current.IsLocalPattern(id) ||
-            !Resolved.TryGetValue(id, out var document)) return false;
+        // A free candle object (refonte §7) is edited like the local pattern of a step: same identifier for both.
+        var found = _current?.Steps.FirstOrDefault(s => s.Id == stepId) ??
+            (_current?.Space.ObjectList.Contains(stepId) == true ? StrategyStep.New(NameOfObject(stepId)) with { Id = stepId, PatternId = stepId } : null);
+        if (found is not { PatternId: Guid id } || !_current!.IsLocalPattern(id) || !Resolved.TryGetValue(id, out var document)) return false;
         step = found;
         pattern = document;
         return true;
@@ -280,9 +282,16 @@ internal sealed partial class StrategyBuilderView
             ApplyLocalConditions(stepId, patternId, library, draft, updated);
     }
 
-    /// <summary>The step the Price Action Studio buttons act on: the selected step, otherwise the first one.</summary>
+    /// <summary>
+    /// The step the Price Action Studio buttons act on: the selected step or free candle object, otherwise the first
+    /// step.
+    /// </summary>
     private StrategyStep? PatternTarget() =>
-        _current?.Steps.FirstOrDefault(s => s.Id == _selectedStep) ?? _current?.Steps.FirstOrDefault();
+        _current?.Steps.FirstOrDefault(s => s.Id == _selectedStep) ??
+        (_selectedStep is Guid free && LocalStep(free, out var pseudo, out _) ? pseudo : null) ?? _current?.Steps.FirstOrDefault();
+
+    private string NameOfObject(Guid objectId) =>
+        Resolved.TryGetValue(objectId, out var pattern) ? pattern.Name : "Bougies";
 
     /// <summary>
     /// « Presets mathématiques » of Price Action Studio: the same window on the presets of the target step's local
@@ -358,6 +367,13 @@ internal sealed partial class StrategyBuilderView
             step = PatternTarget()!;
         }
         var copy = opened.Duplicate(opened.Name);
+        if (_current!.Space.ObjectList.Contains(step.Id))
+        {
+            // A free candle object keeps its identifier: its content becomes the opened pattern.
+            ReplaceLocalPattern(copy with { Sequence = copy.Sequence with { Id = step.Id } },
+                $"« {opened.Name} » ouvert dans l'objet de bougies (copie locale : le pattern enregistré n'est pas modifié).");
+            return;
+        }
         var document = step.PatternId is Guid original
             ? Retarget(_current!, step.Id, original, copy.Sequence.Id)
             : _current!.ReplaceStep(step with { PatternId = copy.Sequence.Id });

@@ -12,6 +12,9 @@ using System.Linq;
 
 namespace BacktestApp.Controls;
 
+/// <summary>A group drawn on the scenario chart: its kind, its name and the drawn steps or free objects it contains.</summary>
+internal sealed record StrategyScenarioGroupOutline(Guid GroupId, StrategyGroupKind Kind, string Name, IReadOnlyList<Guid> Members, bool Selected);
+
 /// <summary>Marker of the graphic simulation: what the real engine did at an instant of the synthetic series.</summary>
 internal sealed record StrategyScenarioMark(long TimeNanoseconds, Guid? StepId, bool Failure, string Text);
 
@@ -110,6 +113,30 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>First operand of a comparison being built, highlighted until the second one is picked.</summary>
     internal StrategyScenarioPoint? PendingPoint { get; set; }
 
+    private IReadOnlyCollection<Guid> _selectedElements = [];
+
+    /// <summary>Drawn steps and free objects of the multiple selection (refonte §8), outlined without changing their drawing.</summary>
+    internal IReadOnlyCollection<Guid> SelectedElements
+    {
+        get => _selectedElements;
+        set { _selectedElements = value ?? []; InvalidateVisual(); }
+    }
+
+    private IReadOnlyList<StrategyScenarioGroupOutline> _groups = [];
+
+    /// <summary>Groups of the construction (refonte §13): a discreet outline and name around their drawn members.</summary>
+    internal IReadOnlyList<StrategyScenarioGroupOutline> Groups
+    {
+        get => _groups;
+        set { _groups = value ?? []; InvalidateVisual(); }
+    }
+
+    /// <summary>Selection tool: dragging on an empty place draws a selection rectangle instead of moving the view.</summary>
+    internal bool RectangleSelection { get; set; }
+
+    private Point? _rectangleStart;
+    private Point _rectangleEnd;
+
     // ───────────── events ─────────────
 
     internal event Action<Guid?>? StepSelected;
@@ -137,6 +164,12 @@ internal sealed class StrategyScenarioChart : Control
 
     /// <summary>Right click on the trigger's RR zone or on one of its levels.</summary>
     internal event Action? TradeMenuRequested;
+
+    /// <summary>A step or a free object was clicked (its candles, header or zone); true with Ctrl (additive).</summary>
+    internal event Action<Guid, bool>? ElementClicked;
+
+    /// <summary>A selection rectangle was drawn: the steps and free objects whose candles it touches; true with Ctrl.</summary>
+    internal event Action<IReadOnlyList<Guid>, bool>? RectangleSelected;
 
 
     // ───────────── selection and camera commands ─────────────
@@ -316,7 +349,7 @@ internal sealed class StrategyScenarioChart : Control
     {
         var rects = new Dictionary<Guid, Rect>();
         var rowRight = Enumerable.Repeat(double.NegativeInfinity, HeaderRows).ToArray();
-        foreach (var step in _scenario!.Steps.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index))
+        foreach (var step in _scenario!.Drawn.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index))
         {
             double left = X(step.StartNanoseconds), right = X(step.EndNanoseconds);
             var text = Header(step);
@@ -336,7 +369,7 @@ internal sealed class StrategyScenarioChart : Control
     }
 
     private string Header(StrategyScenarioStep step) =>
-        $"{step.Index + 1} · {step.Name} · {Timeframes.TimeframeCatalog.Label(step.TimeframeSeconds)}" +
+        (step.Free ? step.Name : $"{step.Index + 1} · {step.Name} · {Timeframes.TimeframeCatalog.Label(step.TimeframeSeconds)}") +
         (step.IllustrativeTimeframe ? "*" : "") + (step.Solver != null ? " ⚠" : "") + (step.Adjustment != null ? " ⇅" : "");
 
     /// <summary>Point to click to reach a characteristic of a drawn candle, in control coordinates.</summary>
@@ -408,7 +441,7 @@ internal sealed class StrategyScenarioChart : Control
                 if (LevelPrice(trade, level) is decimal price && Math.Abs(p.Y - Y(price)) <= 4) return new(HitKind.Level, Level: level);
         foreach (var (box, link) in _linkBoxes)
             if (box.Inflate(2).Contains(p)) return new(HitKind.Link, link.OwnerStepId, Link: link);
-        foreach (var step in _scenario.Steps)
+        foreach (var step in _scenario.Drawn)
             foreach (var candle in step.Candles)
             {
                 var box = CandleBox(candle);
@@ -453,9 +486,9 @@ internal sealed class StrategyScenarioChart : Control
                     Names: [field.ToString()]);
             }
         var headers = HeaderRects();
-        foreach (var step in _scenario.Steps.Reverse())
+        foreach (var step in _scenario.Drawn.Reverse())
             if (headers[step.StepId].Contains(p)) return new(HitKind.Header, step.StepId);
-        foreach (var step in _scenario.Steps.Reverse())
+        foreach (var step in _scenario.Drawn.Reverse())
             if (p.X >= X(step.StartNanoseconds) && p.X <= X(step.EndNanoseconds) && p.Y >= Plot.Top && p.Y <= Plot.Bottom)
                 return new(HitKind.Zone, step.StepId);
         return new(HitKind.Empty);
@@ -486,7 +519,8 @@ internal sealed class StrategyScenarioChart : Control
             if (View.Grid) Grid(context, plot);
             Zones(context, plot);
             Objects(context, plot);
-            foreach (var step in _scenario.Steps) Candles(context, step);
+            foreach (var step in _scenario.Drawn) Candles(context, step);
+            Outlines(context);
             Links(context);
             Characteristics(context);
             TradeLevels(context, plot);
@@ -638,7 +672,7 @@ internal sealed class StrategyScenarioChart : Control
     private void Zones(DrawingContext context, Rect plot)
     {
         var accent = ChartPalette.Accent;
-        foreach (var step in _scenario!.Steps)
+        foreach (var step in _scenario!.Drawn)
         {
             double left = X(step.StartNanoseconds) + Offset(step).X, right = X(step.EndNanoseconds) + Offset(step).X;
             var zone = new Rect(left, plot.Top, Math.Max(1, right - left), plot.Height);
@@ -654,6 +688,56 @@ internal sealed class StrategyScenarioChart : Control
                 new DashStyle([3, 3], 0));
             context.DrawLine(pen, new Point(left, plot.Top), new Point(left, plot.Bottom));
             context.DrawLine(pen, new Point(right, plot.Top), new Point(right, plot.Bottom));
+        }
+    }
+
+    /// <summary>Screen bounds of a drawn candle, wicks included.</summary>
+    private Rect CandleBounds(StrategyScenarioCandle candle)
+    {
+        var box = CandleBox(candle);
+        return new Rect(box.Left, Y(candle.Candle.High), Math.Max(2, box.Right - box.Left), Math.Max(2, Y(candle.Candle.Low) - Y(candle.Candle.High)));
+    }
+
+    /// <summary>Bounds of the candles of drawn entries, with the move being dragged.</summary>
+    private Rect? EntryBounds(IEnumerable<Guid> entries)
+    {
+        Rect? union = null;
+        foreach (var id in entries)
+            if (_scenario!.Step(id) is { HasCandles: true } step)
+                foreach (var candle in step.Candles)
+                {
+                    var box = CandleBounds(candle).Translate(Offset(step));
+                    union = union is { } u ? u.Union(box) : box;
+                }
+        return union;
+    }
+
+    /// <summary>
+    /// Selection outlines and group outlines with their names: discreet dashed frames around the candles, never
+    /// panels that would hide them; the selection rectangle being drawn.
+    /// </summary>
+    private void Outlines(DrawingContext context)
+    {
+        foreach (var group in _groups)
+        {
+            if (EntryBounds(group.Members) is not { } box) continue;
+            var frame = box.Inflate(group.Kind == StrategyGroupKind.Strategy ? 16 : 10);
+            // Theme colours only; never Positive/Negative, which mean gain/loss and direction on this chart.
+            var color = group.Kind == StrategyGroupKind.Strategy ? ChartPalette.Text : ChartPalette.AnnotationAccent;
+            context.DrawRectangle(null, new Pen(new SolidColorBrush(color, group.Selected ? 0.95 : 0.55), group.Selected ? 1.6 : 1,
+                new DashStyle([5, 3], 0)), frame, 4, 4);
+            var label = PatternAnnotationRenderer.Text(group.Name, 10, color);
+            context.DrawText(label, new Point(frame.Left + 4, frame.Top - label.Height - 1));
+        }
+        foreach (var id in _selectedElements)
+            if (EntryBounds([id]) is { } box)
+                context.DrawRectangle(null, new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.9), 1, new DashStyle([2, 2], 0)),
+                    box.Inflate(5), 2, 2);
+        if (_rectangleStart is { } start)
+        {
+            var area = new Rect(start, _rectangleEnd).Normalize();
+            context.DrawRectangle(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.08),
+                new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.8), 1, new DashStyle([3, 2], 0)), area);
         }
     }
 
@@ -929,10 +1013,10 @@ internal sealed class StrategyScenarioChart : Control
             context.DrawLine(pen, b, b - unit * 6 + normal * 3.5);
             context.DrawLine(pen, b, b - unit * 6 - normal * 3.5);
         }
-        foreach (var step in steps)
+        foreach (var step in _scenario.Drawn)
         {
             var rect = headers[step.StepId].Translate(new Vector(Offset(step).X, 0));
-            bool selected = step.StepId == SelectedStep;
+            bool selected = step.StepId == SelectedStep || SelectedElements.Contains(step.StepId);
             context.DrawRectangle(new SolidColorBrush(selected ? ChartPalette.Accent : ChartPalette.Surface, 0.95),
                 new Pen(new SolidColorBrush(selected ? ChartPalette.AnnotationAccent : ChartPalette.Surface), 1), rect, 4, 4);
             var text = PatternAnnotationRenderer.Text(Header(step), 11, selected ? ChartPalette.OnAccent : Colors.White);
@@ -1011,6 +1095,15 @@ internal sealed class StrategyScenarioChart : Control
             e.Handled = true;
             return;
         }
+        if (point.Properties.IsLeftButtonPressed && hit.Kind is HitKind.Empty or HitKind.Zone && Plot.Contains(p) &&
+            (RectangleSelection || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+        {
+            _rectangleStart = p;
+            _rectangleEnd = p;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
         _pressPoint = _lastPoint = p;
         _pressHit = point.Properties.IsMiddleButtonPressed ? new Hit(HitKind.Empty) : hit;
         _dragging = false;
@@ -1037,6 +1130,13 @@ internal sealed class StrategyScenarioChart : Control
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
+        if (_rectangleStart != null)
+        {
+            _rectangleEnd = p;
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
         if (_axisZoom != AxisZoom.None)
         {
             // Same law as the main chart: exp(0.01 per pixel), right/down zoom in/out as there.
@@ -1092,6 +1192,23 @@ internal sealed class StrategyScenarioChart : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_rectangleStart is { } from)
+        {
+            _rectangleStart = null;
+            e.Pointer.Capture(null);
+            var area = new Rect(from, e.GetPosition(this)).Normalize();
+            InvalidateVisual();
+            if (_scenario == null) return;
+            if (area.Width < DragThreshold && area.Height < DragThreshold)
+            {
+                // A simple click on the background with the selection tool clears the selection.
+                ElementClicked?.Invoke(Guid.Empty, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+                return;
+            }
+            var inside = _scenario.Drawn.Where(s => s.Candles.Any(c => area.Intersects(CandleBounds(c)))).Select(s => s.StepId).ToArray();
+            RectangleSelected?.Invoke(inside, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+            return;
+        }
         if (_axisZoom != AxisZoom.None)
         {
             _axisZoom = AxisZoom.None;
@@ -1138,14 +1255,17 @@ internal sealed class StrategyScenarioChart : Control
                 break;
             case HitKind.Candle when hit.StepId is Guid stepId:
                 SelectCandle(stepId, SelectedCandle == (stepId, hit.BarsAgo) ? null : hit.BarsAgo);
+                ElementClicked?.Invoke(stepId, e.KeyModifiers.HasFlag(KeyModifiers.Control));
                 break;
             case HitKind.Header or HitKind.Zone when hit.StepId is Guid stepId:
                 SelectedCandle = null;
                 SelectStep(stepId, true);
+                ElementClicked?.Invoke(stepId, e.KeyModifiers.HasFlag(KeyModifiers.Control));
                 break;
             case HitKind.Empty:
                 SelectedCandle = null;
                 SelectStep(null, true);
+                ElementClicked?.Invoke(Guid.Empty, e.KeyModifiers.HasFlag(KeyModifiers.Control));
                 break;
         }
         InvalidateVisual();
@@ -1198,9 +1318,9 @@ internal sealed class StrategyScenarioChart : Control
         {
             long origin = scenario.Start;
             if (mode == StrategyTimeAxisMode.Proportional) return new([origin], [0], true);
-            var intervals = scenario.Steps.SelectMany(s => s.Candles).Select(c => (c.OpenNanoseconds, c.EndNanoseconds, c.DurationNanoseconds)).ToArray();
+            var intervals = scenario.Drawn.SelectMany(s => s.Candles).Select(c => (c.OpenNanoseconds, c.EndNanoseconds, c.DurationNanoseconds)).ToArray();
             var cuts = intervals.SelectMany(i => new[] { i.OpenNanoseconds, i.EndNanoseconds })
-                .Concat(scenario.Steps.SelectMany(s => new[] { s.StartNanoseconds, s.EndNanoseconds })).Append(origin).Distinct().Order().ToArray();
+                .Concat(scenario.Drawn.SelectMany(s => new[] { s.StartNanoseconds, s.EndNanoseconds })).Append(origin).Distinct().Order().ToArray();
             var units = new double[cuts.Length];
             for (int i = 1; i < cuts.Length; i++)
             {

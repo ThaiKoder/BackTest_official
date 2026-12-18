@@ -1,0 +1,459 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using BacktestApp.Controls;
+using BacktestApp.Strategy;
+using MarketData.Core.PriceAction;
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+
+namespace BacktestApp.Views;
+
+/// <summary>
+/// Free construction on the scenario chart (refonte §7–14): free candle objects, a generic selection (click,
+/// Ctrl+click, rectangle, groups), the contextual bar shown after a selection and its compact creation popups.
+/// Every command goes through <see cref="StrategyConstructionEditor"/>, is applied by <c>Change</c> (one undoable
+/// action) and publishes presets only when explicitly asked.
+/// </summary>
+internal sealed partial class StrategyBuilderView
+{
+    private StrategySelection _selection = StrategySelection.Empty;
+    private readonly TextBlock _selectionText = new() { Name = "SelectionSummary", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0) };
+    private readonly Button _createPattern = new() { Name = "CreatePatternButton", Content = "Créer un pattern" };
+    private readonly Button _createStep = new() { Name = "CreateStepButton", Content = "Créer une étape" };
+    private readonly Button _createStrategy = new() { Name = "CreateStrategyButton", Content = "Créer une stratégie" };
+    private readonly Button _duplicateSelection = new() { Name = "DuplicateSelectionButton", Content = "Dupliquer" };
+    private readonly Button _dissociateSelection = new() { Name = "DissociateSelectionButton", Content = "Dissocier" };
+    private readonly Button _deleteSelection = new() { Name = "DeleteSelectionButton", Content = "Supprimer" };
+    private readonly Border _selectionBar = new() { Name = "SelectionBar", IsVisible = false };
+
+    // Compact creation popup: name, the two independent choices, dependencies and the strategy-only option.
+    private readonly Border _creationPanel = new() { Name = "CreationPanel", IsVisible = false };
+    private readonly TextBlock _creationTitle = MenuTitle("");
+    private readonly TextBox _creationName = new() { Name = "CreationNameInput", Width = 240 };
+    private readonly CheckBox _creationRegroup = new() { Name = "CreationRegroupInput", Content = "Regrouper dans la construction", IsChecked = true };
+    private readonly CheckBox _creationPreset = new() { Name = "CreationPresetInput", Content = "Enregistrer dans les presets" };
+    private readonly CheckBox _creationInclude = new() { Name = "CreationIncludeInput", Content = "Inclure les dépendances" };
+    private readonly CheckBox _creationStructure = new() { Name = "CreationStructureInput", Content = "Une étape par objet de bougies libre" };
+    private readonly TextBlock _creationProblems = new() { Name = "CreationProblems", TextWrapping = TextWrapping.Wrap, MaxWidth = 300 };
+    private readonly Button _creationConfirm = new() { Name = "CreationConfirmButton", Content = "Valider" };
+    private readonly Button _creationCancel = new() { Name = "CreationCancelButton", Content = "Annuler" };
+    private CreationKind _creationKind;
+
+    private enum CreationKind { Pattern, Step, Strategy }
+
+    /// <summary>The selection of the construction (elements of the model, not drawn identifiers).</summary>
+    internal StrategySelection ConstructionSelection => _selection;
+
+    internal Border SelectionBar => _selectionBar;
+
+    internal Border CreationPanel => _creationPanel;
+
+    /// <summary>The chart with the contextual bar and the creation popup above it.</summary>
+    private Control WorkspaceOverlay()
+    {
+        // Look of the Strategy Builder (StrategyBuilderStyles.axaml): menu surfaces and entries, no local colour.
+        foreach (var button in new[] { _createPattern, _createStep, _createStrategy, _duplicateSelection, _dissociateSelection, _deleteSelection,
+                     _creationCancel, _creationConfirm })
+        {
+            AsItem(button).Classes.Add("menu-item");
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTip.SetShowOnDisabled(button, true);
+        }
+        _deleteSelection.Classes.Add("danger");
+        _selectionText.Classes.Add("sb-status");
+        _creationProblems.Classes.Add("popup-error");
+        _createPattern.Click += (_, _) => OpenCreation(CreationKind.Pattern);
+        _createStep.Click += (_, _) => OpenCreation(CreationKind.Step);
+        _createStrategy.Click += (_, _) => OpenCreation(CreationKind.Strategy);
+        _duplicateSelection.Click += (_, _) => DuplicateSelection();
+        _dissociateSelection.Click += (_, _) => DissociateSelection();
+        _deleteSelection.Click += (_, _) => DeleteSelection();
+        _selectionBar.Child = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { _selectionText, _createPattern, _createStep, _createStrategy, Separator(), _duplicateSelection, _dissociateSelection, _deleteSelection }
+        };
+        Style(_selectionBar);
+
+        _creationRegroup.IsCheckedChanged += (_, _) => RefreshCreation();
+        _creationPreset.IsCheckedChanged += (_, _) => RefreshCreation();
+        _creationInclude.IsCheckedChanged += (_, _) => RefreshCreation();
+        _creationStructure.IsCheckedChanged += (_, _) => RefreshCreation();
+        _creationName.TextChanged += (_, _) => RefreshCreation();
+        _creationConfirm.Click += (_, _) => ConfirmCreation();
+        _creationCancel.Click += (_, _) => _creationPanel.IsVisible = false;
+        _creationPanel.Child = new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                _creationTitle,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Muted("Nom"), _creationName } },
+                _creationRegroup, _creationPreset, _creationInclude, _creationStructure, _creationProblems,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, Children = { _creationCancel, _creationConfirm } }
+            }
+        };
+        Style(_creationPanel);
+        _creationPanel.Padding = new Thickness(10);
+        _creationPanel.Margin = new Thickness(0, 48, 0, 0);
+
+        _chart.ElementClicked += (id, additive) => SelectElement(id, additive);
+        _chart.RectangleSelected += (ids, additive) => SelectInside(ids, additive);
+        return new Panel { Children = { _chart, _selectionBar, _creationPanel } };
+
+        static void Style(Border border)
+        {
+            border.HorizontalAlignment = HorizontalAlignment.Center;
+            border.VerticalAlignment = VerticalAlignment.Top;
+            border.Margin = new Thickness(0, 8, 0, 0);
+            border.Classes.Add("menu-surface");
+        }
+
+        static Border Separator()
+        {
+            var line = new Border { Width = 1, Height = 18, Margin = new Thickness(4, 0), VerticalAlignment = VerticalAlignment.Center };
+            line.Classes.Add("sb-separator");
+            return line;
+        }
+    }
+
+    // ───────────── selection ─────────────
+
+    /// <summary>The model element drawn under <paramref name="drawnId"/>: a step or a free candle object.</summary>
+    private StrategyElementRef? ElementOf(Guid drawnId)
+    {
+        if (_current == null || drawnId == Guid.Empty) return null;
+        if (_current.IndexOf(drawnId) >= 0) return StrategyElementRef.Step(drawnId);
+        return _current.Space.ObjectList.Contains(drawnId) ? StrategyElementRef.Candles(drawnId) : null;
+    }
+
+    /// <summary>A click on the chart: an element (Ctrl adds or removes it), or the background (clears the selection).</summary>
+    internal void SelectElement(Guid drawnId, bool additive)
+    {
+        if (_current == null) return;
+        if (ElementOf(drawnId) is { } hit) _selection = _selection.Click(_current, hit, additive);
+        else if (!additive) _selection = _selection.Focus == null ? _selection.Clear() : _selection.Leave();
+        _creationPanel.IsVisible = false;
+        PushSelection();
+    }
+
+    /// <summary>A rectangle drawn on the chart: every step and free object it touches.</summary>
+    internal void SelectInside(IEnumerable<Guid> drawnIds, bool additive)
+    {
+        if (_current == null) return;
+        _selection = _selection.Rectangle(_current, drawnIds.Select(ElementOf).OfType<StrategyElementRef>(), additive);
+        _creationPanel.IsVisible = false;
+        PushSelection();
+    }
+
+    /// <summary>Enters a group of the selection: its components become selectable one by one (Échap leaves).</summary>
+    internal void EnterSelectedGroup()
+    {
+        if (_selection.Items.IsDefaultOrEmpty || _selection.Items[0].Kind != StrategyElementKind.Group) return;
+        _selection = _selection.Enter(_selection.Items[0]);
+        PushSelection();
+        SetScenarioStatus("Groupe ouvert : ses composants se sélectionnent un à un (clic hors du groupe ou Échap pour sortir).");
+    }
+
+    /// <summary>The drawn entries (steps, free objects) of an element, groups included.</summary>
+    private IEnumerable<Guid> DrawnOf(StrategyElementRef element)
+    {
+        if (_current == null) yield break;
+        switch (element.Kind)
+        {
+            case StrategyElementKind.Step:
+                yield return element.Id;
+                break;
+            case StrategyElementKind.Candles:
+                yield return _current.Space.OwnerStep(_current, element.Id)?.Id ?? element.Id;
+                break;
+            case StrategyElementKind.Group when _current.Space.Group(element.Id) is { } group:
+                foreach (var member in group.Members)
+                foreach (var id in DrawnOf(member)) yield return id;
+                break;
+        }
+    }
+
+    /// <summary>Shows the selection and the groups on the chart and refreshes the contextual bar.</summary>
+    private void PushSelection()
+    {
+        if (_current == null)
+        {
+            _selection = StrategySelection.Empty;
+            _chart.SelectedElements = [];
+            _chart.Groups = [];
+            _selectionBar.IsVisible = _creationPanel.IsVisible = false;
+            return;
+        }
+        _selection = _selection.Prune(_current);
+        var items = _selection.Items.IsDefault ? [] : _selection.Items;
+        _chart.SelectedElements = items.SelectMany(DrawnOf).ToHashSet();
+        _chart.Groups = _current.Space.GroupList.Select(g => new StrategyScenarioGroupOutline(g.Id, g.Kind, g.Name,
+            g.Members.SelectMany(DrawnOf).Distinct().ToArray(), items.Contains(StrategyElementRef.Group(g.Id)))).ToArray();
+        RefreshSelectionBar();
+        _chart.InvalidateVisual();
+    }
+
+    private void RefreshSelectionBar()
+    {
+        var items = _selection.Items.IsDefault ? [] : _selection.Items;
+        _selectionBar.IsVisible = _current != null && items.Length > 0;
+        if (!_selectionBar.IsVisible || _current == null) return;
+        _selectionText.Text = items.Length == 1 ? Describe(items[0]) : $"{items.Length} éléments";
+        bool idle = _step == null;
+        string busy = "Terminez l'édition en cours.";
+        Set(_createPattern, idle && StrategyElements.All(_current, items, StrategyElementCapabilities.Pattern),
+            idle ? "Un pattern se crée à partir d'objets de bougies libres." : busy);
+        Set(_createStep, idle && StrategyElements.All(_current, items, StrategyElementCapabilities.Step),
+            idle ? "Une étape se crée à partir d'objets de bougies libres ou d'un groupe pattern." : busy);
+        // Free candles may join a strategy only through the explicit « une étape par objet » of the popup.
+        var document = _current;
+        Set(_createStrategy, idle && items.All(e => (StrategyElements.Capabilities(document, e) &
+                (StrategyElementCapabilities.Strategy | StrategyElementCapabilities.Step)) != 0),
+            idle ? "Une stratégie se crée à partir d'étapes (et de la position)." : busy);
+        bool single = items.Length == 1;
+        Set(_duplicateSelection, idle && single && StrategyElements.All(_current, items, StrategyElementCapabilities.Duplicate),
+            idle ? "Sélectionnez un seul élément duplicable." : busy);
+        Set(_dissociateSelection, idle && single && StrategyElements.All(_current, items, StrategyElementCapabilities.Dissociate),
+            idle ? "Sélectionnez un seul groupe ou une seule étape." : busy);
+        Set(_deleteSelection, idle && StrategyElements.All(_current, items, StrategyElementCapabilities.Delete), busy);
+
+        static void Set(Button button, bool enabled, string reason)
+        {
+            button.IsEnabled = enabled;
+            ToolTip.SetTip(button, enabled ? null : reason);
+        }
+    }
+
+    private string Describe(StrategyElementRef element)
+    {
+        if (_current == null) return "";
+        string label = StrategyElements.Describe(element.Kind).Label;
+        string? name = element.Kind switch
+        {
+            StrategyElementKind.Step => _current.Steps.FirstOrDefault(s => s.Id == element.Id)?.Name,
+            StrategyElementKind.Candles => Resolved.TryGetValue(element.Id, out var pattern) ? pattern.Name : null,
+            StrategyElementKind.Group => _current.Space.Group(element.Id)?.Name,
+            _ => null
+        };
+        return name == null ? label : $"{label} · {name}";
+    }
+
+    private IReadOnlyList<StrategyElementRef> SelectedItems => _selection.Items.IsDefault ? [] : _selection.Items;
+
+    private long StartOf(Guid drawnId) => Scenario?.Step(drawnId)?.StartNanoseconds ?? 0;
+
+    // ───────────── free candle objects ─────────────
+
+    /// <summary>« Ajouter des bougies »: a free candle object (one Both candle N), selected for the next command.</summary>
+    internal void AddFreeCandles()
+    {
+        if (Busy()) return;
+        if (_current == null)
+        {
+            if (_dirty) { SetStatus("Enregistrez ou annulez les modifications avant de démarrer une construction."); return; }
+            var draft = StrategyDocument.New("Nouvelle construction") with { Construction = StrategyConstructionKind.Draft };
+            Change(draft);
+            LoadLayout();
+            RefreshList();
+            RefreshHeader();
+        }
+        int count = _current!.Space.ObjectList.Length + 1;
+        var result = StrategyConstructionEditor.AddCandles(_current, $"Bougies {count}");
+        Apply(result, "Objet de bougies ajouté : clic droit sur la bougie pour sa direction, ses paramètres et ses comparaisons.");
+    }
+
+    // ───────────── creation popups ─────────────
+
+    private void OpenCreation(CreationKind kind)
+    {
+        if (_current == null || Busy() || SelectedItems.Count == 0) return;
+        _creationKind = kind;
+        _creationTitle.Text = kind switch
+        {
+            CreationKind.Pattern => "Créer un pattern",
+            CreationKind.Step => "Créer une étape",
+            _ => "Créer une stratégie"
+        };
+        _creationName.Text = kind switch
+        {
+            CreationKind.Pattern => "Pattern",
+            CreationKind.Step => $"Étape {_current.Steps.Length + 1}",
+            _ => string.IsNullOrWhiteSpace(_current.Name) ? "Stratégie" : _current.Name
+        };
+        bool options = kind != CreationKind.Step;
+        _creationRegroup.IsVisible = _creationPreset.IsVisible = options;
+        _creationRegroup.IsChecked = true;
+        _creationPreset.IsChecked = false;
+        _creationInclude.IsChecked = false;
+        _creationStructure.IsChecked = false;
+        _creationStructure.IsVisible = kind == CreationKind.Strategy && SelectedItems.Any(e => e.Kind == StrategyElementKind.Candles);
+        _creationInclude.IsVisible = kind == CreationKind.Strategy && StrategyConstructionEditor.Dependencies(_current, SelectedItems).Count > 0;
+        _creationPanel.IsVisible = true;
+        RefreshCreation();
+    }
+
+    /// <summary>Validation stays disabled while the choices cannot succeed (neither option, no name, missing dependencies).</summary>
+    private void RefreshCreation()
+    {
+        if (_current == null || !_creationPanel.IsVisible) return;
+        var problems = new List<string>();
+        string name = _creationName.Text ?? "";
+        if (_creationKind == CreationKind.Step)
+        {
+            if (string.IsNullOrWhiteSpace(name)) problems.Add("Donnez un nom.");
+        }
+        else if (new StrategyCreationOptions(name, _creationRegroup.IsChecked == true, _creationPreset.IsChecked == true).Problem is string problem)
+            problems.Add(problem);
+        if (_creationKind == CreationKind.Strategy && _creationInclude.IsChecked != true)
+            problems.AddRange(StrategyConstructionEditor.Dependencies(_current, SelectedItems).Select(d => d.Reason).Distinct());
+        _creationProblems.Text = string.Join(" ", problems);
+        _creationProblems.IsVisible = problems.Count > 0;
+        _creationConfirm.IsEnabled = problems.Count == 0;
+    }
+
+    private void ConfirmCreation()
+    {
+        string name = _creationName.Text ?? "";
+        var options = new StrategyCreationOptions(name, _creationRegroup.IsChecked == true, _creationPreset.IsChecked == true);
+        var problems = _creationKind switch
+        {
+            CreationKind.Pattern => CreatePatternFromSelection(options),
+            CreationKind.Step => CreateStepFromSelection(name),
+            _ => CreateStrategyFromSelection(options, _creationInclude.IsChecked == true, _creationStructure.IsChecked == true)
+        };
+        if (problems.Count == 0) _creationPanel.IsVisible = false;
+        else
+        {
+            _creationProblems.Text = string.Join(" ", problems);
+            _creationProblems.IsVisible = true;
+        }
+    }
+
+    /// <summary>« Créer un pattern » on the selection; returns the reasons of a refusal (nothing is changed then).</summary>
+    internal IReadOnlyList<string> CreatePatternFromSelection(StrategyCreationOptions options)
+    {
+        if (_current == null || Busy()) return ["Aucune construction."];
+        var result = StrategyConstructionEditor.CreatePattern(_current, SelectedItems, options, StartOf);
+        return Apply(result, options.Regroup
+            ? $"Pattern « {options.Name.Trim()} » regroupé dans la construction{(options.SaveAsPreset ? " et enregistré dans les presets" : "")}."
+            : $"Pattern « {options.Name.Trim()} » enregistré dans les presets ; la construction est inchangée.");
+    }
+
+    /// <summary>« Créer une étape » on the selection (free objects or a pattern group).</summary>
+    internal IReadOnlyList<string> CreateStepFromSelection(string name, Guid? after = null)
+    {
+        if (_current == null || Busy()) return ["Aucune construction."];
+        var result = StrategyConstructionEditor.CreateStep(_current, SelectedItems, name, StartOf, after);
+        var problems = Apply(result, $"Étape « {name.Trim()} » créée : validée par la détection de son pattern à la clôture. " +
+            "Ajoutez ses conditions avec « Modifier… ».");
+        if (problems.Count == 0 && result.Created is { } created) _selectedStep = created.Id;
+        return problems;
+    }
+
+    /// <summary>« Créer une stratégie » on the selection (steps and position), with its dependencies when asked.</summary>
+    internal IReadOnlyList<string> CreateStrategyFromSelection(StrategyCreationOptions options, bool includeDependencies = false,
+        bool structureObjects = false)
+    {
+        if (_current == null || Busy()) return ["Aucune construction."];
+        var selection = includeDependencies ? StrategyConstructionEditor.IncludeDependencies(_current, SelectedItems) : [.. SelectedItems];
+        var result = StrategyConstructionEditor.CreateStrategy(_current, selection, options, _patterns, _presets, StartOf, structureObjects);
+        return Apply(result, options.Regroup
+            ? $"Stratégie « {options.Name.Trim()} » regroupée dans la construction{(options.SaveAsPreset ? " et enregistrée dans les presets" : "")}."
+            : $"Stratégie « {options.Name.Trim()} » enregistrée dans les presets ; la construction est inchangée.");
+    }
+
+    internal IReadOnlyList<string> DuplicateSelection()
+    {
+        if (_current == null || Busy() || SelectedItems.Count != 1) return ["Sélectionnez un seul élément."];
+        var element = SelectedItems[0];
+        var result = StrategyConstructionEditor.Duplicate(_current, element, out _);
+        return Apply(result, $"{Describe(element)} dupliqué (copie indépendante, nouveaux identifiants).");
+    }
+
+    internal IReadOnlyList<string> DissociateSelection()
+    {
+        if (_current == null || Busy() || SelectedItems.Count != 1) return ["Sélectionnez un seul groupe ou une seule étape."];
+        var element = SelectedItems[0];
+        string label = Describe(element);
+        var result = StrategyConstructionEditor.Dissociate(_current, element);
+        return Apply(result, $"{label} dissocié : ses composants sont conservés.", keepSelection: false);
+    }
+
+    internal IReadOnlyList<string> DeleteSelection()
+    {
+        if (_current == null || Busy() || SelectedItems.Count == 0) return ["Rien n'est sélectionné."];
+        var result = StrategyConstructionEditor.Delete(_current, SelectedItems);
+        return Apply(result, $"{SelectedItems.Count} élément(s) supprimé(s).", keepSelection: false);
+    }
+
+    /// <summary>
+    /// Applies a construction command: the document (one undoable change), then the presets explicitly asked for,
+    /// written to the existing libraries. A refusal changes nothing and is explained.
+    /// </summary>
+    private IReadOnlyList<string> Apply(StrategyConstructionResult result, string message, bool keepSelection = true)
+    {
+        if (_current == null) return ["Aucune construction."];
+        if (!result.Succeeded)
+        {
+            SetScenarioStatus("Refusé : " + string.Join(" ", result.Problems));
+            return result.Problems;
+        }
+        var published = new List<string>();
+        try
+        {
+            if (result.PatternPreset is { } pattern)
+            {
+                pattern.Save(_patternStore);
+                LoadPatterns();
+                published.Add($"pattern « {pattern.Name} »");
+            }
+            if (result.StrategyPreset is { } strategy)
+            {
+                _store.Save(strategy);
+                _saved = _store.LoadAll();
+                published.Add($"stratégie « {strategy.Name} »");
+            }
+        }
+        catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error) || StrategyDefinitionStore.IsStorageError(error) ||
+            error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            SetScenarioStatus($"Preset non enregistré : {error.Message}");
+            return [error.Message];
+        }
+        if (!ReferenceEquals(result.Document, _current)) Change(result.Document);
+        _selection = result.Created is { } created ? new([created]) : keepSelection ? _selection : StrategySelection.Empty;
+        RefreshList();
+        ShowFlow();
+        SetScenarioStatus(message + (published.Count > 0 ? $" Presets : {string.Join(", ", published)}." : ""));
+        return [];
+    }
+
+    // ───────────── menu of a free object ─────────────
+
+    /// <summary>Right click on a free candle object: its settings, the step it can become, duplication and deletion.</summary>
+    private void OpenObjectMenu(Guid objectId, Control target)
+    {
+        if (_current == null || !_current.Space.ObjectList.Contains(objectId)) return;
+        var element = StrategyElementRef.Candles(objectId);
+        var menu = new ContextMenu
+        {
+            ItemsSource = new object[]
+            {
+                Item("Ouvrir dans Price Action Studio… (conditions, presets, rectangles)", () => EditLocalPattern(objectId), _step == null),
+                Item("Créer une étape", () => { _selection = new([element]); PushSelection(); OpenCreation(CreationKind.Step); }, _step == null),
+                Item("Centrer", () => _chart.FitStep(objectId)),
+                Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(objectId) with { StartNanoseconds = null, ShiftY = 0 }),
+                    "Position automatique rétablie.")),
+                Item("Dupliquer", () => { _selection = new([element]); DuplicateSelection(); }, _step == null),
+                Item("Supprimer", () => { _selection = new([element]); DeleteSelection(); }, _step == null)
+            }
+        };
+        target.ContextMenu = menu;
+        menu.Open(target);
+    }
+}

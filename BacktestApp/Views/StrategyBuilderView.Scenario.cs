@@ -103,8 +103,9 @@ internal sealed partial class StrategyBuilderView
             MenuTitle("CONSTRUCTION"),
             AsItem(ButtonFor("Ajouter une étape", AddStepFromChart, "ScenarioAddStepButton")),
             AsItem(ButtonFor("Ajouter une étape bougies", AddCandleStep, "ScenarioAddCandleStepButton")),
+            AsItem(ButtonFor("Ajouter des bougies libres", AddFreeCandles, "ScenarioAddCandlesButton")),
             _toolAddHistory,
-            Hint("Double-clic sur une zone vide : nouvelle étape à cet endroit."));
+            Hint("Double-clic sur une zone vide : nouvelle étape à cet endroit. Clic, Ctrl+clic ou Ctrl+glisser : sélection, puis barre de création."));
         var patterns = Group("Patterns", LucideIconNames.ChartCandlestick, "ToolPatternsButton",
             MenuTitle("PATTERNS"),
             AsItem(ButtonFor("Patterns…", OpenPatternLibrary, "ScenarioPatternsButton")),
@@ -187,7 +188,14 @@ internal sealed partial class StrategyBuilderView
             if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.Z) { Undo(); e.Handled = true; }
             else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.Y) { Redo(); e.Handled = true; }
             else if (e.Key == Key.F) { _chart.FitAll(); e.Handled = true; }
-            else if (e.Key == Key.Escape) { _compare.IsChecked = false; e.Handled = true; }
+            else if (e.Key == Key.Escape)
+            {
+                _compare.IsChecked = false;
+                if (_current != null) _selection = _selection.Focus != null ? _selection.Leave() : _selection.Clear();
+                _creationPanel.IsVisible = false;
+                PushSelection();
+                e.Handled = true;
+            }
         };
 
         _chart.EmptyMenuRequested += ShowEmptyMenu;
@@ -196,7 +204,7 @@ internal sealed partial class StrategyBuilderView
         var panel = new DockPanel { Name = "GraphView" };
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Left);
         panel.Children.Add(toolbar);
-        panel.Children.Add(_chart);
+        panel.Children.Add(WorkspaceOverlay());
         return panel;
 
         MenuButton Group(string label, LucideIconNames icon, string name, params Control[] items)
@@ -402,6 +410,7 @@ internal sealed partial class StrategyBuilderView
         }
         if (_selectedStep is Guid selected && scenario.Step(selected) == null) _selectedStep = null;
         _chart.SelectStep(_selectedStep);
+        PushSelection();
         RefreshUndoButtons();
         if (!scenario.Problems.IsEmpty) SetScenarioStatus(string.Join("  ·  ", scenario.Problems));
     }
@@ -484,7 +493,7 @@ internal sealed partial class StrategyBuilderView
         {
             var step = layout.Step(stepId);
             return layout.With(step with { StartNanoseconds = start, ShiftY = step.ShiftY + shift });
-        }, "Étape déplacée : ordre d'exécution inchangé.");
+        }, from < 0 ? "Objet déplacé (présentation seulement)." : "Étape déplacée : ordre d'exécution inchangé.");
         if (Scenario is not { } scenario || from < 0) return;
         // Time order of the drawing; simultaneous steps (a time zone and its first step) keep their business order.
         int to = scenario.Steps.OrderBy(s => s.StartNanoseconds).ThenBy(s => s.Index).Select(s => s.StepId).ToList().IndexOf(stepId);
@@ -524,7 +533,12 @@ internal sealed partial class StrategyBuilderView
     /// <summary>The step menu, from a right click on the chart or from the « ⋯ » of its card (same commands).</summary>
     private void OpenStepMenu(Guid stepId, Control target)
     {
-        if (_current == null || _current.IndexOf(stepId) is var index && index < 0) return;
+        if (_current == null) return;
+        if (_current.IndexOf(stepId) is var index && index < 0)
+        {
+            OpenObjectMenu(stepId, target);
+            return;
+        }
         var step = _current.Steps[index];
         var dependents = _current.StepsReferring(stepId).Where(s => s.Id != stepId).Select(s => s.Name).ToList();
         if (_current.PositionRefers(stepId)) dependents.Add("position");
@@ -563,6 +577,7 @@ internal sealed partial class StrategyBuilderView
             {
                 Item("Ajouter une étape ici", () => AddStepAt(time), has && _step == null),
                 Item("Ajouter une étape bougies", AddCandleStep, has && _step == null),
+                Item("Ajouter des bougies libres", AddFreeCandles, _step == null),
                 new Separator(),
                 Item("Tout afficher", () => _chart.FitAll()),
                 Item("Centrer la sélection", () => _chart.FitSelection()),
@@ -967,7 +982,15 @@ internal sealed partial class StrategyBuilderView
     {
         if (_current == null || Busy()) return "Terminez l'édition en cours.";
         int li = _current.IndexOf(left.Point.StepId), ri = _current.IndexOf(right.Point.StepId);
-        if (li < 0 || ri < 0) return Refuse("Étape introuvable.");
+        if (li < 0 || ri < 0)
+        {
+            // A free candle object has no step: a comparison of its own candles joins its pattern conditions.
+            if (left.Point.StepId == right.Point.StepId && !invalidation && LocalStep(left.Point.StepId, out var free, out _) &&
+                TryAddLocalPatternComparison(free, left, op, right, out var error)) return error;
+            return Refuse(li < 0 && ri < 0 && left.Point.StepId == right.Point.StepId
+                ? "un objet de bougies libre n'a que des conditions de pattern (validation, mêmes bougies)."
+                : "un objet de bougies libre n'est pas une étape : créez d'abord une étape avec lui (sélection → « Créer une étape »).");
+        }
         var owner = _current.Steps[Math.Max(li, ri)];
         if (!invalidation && TryAddLocalPatternComparison(owner, left, op, right, out var refused)) return refused;
         try

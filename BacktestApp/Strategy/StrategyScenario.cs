@@ -49,7 +49,8 @@ internal sealed record StrategyScenarioStep(
     Guid? PatternId,
     string? Solver,
     string? Window,
-    StrategyStepAdjustment? Adjustment = null)
+    StrategyStepAdjustment? Adjustment = null,
+    bool Free = false)
 {
     internal bool HasCandles => !Candles.IsEmpty;
     internal decimal High => Candles.IsEmpty ? 0 : Candles.Max(c => c.Candle.High);
@@ -139,9 +140,12 @@ internal sealed class StrategyScenario
     internal const int DefaultSeconds = 300;
 
     private StrategyScenario(ImmutableArray<StrategyScenarioStep> steps, ImmutableArray<StrategyScenarioObject> objects,
-        ImmutableArray<StrategyScenarioLink> links, ImmutableArray<string> problems, decimal priceOffset)
+        ImmutableArray<StrategyScenarioLink> links, ImmutableArray<string> problems, decimal priceOffset,
+        ImmutableArray<StrategyScenarioStep> free)
     {
         Steps = steps;
+        Free = free;
+        Drawn = steps.AddRange(free);
         Objects = objects;
         Links = links;
         Problems = problems;
@@ -149,6 +153,15 @@ internal sealed class StrategyScenario
     }
 
     internal ImmutableArray<StrategyScenarioStep> Steps { get; }
+
+    /// <summary>
+    /// Free candle objects of the construction (refonte §7): drawn on the same axes, never read by the engine, the
+    /// alignment, the synthetic series or the position.
+    /// </summary>
+    internal ImmutableArray<StrategyScenarioStep> Free { get; }
+
+    /// <summary>Everything drawn on the chart: the steps, then the free objects.</summary>
+    internal ImmutableArray<StrategyScenarioStep> Drawn { get; }
 
     /// <summary>Rectangles and lines of the pattern steps, with their stable drawing identifiers.</summary>
     internal ImmutableArray<StrategyScenarioObject> Objects { get; }
@@ -160,14 +173,14 @@ internal sealed class StrategyScenario
 
     internal decimal PriceOffset { get; }
 
-    internal StrategyScenarioStep? Step(Guid id) => Steps.FirstOrDefault(s => s.StepId == id);
+    internal StrategyScenarioStep? Step(Guid id) => Drawn.FirstOrDefault(s => s.StepId == id);
 
-    internal long Start => Steps.IsEmpty ? Origin : Steps.Min(s => s.StartNanoseconds);
-    internal long End => Steps.IsEmpty ? Origin + TimeframeCatalog.Nanoseconds(DefaultSeconds) : Steps.Max(s => s.EndNanoseconds);
+    internal long Start => Drawn.IsEmpty ? Origin : Drawn.Min(s => s.StartNanoseconds);
+    internal long End => Drawn.IsEmpty ? Origin + TimeframeCatalog.Nanoseconds(DefaultSeconds) : Drawn.Max(s => s.EndNanoseconds);
 
     internal (decimal Low, decimal High) PriceRange()
     {
-        var drawn = Steps.Where(s => s.HasCandles).ToArray();
+        var drawn = Drawn.Where(s => s.HasCandles).ToArray();
         return drawn.Length == 0 ? (PriceOffset, PriceOffset + 100) : (drawn.Min(s => s.Low), drawn.Max(s => s.High));
     }
 
@@ -304,9 +317,60 @@ internal sealed class StrategyScenario
 
         var built = steps.ToImmutable();
         Overlaps(built, problems);
-        var objects = Drawings(built, patterns, problems);
+        var free = FreeObjects(strategy, layout, patterns, chartSeconds, solve, cursor, offset, problems);
+        var objects = Drawings(built.AddRange(free), patterns, problems);
         var links = BuildLinks(strategy, built, objects, name);
-        return new StrategyScenario(built, objects, links, [.. problems], offset);
+        return new StrategyScenario(built, objects, links, [.. problems], offset, free);
+    }
+
+    /// <summary>
+    /// The free candle objects (refonte §7), placed after the steps unless moved, with the candles of their local
+    /// pattern solved like a pattern step. Their timeframe is the chart's (illustrative).
+    /// </summary>
+    private static ImmutableArray<StrategyScenarioStep> FreeObjects(StrategyDocument strategy, StrategyScenarioLayout layout,
+        IReadOnlyDictionary<Guid, PatternDocument> patterns, int? chartSeconds, Func<PatternDocument, GeometryResult>? solve, long cursor,
+        decimal offset, List<string> problems)
+    {
+        var result = ImmutableArray.CreateBuilder<StrategyScenarioStep>();
+        int seconds = chartSeconds is > 0 ? chartSeconds.Value : DefaultSeconds;
+        long candleNs = TimeframeCatalog.Nanoseconds(seconds);
+        foreach (var id in strategy.Space.ObjectList)
+        {
+            if (!patterns.TryGetValue(id, out var pattern))
+            {
+                problems.Add("Objet de bougies illisible.");
+                continue;
+            }
+            var placement = layout.Step(id);
+            var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+            var sequence = pattern.Sequence;
+            string? solverText = null;
+            if (solve != null)
+            {
+                var solved = solve(pattern);
+                sequence = solved.Sequence;
+                if (solved.Status != GeometryStatus.Satisfied)
+                {
+                    solverText = solved.Message;
+                    problems.Add($"{pattern.Name} : {solved.Message}");
+                }
+            }
+            long start = AlignUp(placement.StartNanoseconds ?? cursor, candleNs);
+            long end = start + (sequence.PreviousCandleCount + 1) * candleNs;
+            cursor = end + candleNs;
+            var candles = ImmutableArray.CreateBuilder<StrategyScenarioCandle>();
+            var adjusted = new List<CandlePreviewConfiguration>();
+            foreach (var candle in sequence.Candles.OrderByDescending(c => c.BarsAgo))
+            {
+                var synthetic = Apply(candle, new(candle.BarsAgo), placement.ShiftY + offset);
+                adjusted.Add(synthetic);
+                candles.Add(new(id, synthetic, start + (sequence.PreviousCandleCount - candle.BarsAgo) * candleNs, candleNs));
+            }
+            result.Add(new(id, -1, pattern.Name, StrategyScenarioStepKind.Pattern, seconds, true, start, end, candles.ToImmutable(),
+                new CandleSequencePreview(sequence.Id, sequence.PreviousCandleCount, adjusted.ToArray()), library, pattern.Sequence.Id,
+                solverText, null, null, Free: true));
+        }
+        return result.ToImmutable();
     }
 
     /// <summary>
@@ -395,7 +459,8 @@ internal sealed class StrategyScenario
                     "(limite de la prévisualisation ; la condition reste valide et sera évaluée par le moteur).");
         }
         return notes.Count == 0 ? scenario
-            : new StrategyScenario(scenario.Steps, scenario.Objects, scenario.Links, scenario.Problems.AddRange(notes.Distinct()), scenario.PriceOffset);
+            : new StrategyScenario(scenario.Steps, scenario.Objects, scenario.Links, scenario.Problems.AddRange(notes.Distinct()), scenario.PriceOffset,
+                scenario.Free);
 
         // One variable t added to the step by `apply`: each comparison is linear in t on the drawing (measured with a
         // probe at t = 1); the interval where all of them hold is intersected and the value closest to 0 is kept.

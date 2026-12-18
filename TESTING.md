@@ -725,6 +725,19 @@ sans trade, côté inconnu, passage de session Globex).
   structurés seulement sur choix explicite ; duplication de groupes (références
   internes remappées) ; suppression (références signalées, jamais réécrites) ;
   inversion des opérandes et structure ET/OU/NON conservée.
+- `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
+  libre dans la vue : objets de bougies libres dessinés sans étape, édités par les
+  commandes du Pattern Builder, comparaison entre leurs caractéristiques versée
+  dans les conditions de leur pattern puis annulée ; sélection par clic, Ctrl+clic,
+  fond et rectangle, barre contextuelle et commandes activées selon les capacités,
+  aux styles partagés de la charte (`menu-surface`, `menu-item`, `danger`,
+  `popup-error`, fond `Color.Surface.Elevated`) ;
+  popup « Créer un pattern » dont la validation reste désactivée sans choix,
+  regroupement avec contour sur le graphique puis annulation ; preset seul publié
+  sans modifier la construction ; « Créer une étape » depuis un objet, comparaison
+  objet libre / étape refusée, preset de stratégie indépendant ; « une étape par
+  objet » explicite ; dupliquer, dissocier et supprimer depuis la barre, avec
+  annulation.
 - `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
   (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
   local est détecté exactement comme le même pattern enregistré, persiste dans
