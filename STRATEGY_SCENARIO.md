@@ -145,9 +145,12 @@ et de sa disposition ; il ne réécrit jamais une condition sans action explicit
 Le Strategy Builder n'est plus un onglet : le bouton « Strategy Builder » de la
 barre du graphique principal (avant les timeframes) ouvre une fenêtre non modale,
 redimensionnable, réductible et maximisable. Une seule instance existe ; un
-nouveau clic la réactive. La fermer ne perd rien : la stratégie, ses
-modifications non enregistrées, l'historique, le mode, l'éditeur ouvert et une
-exécution en cours sont retrouvés à la réouverture. Par défaut, aucun panneau
+nouveau clic la réactive. **Chaque ouverture démarre sur une « Nouvelle
+construction »**, non marquée comme modifiée tant qu'elle n'est pas éditée ; les
+constructions enregistrées restent dans le sélecteur. Exception, pour ne rien
+perdre : des modifications non enregistrées (avec leur historique), un éditeur
+d'étape ouvert ou une exécution en cours sont retrouvés tels quels à la
+réouverture, comme le mode. Par défaut, aucun panneau
 n'est ouvert : le graphique occupe la fenêtre, sous une barre unique (celle de
 la fenêtre) et au-dessus d'une barre d'état d'une ligne (dernier message).
 

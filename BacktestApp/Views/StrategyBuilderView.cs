@@ -267,7 +267,9 @@ internal sealed partial class StrategyBuilderView : UserControl
         _syncing = false;
         bool has = _current != null;
         _name.IsEnabled = _description.IsEnabled = _duplicate.IsEnabled = _delete.IsEnabled = has;
-        _save.IsEnabled = _revert.IsEnabled = has && _dirty;
+        _revert.IsEnabled = has && _dirty;
+        // A construction never saved yet can be saved as it is.
+        _save.IsEnabled = has && (_dirty || !_saved.Any(s => s.Id == _current!.Id));
         _publishStrategy.IsEnabled = _addIndicator.IsEnabled = has;
         _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer la construction";
         RefreshSelector();

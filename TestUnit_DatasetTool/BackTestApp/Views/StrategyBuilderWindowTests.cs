@@ -105,6 +105,36 @@ public sealed class StrategyBuilderWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void EachOpeningStartsOnANewConstruction_UnmodifiedUntilTheUserEditsIt()
+    {
+        var host = new Window { Width = 800, Height = 600 };
+        host.Show();
+        var view = NewView();
+        try
+        {
+            PopupHandle OpenBuilder() => WindowManager.OpenOrActivate(host, nameof(StrategyBuilderWindow), () => new StrategyBuilderWindow(view));
+            var first = OpenBuilder();
+            Dispatcher.UIThread.RunJobs();
+            var opened = view.Current!;
+            Assert.Equal("Nouvelle construction", opened.Name);
+            Assert.False(view.IsDirty);
+
+            first.Close();
+            Dispatcher.UIThread.RunJobs();
+            var again = OpenBuilder();
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotEqual(opened.Id, view.Current!.Id);
+            Assert.False(view.IsDirty);
+            view.Undo(); // Nothing to go back to: the previous opening is not part of this history.
+            Assert.Equal("Nouvelle construction", view.Current!.Name);
+            Assert.False(view.IsDirty);
+            again.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+        finally { host.Close(); }
+    }
+
+    [AvaloniaFact]
     public void GraphiqueAndManuel_ShowTheSameStrategy_SelectionAndHistory()
     {
         var strategy = StrategyDocument.New("Modes") with { Steps = [When("A", CloseAbove(1)), When("B", CloseAbove(1))] };

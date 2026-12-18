@@ -663,7 +663,8 @@ sans trade, côté inconnu, passage de session Globex).
   dans une fenêtre système redimensionnable.
 - `StrategyBuilderWindowTests` (headless) vérifie la coque minimaliste : fenêtre
   unique dont la barre de titre porte la barre de la vue, rendue à la fermeture,
-  et réouverture avec le travail en cours (modifications, éditeur, mode) ; modes
+  et réouverture avec le travail en cours (modifications, éditeur, mode) ;
+  nouvelle construction non modifiée et sans historique à chaque ouverture ; modes
   Graphique et Manuel sur le même document, la même sélection et le même
   historique, graphique occupant la largeur, détails des cartes à la demande ;
   éditeurs dans le panneau latéral (graphique visible, retour de la comparaison

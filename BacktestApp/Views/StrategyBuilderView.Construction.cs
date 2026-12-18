@@ -82,6 +82,25 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>
+    /// Each opening of the window starts on a new construction, which is not « modified » until the user edits it:
+    /// choosing another one asks nothing. Work that would be lost (unsaved changes, step being edited) and a run
+    /// in progress are kept as they are.
+    /// </summary>
+    internal void StartFresh()
+    {
+        if (_dirty || _step != null || Session != null || IsFastRunning) return;
+        CancelPick();
+        NewConstruction();
+        _undoStack.Clear();
+        _redoStack.Clear();
+        RefreshUndoButtons();
+        _dirty = false;
+        LoadResults(); // None yet: the journal of the previous construction is left behind.
+        RefreshHeader();
+        ShowFlow();
+    }
+
+    /// <summary>
     /// A step built by hand like a pattern (§116): a new local pattern with a single Both candle N, added after the
     /// other steps. No saved pattern is needed; the step is then edited with the Pattern Builder's candle menu.
     /// </summary>

@@ -336,8 +336,9 @@ un `PatternTerm` évalué par `PatternPreviewEvaluator`, et les résultats réut
 - interface (phase 7, refonte minimaliste) : `StrategyBuilderView` est affichée dans
   une fenêtre indépendante non modale, `StrategyBuilderWindow`, ouverte par le bouton
   « Strategy Builder » de la barre du graphique principal (avant les timeframes) ; la
-  vue appartient à `MainWindow` et survit à la fermeture de la fenêtre (stratégie,
-  modifications non enregistrées, historique et exécution en cours conservés). Elle
+  vue appartient à `MainWindow` et survit à la fermeture de la fenêtre
+  (modifications non enregistrées, historique et exécution en cours conservés ;
+  sinon chaque ouverture démarre sur une nouvelle construction, `StartFresh`). Elle
   présente une seule barre (sélecteur, Graphique / Manuel, commandes), le graphique
   scénario ou les cartes d'étapes, des éditeurs dans un panneau latéral temporaire
   et un journal rétractable (l'ancien éditeur OHLCV et son résultat Debug sont
