@@ -28,6 +28,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private Button? _singlePoint;
     private CandleZoneSelection? _pendingAnchor;
     private CandleZoneSelection? _firstAnchor;
+    private RectangleAnchors? _chartAnchors;
 
     // The Strategy Builder hosts this same form on its own chart. Only the drawing and
     // its time axis may change, never the hosting pattern's candles or camera.
@@ -243,6 +244,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         if (!_rectangles.Any(r => r.Id == _draftId)) _geometry.Remove(_draftId);
         _pickStep = 0;
         var item = SelectedRectangle >= 0 ? _rectangles[SelectedRectangle] : null;
+        _chartAnchors = item?.Anchors;
         _draftId = item?.Id ?? Guid.NewGuid();
         var options = item?.Options ?? (RectangleList.SelectedIndex == 1
             ? new RectangleOptions { Kind = PatternDrawingKind.HorizontalLine, Style = new(ShowFill: false) }
@@ -262,11 +264,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             SetPosition(LeftUnit, LeftBar, null, -Sequence.PreviousCandleCount);
             SetPosition(RightUnit, RightBar, null, Sequence.PreviousCandleCount == 0 ? 1 : 0);
             TopCandle.SelectedIndex = Sequence.PreviousCandleCount;
-            if (!options.IsLine)
-            {
-                AnchorMode.SelectedIndex = (int)(Sequence.PreviousCandleCount == 0 ? RectangleAnchors.Left : RectangleAnchors.TopLeftBottomRight);
-                AnchorInstructions.Text = "Reliez deux niveaux des bougies par glissement ou deux clics. Ajustez les bornes ci-dessous.";
-            }
         }
         ApplyRectangle.Content = item == null ? "Ajouter" : "Appliquer";
         RemoveRectangle.IsEnabled = item != null;
@@ -335,6 +332,23 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             DrawRectangles();
             return true;
         }
+        if (_applyDrawing != null)
+        {
+            if (!first && _firstAnchor is { } start)
+            {
+                if (start.BarsAgo == point.BarsAgo && start.PreviewValue == point.PreviewValue)
+                {
+                    _loadingRectangle = false;
+                    RectangleHint.Text = "Choisissez un autre niveau ou une autre bougie pour le second point.";
+                    return true;
+                }
+                SetChartAnchors(start, point);
+            }
+            _pickStep = first ? 2 : 0;
+            _loadingRectangle = false;
+            DrawRectangles();
+            return true;
+        }
         var mode = (RectangleAnchors)AnchorMode.SelectedIndex;
         bool fromRight = mode is RectangleAnchors.Right or RectangleAnchors.TopRightBottomLeft;
         bool vertical = mode is RectangleAnchors.Left or RectangleAnchors.Right;
@@ -394,8 +408,42 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         return unit.SelectedIndex == 1 ? (0, new(null, value)) : (value, null);
     }
 
+    private void SetChartAnchors(CandleZoneSelection a, CandleZoneSelection b)
+    {
+        var (left, right) = a.BarsAgo >= b.BarsAgo ? (a, b) : (b, a);
+        var (top, bottom) = a.PreviewValue >= b.PreviewValue ? (a, b) : (b, a);
+        int x1 = -left.BarsAgo, x2 = -right.BarsAgo;
+        if (x1 == x2)
+        {
+            // Extend one bar into the sequence when the newest candle is picked.
+            bool fromRight = x2 == 0 && Sequence.PreviousCandleCount > 0;
+            _chartAnchors = fromRight ? RectangleAnchors.Right : RectangleAnchors.Left;
+            if (fromRight) x1--;
+            else x2++;
+        }
+        else if (a.PreviewValue == b.PreviewValue)
+        {
+            bool upper = a.SelectedZone is CandleInteractionZone.High or CandleInteractionZone.BodyTop;
+            _chartAnchors = upper ? RectangleAnchors.Top : RectangleAnchors.Bottom;
+            // Both picks define one edge. Use the first candle's opposite extreme for depth.
+            top = bottom = a;
+        }
+        else
+            _chartAnchors = top == left ? RectangleAnchors.TopLeftBottomRight : RectangleAnchors.TopRightBottomLeft;
+
+        SetPosition(LeftUnit, LeftBar, null, x1);
+        SetPosition(RightUnit, RightBar, null, x2);
+        TopCandle.SelectedIndex = top.BarsAgo;
+        BottomCandle.SelectedIndex = bottom.BarsAgo;
+        TopField.SelectedItem = _chartAnchors == RectangleAnchors.Bottom ? CandleCharacteristic.High : top.SelectedCharacteristic;
+        BottomField.SelectedItem = _chartAnchors == RectangleAnchors.Top ? CandleCharacteristic.Low : bottom.SelectedCharacteristic;
+    }
+
     private PatternRectangle Draft()
     {
+        var anchors = _applyDrawing != null && !_options.IsLine
+            ? _chartAnchors ?? throw new InvalidDataException("Choisissez deux points sur le graphique.")
+            : (RectangleAnchors)AnchorMode.SelectedIndex;
         var left = _options.UsesLeft ? Position(LeftUnit, LeftBar) : default;
         var right = _options.UsesRight ? Position(RightUnit, RightBar) : default;
         var options = _options with
@@ -409,7 +457,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
                 throw new InvalidDataException("Sélectionnez les deux niveaux.");
             return new(Sequence.Candles[^(candle.SelectedIndex + 1)].Id, characteristic);
         }
-        return new(_draftId, (RectangleAnchors)AnchorMode.SelectedIndex, left.Bars, right.Bars,
+        return new(_draftId, anchors, left.Bars, right.Bars,
             TopLevelFields.IsVisible ? Level(TopCandle, TopField) : new(Guid.Empty, CandleCharacteristic.High),
             BottomLevelFields.IsVisible ? Level(BottomCandle, BottomField) : new(Guid.Empty, CandleCharacteristic.Low))
             { LeftTime = left.Time, RightTime = right.Time, Options = options };
@@ -456,6 +504,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         if (_pickStep != 0)
         {
             RectangleHint.Text = _pickStep == 1 ? "Cliquez sur le premier point." : "Cliquez sur le second point.";
+            if (_applyDrawing != null && !_options.IsLine && _firstAnchor != null)
+                RectangleHint.Text = $"Premier point · {_firstAnchor.MarketReference}. Choisissez le second point.";
             if (_options.IsLine)
                 RectangleHint.Text = _singlePoint != null ? $"Cliquez sur une bougie pour « {_singlePoint.Content} »." :
                     _pickStep == 1 ? "A · Choisissez la gauche et le prix." :

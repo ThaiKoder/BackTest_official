@@ -739,7 +739,9 @@ sans trade, côté inconnu, passage de session Globex).
   du prix seul, la conservation de l’identifiant, le passage entre les deux outils
   de dessin, l’historique et la sauvegarde dans la construction.
 - Les tests `RectangleTool_` de `StrategyFreeConstructionViewTests` vérifient les
-  ancrages graphiques par clic et glissement, le choix du propriétaire, le
+  ancrages graphiques par clic et glissement, les diagonales dans les deux sens
+  sur trois bougies, les bords verticaux et horizontaux, le rejet d’un point
+  répété et l’absence de création implicite, le choix du propriétaire, le
   brouillon, les bornes invalides, les dimensions en bougies et ticks, la
   persistance locale, l’historique et la protection d’un dessin lu par un SL.
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction

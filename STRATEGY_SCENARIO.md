@@ -193,11 +193,14 @@ pattern local ». Le preset d’origine reste intact.
    en glissant du premier au second. L’outil retient la caractéristique la plus
    proche. Les champs du volet permettent de préciser la référence, notamment
    quand plusieurs niveaux se superposent.
-2. Par défaut, une bougie seule utilise le bord gauche et une largeur d’une
-   bougie. Avec plusieurs bougies, les points définissent la diagonale du coin
-   supérieur gauche au coin inférieur droit. Le sélecteur propose les six modes
-   de Price Action Studio. On peut aussi saisir les bornes, choisir les unités,
-   définir les expressions, le style, les prolongements et l’invalidation.
+2. **Ajouter** devient disponible après le choix de deux points distincts
+   et valides. L’outil détecte la diagonale quel que soit le sens du geste.
+   Deux niveaux de la même bougie définissent un bord vertical. La largeur
+   initiale est d’une bougie vers la droite, ou vers la gauche sur la dernière
+   bougie d’une série. Deux points au même prix sur des bougies différentes
+   définissent un bord horizontal. L’autre bord reprend l’extrême opposé de
+   la première bougie. Le volet permet ensuite d’ajuster les bornes, les unités,
+   les expressions, le style, les prolongements et l’invalidation.
 3. Vérifier le brouillon sur le graphique et cliquer sur **Ajouter** ou
    **Appliquer**. Échap ou Fermer abandonne le brouillon. Appliquer avant de
    changer de séquence, de dessin ou de mode.

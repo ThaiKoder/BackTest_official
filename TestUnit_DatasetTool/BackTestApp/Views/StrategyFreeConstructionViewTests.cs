@@ -159,12 +159,80 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             rectangle.IsChecked = true;
             Assert.False(line.IsChecked);
             Assert.False(chart.DrawingLine);
-            Assert.False(chart.DraftShape!.IsLine);
+            Assert.Null(chart.DraftShape);
+            Assert.False(Find<Button>(view, "ApplyRectangle").IsEnabled);
             rectangle.IsChecked = false;
             Assert.Null(chart.DraftShape);
             Assert.Equal(item.Id, Assert.Single(view.Scenario!.Objects).DrawingId);
         }
         finally { window.Close(); }
+    }
+
+    private static void DragLevels(Window window, StrategyBuilderView view, Guid id, int start, string first, int end, string last)
+    {
+        var chart = view.ScenarioChart;
+        chart.FitAll();
+        Dispatcher.UIThread.RunJobs();
+        var from = chart.TranslatePoint(chart.CharacteristicPoint(id, start, first), window)!.Value;
+        var to = chart.TranslatePoint(chart.CharacteristicPoint(id, end, last), window)!.Value;
+        window.MouseDown(from, MouseButton.Left, RawInputModifiers.None);
+        window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, "Low", 2, "High", -2, 0, "TopLeftBottomRight")]
+    [InlineData(2, "Low", 0, "High", -2, 0, "TopRightBottomLeft")]
+    [InlineData(0, "High", 2, "Low", -2, 0, "TopRightBottomLeft")]
+    [InlineData(0, "Low", 0, "High", -1, 0, "Right")]
+    [InlineData(1, "Low", 1, "High", -1, 0, "Left")]
+    public void RectangleTool_DetectsAnchorsAcrossThreeCandles(int start, string first, int end, string last,
+        int left, int right, string mode)
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.ResizeLocalPattern(id, 2);
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            DragLevels(window, view, id, start, first, end, last);
+            Assert.NotNull(view.ScenarioChart.DraftShape);
+            Click(view, "ApplyRectangle");
+            var rect = Assert.Single(view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Rectangles);
+            Assert.Equal(mode, rect.Anchors.ToString());
+            Assert.Equal((left, right), (rect.Left, rect.Right));
+            var step = view.Scenario!.Step(id)!;
+            Assert.Equal(new RectangleLevel(step.Candle(first == "High" ? start : end)!.Candle.Id, CandleCharacteristic.High), rect.Top);
+            Assert.Equal(new RectangleLevel(step.Candle(first == "Low" ? start : end)!.Candle.Id, CandleCharacteristic.Low), rect.Bottom);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, "Top")]
+    [InlineData(false, "Bottom")]
+    public void RectangleTool_EqualPricesDefineHorizontalEdge(bool high, string edge)
+    {
+        var sequence = CandleSequencePreview.Create(2);
+        var pattern = PatternDocument.New([]) with { Name = "Test", Sequence = sequence };
+        var editor = new PriceActionPatternBuilderCanvas();
+        PatternRectangle? draft = null;
+        editor.HostDrawingEditor(pattern, sequence, PatternDrawingKind.Rectangle, null,
+            (item, _) => draft = item, (_, _) => null, () => { });
+        var zone = high ? CandleInteractionZone.High : CandleInteractionZone.Low;
+        foreach (var candle in new[] { sequence.Candles[2], sequence.Candles[0] })
+        {
+            var field = candle.Resolve(zone);
+            editor.PickDrawingPoint(new(sequence.Id, candle.Id, candle.BarsAgo, candle.ReferenceLabel,
+                zone, field, candle.Value(field), field.ToString(), [field]), false);
+        }
+        Assert.NotNull(draft);
+        Assert.Equal(edge, draft.Anchors.ToString());
+        Assert.Equal((-2, 0), (draft.Left, draft.Right));
+        Assert.Equal(new RectangleLevel(sequence.Candles[2].Id, CandleCharacteristic.High), draft.Top);
+        Assert.Equal(new RectangleLevel(sequence.Candles[2].Id, CandleCharacteristic.Low), draft.Bottom);
     }
 
     [AvaloniaFact]
@@ -180,6 +248,7 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton");
             tool.IsChecked = true;
             Dispatcher.UIThread.RunJobs();
+            DragLevels(window, view, step.Id, 0, "High", 0, "Low");
             Click(view, "ApplyRectangle");
             var zone = Assert.Single(view.Scenario!.Objects);
             Assert.Equal(step.Id, zone.StepId);
@@ -284,9 +353,11 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             }
             Tap(tool, new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2));
             Assert.True(Find<DockPanel>(view, "ScenarioDrawingPanel").IsVisible);
-            Assert.Equal(6, Find<ComboBox>(view, "AnchorMode").ItemCount);
+            Assert.False(Find<ComboBox>(view, "AnchorMode").IsVisible);
+            Assert.False(Find<Button>(view, "ApplyRectangle").IsEnabled);
             chart.FitAll();
             Dispatcher.UIThread.RunJobs();
+            Tap(chart, chart.CharacteristicPoint(id, 1, "High"));
             Tap(chart, chart.CharacteristicPoint(id, 1, "High"));
             Assert.False(Find<Button>(view, "ApplyRectangle").IsEnabled);
             Tap(chart, chart.CharacteristicPoint(id, 0, "Low"));

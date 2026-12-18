@@ -106,7 +106,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private void GeometryControls()
     {
         bool line = _options.IsLine;
-        AnchorMode.IsVisible = !line;
+        AnchorMode.IsVisible = !line && _applyDrawing == null;
         LineAnchors.IsVisible = line;
         PickLineLeft.IsEnabled = _options.UsesLeft;
         PickLineRight.IsEnabled = _options.UsesRight;
@@ -115,6 +115,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             "Cliquez sur un point doré pour choisir l’ancrage ou le prix seul. " +
             (_options.Width == WidthMode.Bounds ? "En deux clics, A fixe le prix et B garde ce prix." :
             "La largeur détermine l’autre borne.");
+        if (!line && _applyDrawing != null)
+            AnchorInstructions.Text = "Reliez deux niveaux du graphique par glissement ou deux clics, dans le sens de votre choix.";
         if (line && _applyDrawing != null)
             AnchorInstructions.Text = _options.Top != null ? "Prix calculé par expression. Utilisez X de A ou X de B pour déplacer une borne." :
                 Sequence.PreviousCandleCount == 0 || _options.Width != WidthMode.Bounds
