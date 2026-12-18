@@ -35,7 +35,7 @@ internal sealed record StrategyRunResult(
     internal const int CurrentSchema = 1;
 
     internal static string Fingerprint(StrategyDocument strategy) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(strategy with { Markers = StrategyMarkerFilter.All },
+        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(strategy with { Markers = StrategyMarkerFilter.All, Workspace = null },
             StrategyDefinitionStore.Options))));
 
     /// <summary>Why these results may no longer describe <paramref name="strategy"/>, or null when they still do.</summary>

@@ -170,17 +170,39 @@ internal sealed record StrategyLocalPattern(Guid Id, string Name, string Json)
 /// and to the steps placed before it. Every edit returns a new document; identifiers
 /// stay stable so that references and journals survive renames and moves.
 /// <para>
-/// <see cref="LocalPatterns"/> and <see cref="Construction"/> are not written when unset, so strategies saved
-/// before them keep their file content and the fingerprint of their results.
+/// <see cref="LocalPatterns"/>, <see cref="Construction"/> and <see cref="Workspace"/> are not written when unset, so
+/// strategies saved before them keep their file content and the fingerprint of their results.
+/// </para>
+/// <para>
+/// <see cref="Workspace"/> holds the free part of a construction (refonte §6–7): candle objects no step uses yet and
+/// the groups. The engine never reads it and it does not take part in the fingerprint of results.
 /// </para>
 /// </summary>
 internal sealed record StrategyDocument(Guid Id, string Name, string Description, ImmutableArray<StrategyStep> Steps,
     StrategyPositionPlan? Position = null,
     StrategyMarkerFilter Markers = StrategyMarkerFilter.All,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<StrategyLocalPattern> LocalPatterns = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StrategyConstructionKind? Construction = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StrategyConstructionKind? Construction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StrategyWorkspace? Workspace = null)
 {
     internal static StrategyDocument New(string name) => new(Guid.NewGuid(), name, "", []);
+
+    /// <summary>The workspace, empty when none was saved.</summary>
+    internal StrategyWorkspace Space => Workspace ?? StrategyWorkspace.Empty;
+
+    /// <summary>Whether <paramref name="element"/> still exists in this construction.</summary>
+    internal bool Contains(StrategyElementRef element) => element.Kind switch
+    {
+        StrategyElementKind.Candles => IsLocalPattern(element.Id) &&
+            (Space.ObjectList.Contains(element.Id) || Steps.Any(s => s.PatternId == element.Id)),
+        StrategyElementKind.Step => IndexOf(element.Id) >= 0,
+        StrategyElementKind.Comparison => element.Owner is Guid owner && Steps.FirstOrDefault(s => s.Id == owner) is { } step &&
+            step.Validation.Nodes().Concat(step.Invalidation.Nodes()).Any(n => n.Id == element.Id && n.Comparison != null),
+        StrategyElementKind.Position => Position != null,
+        StrategyElementKind.Group => Space.Group(element.Id) != null,
+        StrategyElementKind.Drawing => element.Owner is Guid pattern && IsLocalPattern(pattern),
+        _ => false
+    };
 
     /// <summary>Kind of the construction: documents saved before construction kinds are strategies.</summary>
     internal StrategyConstructionKind Kind => Construction ?? StrategyConstructionKind.Strategy;
@@ -195,10 +217,10 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
         return this with { LocalPatterns = list };
     }
 
-    /// <summary>Removes the local patterns no step and no reference uses any more (never one still used).</summary>
+    /// <summary>Removes the local patterns no step, no reference and no free object uses any more (never one still used).</summary>
     internal StrategyDocument WithoutUnusedLocalPatterns()
     {
-        var used = PatternIds().ToHashSet();
+        var used = PatternIds().Concat(Space.ObjectList).ToHashSet();
         var kept = Locals.Where(p => used.Contains(p.Id)).ToImmutableArray();
         return kept.Length == Locals.Length ? this : this with { LocalPatterns = kept.IsEmpty ? default : kept };
     }
@@ -315,7 +337,17 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
             Steps = Steps.Select(step => step with
             {
                 Id = ids[step.Id], Validation = step.Validation.Map(Remap), Invalidation = step.Invalidation.Map(Remap)
-            }).ToImmutableArray()
+            }).ToImmutableArray(),
+            // Groups of the workspace follow the new step identifiers.
+            Workspace = Workspace is { } space ? space with
+            {
+                Groups = space.GroupList.Select(g => g with
+                {
+                    Id = Guid.NewGuid(),
+                    Members = g.Members.Select(m => m.Kind == StrategyElementKind.Step && ids.TryGetValue(m.Id, out var id) ? m with { Id = id } : m)
+                        .ToImmutableArray()
+                }).ToImmutableArray()
+            } : null
         };
     }
 

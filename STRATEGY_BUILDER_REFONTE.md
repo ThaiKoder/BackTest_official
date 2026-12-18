@@ -107,10 +107,10 @@ du pattern local.
 | Phase | Contenu | État |
 |---|---|---|
 | 1 | Inventaire et dépendances | ✅ ce document |
-| 2 | Modèle de construction libre, objets indépendants | à faire |
-| 3 | Sélection générique | à faire |
-| 4 | Regroupements et dépendances | à faire |
-| 5 | Création pattern / étape / stratégie depuis une sélection | à faire |
+| 2 | Modèle de construction libre, objets indépendants | ✅ modèle (`StrategyDocument.Workspace`, objets de bougies libres, persistance, empreinte inchangée) ; interface : voir phase 7 |
+| 3 | Sélection générique | ✅ modèle (`StrategySelection`, références et capacités génériques) ; branchement sur le graphique : à faire |
+| 4 | Regroupements et dépendances | ✅ modèle (groupes pattern/stratégie, imbrication, dissociation, duplication, suppression, dépendances, cycles) |
+| 5 | Création pattern / étape / stratégie depuis une sélection | ✅ modèle (options Regrouper / Enregistrer indépendantes) ; barre contextuelle et popup : à faire |
 | 6 | Séparation construction / presets | à faire |
 | 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) |
 | 8 | Menus contextuels et inputs | à faire |

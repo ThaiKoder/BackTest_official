@@ -708,6 +708,23 @@ sans trade, côté inconnu, passage de session Globex).
   (littéral) : type stratégie, réécriture octet pour octet, empreinte de résultats
   inchangée, exécution identique, passage par le magasin ; charge les 118 patterns
   versionnés et vérifie qu'ils sont tous proposés comme indicateurs.
+- `StrategyConstructionTests` (sans interface) couvre la construction libre de la
+  refonte : objets de bougies sans étape sauvegardés et restaurés incomplets,
+  document sans espace de travail inchangé et empreinte indépendante de l'espace
+  de travail ; sélection simple, Ctrl, rectangle, effacement, groupe entier puis
+  composants après y être entré, types mélangés, capacités et descripteur
+  remplacé ; « Créer un pattern » (regrouper, enregistrer, les deux, aucun),
+  réunion de deux objets (identités, décalages depuis N, termes relatifs) et
+  dissociation qui les restitue à l'identique, dissociation refusée par une
+  condition à cheval, regroupements incompatibles et références circulaires ;
+  « Créer une étape » sans stratégie ni condition inventée, insertion après une
+  étape, étape issue de plusieurs objets puis dissociée ; refus de dissocier une
+  étape lue ou porteuse de conditions ; « Créer une stratégie » (quatre cas, ordre
+  d'exécution, preset indépendant diagnostiqué), dépendance manquante nommée,
+  refusée puis incluse explicitement, comparaison et position ; objets libres
+  structurés seulement sur choix explicite ; duplication de groupes (références
+  internes remappées) ; suppression (références signalées, jamais réécrites) ;
+  inversion des opérandes et structure ET/OU/NON conservée.
 - `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
   (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
   local est détecté exactement comme le même pattern enregistré, persiste dans
