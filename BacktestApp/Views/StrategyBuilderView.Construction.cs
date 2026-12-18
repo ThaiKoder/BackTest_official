@@ -55,7 +55,7 @@ internal sealed partial class StrategyBuilderView
 
     /// <summary>
     /// « Nouvelle construction » (refonte §6), the only way to start: a free workspace holding one free candle object
-    /// (a single Both candle N, like a new pattern of Price Action Studio), selected. No step, trigger, position nor
+    /// (a single Both candle N, like a new pattern of Price Action Studio), initially unselected. No step, trigger, position nor
     /// kind is asked for; the construction may stay incomplete and still be saved.
     /// </summary>
     internal void NewConstruction()
@@ -72,7 +72,8 @@ internal sealed partial class StrategyBuilderView
         LoadLayout();
         MarkerFilter = StrategyMarkerFilter.All;
         _selectedStep = null;
-        _selection = result.Created is { } created ? new([created]) : StrategySelection.Empty;
+        _selection = StrategySelection.Empty;
+        _creationPanel.IsVisible = false;
         RefreshList();
         RefreshHeader();
         ShowFlow();

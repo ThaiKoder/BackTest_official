@@ -1089,7 +1089,7 @@ internal sealed class StrategyScenarioChart : Control
             e.Handled = true;
             return;
         }
-        if (e.ClickCount == 2 && hit.Kind is HitKind.Empty or HitKind.Zone && Plot.Contains(p))
+        if (!RectangleSelection && e.ClickCount == 2 && hit.Kind is HitKind.Empty or HitKind.Zone && Plot.Contains(p))
         {
             EmptyDoubleClicked?.Invoke(TimeAt(p.X), PriceAt(p.Y));
             e.Handled = true;
@@ -1159,6 +1159,7 @@ internal sealed class StrategyScenarioChart : Control
                     HitKind.Header => StandardCursorType.SizeAll,
                     HitKind.Level => StandardCursorType.SizeNorthSouth,
                     HitKind.Characteristic or HitKind.Candle or HitKind.Link => StandardCursorType.Hand,
+                    HitKind.Empty or HitKind.Zone when RectangleSelection => StandardCursorType.Cross,
                     _ => StandardCursorType.Arrow
                 }
             };
@@ -1248,6 +1249,10 @@ internal sealed class StrategyScenarioChart : Control
         {
             case HitKind.Link when hit.Link != null:
                 LinkMenuRequested?.Invoke(hit.Link);
+                break;
+            case HitKind.Characteristic when RectangleSelection && hit.StepId is Guid owner:
+                SelectCandle(owner, hit.Point?.DrawingId == null ? hit.BarsAgo : null);
+                ElementClicked?.Invoke(owner, e.KeyModifiers.HasFlag(KeyModifiers.Control));
                 break;
             case HitKind.Characteristic when hit.Point != null:
                 if (hit.Point.DrawingId == null) SelectCandle(hit.Point.StepId, hit.Point.BarsAgo);

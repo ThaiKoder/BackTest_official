@@ -139,7 +139,9 @@ internal sealed partial class StrategyBuilderView
     {
         if (_current == null) return;
         if (ElementOf(drawnId) is { } hit) _selection = _selection.Click(_current, hit, additive);
-        else if (!additive) _selection = _selection.Focus == null ? _selection.Clear() : _selection.Leave();
+        else if (!additive) _selection = StrategySelection.Empty;
+        if (_selection.IsEmpty || additive && _selectedStep is Guid active && !_selection.Items.SelectMany(DrawnOf).Contains(active))
+            SelectStep(null, true);
         _creationPanel.IsVisible = false;
         PushSelection();
     }
@@ -149,6 +151,7 @@ internal sealed partial class StrategyBuilderView
     {
         if (_current == null) return;
         _selection = _selection.Rectangle(_current, drawnIds.Select(ElementOf).OfType<StrategyElementRef>(), additive);
+        SelectStep(null, true);
         _creationPanel.IsVisible = false;
         PushSelection();
     }
@@ -267,7 +270,9 @@ internal sealed partial class StrategyBuilderView
         }
         int count = _current!.Space.ObjectList.Length + 1;
         var result = StrategyConstructionEditor.AddCandles(_current, $"Bougies {count}");
-        Apply(result, "Objet de bougies ajouté : clic droit sur la bougie pour sa direction, ses paramètres et ses comparaisons.");
+        SelectStep(null, true);
+        _creationPanel.IsVisible = false;
+        Apply(result, "Objet ajouté. Utilisez Sélectionner pour créer un pattern, une étape ou une stratégie.", keepSelection: false);
     }
 
     // ───────────── creation popups ─────────────
@@ -294,7 +299,8 @@ internal sealed partial class StrategyBuilderView
         _creationPreset.IsChecked = false;
         _creationInclude.IsChecked = false;
         _creationStructure.IsChecked = false;
-        _creationStructure.IsVisible = kind == CreationKind.Strategy && SelectedItems.Any(e => e.Kind == StrategyElementKind.Candles);
+        _creationStructure.IsVisible = kind == CreationKind.Strategy && StrategyConstructionEditor.Expand(_current, SelectedItems)
+            .Any(e => e.Kind == StrategyElementKind.Candles && _current.Space.ObjectList.Contains(e.Id));
         _creationInclude.IsVisible = kind == CreationKind.Strategy && StrategyConstructionEditor.Dependencies(_current, SelectedItems).Count > 0;
         _creationPanel.IsVisible = true;
         RefreshCreation();
@@ -428,7 +434,7 @@ internal sealed partial class StrategyBuilderView
             return [error.Message];
         }
         if (!ReferenceEquals(result.Document, _current)) Change(result.Document);
-        _selection = result.Created is { } created ? new([created]) : keepSelection ? _selection : StrategySelection.Empty;
+        _selection = !keepSelection ? StrategySelection.Empty : result.Created is { } created ? new([created]) : _selection;
         RefreshList();
         ShowFlow();
         SetScenarioStatus(message + (published.Count > 0 ? $" Presets : {string.Join(", ", published)}." : ""));

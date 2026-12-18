@@ -151,6 +151,7 @@ public sealed class StrategyReplayIntegrationTests
             var chart = window.AttachedChart!;
             var view = window.StrategyBuilder;
             view.NewConstruction();
+            view.SelectElement(Assert.Single(view.Current!.Space.ObjectList), false);
             Assert.Empty(view.CreateStepFromSelection("N"));
             view.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "StrategyNameInput").Text = "Construction graphique";
             Dispatcher.UIThread.RunJobs();

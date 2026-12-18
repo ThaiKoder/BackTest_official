@@ -54,6 +54,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
     private static StrategyStep StartWithAStep(StrategyBuilderView view)
     {
         Click(view, "NewConstructionButton");
+        view.SelectElement(Assert.Single(view.Current!.Space.ObjectList), false);
         Assert.Empty(view.CreateStepFromSelection("N"));
         return Assert.Single(view.Current!.Steps);
     }
@@ -71,10 +72,13 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            // Refonte §6: no step, no kind to choose; one free candle object N (Both), selected.
+            // The first free candle is available without starting a selection.
             Click(view, "NewConstructionButton");
             Assert.Empty(view.Current!.Steps);
             var free = Assert.Single(view.Current.Space.ObjectList);
+            Assert.True(view.ConstructionSelection.IsEmpty);
+            Assert.False(view.SelectionBar.IsVisible);
+            view.SelectElement(free, false);
             Assert.Equal([StrategyElementRef.Candles(free)], view.ConstructionSelection.Items);
             Assert.Equal(["Ajoutez au moins une étape."], view.Diagnostics.Select(d => d.Message));
             Assert.Single(view.Scenario!.Step(free)!.Candles);

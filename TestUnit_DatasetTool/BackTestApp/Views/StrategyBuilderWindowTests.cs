@@ -305,6 +305,8 @@ public sealed class StrategyBuilderWindowTests : IDisposable
         try
         {
             Click(view, "NewConstructionButton");
+            Assert.NotEmpty(view.DeleteSelection());
+            view.SelectElement(Assert.Single(view.Current!.Space.ObjectList), false);
             var history = Find<Button>(view, "ToolAddHistoryCandleButton");
             Assert.True(history.IsEnabled);                               // The selected free object is a target too.
             Assert.Empty(view.DeleteSelection());

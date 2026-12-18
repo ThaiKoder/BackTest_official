@@ -103,7 +103,9 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
         {
             var objects = Objects(view, 2);
             var chart = view.ScenarioChart;
-            // The object just added is selected, ready for the next command.
+            Assert.True(view.ConstructionSelection.IsEmpty);
+            Assert.False(view.SelectionBar.IsVisible);
+            view.SelectElement(objects[1], false);
             Assert.Equal([StrategyElementRef.Candles(objects[1])], view.ConstructionSelection.Items);
             view.SelectElement(Guid.Empty, false);
             Assert.False(view.SelectionBar.IsVisible);
@@ -148,6 +150,67 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             Assert.Equal(2, view.Current!.Steps.Length);
             Assert.Empty(view.Current.Space.ObjectList);
             Assert.Equal(StrategyGroupKind.Strategy, Assert.Single(view.Current.Space.GroupList).Kind);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SelectionTool_SelectsOnlyTheTarget_AndOffersCreationFromTheChart()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var ids = Objects(view, 2);
+            var chart = view.ScenarioChart;
+            chart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton");
+            var compare = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioCompareButton");
+            void Press(Control control, Point point, RawInputModifiers keys = RawInputModifiers.None)
+            {
+                var at = control.TranslatePoint(point, window)!.Value;
+                window.MouseMove(at, keys);
+                window.MouseDown(at, MouseButton.Left, keys);
+                window.MouseUp(at, MouseButton.Left, keys);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Assert.False(chart.RectangleSelection);
+            Press(tool, new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2));
+            Assert.True(chart.RectangleSelection);
+            Assert.False(view.SelectionBar.IsVisible);
+            var first = chart.CandleCenter(ids[0], 0);
+            var second = chart.CandleCenter(ids[1], 0);
+            Press(chart, first);
+            Assert.Equal([ids[0]], chart.SelectedElements);
+            Assert.True(view.SelectionBar.IsVisible);
+            foreach (string name in new[] { "CreatePatternButton", "CreateStepButton", "CreateStrategyButton" })
+            {
+                var button = Find<Button>(view, name);
+                Assert.True(button.IsEnabled);
+                Press(button, new Point(button.Bounds.Width / 2, button.Bounds.Height / 2));
+                Assert.True(view.CreationPanel.IsVisible, name);
+                Click(view, "CreationCancelButton");
+            }
+            Press(chart, second, RawInputModifiers.Control);
+            Assert.Equal(2, chart.SelectedElements.Count);
+            var from = chart.TranslatePoint(new Point((first.X + second.X) / 2, chart.Plot.Top + 8), window)!.Value;
+            var to = chart.TranslatePoint(first, window)!.Value;
+            window.MouseDown(from, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([ids[0]], chart.SelectedElements);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.False(chart.RectangleSelection);
+            Assert.Empty(chart.SelectedElements);
+            Assert.Null(chart.SelectedStep);
+            Assert.False(view.SelectionBar.IsVisible);
+            tool.IsChecked = true;
+            compare.IsChecked = true;
+            Assert.False(chart.RectangleSelection);
+            tool.IsChecked = true;
+            Assert.False(compare.IsChecked);
         }
         finally { window.Close(); }
     }
@@ -304,6 +367,9 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             Assert.Empty(view.CreatePatternFromSelection(new("Double", Regroup: true, SaveAsPreset: false)));
             var group = Assert.Single(view.ConstructionSelection.Items);
             Assert.Equal(StrategyElementKind.Group, group.Kind);
+            Click(view, "CreateStrategyButton");
+            Assert.True(Find<CheckBox>(view, "CreationStructureInput").IsVisible);
+            Click(view, "CreationCancelButton");
             var joined = Assert.Single(view.Current!.Space.ObjectList);
             view.ScenarioChart.FitAll();
             Dispatcher.UIThread.RunJobs();

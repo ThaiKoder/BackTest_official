@@ -29,6 +29,7 @@ internal sealed partial class StrategyBuilderView
     private StrategyScenarioLayout? _layout;
     private readonly StrategyScenarioChart _chart = new() { Name = "ScenarioChart" };
     private readonly TextBlock _scenarioStatus = new() { Name = "ScenarioStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+    private readonly ToggleButton _selectTool = new() { Name = "ScenarioSelectButton", Margin = new Thickness(3) };
     private readonly ToggleButton _compare = new() { Content = "Comparer", Name = "ScenarioCompareButton", Margin = new Thickness(3) };
     private readonly ComboBox _timeAxis = new()
     {
@@ -84,7 +85,7 @@ internal sealed partial class StrategyBuilderView
     private MenuButton? _displayMenu;
 
     /// <summary>
-    /// The scenario chart with its vertical toolbar of six groups: construction, patterns, comparison (a
+    /// The scenario chart with its vertical toolbar: selection, construction, patterns, comparison (a
     /// toggle), position, framing and display. Each group opens its commands beside it; the chart keeps
     /// the rest of the surface.
     /// </summary>
@@ -116,13 +117,19 @@ internal sealed partial class StrategyBuilderView
             MenuTitle("ÉTAPE SÉLECTIONNÉE"),
             _toolEditLocal, _toolMakeLocal, _toolPublish, _toolVariant,
             Hint("Clic droit sur une bougie : direction, paramètres, comparaisons et conditions du pattern."));
-        _compare.Classes.Add("sb-tool");
-        var compareIcon = new Lucide { Icon = LucideIconNames.Spline, Width = 17, Height = 17, StrokeThickness = 1.6 };
-        compareIcon[!Lucide.StrokeBrushProperty] = _compare[!ForegroundProperty];
-        _compare.Content = compareIcon;
-        string compareTip = "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.";
-        ToolTip.SetTip(_compare, compareTip);
-        Avalonia.Automation.AutomationProperties.SetName(_compare, "Comparer");
+        static void ConfigureTool(ToggleButton button, LucideIconNames icon, string label, string tip)
+        {
+            button.Classes.Add("sb-tool");
+            var glyph = new Lucide { Icon = icon, Width = 17, Height = 17, StrokeThickness = 1.6 };
+            glyph[!Lucide.StrokeBrushProperty] = button[!ForegroundProperty];
+            button.Content = glyph;
+            ToolTip.SetTip(button, tip);
+            Avalonia.Automation.AutomationProperties.SetName(button, label);
+        }
+        ConfigureTool(_selectTool, LucideIconNames.SquareDashedMousePointer, "Sélectionner",
+            "Sélectionner pour créer un pattern, une étape ou une stratégie. Cliquez ou tracez un rectangle. Ctrl pour ajouter ou retirer. Échap pour quitter.");
+        ConfigureTool(_compare, LucideIconNames.Spline, "Comparer",
+            "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.");
         var position = Group("Position", LucideIconNames.Target, "ToolPositionButton",
             MenuTitle("POSITION"),
             AsItem(ButtonFor("Configurer la position…", EditPosition, "ScenarioTriggerButton")),
@@ -148,13 +155,23 @@ internal sealed partial class StrategyBuilderView
             MenuSeparator(), _detailed, _autoAlign, _grid, offset);
         _displayMenu = display;
 
-        var tools = new StackPanel { Children = { construction, patterns, _compare, position, framing, display } };
+        var tools = new StackPanel { Children = { _selectTool, construction, patterns, _compare, position, framing, display } };
         var toolbar = new Border { Child = tools };
         toolbar.Classes.Add("sb-toolbar");
         foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
 
+        _selectTool.IsCheckedChanged += (_, _) =>
+        {
+            _chart.RectangleSelection = _selectTool.IsChecked == true;
+            if (!_chart.RectangleSelection) return;
+            _compare.IsChecked = false;
+            _relink = null;
+            _chart.Focus();
+            SetScenarioStatus("Cliquez ou tracez un rectangle pour sélectionner les objets à regrouper. Ctrl+clic pour ajouter ou retirer.");
+        };
         _compare.IsCheckedChanged += (_, _) =>
         {
+            if (_compare.IsChecked == true) _selectTool.IsChecked = false;
             _firstOperand = null;
             _chart.PendingPoint = null;
             _chart.InvalidateVisual();
@@ -196,11 +213,7 @@ internal sealed partial class StrategyBuilderView
             else if (e.Key == Key.F) { _chart.FitAll(); e.Handled = true; }
             else if (e.Key == Key.Escape)
             {
-                _compare.IsChecked = false;
-                _relink = null;
-                if (_current != null) _selection = _selection.Focus != null ? _selection.Leave() : _selection.Clear();
-                _creationPanel.IsVisible = false;
-                PushSelection();
+                ExitSelection();
                 e.Handled = true;
             }
         };
@@ -420,6 +433,14 @@ internal sealed partial class StrategyBuilderView
         PushSelection();
         RefreshUndoButtons();
         if (!scenario.Problems.IsEmpty) SetScenarioStatus(string.Join("  ·  ", scenario.Problems));
+    }
+
+    private void ExitSelection()
+    {
+        _selectTool.IsChecked = false;
+        _compare.IsChecked = false;
+        _relink = null;
+        SelectElement(Guid.Empty, false);
     }
 
     private void SelectStep(Guid? id, bool fromList)
@@ -863,6 +884,7 @@ internal sealed partial class StrategyBuilderView
     internal void BeginRelink(StrategyScenarioLink link, bool left)
     {
         if (Busy() || Find(link) == null) return;
+        _selectTool.IsChecked = false;
         _compare.IsChecked = false;
         _relink = (link, left);
         SetScenarioStatus($"Cliquez la caractéristique qui remplace l'opérande {(left ? "gauche" : "droit")} de « {link.Text} » (Échap pour annuler).");
