@@ -115,7 +115,7 @@ du pattern local.
 | 6 | Séparation construction / presets | ✅ `constructions.json` distinct (migration unique, presets intacts), sélecteur réservé aux constructions, « Enregistrer » sans publication, « Enregistrer comme preset de stratégie » explicite (republier = mise à jour), « Ajouter aux indicateurs » sur le preset publié |
 | 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » est la seule création et démarre par un objet libre sélectionné (« Nouvelle stratégie » et le choix du type supprimés) |
 | 8 | Menus contextuels et inputs | ✅ voir §4 : menus réduits aux actions essentielles, valeurs en contrôles compacts, doublons de cadrage et d'affichage retirés, menus d'objet libre et de groupe, entrée dans un groupe par double clic, extrémités d'une comparaison déplacées graphiquement |
-| 9 | Popups et éditeurs mutualisés | à faire |
+| 9 | Popups et éditeurs mutualisés | ✅ ticket d'ordre du graphique principal réutilisé (mode référence dynamique) pour SL, TP et entrée limite ; `SetTradeLevel` passe par la même commande ; aucun prix figé ; éditeurs de pattern, de conditions et de paramètres de Price Action Studio déjà réutilisés |
 | 10 | Suppression de l'ancien aperçu | ✅ retouches, poignées, verrou, bougies illustratives, inversion et réinitialisation retirés ; anciennes dispositions relues sans perte du placement (test de migration) |
 | 11 | Migrations, tests, régressions | continu |
 
@@ -129,7 +129,7 @@ du pattern local.
 | Comparaison | Opérateur ▸, Inverser, Déplacer en (in)validation, Modifier, Centrer, Supprimer | **Opérateur** (sélecteur), **Rôle** Validation / Invalidation (sélecteur), Inverser, Remplacer l'opérande gauche / droit…, Modifier dans l'éditeur…, Supprimer |
 | Création d'une comparaison | une commande par opérateur + Invalidation ▸ | sélecteur d'opérateur (relation observée présélectionnée), sélecteur de rôle, Créer la comparaison |
 | Zone RR | Configurer, Centrer, Retirer | Configurer, Retirer |
-| Caractéristique | Comparer, SL ▸, TP ▸, Entrée limite ▸, Centrer | Comparer, SL ▸, TP ▸, Entrée limite ▸ (Centrer retiré ; les niveaux passent par la popup de la phase 9) |
+| Caractéristique | Comparer, SL ▸, TP ▸, Entrée limite ▸, Centrer | Comparer, Définir le SL… / le TP… / une entrée limite… (ticket d'ordre du graphique principal, phase 9) |
 | Objet libre | — | Paramètres…, Créer une étape, Placer automatiquement, Dupliquer, Supprimer |
 | Groupe sélectionné | — | Modifier (entrer, aussi double clic), Dupliquer, Dissocier, Enregistrer dans les presets, Supprimer |
 

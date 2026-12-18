@@ -104,7 +104,7 @@ internal sealed partial class StrategyBuilderView
 
         _chart.ElementClicked += (id, additive) => SelectElement(id, additive);
         _chart.RectangleSelected += (ids, additive) => SelectInside(ids, additive);
-        return new Panel { Children = { _chart, _selectionBar, _creationPanel } };
+        return new Panel { Children = { _chart, _selectionBar, _creationPanel, LevelTicketHost() } };
 
         // At the bottom of the chart, above the time axis: the headers of the steps (drawn at the top, where a right
         // click opens their menu) are never covered.

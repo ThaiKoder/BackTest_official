@@ -20,6 +20,12 @@ internal enum OrderTicketType : sbyte
 /// Draws and owns the state of the compact order-entry ticket displayed over
 /// the chart. The control deliberately uses one rendering surface rather than
 /// composing a second set of standard form controls.
+/// <para>
+/// The Strategy Builder reuses the same ticket for the levels of a strategy position (refonte §20) through
+/// <see cref="OpenForReference"/>: the prices are then a dynamic reference (a characteristic such as « N.Low »),
+/// never a fixed price taken from the construction chart, so the entry price is shown as that reference and is
+/// not editable, and the exit ticks are offsets beyond it (0 allowed: at the reference itself).
+/// </para>
 /// </summary>
 public sealed class OrderTicketControl : Control
 {
@@ -110,6 +116,14 @@ public sealed class OrderTicketControl : Control
     internal int TakeProfitTicks { get; private set; } = DefaultTakeProfitTicks;
     internal int StopLossTicks { get; private set; } = DefaultStopLossTicks;
     internal string InstrumentLabel { get; private set; } = "NQ";
+
+    /// <summary>The dynamic reference the levels are anchored on (Strategy Builder), null for a simulated order.</summary>
+    internal string? ReferenceLabel { get; private set; }
+
+    internal bool IsReferenceMode => ReferenceLabel != null;
+
+    /// <summary>Smallest exit offset: a simulated order needs a distance, a reference level may sit on it.</summary>
+    private int MinimumExitTicks => IsReferenceMode ? 0 : 1;
     internal long ReferencePriceFixed { get; private set; }
     internal long EntryPriceFixed { get; private set; }
     internal int? EnabledTakeProfitTicks =>
@@ -118,9 +132,10 @@ public sealed class OrderTicketControl : Control
         IsStopLossEnabled ? StopLossTicks : null;
     internal bool IsActionEnabled => SelectedType is
         OrderTicketType.Market or OrderTicketType.Limit;
-    internal string ActionLabel =>
-        $"{SelectedSide.ToString().ToUpperInvariant()} {Quantity} " +
-        SelectedType.ToString().ToUpperInvariant();
+    internal string ActionLabel => IsReferenceMode
+        ? $"APPLY · {SelectedSide.ToString().ToUpperInvariant()} {SelectedType.ToString().ToUpperInvariant()}"
+        : $"{SelectedSide.ToString().ToUpperInvariant()} {Quantity} " +
+          SelectedType.ToString().ToUpperInvariant();
 
     internal Point Test_CloseTarget => _closeBounds.Center;
     internal Point Test_HeaderTarget => new(_headerBounds.Center.X, 24);
@@ -156,10 +171,35 @@ public sealed class OrderTicketControl : Control
         InstrumentLabel = string.IsNullOrWhiteSpace(instrumentLabel)
             ? "NQ"
             : instrumentLabel;
+        ReferenceLabel = null;
         ReferencePriceFixed = referencePriceFixed;
         EntryPriceFixed = referencePriceFixed;
         _entryPriceEditText = FormatEditablePrice(referencePriceFixed);
         IsVisible = true;
+        UpdateInteractionBounds();
+        InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Opens the ticket on a dynamic reference of a strategy (refonte §20): direction and entry type of the position,
+    /// and the exits asked for enabled at 0 tick from the reference. <paramref name="referencePriceFixed"/> only
+    /// places the illustration; the result keeps the reference, never this price.
+    /// </summary>
+    internal void OpenForReference(
+        SimulatedOrderSide side,
+        OrderTicketType type,
+        string referenceLabel,
+        long referencePriceFixed,
+        bool stopLoss,
+        bool takeProfit)
+    {
+        Open(side, referenceLabel, referencePriceFixed);
+        ReferenceLabel = referenceLabel;
+        SelectedType = type == OrderTicketType.Limit ? OrderTicketType.Limit : OrderTicketType.Market;
+        IsStopLossEnabled = stopLoss;
+        IsTakeProfitEnabled = takeProfit;
+        StopLossTicks = 0;
+        TakeProfitTicks = 0;
         UpdateInteractionBounds();
         InvalidateVisual();
     }
@@ -218,7 +258,7 @@ public sealed class OrderTicketControl : Control
         string priceText = price.ToString("N2", CultureInfo.InvariantCulture);
 
         DrawText(context, InstrumentLabel, 14, 14, 12, _primaryBrush, true);
-        DrawText(context, "SIMULATED ORDER", 14, 32, 9, _mutedBrush);
+        DrawText(context, IsReferenceMode ? "DYNAMIC REFERENCE · STRATEGY" : "SIMULATED ORDER", 14, 32, 9, _mutedBrush);
         DrawClose(context, _closeBounds);
 
         DrawQuote(
@@ -259,7 +299,7 @@ public sealed class OrderTicketControl : Control
             DrawSurface(context, _entryPriceBounds);
             DrawText(
                 context,
-                FormatEditablePrice(EntryPriceFixed),
+                ReferenceLabel ?? FormatEditablePrice(EntryPriceFixed),
                 _entryPriceBounds.X + 10,
                 _entryPriceBounds.Y + 12,
                 12,
@@ -428,7 +468,9 @@ public sealed class OrderTicketControl : Control
         }
         else if (_entryPriceBounds.Contains(point))
         {
-            BeginExitEdit(EditableExitField.EntryPrice);
+            // A dynamic reference is never replaced by a price typed in the ticket.
+            if (!IsReferenceMode)
+                BeginExitEdit(EditableExitField.EntryPrice);
         }
         else if (_actionBounds.Contains(point))
         {
@@ -519,7 +561,7 @@ public sealed class OrderTicketControl : Control
                 NumberStyles.None,
                 CultureInfo.InvariantCulture,
                 out int ticks) ||
-            ticks is <= 0 or > 1_000_000)
+            ticks < MinimumExitTicks || ticks > 1_000_000)
         {
             return;
         }
@@ -557,7 +599,7 @@ public sealed class OrderTicketControl : Control
             return;
         }
 
-        SetEditedExitTicks(Math.Max(1, GetEditedExitTicks() / 10));
+        SetEditedExitTicks(Math.Max(MinimumExitTicks, GetEditedExitTicks() / 10));
         _replaceExitValueOnInput = false;
         ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         InvalidateVisual();

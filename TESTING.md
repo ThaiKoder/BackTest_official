@@ -794,7 +794,10 @@ sans trade, côté inconnu, passage de session Globex).
   modifiée, déplacée en invalidation et supprimée depuis son badge ; badge :
   sélecteurs d'opérateur et de rôle, opérandes inversés avec opérateur miroir,
   extrémité déplacée sur une autre caractéristique (même nœud), objet libre
-  refusé, annulation ; SL et TP
+  refusé, annulation ; ticket d'ordre du graphique principal réutilisé pour SL,
+  TP et entrée limite (vrais clics et saisie des ticks, référence dynamique
+  conservée, entrée non éditable, SELL qui inverse le sens, annulation,
+  fermeture sans effet) ; SL et TP
   choisis sur une caractéristique puis niveaux glissés (constante, RR recalculé,
   expression dynamique refusée) ; réunion des presets sans conflit ; étape créée
   par double clic ; variante locale d'un pattern ; alignement automatique et

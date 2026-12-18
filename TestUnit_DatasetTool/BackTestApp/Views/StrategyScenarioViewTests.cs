@@ -838,4 +838,109 @@ public sealed class StrategyScenarioViewTests : IDisposable
         }
         finally { window.Close(); }
     }
+
+    /// <summary>Clicks a target of the order ticket (ticket coordinates).</summary>
+    private static void TapTicket(Window window, OrderTicketControl ticket, Point target)
+    {
+        var at = ticket.TranslatePoint(target, window)!.Value;
+        window.MouseMove(at, RawInputModifiers.None);
+        window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void TheMainChartsOrderTicket_SetsTheLevelsFromADynamicReference_NeverFromAFixedPrice()
+    {
+        var (_, first, second) = ZoneThenReturn();
+        var (window, view) = Open(StrategyDocument.New("Ticket") with { Steps = [first, second] });
+        try
+        {
+            var chart = view.ScenarioChart;
+            var ticket = view.LevelTicket;
+            var bottom = view.Scenario!.Objects.Single();
+            var point = new StrategyScenarioPoint(first.Id, 0,
+                new PatternAnnotation(PatternAnnotationKind.Level, 0, bottom.Bottom!.Value, bottom.Bottom.Value, "Bottom"), bottom.DrawingId);
+            var tick = FuturesInstrument.Nq.TickSize;
+
+            // The characteristic menu offers the ticket; without a trigger only the Stop Loss can be set.
+            chart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            Tap(window, OnWindow(view, window, chart.CharacteristicPoint(second.Id, 0, "High")));
+            if (MenuItems(view).All(i => i.Header?.ToString() != "Définir le SL…")) Choose(view, h => h.EndsWith(".High", StringComparison.Ordinal));
+            var items = MenuItems(view);
+            Assert.True(items.Single(i => Equals(i.Header, "Définir le SL…")).IsEnabled);
+            Assert.False(items.Single(i => Equals(i.Header, "Définir le TP…")).IsEnabled);
+            Assert.DoesNotContain(items, i => i.ItemsSource != null);
+            chart.ContextMenu?.Close();
+
+            // SL: the same ticket as the main chart, in its dynamic-reference mode, the SL enabled at 0 tick.
+            view.OpenLevelTicket("SL", point, "Bottom");
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(ticket.IsVisible);
+            Assert.True(ticket.IsReferenceMode);
+            Assert.Contains("Bottom", ticket.ReferenceLabel);
+            Assert.Equal((0, (int?)null), (ticket.EnabledStopLossTicks!.Value, ticket.EnabledTakeProfitTicks));
+            TapTicket(window, ticket, ticket.Test_StopLossValueTarget);
+            window.KeyTextInput("3");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3, ticket.EnabledStopLossTicks);
+            TapTicket(window, ticket, ticket.Test_ActionTarget);
+            Assert.False(ticket.IsVisible);
+            var plan = view.Current!.Position!;
+            Assert.Equal((StrategyDirection.Long, StrategyEntryKind.MarketNextOpen), (plan.Direction, plan.Entry));
+            Assert.Equal(StrategyTermKind.Subtract, plan.StopLoss.Kind);
+            Assert.Equal(StrategyTermKind.ObjectField, plan.StopLoss.Left!.Kind);     // The reference, not a price.
+            Assert.Equal(bottom.Bottom - 3 * tick, chart.Trade!.StopLoss);
+
+            // TP from another characteristic, 4 ticks beyond it with the trade.
+            var high = new StrategyScenarioPoint(second.Id, 0,
+                view.Scenario!.Characteristics(second.Id, 0).First(c => c.Names.Contains("High")).Annotation);
+            view.OpenLevelTicket("TP", high, "High");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(((int?)null, 0), (ticket.EnabledStopLossTicks, ticket.EnabledTakeProfitTicks!.Value));
+            TapTicket(window, ticket, ticket.Test_TakeProfitValueTarget);
+            window.KeyTextInput("4");
+            TapTicket(window, ticket, ticket.Test_ActionTarget);
+            plan = view.Current!.Position!;
+            Assert.Equal((StrategyTermKind.Add, (decimal?)null), (plan.TakeProfit!.Kind, plan.RiskReward));
+            Assert.Equal(StrategyTermKind.Subtract, plan.StopLoss.Kind);              // The SL is unchanged.
+
+            // Limit entry: the entry is the reference itself; the ticket does not let a typed price replace it.
+            view.OpenLevelTicket("Entry", point, "Bottom");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(OrderTicketType.Limit, ticket.SelectedType);
+            TapTicket(window, ticket, ticket.Test_EntryPriceTarget);
+            window.KeyTextInput("12345");
+            TapTicket(window, ticket, ticket.Test_ActionTarget);
+            plan = view.Current!.Position!;
+            Assert.Equal((StrategyEntryKind.Limit, StrategyTermKind.ObjectField), (plan.Entry, plan.EntryPrice!.Kind));
+
+            // The direction is the ticket's side: SELL puts the SL beyond the reference above it.
+            view.OpenLevelTicket("SL", point, "Bottom");
+            Dispatcher.UIThread.RunJobs();
+            TapTicket(window, ticket, ticket.Test_StopLossValueTarget);
+            window.KeyTextInput("2");
+            var sell = ticket.TranslatePoint(new Point(40, 78), window)!.Value;   // SELL quote, left half of the quotes row.
+            window.MouseDown(sell, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(sell, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(SimulatedOrderSide.Sell, ticket.SelectedSide);
+            TapTicket(window, ticket, ticket.Test_ActionTarget);
+            plan = view.Current!.Position!;
+            Assert.Equal((StrategyDirection.Short, StrategyTermKind.Add), (plan.Direction, plan.StopLoss.Kind));
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(StrategyDirection.Long, view.Current!.Position!.Direction);
+
+            // Closing the ticket applies nothing.
+            string before = Json(view.Current!);
+            view.OpenLevelTicket("SL", point, "Bottom");
+            Dispatcher.UIThread.RunJobs();
+            TapTicket(window, ticket, ticket.Test_CloseTarget);
+            Assert.False(ticket.IsVisible);
+            Assert.Equal(before, Json(view.Current!));
+        }
+        finally { window.Close(); }
+    }
 }

@@ -279,8 +279,17 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   même opérateur, même groupe logique, vérifié comme une création ; Échap
   annule ; un objet libre est refusé), Modifier dans l'éditeur…, Supprimer.
   Chaque changement est annulable. Hors mode Comparer, cliquer une
-  caractéristique ouvre un menu : comparer à partir d'ici, en faire le SL, le TP ou
-  l'entrée limite.
+  caractéristique ouvre un menu : comparer à partir d'ici, **Définir le SL… / le
+  TP… / une entrée limite…** (refonte §20). Ces commandes ouvrent **le ticket
+  d'ordre du graphique principal** (même contrôle, pas de seconde popup) en mode
+  « référence dynamique » : l'en-tête et le champ d'entrée montrent la
+  caractéristique (« FVG · Bottom »), jamais un prix figé, et ne sont pas
+  éditables ; BUY / SELL fixe la direction, MARKET / LIMIT le type d'entrée,
+  les bascules et valeurs TP / SL le décalage en ticks au-delà de la référence
+  (0 permis : sur la référence ; SL contre le trade, TP avec lui). APPLY écrit
+  les expressions (lues à la dernière étape) en une modification annulable,
+  vérifiée par le diagnostic de position ; fermer le ticket n'applique rien. Les
+  niveaux restent déplaçables sur le graphique comme avant.
 - **Presets mathématiques** ouvre exactement la fenêtre du même bouton de Price
   Action Studio, sur les presets du pattern local de l'étape sélectionnée (ou de la
   première étape). Chaque modification s'applique aussitôt au pattern local et

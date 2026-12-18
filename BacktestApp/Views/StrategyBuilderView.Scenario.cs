@@ -726,54 +726,31 @@ internal sealed partial class StrategyBuilderView
     // ───────────── trigger levels on the chart ─────────────
 
     /// <summary>
-    /// Uses a characteristic picked on the chart for a level of the trigger, read at the last step (the moment the
-    /// position is built), with an optional offset in ticks. The expression is stored, never the drawn price.
+    /// A characteristic picked on the chart for a level of the trigger, <paramref name="ticks"/> signed ticks away
+    /// (prices, not directions). Same command as the order ticket (<see cref="ApplyLevels"/>): the expression is
+    /// stored, read at the last step, never the drawn price. Without a trigger, only the Stop Loss creates it, its
+    /// direction deduced from where the level stands against the last close.
     /// </summary>
     internal string? SetTradeLevel(string level, StrategyScenarioPoint point, string name, int ticks = 0)
     {
         if (_current == null || Busy()) return "Terminez l'édition en cours.";
-        if (_current.Steps.IsEmpty) return Refuse("ajoutez d'abord une étape.");
-        var last = _current.Steps[^1];
-        StrategyTerm term;
-        try { term = TermFor((point, name), last); }
-        catch (InvalidOperationException error) { return Refuse(error.Message); }
-        if (ticks != 0)
-            term = StrategyTerm.Binary(ticks > 0 ? StrategyTermKind.Add : StrategyTermKind.Subtract, term,
-                StrategyTerm.Binary(StrategyTermKind.Multiply, StrategyTerm.Const(Math.Abs(ticks)), new StrategyTerm(StrategyTermKind.TickSize)));
         var plan = _current.Position;
-        StrategyPositionPlan next;
-        switch (level)
+        if (plan == null && level != "SL")
         {
-            case "SL" when plan == null:
-                decimal? close = Scenario?.Step(last.Id)?.Candles.LastOrDefault()?.Candle.Close;
-                var direction = close is decimal c && point.Value > c ? StrategyDirection.Short : StrategyDirection.Long;
-                next = new StrategyPositionPlan(direction, StrategyEntryKind.MarketNextOpen, null, term, null, RiskReward: 2);
-                break;
-            case "SL": next = plan! with { StopLoss = term }; break;
-            case "TP" when plan != null: next = plan with { TakeProfit = term, RiskReward = null }; break;
-            case "Entry" when plan != null: next = plan with { Entry = StrategyEntryKind.Limit, EntryPrice = term }; break;
-            default: return Refuse("définissez d'abord le Stop Loss (il crée le déclencheur).");
-        }
-        var candidate = _current with { Position = next };
-        var problems = candidate.Diagnose(_patterns, _presets, Frames).Where(d => d.Message.StartsWith("Position ·")).ToArray();
-        if (problems.Length != 0) return Refuse(string.Join(" ", problems.Select(p => p.Message)));
-        Change(candidate);
-        ShowFlow();
-        SetScenarioStatus($"{level} défini : {term.Describe(NameOf)} (expression lue à la dernière étape ; modifiable avec « Déclencheur »).");
-        return null;
-
-        string Refuse(string message)
-        {
+            const string message = "définissez d'abord le Stop Loss (il crée le déclencheur).";
             SetScenarioStatus($"{level} non défini : {message}");
             return message;
         }
-    }
-
-    private MenuItem LevelMenu(string header, string level, StrategyScenarioPoint point, string name, bool enabled)
-    {
-        var offsets = new[] { 0, -1, -2, 1, 2 }.Select(t => Item(t == 0 ? "Au niveau" : $"{(t > 0 ? "+" : "−")} {Math.Abs(t)} tick(s)",
-            () => SetTradeLevel(level, point, name, t))).ToArray();
-        return new MenuItem { Header = header, ItemsSource = offsets, IsEnabled = enabled };
+        decimal? close = _current.Steps.IsEmpty ? null : Scenario?.Step(_current.Steps[^1].Id)?.Candles.LastOrDefault()?.Candle.Close;
+        var direction = plan?.Direction ?? (close is decimal c && point.Value > c ? StrategyDirection.Short : StrategyDirection.Long);
+        int against = direction == StrategyDirection.Long ? -1 : 1;
+        var type = level == "Entry" || plan?.Entry == StrategyEntryKind.Limit ? OrderTicketType.Limit : OrderTicketType.Market;
+        return level switch
+        {
+            "SL" => ApplyLevels(point, name, level, direction, type, ticks * against, null),
+            "TP" => ApplyLevels(point, name, level, direction, type, null, -ticks * against),
+            _ => ApplyLevels(point, name, level, direction, OrderTicketType.Limit, null, null, ticks)
+        };
     }
 
     /// <summary>
@@ -983,9 +960,10 @@ internal sealed partial class StrategyBuilderView
                 {
                     new MenuItem { Header = label, IsEnabled = false },
                     Item("Comparer à partir d'ici", () => { _compare.IsChecked = true; Picked(point, name); }),
-                    LevelMenu("Stop Loss du déclencheur", "SL", point, name, _current != null),
-                    LevelMenu("Take Profit du déclencheur", "TP", point, name, hasPlan),
-                    LevelMenu("Entrée limite du déclencheur", "Entry", point, name, hasPlan)
+                    // Refonte §20: the main chart's order ticket, on this dynamic reference.
+                    Item("Définir le SL…", () => OpenLevelTicket("SL", point, name), _current != null),
+                    Item("Définir le TP…", () => OpenLevelTicket("TP", point, name), hasPlan),
+                    Item("Définir une entrée limite…", () => OpenLevelTicket("Entry", point, name), hasPlan)
                 }
             };
             _chart.ContextMenu = menu;
