@@ -102,7 +102,6 @@ namespace BacktestApp.Views
             _strategyBuilder.SessionChanged += ApplyStrategyLayer;
             _strategyBuilder.NavigateToTime = timestamp => _chart?.CenterOnTimestamp(timestamp) == true;
             _strategyBuilder.MarketChart = () => _chart;
-            _strategyBuilder.AddPatternIndicator = AddPatternIndicatorFromBuilder;
             _strategyBuilder.AddStrategyIndicator = id => AddStrategyIndicator(id, out string? error) is null ? error : null;
             _bottomWorkspace = new DockableBottomPanelController(
                 this,

@@ -82,7 +82,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
         try
         {
             Assert.Null(view.Current);
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Find<TextBox>(view, "StrategyNameInput").Text = "Ouverture";
             Assert.Contains(view.Diagnostics, d => d.Message.Contains("au moins une étape"));
 
@@ -99,7 +99,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
             Assert.Equal(["Confirmation", "Bougie haussière"], view.Current!.Steps.Select(s => s.Name));
             Click(view, "SaveStrategyButton");
             Assert.False(view.IsDirty);
-            Assert.Equal("Stratégie enregistrée.", view.Status);
+            Assert.Equal("Construction enregistrée.", view.Status);
         }
         finally { window.Close(); }
 
@@ -122,15 +122,15 @@ public sealed class StrategyBuilderViewTests : IDisposable
             Assert.Equal("Ouverture (copie)", view.Current!.Name);
             Assert.NotEqual(loaded.Id, view.Current.Id);
             Click(view, "SaveStrategyButton");
-            Assert.Equal(2, new StrategyDefinitionStore(_root).LoadAll().Count);
+            Assert.Equal(2, new StrategyDefinitionStore(_root).Constructions().LoadAll().Count);
 
             Click(view, "DeleteStep1");
             Assert.Single(view.Current!.Steps);
             Click(view, "RevertStrategyButton");
             Click(view, "DeleteStrategyButton");
-            Assert.Equal(2, new StrategyDefinitionStore(_root).LoadAll().Count);
+            Assert.Equal(2, new StrategyDefinitionStore(_root).Constructions().LoadAll().Count);
             Click(view, "DeleteStrategyButton");
-            Assert.Equal("Ouverture", Assert.Single(new StrategyDefinitionStore(_root).LoadAll()).Name);
+            Assert.Equal("Ouverture", Assert.Single(new StrategyDefinitionStore(_root).Constructions().LoadAll()).Name);
         }
         finally { window.Close(); }
     }
@@ -153,7 +153,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
         var (window, view) = Open(patterns);
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             Find<ComboBox>(view, "StepPatternInput").SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
@@ -178,7 +178,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             AddStepWithDefaultComparison(view, "Signal");
             Click(view, "EditPositionButton");
             Find<ComboBox>(view, "PositionDirectionInput").SelectedIndex = 1;
@@ -217,7 +217,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
             int redraws = 0;
             view.SessionChanged += () => redraws++;
 
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             AddStepWithDefaultComparison(view, "Haussière");
             Click(view, "StartRunButton");
             visible = bars.Length;
@@ -257,7 +257,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
             view.FastSource = () => new StrategyReplayInput(bars, minute);
             int visible = 1;
             view.ReplaySource = () => new StrategyReplayInput(bars.Take(visible).ToArray(), minute);
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             AddStepWithDefaultComparison(view, "Haussière");
             Click(view, "SaveStrategyButton");
 
@@ -303,7 +303,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
         {
             int visible = 1;
             view.ReplaySource = () => new StrategyReplayInput(bars.Take(visible).ToArray(), minute);
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             AddStepWithDefaultComparison(view, "Haussière");
             Click(view, "SaveStrategyButton");
             id = view.Current!.Id;
@@ -343,7 +343,7 @@ public sealed class StrategyBuilderViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             Click(view, "AddValidationComparisonButton");
             // Left: a price; right: switch to a time of day without zone → refused.

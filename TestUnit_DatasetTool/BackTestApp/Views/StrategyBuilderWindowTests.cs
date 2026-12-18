@@ -79,7 +79,7 @@ public sealed class StrategyBuilderWindowTests : IDisposable
             Assert.Single(WindowManager.GetChildren(host).OfType<StrategyBuilderWindow>());
 
             // Unsaved work, the mode and the editor survive a closing.
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             Assert.True(view.IsEditorOpen);
             view.SetMode(false);
@@ -202,7 +202,7 @@ public sealed class StrategyBuilderWindowTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             // An empty strategy cannot run: its anomaly is counted, and running stays blocked.
             Assert.Equal(view.Diagnostics.Count, view.AnomalyCount);
             Assert.True(view.AnomalyCount > 0);
@@ -267,32 +267,33 @@ public sealed class StrategyBuilderWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void NewStrategyAndNewConstruction_WorkAfterAnUnsavedOne_BySavingOrDiscardingIt()
+    public void NewConstruction_WorksAfterAnUnsavedOne_BySavingOrDiscardingIt()
     {
         var (window, view) = Open();
         try
         {
-            // A new construction is unsaved: « Nouvelle stratégie » used to do nothing after it.
+            // « Nouvelle construction » is the only way to start (refonte §6): no « Nouvelle stratégie » any more.
+            Assert.DoesNotContain(view.GetLogicalDescendants().OfType<Button>(), b => b.Name == "NewStrategyButton");
             Click(view, "NewConstructionButton");
             Guid construction = view.Current!.Id;
             Assert.True(view.IsDirty);
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Assert.Equal(construction, view.Current!.Id);                            // Nothing is lost silently…
             Assert.True(Find<StackPanel>(view, "UnsavedGuard").IsVisible);          // …and the choice is offered.
             Click(view, "GuardDiscardButton");
             Assert.NotEqual(construction, view.Current!.Id);
-            Assert.Equal("Nouvelle stratégie", view.Current!.Name);
-            Assert.Equal(StrategyConstructionKind.Strategy, view.Current!.Kind);
+            Assert.Equal("Nouvelle construction", view.Current!.Name);
             Assert.False(Find<StackPanel>(view, "UnsavedGuard").IsVisible);
 
-            // « Enregistrer puis continuer » saves the new strategy, then starts the construction.
-            Guid strategy = view.Current!.Id;
+            // « Enregistrer puis continuer » saves the construction, then starts the next one.
+            Guid saved = view.Current!.Id;
             Click(view, "NewConstructionButton");
-            Assert.Equal(strategy, view.Current!.Id);
+            Assert.Equal(saved, view.Current!.Id);
             Click(view, "GuardSaveButton");
-            Assert.Contains(new StrategyDefinitionStore(_root).LoadAll(), s => s.Id == strategy);
+            Assert.Contains(new StrategyDefinitionStore(_root).Constructions().LoadAll(), s => s.Id == saved);
+            Assert.Empty(new StrategyDefinitionStore(_root).LoadAll());              // No strategy preset is written.
             Assert.Equal(StrategyConstructionKind.Draft, view.Current!.Kind);
-            Assert.NotEqual(strategy, view.Current!.Id);
+            Assert.NotEqual(saved, view.Current!.Id);
         }
         finally { window.Close(); }
     }
@@ -303,8 +304,10 @@ public sealed class StrategyBuilderWindowTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             var history = Find<Button>(view, "ToolAddHistoryCandleButton");
+            Assert.True(history.IsEnabled);                               // The selected free object is a target too.
+            Assert.Empty(view.DeleteSelection());
             Assert.False(history.IsEnabled);
             Assert.NotNull(ToolTip.GetTip(history));
             Assert.False(Find<Button>(view, "ToolRemovePositionButton").IsEnabled);

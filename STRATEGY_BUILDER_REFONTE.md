@@ -34,7 +34,8 @@ Base auditée : `master` @ `6880f6b`.
 
 | Données | Store | Fichier |
 |---|---|---|
-| Stratégies et constructions (mêmes documents) | `StrategyDefinitionStore` | `StrategyBuilder/Strategies/strategies.json` (schéma versionné, écriture atomique, propriétés inconnues ignorées) |
+| Stratégies et constructions (mêmes documents) — **avant la phase 6** | `StrategyDefinitionStore` | `StrategyBuilder/Strategies/strategies.json` (schéma versionné, écriture atomique, propriétés inconnues ignorées) |
+| Constructions — **depuis la phase 6** | `StrategyDefinitionStore.Constructions()` | `constructions.json` à côté, migré une fois depuis `strategies.json` qui ne garde que les presets |
 | Dispositions graphiques | `StrategyScenarioLayoutStore` | `strategy-layouts.json` à côté |
 | Patterns (presets de patterns) | `PatternDefinitionStore` | bibliothèque Price Action Studio |
 | Résultats | `StrategyResultStore` | empreintes des dépendances |
@@ -111,8 +112,8 @@ du pattern local.
 | 3 | Sélection générique | ✅ modèle (`StrategySelection`, références et capacités génériques) et graphique (clic, Ctrl+clic, rectangle Ctrl+glisser, contours de sélection et de groupes, Échap) |
 | 4 | Regroupements et dépendances | ✅ modèle (groupes pattern/stratégie, imbrication, dissociation, duplication, suppression, dépendances, cycles) |
 | 5 | Création pattern / étape / stratégie depuis une sélection | ✅ modèle et interface : barre contextuelle (créer, dupliquer, dissocier, supprimer selon les capacités), popup compacte (nom, Regrouper / Enregistrer indépendants, validation désactivée sans choix, dépendances, « une étape par objet ») ; presets publiés seulement sur demande |
-| 6 | Séparation construction / presets | à faire |
-| 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » démarre encore par une étape : à faire |
+| 6 | Séparation construction / presets | ✅ `constructions.json` distinct (migration unique, presets intacts), sélecteur réservé aux constructions, « Enregistrer » sans publication, « Enregistrer comme preset de stratégie » explicite (republier = mise à jour), « Ajouter aux indicateurs » sur le preset publié |
+| 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » est la seule création et démarre par un objet libre sélectionné (« Nouvelle stratégie » et le choix du type supprimés) |
 | 8 | Menus contextuels et inputs | à faire |
 | 9 | Popups et éditeurs mutualisés | à faire |
 | 10 | Suppression de l'ancien aperçu | ✅ retouches, poignées, verrou, bougies illustratives, inversion et réinitialisation retirés ; anciennes dispositions relues sans perte du placement (test de migration) |

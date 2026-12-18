@@ -158,10 +158,10 @@ le graphique » d'une carte revient au mode Graphique et cadre l'étape.
 
 | Fonction (ancien emplacement) | Nouvel emplacement |
 |---|---|
-| Colonne STRATÉGIES : liste, Nouvelle, Nouvelle construction, Dupliquer, Supprimer | Sélecteur de la barre (nom, type, ● modifications non enregistrées) : recherche, liste, Nouvelle stratégie, Nouvelle construction, Dupliquer, Propriétés…, Supprimer la stratégie (second clic pour confirmer). Avec des modifications non enregistrées, ouvrir, créer une stratégie ou une construction propose dans le sélecteur : Enregistrer puis continuer, Abandonner les modifications et continuer, Annuler |
-| Champs Nom et Description, « Type : … » | Propriétés… (sélecteur ou « ⋯ ») |
+| Colonne STRATÉGIES : liste, Nouvelle, Nouvelle construction, Dupliquer, Supprimer | Sélecteur de la barre, réservé aux **constructions** (nom, « non enregistrée », ● modifications non enregistrées) : recherche, liste, Nouvelle construction, Dupliquer, Propriétés…, Supprimer la construction (second clic pour confirmer). Les presets de patterns et de stratégies n'y figurent pas. Avec des modifications non enregistrées, ouvrir ou créer une construction propose dans le sélecteur : Enregistrer puis continuer, Abandonner les modifications et continuer, Annuler |
+| Champs Nom et Description | Propriétés… (sélecteur ou « ⋯ ») |
 | Enregistrer / Annuler les modifications | Icône Enregistrer (Ctrl+S) / « ⋯ » → Annuler les modifications |
-| Définir comme pattern / comme stratégie, Ajouter aux indicateurs | « ⋯ » → section CONSTRUCTION (mêmes conditions d'affichage et d'éligibilité) |
+| Définir comme pattern / comme stratégie, Ajouter aux indicateurs | « ⋯ » → section PRESETS : Enregistrer comme preset de stratégie, Ajouter aux indicateurs. Un pattern se publie depuis la sélection (« Créer un pattern » → Enregistrer dans les presets) ou le menu d'étape (« Enregistrer comme pattern de la bibliothèque ») |
 | ↶ Annuler / ↷ Rétablir | Icônes de la barre (Ctrl+Z / Ctrl+Y hors champ de saisie) |
 | + Étape, + Étape bougies | Outil Construction (+), double-clic ou clic droit sur le vide ; Manuel : boutons sous les cartes |
 | — | Outil Construction → Ajouter une bougie historique (étape sélectionnée à pattern local) |
@@ -332,10 +332,11 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 
 ### 4.4 bis Construction commune (phases 7–14)
 
-- **Nouvelle construction** (liste de gauche) : comme un nouveau pattern de Price
-  Action Studio, une étape « N » portant un **pattern local** d'une seule bougie
-  Both, sans condition, sans déclencheur ni position. Son type est « Construction
-  non classée » (`StrategyConstructionKind.Draft`), affiché sous le nom.
+- **Nouvelle construction** (seule façon de commencer, refonte §6) : un espace
+  libre portant un **objet de bougies libre** d'une seule bougie N Both
+  (sélectionné), sans étape, sans condition, sans déclencheur ni position. Il
+  devient une étape par « Créer une étape » (barre contextuelle) ; le même pattern
+  local porte alors l'étape.
 - Les bougies d'un pattern local se construisent sur le graphique de scénario avec
   **le menu contextuel du Pattern Builder** (clic droit sur une bougie), qui ouvre
   les mêmes fenêtres : « Nombre de bougies précédentes… » (sur N seulement),
@@ -359,21 +360,27 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   rectangles, lignes, Évaluer sur le graphique) ; « Enregistrer » renvoie le
   document à l'étape seulement, le bouton « Patterns… » est masqué. La bibliothèque
   n'est jamais modifiée.
-- **Définir comme pattern** : une seule étape portant un pattern local, sans
-  condition de stratégie, sans timeframe et sans position ; sinon les obstacles sont
-  listés et rien n'est supprimé. Le pattern est publié dans la bibliothèque sous le
-  nom de la construction (indicateur disponible, marqueur sur N sans dessin) ; le
-  redéfinir met à jour la même entrée.
-- **Définir comme stratégie** : le diagnostic complet doit être vide ; une
-  stratégie sans position reste une détection utilisable comme indicateur. Un
-  pattern déjà publié n'est jamais écrasé : la stratégie continue avec une copie
-  locale à nouveaux identifiants (scénario J).
-- **Ajouter aux indicateurs** (à côté du nom, une fois le type défini) : un pattern
-  est ajouté au graphique principal comme par le menu Indicateurs (paramètres,
-  timeframe, limite d'occurrences, duplication dans la liste des indicateurs
-  actifs) ; une stratégie enregistrée est ajoutée comme indicateur de stratégie.
-  Seules les constructions de type stratégie apparaissent dans la section
-  « STRATEGY BUILDER » du menu Indicateurs ; un brouillon n'est ajouté nulle part.
+- **Sauvegardes indépendantes** (refonte §14) : « Enregistrer » écrit la
+  construction seule (`constructions.json`), même incomplète ; elle ne publie
+  jamais de preset. À la première ouverture, les documents de `strategies.json`
+  sont copiés comme constructions (mêmes identifiants : dispositions et résultats
+  suivent) ; `strategies.json` n'est pas modifié et ne contient ensuite que les
+  presets.
+- **Enregistrer comme preset de stratégie** (« ⋯ » → PRESETS) : le diagnostic
+  complet doit être vide ; la construction est écrite dans les presets de
+  stratégies sous son identifiant, sans espace libre ni pattern local inutilisé.
+  Une stratégie sans position reste une détection utilisable comme indicateur.
+  Republier est la mise à jour explicite du même preset ; enregistrer la
+  construction ne le modifie jamais.
+- **Patterns** : publiés seulement sur demande, par « Créer un pattern » →
+  Enregistrer dans les presets, ou par « Enregistrer comme pattern de la
+  bibliothèque » (copie à nouveaux identifiants ; l'étape garde sa copie locale).
+  Les anciens « Définir comme pattern / comme stratégie » sont retirés : ils
+  doublaient ces commandes.
+- **Ajouter aux indicateurs** : le preset de stratégie publié depuis la
+  construction est ajouté comme indicateur de stratégie du graphique principal ;
+  refusé tant qu'il n'est pas publié. Les patterns s'ajoutent depuis le menu
+  Indicateurs, leur emplacement de référence.
 - Persistance : `localPatterns` et `construction` ne sont écrits que s'ils sont
   définis ; une stratégie existante garde exactement son fichier et l'empreinte de
   ses résultats.

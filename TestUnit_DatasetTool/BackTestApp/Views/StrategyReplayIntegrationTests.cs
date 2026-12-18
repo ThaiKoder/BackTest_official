@@ -43,7 +43,7 @@ public sealed class StrategyReplayIntegrationTests
             var view = window.StrategyBuilder;
             Assert.Same(view, builder.Content);
 
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             Click(view, "AddValidationComparisonButton");
             Click(view, "ApplyComparisonButton");
@@ -151,12 +151,12 @@ public sealed class StrategyReplayIntegrationTests
             var chart = window.AttachedChart!;
             var view = window.StrategyBuilder;
             view.NewConstruction();
+            Assert.Empty(view.CreateStepFromSelection("N"));
             view.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "StrategyNameInput").Text = "Construction graphique";
             Dispatcher.UIThread.RunJobs();
-            Assert.Empty(view.DefineAsPattern());
+            Assert.Empty(view.PublishStrategy());
             Assert.Null(view.AddToIndicators());
-            Guid pattern = view.Current!.Steps[0].PatternId!.Value;
-            Assert.True(chart.PatternIndicators!.Instances.ContainsKey(pattern));
+            Assert.Contains(window.Test_StrategyIndicators!.All, i => i.StrategyId == view.Current!.Id);
             var list = window.FindControl<ActiveIndicatorListControl>("ChartActiveIndicators")!;
             Assert.Contains(list.Test_ItemNames, name => name.StartsWith("Construction graphique", StringComparison.Ordinal));
         }

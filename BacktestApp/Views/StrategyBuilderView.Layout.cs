@@ -338,8 +338,6 @@ internal sealed partial class StrategyBuilderView
             Children =
             {
                 _search, _pickerHint, _guard, _list, MenuSeparator(),
-                MenuItem("Nouvelle stratégie", () => GuardUnsaved("créer une stratégie", () => { NewStrategy(); _picker.IsOpen = false; }),
-                    "NewStrategyButton", closes: false),
                 MenuItem("Nouvelle construction", () => GuardUnsaved("commencer une construction", () => { NewConstruction(); _picker.IsOpen = false; }),
                     "NewConstructionButton", closes: false),
                 _duplicate, properties, MenuSeparator(), _delete
@@ -416,7 +414,7 @@ internal sealed partial class StrategyBuilderView
             Child = new StackPanel
             {
                 Spacing = 6, Width = 340,
-                Children = { MenuTitle("PROPRIÉTÉS"), Muted("Nom"), _name, Muted("Description"), _description, _kind, close }
+                Children = { MenuTitle("PROPRIÉTÉS"), Muted("Nom"), _name, Muted("Description"), _description, close }
             }
         };
         surface.Classes.Add("menu-surface");
@@ -426,7 +424,7 @@ internal sealed partial class StrategyBuilderView
 
     internal void OpenProperties()
     {
-        if (_current == null) { SetStatus("Aucune stratégie : créez-en une depuis le sélecteur."); return; }
+        if (_current == null) { SetStatus("Aucune construction : créez-en une depuis le sélecteur."); return; }
         _picker.IsOpen = false;
         _more.IsOpen = false;
         if (TopLevel.GetTopLevel(_picker.Trigger) != null) _properties.IsOpen = true;
@@ -435,13 +433,12 @@ internal sealed partial class StrategyBuilderView
     /// <summary>Selector text: name, kind, unsaved marker.</summary>
     private void RefreshSelector()
     {
-        _selectorName.Text = _current?.Name is { Length: > 0 } name ? name : _current == null ? "Aucune stratégie" : "(sans nom)";
+        _selectorName.Text = _current?.Name is { Length: > 0 } name ? name : _current == null ? "Aucune construction" : "(sans nom)";
         bool saved = _current != null && _saved.Any(s => s.Id == _current.Id);
-        _selectorKind.Text = _current == null ? "" : !saved ? "non enregistrée"
-            : _current.Kind == StrategyConstructionKind.Strategy ? "" : KindLabel(_current.Kind);
+        _selectorKind.Text = _current == null || saved ? "" : "non enregistrée";
         _dirtyMark.IsVisible = _dirty;
-        ToolTip.SetTip(_picker.Trigger, _current == null ? "Stratégies : ouvrir ou créer"
-            : $"{_current.Name} · {KindLabel(_current.Kind)}{(_dirty ? " · modifications non enregistrées" : "")}");
+        ToolTip.SetTip(_picker.Trigger, _current == null ? "Constructions : ouvrir ou créer"
+            : $"{_current.Name}{(_dirty ? " · modifications non enregistrées" : "")}");
     }
 
     // ───────────── modes ─────────────
@@ -607,20 +604,20 @@ internal sealed partial class StrategyBuilderView
 
     private Control MorePanel()
     {
-        foreach (var button in new[] { _definePattern, _defineStrategy, _addIndicator, _revert }) AsItem(button);
+        foreach (var button in new[] { _publishStrategy, _addIndicator, _revert }) AsItem(button);
         _revert.Classes.Add("danger");
         return new StackPanel
         {
             Width = 300,
             Children =
             {
-                AsItem(ButtonFor("Propriétés de la stratégie…", OpenProperties, "MorePropertiesButton")),
+                AsItem(ButtonFor("Propriétés de la construction…", OpenProperties, "MorePropertiesButton")),
                 AsItem(ButtonFor("Journal et statistiques", () => ShowJournal(!IsJournalOpen), "JournalToggleButton")),
                 AsItem(ButtonFor("Anomalies…", () => Dispatcher.UIThread.Post(() => _anomalies.IsOpen = true), "MoreAnomaliesButton")),
                 AsItem(ButtonFor("Paramètres d'affichage…", OpenDisplaySettings, "MoreDisplayButton")),
                 MenuSeparator(),
-                MenuTitle("CONSTRUCTION"),
-                _definePattern, _defineStrategy, _addIndicator,
+                MenuTitle("PRESETS"),
+                _publishStrategy, _addIndicator,
                 MenuSeparator(),
                 _revert
             }

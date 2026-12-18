@@ -48,7 +48,7 @@ public sealed class StrategyTimeframeEditorTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             var step = All<ComboBox>(view, "StepTimeframeInput").Single();
             var labels = TimeframeSelector.Labels(step);
@@ -86,7 +86,7 @@ public sealed class StrategyTimeframeEditorTests : IDisposable
         var (window, view) = Open(baseSeconds: 60, chartSeconds: 60);
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             Click(view, "AddValidationComparisonButton");
             Click(view, "ApplyComparisonButton");
@@ -122,7 +122,7 @@ public sealed class StrategyTimeframeEditorTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         try
         {
-            Click(view, "NewStrategyButton");
+            Click(view, "NewConstructionButton");
             Click(view, "AddStepButton");
             Assert.Empty(All<ComboBox>(view, "PatternTimeframeInput"));
             All<ComboBox>(view, "StepPatternInput").Single().SelectedIndex = 1;

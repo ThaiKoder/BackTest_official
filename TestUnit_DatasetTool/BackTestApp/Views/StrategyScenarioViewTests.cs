@@ -133,7 +133,7 @@ public sealed class StrategyScenarioViewTests : IDisposable
             // The layout is saved beside the strategy and loaded again by a new view.
             Click(view, "SaveStrategyButton");
             long moved = view.Scenario.Step(b)!.StartNanoseconds;
-            Assert.Equal(before, Json(Assert.Single(new StrategyDefinitionStore(_root).LoadAll())));
+            Assert.Equal(before, Json(Assert.Single(new StrategyDefinitionStore(_root).Constructions().LoadAll())));
             window.Close();
             (window, view) = Open();
             Assert.Equal(moved, view.Scenario!.Step(b)!.StartNanoseconds);
@@ -142,7 +142,7 @@ public sealed class StrategyScenarioViewTests : IDisposable
             Click(view, "DeleteStrategyButton");
             Click(view, "DeleteStrategyButton");
             var layouts = new StrategyScenarioLayoutStore(new StrategyDefinitionStore(_root).FilePath);
-            Assert.Equal("Stratégie supprimée : Deux étapes.", view.Status); // Also without any results folder.
+            Assert.Equal("Construction supprimée : Deux étapes.", view.Status); // Also without any results folder.
             Assert.DoesNotContain(strategy.Id.ToString(), File.ReadAllText(layouts.FilePath));
             Assert.True(layouts.Load(strategy.Id).StepLayouts.IsEmpty);
         }

@@ -31,7 +31,10 @@ namespace BacktestApp.Views;
 /// </summary>
 internal sealed partial class StrategyBuilderView : UserControl
 {
+    /// <summary>Constructions (refonte §14–15): the selector, « Enregistrer » and the deletion only use this store.</summary>
     private readonly StrategyDefinitionStore _store;
+    /// <summary>Strategy presets (the library read by the main chart's indicators), written only on explicit request.</summary>
+    private readonly StrategyDefinitionStore _strategyPresets;
     private readonly StrategyResultStore _results;
     private Dictionary<Guid, DateTimeOffset> _patternVersions = [];
     private readonly PatternDefinitionStore _patternStore;
@@ -53,8 +56,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private readonly TextBox _description = new() { Name = "StrategyDescriptionInput", Watermark = "Description (facultative)", MinWidth = 260 };
     private readonly StackPanel _body = new() { Name = "StrategyBody", Spacing = 6, Margin = new Thickness(16, 12, 16, 16) };
     private readonly TextBlock _status = new() { Name = "StrategyStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly Button _save, _revert, _duplicate, _delete, _definePattern, _defineStrategy, _addIndicator;
-    private readonly TextBlock _kind = new() { Name = "ConstructionKind", VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
+    private readonly Button _save, _revert, _duplicate, _delete, _publishStrategy, _addIndicator;
 
     private sealed record Entry(Guid Id, string Label)
     {
@@ -63,16 +65,16 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     internal StrategyBuilderView(StrategyDefinitionStore store, PatternDefinitionStore patterns)
     {
-        _store = store;
+        _strategyPresets = store;
+        _store = store.Constructions();
         _results = new StrategyResultStore(System.IO.Path.GetDirectoryName(store.FilePath)!);
         _layouts = new StrategyScenarioLayoutStore(store.FilePath);
         _patternStore = patterns;
         Name = "WorkspaceStrategyBuilder";
         _revert = ButtonFor("Annuler les modifications", Revert, "RevertStrategyButton");
         _duplicate = ButtonFor("Dupliquer", Duplicate, "DuplicateStrategyButton");
-        _delete = ButtonFor("Supprimer la stratégie", Delete, "DeleteStrategyButton");
-        _definePattern = ButtonFor("Définir comme pattern", () => DefineAsPattern(), "DefineAsPatternButton");
-        _defineStrategy = ButtonFor("Définir comme stratégie", () => DefineAsStrategy(), "DefineAsStrategyButton");
+        _delete = ButtonFor("Supprimer la construction", Delete, "DeleteStrategyButton");
+        _publishStrategy = ButtonFor("Enregistrer comme preset de stratégie", () => PublishStrategy(), "PublishStrategyButton");
         _addIndicator = ButtonFor("Ajouter aux indicateurs", () => AddToIndicators(), "AddToIndicatorsButton");
         _save = IconButton("Enregistrer (Ctrl+S)", LucideIconNames.Save, Save, "SaveStrategyButton");
 
@@ -229,7 +231,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {
             _saved = [];
-            SetStatus($"Bibliothèque de stratégies illisible : {error.Message}");
+            SetStatus($"Bibliothèque de constructions illisible : {error.Message}");
         }
         _current = select is Guid id ? _saved.FirstOrDefault(s => s.Id == id) : _saved.FirstOrDefault();
         _dirty = false;
@@ -245,7 +247,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void RefreshList()
     {
         _syncing = true;
-        static string Label(StrategyDocument s) => s.Kind == StrategyConstructionKind.Strategy ? s.Name : $"{s.Name} · {KindLabel(s.Kind)}";
+        static string Label(StrategyDocument s) => s.Name;
         var entries = _saved.Select(s => new Entry(s.Id, Label(s))).ToList();
         if (_current != null && !_saved.Any(s => s.Id == _current.Id))
             entries.Insert(0, new(_current.Id, $"{Label(_current)} (non enregistrée)"));
@@ -266,12 +268,8 @@ internal sealed partial class StrategyBuilderView : UserControl
         bool has = _current != null;
         _name.IsEnabled = _description.IsEnabled = _duplicate.IsEnabled = _delete.IsEnabled = has;
         _save.IsEnabled = _revert.IsEnabled = has && _dirty;
-        _kind.Text = has ? $"Type : {KindLabel(_current!.Kind)}" : "";
-        _definePattern.IsEnabled = _defineStrategy.IsEnabled = has;
-        _defineStrategy.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
-        _definePattern.IsVisible = has && _current!.Kind != StrategyConstructionKind.Strategy;
-        _addIndicator.IsVisible = has && _current!.Kind != StrategyConstructionKind.Draft;
-        _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer la stratégie";
+        _publishStrategy.IsEnabled = _addIndicator.IsEnabled = has;
+        _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer la construction";
         RefreshSelector();
     }
 
@@ -280,12 +278,12 @@ internal sealed partial class StrategyBuilderView : UserControl
         if (_syncing || _list.SelectedItem is not Entry entry || entry.Id == _current?.Id) return;
         // The selection stays on the current strategy until the change really happens.
         if (_dirty || _step != null) RefreshList();
-        GuardUnsaved("changer de stratégie", () =>
+        GuardUnsaved("changer de construction", () =>
         {
             _deletePending = false;
             Reload(entry.Id);
             _picker.IsOpen = false;
-            SetStatus($"Stratégie chargée : {_current?.Name}.");
+            SetStatus($"Construction chargée : {_current?.Name}.");
         });
     }
 
@@ -317,23 +315,6 @@ internal sealed partial class StrategyBuilderView : UserControl
         if (_step == null) ShowFlow();
     }
 
-    internal void NewStrategy()
-    {
-        if (Busy()) return;
-        if (_dirty)
-        {
-            SetStatus("Enregistrez ou annulez les modifications avant de créer une stratégie.");
-            return;
-        }
-        Change(StrategyDocument.New("Nouvelle stratégie"));
-        LoadLayout();
-        MarkerFilter = StrategyMarkerFilter.All;
-        RefreshList();
-        RefreshHeader();
-        ShowFlow();
-        SetStatus("Nouvelle stratégie : ajoutez des étapes puis enregistrez.");
-    }
-
     private void Duplicate()
     {
         if (_current == null || Busy()) return;
@@ -363,12 +344,12 @@ internal sealed partial class StrategyBuilderView : UserControl
             try { _layouts.Save((_layout ?? StrategyScenarioLayout.For(_current.Id)).Prune(_current)); }
             catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
             {
-                SetStatus($"Stratégie enregistrée, disposition graphique non enregistrée : {error.Message}");
+                SetStatus($"Construction enregistrée, disposition graphique non enregistrée : {error.Message}");
             }
             var id = _current.Id;
             int problems = Diagnostics.Count;
             Reload(id);
-            SetStatus(problems == 0 ? "Stratégie enregistrée." : $"Stratégie enregistrée avec {problems} anomalie(s) à corriger avant exécution.");
+            SetStatus(problems == 0 ? "Construction enregistrée." : $"Construction enregistrée avec {problems} anomalie(s) à corriger avant exécution.");
         }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {
@@ -405,7 +386,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { SetStatus($"Disposition non supprimée : {error.Message}"); }
             Reload(null);
             _picker.IsOpen = false;
-            SetStatus($"Stratégie supprimée : {name}.");
+            SetStatus($"Construction supprimée : {name}.");
         }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {
@@ -432,7 +413,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         RefreshToolStates();
         if (_current == null)
         {
-            _body.Children.Add(Muted("Aucune stratégie. Ouvrez le sélecteur de stratégies (barre supérieure) pour en créer une."));
+            _body.Children.Add(Muted("Aucune construction. Ouvrez le sélecteur de constructions (barre supérieure) pour en créer une."));
             return;
         }
         _body.Children.Add(diagnostics.Count == 0

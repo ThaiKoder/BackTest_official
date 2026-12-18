@@ -77,6 +77,46 @@ public sealed class StrategyConstructionTests
     }
 
     [Fact]
+    public void Constructions_AreSavedApartFromStrategyPresets_AndMigratedOnceFromTheExistingLibrary()
+    {
+        using var data = new TemporaryBinaryDataset();
+        var presets = new StrategyDefinitionStore(data.DirectoryPath);
+        var older = StrategyDocument.New("Ancienne") with { Steps = [When("A", CloseAbove(100))] };
+        var draft = Empty();
+        presets.Save(older);
+        presets.Save(draft);
+        string before = File.ReadAllText(presets.FilePath);
+
+        // Refonte §27: the first time, every existing document becomes a construction with the same identifier
+        // (layouts and results follow); the presets file is not touched.
+        var constructions = presets.Constructions();
+        Assert.NotEqual(presets.FilePath, constructions.FilePath);
+        Assert.Equal(presets.LoadAll().Select(Json), constructions.LoadAll().Select(Json));
+        Assert.Equal(before, File.ReadAllText(presets.FilePath));
+
+        // Afterwards the two libraries are independent: no second migration, no write-through.
+        constructions.Delete(older.Id);
+        constructions.Save(draft with { Name = "Renommée" });
+        Assert.Equal(["Renommée"], presets.Constructions().LoadAll().Select(s => s.Name));
+        Assert.Equal(before, File.ReadAllText(presets.FilePath));
+        presets.Save(StrategyDocument.New("Preset"));
+        Assert.Single(presets.Constructions().LoadAll());
+
+        // An unreadable library is never hidden behind an empty construction file.
+        using var damaged = new TemporaryBinaryDataset();
+        var broken = new StrategyDefinitionStore(damaged.DirectoryPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(broken.FilePath)!);
+        File.WriteAllText(broken.FilePath, "{");
+        Assert.False(File.Exists(broken.Constructions().FilePath));
+
+        // A new installation: the empty construction file is written at once, so later presets are not migrated.
+        var fresh = new StrategyDefinitionStore(Path.Combine(damaged.DirectoryPath, "vide"));
+        Assert.Empty(fresh.Constructions().LoadAll());
+        fresh.Save(StrategyDocument.New("Preset publié"));
+        Assert.Empty(fresh.Constructions().LoadAll());
+    }
+
+    [Fact]
     public void ADocumentWithoutWorkspace_KeepsItsFile_AndTheWorkspaceNeverChangesTheFingerprint()
     {
         var strategy = StrategyDocument.New("Ancienne") with { Steps = [When("A", CloseAbove(100))] };

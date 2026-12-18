@@ -11,44 +11,33 @@ using System.Linq;
 namespace BacktestApp.Views;
 
 /// <summary>
-/// Common construction (§14–18, decisions Q1 and Q3): a construction starts as a draft with one step holding a
-/// local pattern (N, Both), is built on the scenario chart with the candle tools of Price Action Studio, and is
-/// then defined as a pattern (published in the library) or as a strategy, without starting again. Local patterns
-/// are edited by Price Action Studio's own editor and never touch the library unless published.
+/// Common construction (refonte §6, §14): a construction starts in a free workspace with one free candle object (N,
+/// Both), is built on the scenario chart with the candle tools of Price Action Studio, and its parts are published
+/// as pattern or strategy presets only on explicit request. Local patterns are edited by Price Action Studio's own
+/// editor and never touch the library unless published.
 /// </summary>
 internal sealed partial class StrategyBuilderView
 {
     /// <summary>Chart of the main window, for « Évaluer sur le graphique » in the local pattern editor.</summary>
     internal Func<CandleChartControl?>? MarketChart { get; set; }
 
-    /// <summary>
-    /// Adds a saved pattern to the main chart's indicators (as the Indicators menu does); returns an error message or
-    /// null. Set by the main window; null without a chart.
-    /// </summary>
-    internal Func<Guid, string?>? AddPatternIndicator { get; set; }
-
     /// <summary>Adds a saved strategy to the main chart's indicators; returns an error message or null.</summary>
     internal Func<Guid, string?>? AddStrategyIndicator { get; set; }
 
     /// <summary>
-    /// « Ajouter aux indicateurs » (§112, §130): the pattern published by « Définir comme pattern » or the saved
-    /// strategy is shown on the main chart through the existing indicator system, with its usual settings.
+    /// « Ajouter aux indicateurs » (§112, §130): the strategy preset published from this construction (same
+    /// identifier, « Enregistrer comme preset de stratégie ») is shown on the main chart through the existing
+    /// indicator system. Patterns are added from Price Action Studio's indicator menu, their reference place.
     /// </summary>
     internal string? AddToIndicators()
     {
         if (_current == null || Busy()) return "Aucune construction.";
         string? error;
-        if (_current.Kind == StrategyConstructionKind.Draft)
-            error = "Définissez d'abord la construction comme pattern ou comme stratégie.";
-        else if (_current.Kind == StrategyConstructionKind.Pattern)
-        {
-            var id = _current.Steps.FirstOrDefault()?.PatternId;
-            error = id is not Guid pattern || !_patterns.ContainsKey(pattern) ? "Le pattern n'est pas enregistré dans la bibliothèque."
-                : AddPatternIndicator == null ? "Aucun graphique principal." : AddPatternIndicator(pattern);
-        }
-        else
-            error = _dirty ? "Enregistrez d'abord la stratégie."
-                : AddStrategyIndicator == null ? "Aucun graphique principal." : AddStrategyIndicator(_current.Id);
+        bool published;
+        try { published = _strategyPresets.LoadAll().Any(s => s.Id == _current.Id); }
+        catch (Exception storage) when (StrategyDefinitionStore.IsStorageError(storage)) { published = false; }
+        error = !published ? "Enregistrez d'abord la construction comme preset de stratégie."
+            : AddStrategyIndicator == null ? "Aucun graphique principal." : AddStrategyIndicator(_current.Id);
         SetStatus(error == null ? "Ajouté aux indicateurs du graphique principal (réglages : liste des indicateurs actifs → Paramètres)."
             : $"Non ajouté aux indicateurs : {error}");
         return error;
@@ -64,16 +53,10 @@ internal sealed partial class StrategyBuilderView
         ShowFlow();
     }
 
-    private static string KindLabel(StrategyConstructionKind kind) => kind switch
-    {
-        StrategyConstructionKind.Draft => "Construction non classée",
-        StrategyConstructionKind.Pattern => "Pattern",
-        _ => "Stratégie"
-    };
-
     /// <summary>
-    /// New construction (§14–15): one step whose local pattern has a single Both candle N and no condition, like a
-    /// new pattern of Price Action Studio. Nothing else is required: no step to configure, no trigger, no position.
+    /// « Nouvelle construction » (refonte §6), the only way to start: a free workspace holding one free candle object
+    /// (a single Both candle N, like a new pattern of Price Action Studio), selected. No step, trigger, position nor
+    /// kind is asked for; the construction may stay incomplete and still be saved.
     /// </summary>
     internal void NewConstruction()
     {
@@ -83,24 +66,18 @@ internal sealed partial class StrategyBuilderView
             SetStatus("Enregistrez ou annulez les modifications avant de commencer une construction.");
             return;
         }
-        var pattern = PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = "Construction" };
-        var step = StrategyStep.New("N") with
-        {
-            PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event, Mode = StrategyEvaluationMode.OnBarClose
-        };
-        var document = (StrategyDocument.New("Nouvelle construction") with
-        {
-            Construction = StrategyConstructionKind.Draft, Steps = [step]
-        }).WithLocalPattern(pattern);
-        Change(document);
+        var empty = StrategyDocument.New("Nouvelle construction") with { Construction = StrategyConstructionKind.Draft };
+        var result = StrategyConstructionEditor.AddCandles(empty, "Bougies 1");
+        Change(result.Document);
         LoadLayout();
         MarkerFilter = StrategyMarkerFilter.All;
-        _selectedStep = step.Id;
+        _selectedStep = null;
+        _selection = result.Created is { } created ? new([created]) : StrategySelection.Empty;
         RefreshList();
         RefreshHeader();
         ShowFlow();
-        SetStatus("Construction non classée : une bougie N (Both). Ajoutez des bougies et des conditions, puis définissez-la " +
-            "comme pattern ou comme stratégie.");
+        SetStatus("Nouvelle construction : une bougie N (Both) libre. Ajoutez des bougies et des comparaisons, sélectionnez-les " +
+            "puis créez un pattern, une étape ou une stratégie.");
     }
 
     /// <summary>
@@ -286,9 +263,14 @@ internal sealed partial class StrategyBuilderView
     /// The step the Price Action Studio buttons act on: the selected step or free candle object, otherwise the first
     /// step.
     /// </summary>
-    private StrategyStep? PatternTarget() =>
-        _current?.Steps.FirstOrDefault(s => s.Id == _selectedStep) ??
-        (_selectedStep is Guid free && LocalStep(free, out var pseudo, out _) ? pseudo : null) ?? _current?.Steps.FirstOrDefault();
+    private StrategyStep? PatternTarget()
+    {
+        StrategyStep? Free(Guid? id) => id is Guid free && LocalStep(free, out var pseudo, out _) ? pseudo : null;
+        // The selected step or free object, then the free object selected on the chart, then the first step or object.
+        return _current?.Steps.FirstOrDefault(s => s.Id == _selectedStep) ?? Free(_selectedStep) ??
+            Free(_selection.Items.Where(e => e.Kind == StrategyElementKind.Candles).Select(e => (Guid?)e.Id).FirstOrDefault()) ??
+            _current?.Steps.FirstOrDefault() ?? Free(_current?.Space.ObjectList.Select(o => (Guid?)o).FirstOrDefault());
+    }
 
     private string NameOfObject(Guid objectId) =>
         Resolved.TryGetValue(objectId, out var pattern) ? pattern.Name : "Bougies";
@@ -442,82 +424,38 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>
-    /// Defines the construction as a pattern (§16–17): exactly one step, holding a local pattern, with no other
-    /// condition, no reference to another step and no position. Nothing is removed to make it compatible: what
-    /// prevents it is listed. The pattern is published in the library under the construction's name and the
-    /// identifier of the local pattern, so that defining it again updates the same entry.
+    /// « Enregistrer comme preset de stratégie » (refonte §14): the whole construction, once its diagnostic is empty,
+    /// is written to the strategy presets under the construction's identifier, without its free workspace and unused
+    /// local patterns. Publishing again is the explicit update of that preset; saving the construction never is.
     /// </summary>
-    internal IReadOnlyList<string> DefineAsPattern()
+    internal IReadOnlyList<string> PublishStrategy()
     {
         if (_current == null || Busy()) return ["Aucune construction."];
-        var problems = new List<string>();
-        if (_current.Steps.Length != 1) problems.Add("Un pattern est un seul groupe de bougies : gardez une seule étape.");
-        var step = _current.Steps.FirstOrDefault();
-        PatternDocument? pattern = null;
-        if (step == null || step.PatternId is not Guid id || !_current.IsLocalPattern(id) || !Resolved.TryGetValue(id, out pattern))
-            problems.Add("L'étape doit porter un pattern local (menu de l'étape : « Rendre le pattern local »).");
-        else
-        {
-            if (!step.Validation.IsEmpty || !step.Invalidation.IsEmpty)
-                problems.Add("Les conditions de stratégie de l'étape n'appartiennent pas au pattern : déplacez-les dans le pattern local.");
-            if (step.Timeframe != null || step.PatternTimeframe != null)
-                problems.Add("Un pattern n'a pas de timeframe : il est choisi par l'indicateur.");
-        }
-        if (_current.Position != null) problems.Add("Un pattern n'a pas de position : retirez le déclencheur ou définissez une stratégie.");
+        var problems = _current.Diagnose(_patterns, _presets, Frames).Select(d => d.Message).ToList();
         if (string.IsNullOrWhiteSpace(_current.Name)) problems.Add("Nommez la construction.");
-        if (problems.Count > 0 || pattern == null)
+        if (problems.Count > 0)
         {
-            SetStatus("Définition comme pattern impossible : " + string.Join(" ", problems));
+            SetStatus("Preset de stratégie non enregistré : " + string.Join(" ", problems));
             return problems;
         }
-        var published = pattern with { Name = _current.Name.Trim() };
+        var preset = (_current with
+        {
+            Name = _current.Name.Trim(), Construction = StrategyConstructionKind.Strategy, Workspace = null
+        }).WithoutUnusedLocalPatterns();
+        bool update;
         try
         {
-            published.Save(_patternStore);
-            Change(_current.WithLocalPattern(published) with { Construction = StrategyConstructionKind.Pattern });
+            update = _strategyPresets.LoadAll().Any(s => s.Id == preset.Id);
+            _strategyPresets.Save(preset);
         }
-        catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error) || error is System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {
-            SetStatus($"Pattern non enregistré : {error.Message}");
+            SetStatus($"Preset de stratégie non enregistré : {error.Message}");
             return [error.Message];
         }
-        LoadPatterns();
-        RefreshList();
-        ShowFlow();
-        SetStatus($"Construction définie comme pattern « {published.Name} » et enregistrée dans la bibliothèque (indicateur disponible). " +
-            "Elle peut encore être prolongée en stratégie sans modifier ce pattern.");
-        return [];
-    }
-
-    /// <summary>
-    /// Defines the construction as a strategy (§16–18): the steps, the local patterns and the trigger are kept.
-    /// The full diagnostic must be empty; a strategy without position stays a detection usable as an indicator.
-    /// A pattern already published is never overwritten: later local changes stay in the strategy.
-    /// </summary>
-    internal IReadOnlyList<string> DefineAsStrategy()
-    {
-        if (_current == null || Busy()) return ["Aucune construction."];
-        var problems = _current.Diagnose(_patterns, _presets, Frames).Select(d => d.Message).ToArray();
-        if (problems.Length > 0)
-        {
-            SetStatus("Définition comme stratégie impossible : " + string.Join(" ", problems));
-            return problems;
-        }
-        bool wasPattern = _current.Kind == StrategyConstructionKind.Pattern;
-        var document = _current with { Construction = StrategyConstructionKind.Strategy };
-        if (wasPattern && document.Steps.FirstOrDefault() is { PatternId: Guid published } first && document.IsLocalPattern(published) &&
-            Resolved.TryGetValue(published, out var pattern))
-        {
-            // The published pattern keeps its identifier; the strategy continues with its own copy.
-            var copy = pattern.Duplicate(pattern.Name);
-            document = Retarget(document, first.Id, published, copy.Sequence.Id).WithLocalPattern(copy).WithoutUnusedLocalPatterns();
-        }
-        Change(document);
-        RefreshList();
-        ShowFlow();
-        SetStatus(_current!.Position == null
-            ? "Construction définie comme stratégie de détection (sans position) : utilisable comme indicateur."
-            : "Construction définie comme stratégie.");
+        SetStatus((update ? $"Preset de stratégie « {preset.Name} » mis à jour." : $"Preset de stratégie « {preset.Name} » enregistré.") +
+            " La construction reste indépendante : ses modifications ultérieures ne changent pas ce preset." +
+            (preset.Position == null ? " Sans position, c'est une stratégie de détection utilisable comme indicateur." : ""));
         return [];
     }
 

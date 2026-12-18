@@ -16,9 +16,10 @@ using static TestUnit_DatasetTool.BackTestApp.Strategy.StrategyRunnerTests;
 namespace DatasetToolTest.BackTestApp.Views;
 
 /// <summary>
-/// Common construction in the Strategy Builder (§14–18, scenarios A, H and J): a draft started like a pattern, its
-/// local pattern edited on the scenario chart and in Price Action Studio's editor, then defined as a pattern or a
-/// strategy without starting again and without overwriting what is already saved.
+/// Common construction in the Strategy Builder (§14–18, scenarios A, H and J; refonte §6, §14): a construction started
+/// in the free workspace, its free candles turned into a step, its local pattern edited on the scenario chart and in
+/// Price Action Studio's editor, then published as pattern or strategy presets only on request, without starting
+/// again and without overwriting what is already saved.
 /// </summary>
 public sealed class StrategyConstructionViewTests : IDisposable
 {
@@ -49,6 +50,14 @@ public sealed class StrategyConstructionViewTests : IDisposable
         return (window, view);
     }
 
+    /// <summary>« Nouvelle construction », then its free candle object (selected) becomes the step « N ».</summary>
+    private static StrategyStep StartWithAStep(StrategyBuilderView view)
+    {
+        Click(view, "NewConstructionButton");
+        Assert.Empty(view.CreateStepFromSelection("N"));
+        return Assert.Single(view.Current!.Steps);
+    }
+
     private static PatternDocument LocalPattern(StrategyBuilderView view, Guid stepId)
     {
         var id = view.Current!.Steps.Single(s => s.Id == stepId).PatternId!.Value;
@@ -62,17 +71,27 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
+            // Refonte §6: no step, no kind to choose; one free candle object N (Both), selected.
             Click(view, "NewConstructionButton");
+            Assert.Empty(view.Current!.Steps);
+            var free = Assert.Single(view.Current.Space.ObjectList);
+            Assert.Equal([StrategyElementRef.Candles(free)], view.ConstructionSelection.Items);
+            Assert.Equal(["Ajoutez au moins une étape."], view.Diagnostics.Select(d => d.Message));
+            Assert.Single(view.Scenario!.Step(free)!.Candles);
+            Assert.Null(view.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "NewStrategyButton"));
+
+            Assert.Empty(view.CreateStepFromSelection("N"));
             var construction = view.Current!;
             Assert.Equal(StrategyConstructionKind.Draft, construction.Kind);
             var step = Assert.Single(construction.Steps);
+            Assert.Equal(free, step.PatternId);                          // The object itself becomes the step's pattern.
+            Assert.Empty(construction.Space.ObjectList);
             var pattern = LocalPattern(view, step.Id);
             var n = Assert.Single(pattern.Sequence.Candles);
             Assert.Equal(CandleDirectionConstraint.Both, n.Direction);
             Assert.Empty(view.Diagnostics);
             Assert.Null(construction.Position);                       // No trigger, no position required (§28).
             Assert.Single(view.Scenario!.Step(step.Id)!.Candles);
-            Assert.Contains("non classée", Find<TextBlock>(view, "ConstructionKind").Text);
 
             // Historical candles and directions are part of the local pattern's definition (§19–21).
             view.ResizeLocalPattern(step.Id, 2);
@@ -104,7 +123,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
             view.ResizeLocalPattern(step.Id, 1);
             var before = view.Scenario!.Step(step.Id)!;
@@ -142,7 +161,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         try
         {
             Assert.Equal("Presets mathématiques", Find<Button>(view, "ScenarioPresetsButton").Content);
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
             Click(view, "ScenarioPresetsButton");
             var presets = Assert.IsType<PatternPresetWindow>(Assert.Single(window.OwnedWindows));
@@ -184,7 +203,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         try
         {
             Assert.Equal("Patterns…", Find<Button>(view, "ScenarioPatternsButton").Content);
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
             Guid draft = step.PatternId!.Value;
             Click(view, "ScenarioPatternsButton");
@@ -216,7 +235,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
             view.EditLocalPattern(step.Id);
             Dispatcher.UIThread.RunJobs();
@@ -243,47 +262,55 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void AConstruction_IsDefinedAsAPattern_ThenProlongedIntoAStrategy_WithoutOverwritingThePattern()
+    public void AConstruction_PublishesItsPatternAndAStrategyPreset_OnlyOnRequest_AndStaysIndependentOfThem()
     {
         var (window, view) = Open();
         try
         {
-            Click(view, "NewConstructionButton");
-            var first = view.Current!.Steps[0];
+            var first = StartWithAStep(view);
             view.SetCandleDirection(first.Id, 0, CandleDirectionConstraint.Bullish);
             Find<TextBox>(view, "StrategyNameInput").Text = "Bougie verte";
             Dispatcher.UIThread.RunJobs();
 
-            // Scenario A: defined as a pattern, published in the library, usable as an indicator.
-            Click(view, "DefineAsPatternButton");
-            Assert.Equal(StrategyConstructionKind.Pattern, view.Current!.Kind);
-            var store = new PatternDefinitionStore(_root);
-            var saved = Assert.Single(store.LoadAll());
-            Assert.Equal(("Bougie verte", first.PatternId!.Value), (saved.Name, saved.Id));
-            Assert.Contains(store.Catalog(out _), entry => entry.Id == saved.Id);
+            // Saving the construction publishes nothing (refonte §14): constructions and presets are separate files.
+            Click(view, "SaveStrategyButton");
+            var presets = new StrategyDefinitionStore(_root);
+            Assert.Empty(presets.LoadAll());
+            Assert.Empty(new PatternDefinitionStore(_root).LoadAll());
+            Assert.Equal("Bougie verte", Assert.Single(presets.Constructions().LoadAll()).Name);
+
+            // Scenario A: the step's pattern is published on request (step menu), as an independent copy.
+            view.PublishLocalPattern(first.Id, "Bougie verte");
+            var saved = Assert.Single(new PatternDefinitionStore(_root).LoadAll());
+            Assert.Equal("Bougie verte", saved.Name);
+            Assert.NotEqual(first.PatternId!.Value, saved.Id);
             string published = saved.Json;
 
-            // A second step makes it incompatible with a pattern: what prevents it is listed, nothing is removed.
-            view.Test_Change(view.Current.AddStep(StrategyStep.New("Suite")));
-            var problems = view.DefineAsPattern();
-            Assert.Contains(problems, p => p.Contains("une seule étape"));
-            Assert.Equal(2, view.Current!.Steps.Length);
+            // Scenario J: the same construction continues as a strategy, published as a strategy preset on request.
+            view.Test_Change(view.Current!.AddStep(StrategyStep.New("Suite") with { Validation = CloseAbove(1) }));
+            Click(view, "PublishStrategyButton");
+            var preset = Assert.Single(presets.LoadAll());
+            Assert.Equal((view.Current!.Id, StrategyConstructionKind.Strategy, 2), (preset.Id, preset.Kind, preset.Steps.Length));
+            Assert.Null(preset.Workspace);
+            string strategyJson = JsonSerializer.Serialize(preset, StrategyDefinitionStore.Options);
 
-            // Scenario J: the same construction continues as a strategy; the published pattern stays as it was.
-            var second = view.Current.Steps[1];
-            view.Test_Change(view.Current.ReplaceStep(second with { Validation = CloseAbove(1) }));
-            Assert.Empty(view.DefineAsStrategy());
-            Assert.Equal(StrategyConstructionKind.Strategy, view.Current!.Kind);
-            Guid local = view.Current.Steps[0].PatternId!.Value;
-            Assert.NotEqual(saved.Id, local);
-            Assert.True(view.Current.IsLocalPattern(local));
-            Assert.Single(view.Current.Locals);
+            // Later changes of the construction, even saved, never change the presets silently.
             view.SetCandleDirection(first.Id, 0, CandleDirectionConstraint.Bearish);
             Click(view, "SaveStrategyButton");
             Assert.Equal(published, Assert.Single(new PatternDefinitionStore(_root).LoadAll()).Json);
-            var reloaded = Assert.Single(new StrategyDefinitionStore(_root).LoadAll());
-            Assert.Equal(StrategyConstructionKind.Strategy, reloaded.Construction);
-            Assert.False(Find<Button>(view, "DefineAsStrategyButton").IsVisible);
+            Assert.Equal(strategyJson, JsonSerializer.Serialize(Assert.Single(presets.LoadAll()), StrategyDefinitionStore.Options));
+
+            // Publishing again is the explicit update of the same preset.
+            Assert.Empty(view.PublishStrategy());
+            Assert.Contains("mis à jour", view.Status);
+            Assert.NotEqual(strategyJson, JsonSerializer.Serialize(Assert.Single(presets.LoadAll()), StrategyDefinitionStore.Options));
+
+            // A construction that cannot run is still saved, never published as a strategy.
+            view.Test_Change(view.Current!.AddStep(StrategyStep.New("Vide")));
+            Assert.NotEmpty(view.PublishStrategy());
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(3, Assert.Single(presets.Constructions().LoadAll()).Steps.Length);
+            Assert.Equal(2, Assert.Single(presets.LoadAll()).Steps.Length);
         }
         finally { window.Close(); }
     }
@@ -376,7 +403,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
             view.ScenarioChart.FitAll();
             Dispatcher.UIThread.RunJobs();
@@ -436,7 +463,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
 
             // N: « Nombre de bougies précédentes… » (Pattern Builder window).
@@ -489,23 +516,17 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void APatternOrAStrategyIsAddedToTheIndicators_AndManualOrDraggedStepsComplete_AStrategy()
+    public void AStrategyPresetIsAddedToTheIndicators_AndManualOrDraggedStepsComplete_AStrategy()
     {
         var (window, view) = Open();
-        var addedPatterns = new List<Guid>();
         var addedStrategies = new List<Guid>();
-        view.AddPatternIndicator = id => { addedPatterns.Add(id); return null; };
         view.AddStrategyIndicator = id => { addedStrategies.Add(id); return null; };
         try
         {
-            Click(view, "NewConstructionButton");
-            Assert.False(Find<Button>(view, "AddToIndicatorsButton").IsVisible);
-            Assert.NotNull(view.AddToIndicators());                        // A draft is neither a pattern nor a strategy.
+            StartWithAStep(view);
+            Assert.NotNull(view.AddToIndicators());                        // Nothing published as a strategy preset yet.
             Find<TextBox>(view, "StrategyNameInput").Text = "Doji maison";
             Dispatcher.UIThread.RunJobs();
-            Click(view, "DefineAsPatternButton");
-            Click(view, "AddToIndicatorsButton");
-            Assert.Equal([view.Current!.Steps[0].PatternId!.Value], addedPatterns);
 
             // A step built by hand (candles) and a step with conditions only, then a strategy shown as an indicator.
             Click(view, "ScenarioAddCandleStepButton");
@@ -521,11 +542,12 @@ public sealed class StrategyConstructionViewTests : IDisposable
             view.Test_Change(view.Current.RemoveStep(copy.Id).WithoutUnusedLocalPatterns());
             Assert.Equal(locals - 1, view.Current!.Locals.Length);
 
-            Assert.Empty(view.DefineAsStrategy());
-            Assert.NotNull(view.AddToIndicators());                        // Not saved yet.
-            Click(view, "SaveStrategyButton");
+            Assert.NotNull(view.AddToIndicators());                        // Not published yet.
+            Assert.Empty(addedStrategies);
+            Click(view, "PublishStrategyButton");
             Click(view, "AddToIndicatorsButton");
             Assert.Equal([view.Current!.Id], addedStrategies);
+            Assert.True(view.IsDirty);                                     // Publishing does not save the construction.
         }
         finally { window.Close(); }
     }
@@ -546,7 +568,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
             var chart = view.ScenarioChart;
             Assert.Equal(far.Id, view.Current!.Id);
             chart.Test_SetCamera(StrategyScenario.Origin + 50L * 3_600_000_000_000, 18_500m);
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             Dispatcher.UIThread.RunJobs();
             var candle = view.Scenario!.Step(view.Current!.Steps[0].Id)!.Candle(0)!;
             double x = chart.X(candle.OpenNanoseconds + candle.DurationNanoseconds / 2);
@@ -569,7 +591,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
         var (window, view) = Open();
         try
         {
-            Click(view, "NewConstructionButton");
+            StartWithAStep(view);
             var step = view.Current!.Steps[0];
             view.ResizeLocalPattern(step.Id, 2);
             StrategyScenarioCandle Candle(int barsAgo) => view.Scenario!.Step(step.Id)!.Candle(barsAgo)!;

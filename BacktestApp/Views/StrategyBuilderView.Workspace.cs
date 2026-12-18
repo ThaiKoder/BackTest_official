@@ -414,8 +414,7 @@ internal sealed partial class StrategyBuilderView
             }
             if (result.StrategyPreset is { } strategy)
             {
-                _store.Save(strategy);
-                _saved = _store.LoadAll();
+                _strategyPresets.Save(strategy);
                 published.Add($"stratégie « {strategy.Name} »");
             }
         }

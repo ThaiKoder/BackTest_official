@@ -33,11 +33,33 @@ internal sealed class StrategyDefinitionStore
     internal string FilePath { get; }
 
     /// <param name="root">Storage folder; by default the user's local application data.</param>
-    internal StrategyDefinitionStore(string? root = null)
+    internal StrategyDefinitionStore(string? root = null) : this(root, "strategies.json") { }
+
+    private StrategyDefinitionStore(string? root, string fileName)
     {
         root ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "BacktestApp", "StrategyBuilder");
-        FilePath = Path.Combine(Path.GetFullPath(root), "Strategies", "strategies.json");
+        FilePath = Path.Combine(Path.GetFullPath(root), "Strategies", fileName);
+    }
+
+    /// <summary>
+    /// Constructions of the Strategy Builder (refonte §14–15), saved apart from the strategy presets of this store:
+    /// saving a construction never publishes nor changes a preset, and the selector lists constructions only.
+    /// Migration: the first time, when no construction file exists yet, every document of this store is copied
+    /// (same identifiers, so layouts and results follow) and the presets themselves are left untouched. The
+    /// construction file is written at once, even empty, so that presets published later are never taken for
+    /// constructions. Nothing is written while this store cannot be read, so a damaged library is never hidden by
+    /// an empty construction file.
+    /// </summary>
+    internal StrategyDefinitionStore Constructions()
+    {
+        var constructions = new StrategyDefinitionStore(Path.GetDirectoryName(Path.GetDirectoryName(FilePath)), "constructions.json");
+        if (!File.Exists(constructions.FilePath))
+        {
+            try { constructions.Write(new() { SchemaVersion = SchemaVersion, Strategies = Read().Strategies }); }
+            catch (Exception error) when (IsStorageError(error)) { }
+        }
+        return constructions;
     }
 
     internal event Action? Changed;

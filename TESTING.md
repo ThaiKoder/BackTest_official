@@ -724,7 +724,10 @@ sans trade, côté inconnu, passage de session Globex).
   refusée puis incluse explicitement, comparaison et position ; objets libres
   structurés seulement sur choix explicite ; duplication de groupes (références
   internes remappées) ; suppression (références signalées, jamais réécrites) ;
-  inversion des opérandes et structure ET/OU/NON conservée.
+  inversion des opérandes et structure ET/OU/NON conservée ; constructions
+  enregistrées à part des presets de stratégies, migrées une seule fois depuis
+  `strategies.json` (laissé intact), jamais recopiées depuis des presets publiés
+  ensuite, rien d'écrit si la bibliothèque est illisible.
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
   libre dans la vue : objets de bougies libres dessinés sans étape, édités par les
   commandes du Pattern Builder, comparaison entre leurs caractéristiques versée
@@ -736,26 +739,28 @@ sans trade, côté inconnu, passage de session Globex).
   regroupement avec contour sur le graphique puis annulation ; preset seul publié
   sans modifier la construction ; « Créer une étape » depuis un objet, comparaison
   objet libre / étape refusée, preset de stratégie indépendant ; « une étape par
-  objet » explicite ; dupliquer, dissocier et supprimer depuis la barre, avec
-  annulation.
+  objet » explicite ; preset de stratégie absent du sélecteur de constructions ;
+  dupliquer, dissocier et supprimer depuis la barre, avec annulation.
 - `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
   (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
   local est détecté exactement comme le même pattern enregistré, persiste dans
   `strategies.json` sans atteindre la bibliothèque ; qu'un pattern local illisible
   est diagnostiqué et jamais exécuté ; le nettoyage des patterns locaux inutilisés
   et les références d'occurrence vers un pattern local (diagnostic et scénario).
-  `StrategyConstructionViewTests` (headless) crée une construction (N Both, aucun
-  prérequis), change directions et bougies historiques par les méthodes et par le
+  `StrategyConstructionViewTests` (headless) crée une construction (objet libre N
+  Both sélectionné, aucune étape ni « Nouvelle stratégie »), en fait une étape,
+  change directions et bougies historiques par les méthodes et par le
   vrai menu de bougie, annule, modifie le pattern local dans l'éditeur de Price
-  Action Studio (`≈` avec tolérance, enregistré dans l'étape seulement), définit la
-  construction comme pattern (publication, catalogue d'indicateurs), refuse une
-  seconde étape sans rien supprimer, la prolonge en stratégie sans écraser le
-  pattern publié, rend local un pattern enregistré (références suivies) et le
-  republie sous un autre nom. Il ouvre aussi par le vrai menu de bougie les
+  Action Studio (`≈` avec tolérance, enregistré dans l'étape seulement) ;
+  enregistre la construction sans publier aucun preset, publie sur demande le
+  pattern puis un preset de stratégie, vérifie qu'enregistrer la construction ne
+  les modifie plus et que republier met à jour le même preset, refuse de publier
+  une construction non exécutable (enregistrée quand même), rend local un pattern
+  enregistré (références suivies) et le republie sous un autre nom. Il ouvre aussi par le vrai menu de bougie les
   fenêtres du Pattern Builder (nombre de bougies précédentes sur N seulement,
   Paramètres avec direction et prix, règle `≈` avec tolérance validée puis
-  appliquée), ajoute un pattern puis une stratégie enregistrée aux indicateurs
-  (brouillon et stratégie non enregistrée refusés), crée une étape bougies, la
+  appliquée), ajoute aux indicateurs le preset de stratégie publié (refusé avant
+  publication), crée une étape bougies, la
   duplique avec son propre pattern local et retire le pattern d'une étape
   supprimée. « Presets mathématiques » et « Patterns… » ouvrent les fenêtres de
   Price Action Studio (activées et non dupliquées) : un preset enregistré

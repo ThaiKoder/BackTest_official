@@ -230,6 +230,9 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             Assert.Equal("Rupture", preset.Name);
             Assert.NotEqual(view.Current!.Id, preset.Id);
             Assert.Empty(view.Current.Space.GroupList);                         // Only the preset was asked for.
+            // The selector manages constructions only (refonte §15): the preset is not listed there.
+            Assert.DoesNotContain(Find<ListBox>(view, "StrategyList").Items.Cast<object>(), e => e.ToString()!.Contains("Rupture"));
+            Assert.Empty(new StrategyDefinitionStore(_root).Constructions().LoadAll());
         }
         finally { window.Close(); }
     }
