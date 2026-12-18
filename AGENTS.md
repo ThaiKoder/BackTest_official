@@ -28,13 +28,18 @@ au projet concerné et à ses dépendances directes.
   affectée par le changement (`DEVELOPMENT.md`, `TESTING.md` ou documentation
   fonctionnelle), puis vérifier que comportements, commandes et chiffres ne sont
   pas devenus obsolètes. Cette mise à jour ne nécessite pas une demande séparée.
-- Avant tout commit autorisé, contrôler `git diff --stat`, puis les différences
+- Avant tout commit, contrôler `git diff --stat`, puis les différences
   ciblées, la compilation, les tests et la liste exacte des fichiers indexés.
-- Sans autorisation explicite, ne pas committer, pousser, fusionner, rebaser,
+- À la fin de chaque intervention qui modifie le dépôt, créer automatiquement
+  les commits locaux nécessaires sans demander de confirmation, sauf consigne
+  contraire de l'utilisateur. Séparer les changements indépendants et inclure
+  uniquement le travail de l'agent lié à la demande.
+- Sans autorisation explicite, ne pas pousser, fusionner, rebaser,
   changer/supprimer une branche, modifier un tag ou une version, nettoyer le
   dépôt, forcer une opération ou réécrire l'historique.
 - À la fin de chaque intervention, résumer les validations réellement exécutées,
-  signaler les limites et proposer un message de commit sans l'exécuter.
+  signaler les limites et indiquer les identifiants et sujets des commits créés
+  ou expliquer ce qui a empêché le commit.
 
 ## Économie de contexte
 

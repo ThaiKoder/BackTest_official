@@ -32,7 +32,7 @@ les deux derniers commits (`Refactory To check`, `Refectory to check:`). Il
 n'existe donc pas de convention de commit stable identifiable.
 
 En l'absence de convention établie, utiliser Conventional Commits pour les
-prochains commits autorisés :
+prochains commits :
 
 - `feat:` nouvelle fonctionnalité ;
 - `fix:` correction de bug ;
@@ -87,7 +87,13 @@ les tests concernés pour déterminer ce qui reste réellement à faire.
 6. Identifier et adapter les tests unitaires correspondant au comportement
    modifié ; ajouter un test de non-régression pour un bug lorsque possible.
 
-### Avant tout commit autorisé
+### Commits locaux automatiques
+
+À la fin de chaque intervention qui modifie le dépôt, effectuer les contrôles
+ci-dessous puis créer les commits locaux sans demander de confirmation, sauf
+consigne contraire de l'utilisateur. Réserver chaque commit à un changement
+cohérent de l'agent. Préserver le travail préexistant, y compris dans l'index.
+Ne pas créer de commit vide.
 
 1. Examiner d'abord `git diff --stat`, puis `git diff -- <fichiers concernés>`.
 2. Mettre à jour sans demande supplémentaire la documentation affectée, puis
@@ -97,7 +103,8 @@ les tests concernés pour déterminer ce qui reste réellement à faire.
 5. Distinguer clairement tout échec préexistant d'une nouvelle régression.
 6. Vérifier que seuls les fichiers pertinents sont indexés avec
    `git diff --cached --name-only` et relire leur différence indexée.
-7. Proposer le message de commit et attendre l'autorisation explicite.
+7. Créer le commit local, vérifier `git status --short --branch` et communiquer
+   son identifiant et son sujet. Signaler les limites de validation éventuelles.
 
 ### Avant tout push autorisé
 
@@ -112,7 +119,7 @@ pertinents ou une régression associée restent en échec.
 
 ## Opérations interdites sans autorisation explicite
 
-Ne pas effectuer de commit, push, merge, rebase, changement ou suppression de
+Ne pas effectuer de push, merge, rebase, changement ou suppression de
 branche, ni modification de tag ou de version. Ne pas utiliser `git reset
 --hard`, `git clean`, un force push ou toute autre réécriture d'historique. Ne
 jamais annuler le travail existant de l'utilisateur.
