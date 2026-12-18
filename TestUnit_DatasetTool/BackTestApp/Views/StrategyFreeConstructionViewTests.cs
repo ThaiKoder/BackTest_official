@@ -60,6 +60,32 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
         new(drawnId, barsAgo, view.Scenario!.Characteristics(drawnId, barsAgo).First(c => c.Names.Contains(name)).Annotation);
 
     [AvaloniaFact]
+    public void GreenAndRedCandles_HaveTheWickAndBodyProportionsOfTheMathematicalPresets()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            CandlePreviewConfiguration Drawn() => view.Scenario!.Step(id)!.Candles.Single().Candle;
+
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bullish);
+            var up = Drawn();
+            Assert.Equal(0.24m, (up.Close - up.Open) / (up.High - up.Low));
+            Assert.Equal(0.64m, (up.High - up.Close) / (up.High - up.Low)); // Long upper wick.
+
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bearish);
+            var down = Drawn();
+            Assert.Equal(0.25m, (down.Open - down.Close) / (down.High - down.Low));
+            Assert.Equal(2m / 3, (down.Close - down.Low) / (down.High - down.Low), 10); // Long lower wick.
+
+            // A drawing matter only: the saved pattern keeps its own prices.
+            var saved = view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Sequence.Candles.Single();
+            Assert.NotEqual(saved.Open, down.Open);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void FreeCandles_AreDrawnOnTheChart_AndEditedLikeAPattern_WithoutAnyStep()
     {
         var (window, view) = Open();

@@ -398,7 +398,13 @@ internal sealed partial class StrategyBuilderView
         var key = (id, _current?.Locals.FirstOrDefault(p => p.Id == id)?.Json ?? _patternVersions.GetValueOrDefault(id).ToString("O"));
         if (_solved.Count > 512) _solved.Clear();
         if (!_solved.TryGetValue(key, out var result))
-            _solved[key] = result = PatternGeometrySolver.Solve(pattern.Sequence, PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions));
+        {
+            var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
+            result = PatternGeometrySolver.Solve(PatternIllustrationBuilder.Proportioned(pattern.Sequence), library);
+            // The proportions are only a matter of drawing: they never make a pattern unsolved.
+            if (result.Status != GeometryStatus.Satisfied) result = PatternGeometrySolver.Solve(pattern.Sequence, library);
+            _solved[key] = result;
+        }
         return result;
     }
 

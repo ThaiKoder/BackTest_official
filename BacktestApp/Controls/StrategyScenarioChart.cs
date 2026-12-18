@@ -343,7 +343,9 @@ internal sealed class StrategyScenarioChart : Control
     {
         double left = X(candle.OpenNanoseconds), right = X(candle.EndNanoseconds);
         double width = Math.Max(1, right - left);
-        double body = Math.Clamp(width * 0.62, 3, 40);
+        // Same body-to-wick look as the « Presets mathématiques »: a narrow body in its slot.
+        var style = PatternAnnotationStyle.Chart;
+        double body = Math.Clamp(width * style.BodyRatio, 3, style.MaxSpacing * style.BodyRatio);
         return (left, right, (left + right) / 2, body);
     }
 

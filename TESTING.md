@@ -734,7 +734,8 @@ sans trade, côté inconnu, passage de session Globex).
   `strategies.json` (laissé intact), jamais recopiées depuis des presets publiés
   ensuite, rien d'écrit si la bibliothèque est illisible.
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
-  libre dans la vue : objets de bougies libres dessinés sans étape, édités par les
+  libre dans la vue : proportions de mèches et de corps des bougies vertes
+  et rouges reprises des presets mathématiques, sans modifier le pattern ; objets de bougies libres dessinés sans étape, édités par les
   commandes du Pattern Builder, comparaison entre leurs caractéristiques versée
   dans les conditions de leur pattern puis annulée ; sélection par clic, Ctrl+clic,
   fond et rectangle, barre contextuelle et commandes activées selon les capacités,

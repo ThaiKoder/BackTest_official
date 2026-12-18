@@ -97,6 +97,22 @@ internal sealed class PatternIllustrationBuilder
 
     private readonly bool _fixed;
 
+    /// <summary>
+    /// The sequence with the wick and body proportions of the « Presets mathématiques » on its green and red candles
+    /// whose OHLC the user never set. Each keeps its place and its height (High to Low); the others are unchanged.
+    /// </summary>
+    internal static CandleSequencePreview Proportioned(CandleSequencePreview sequence) => sequence with
+    {
+        Candles = sequence.Candles.Select(candle =>
+        {
+            if (candle.IsOhlcExplicitlyModified || candle.Direction == CandleDirectionConstraint.Both) return candle;
+            // The first shape of the presets rises, the second falls.
+            var (open, high, low, close) = Shapes[candle.Direction == CandleDirectionConstraint.Bullish ? 0 : 1];
+            decimal At(decimal price) => candle.Low + (price - low) * (candle.High - candle.Low) / (high - low);
+            return candle with { Open = At(open), Close = At(close) };
+        }).ToArray()
+    };
+
     /// <summary>Deterministic illustrative candles N - <paramref name="previous"/> … N, oldest first.</summary>
     internal static CandleSequencePreview Candles(int previous)
     {
