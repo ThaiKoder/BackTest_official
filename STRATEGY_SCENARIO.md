@@ -96,7 +96,8 @@ dessinées avec les proportions des « Presets mathématiques » (longue mèche 
 pour une verte, basse pour une rouge, corps d'environ un quart de la hauteur,
 corps étroit d'au plus 25 px). C'est un affichage : le pattern enregistré n'est
 pas modifié, et si ces proportions empêchent de satisfaire les conditions, les
-prix d'origine sont utilisés.
+prix d'origine sont utilisés. Les vignettes du catalogue de patterns suivent la
+même règle.
 
 Principes :
 

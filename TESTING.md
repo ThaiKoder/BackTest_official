@@ -124,7 +124,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   d'annotation gardent un liseré sombre lisible sur une bougie bleue.
 - `PatternLibraryGalleryTests` vérifie les vignettes de la bibliothèque de
   patterns (bougies enregistrées, couleurs bleue, verte et rouge selon la
-  direction, légende de l'aperçu), la recherche par nom ou catégorie, le pattern
+  direction, proportions de mèches et de corps des presets mathématiques,
+  légende de l'aperçu), la recherche par nom ou catégorie, le pattern
   en cours, la définition illisible signalée, le classement par le menu de
   tuile et le chargement au clavier.
 - `PatternExpressionEditorTests` construit `(Avg * 2 + 5) * 6 + N-1.Low` au

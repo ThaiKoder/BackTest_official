@@ -42,11 +42,15 @@ public sealed class PatternLibraryGalleryTests
             var entry = Assert.Single(dialog.VisibleEntries);
             Assert.True(entry.IsCurrent);
             Assert.Equal(3, entry.CandleCount);
-            Assert.Equal(engulfing.Sequence.Candles, entry.Thumbnail.Candles);
+            // Same candles as saved, green and red ones reshaped like the mathematical presets.
+            Assert.Equal(PatternIllustrationBuilder.Proportioned(engulfing.Sequence).Candles, entry.Thumbnail.Candles);
+            Assert.Equal(engulfing.Sequence.Candles.Select(c => (c.High, c.Low)), entry.Thumbnail.Candles.Select(c => (c.High, c.Low)));
+            Assert.All(entry.Thumbnail.Candles.Where(c => c.Direction != CandleDirectionConstraint.Both),
+                c => Assert.InRange(Math.Abs(c.Close - c.Open) / (c.High - c.Low), 0.24m, 0.25m));
             var colours = entry.Thumbnail.Candles.OrderByDescending(c => c.BarsAgo)
                 .Select(c => PatternAnnotationRenderer.DirectionColor(c.Direction)).ToArray();
             Assert.Equal([ChartPalette.Negative, ChartPalette.CandleBoth, ChartPalette.Positive], colours);
-            // The saved prices already follow each direction: the thumbnail does not repaint them.
+            // Each body still follows its direction.
             var byAge = entry.Thumbnail.Candles.ToDictionary(c => c.BarsAgo);
             Assert.True(byAge[2].Close < byAge[2].Open);
             Assert.True(byAge[0].Close > byAge[0].Open);

@@ -226,14 +226,17 @@ internal sealed class PatternLibraryWindow : PopupWindow<PatternDocument>
         Filter();
     }
 
-    // The thumbnail draws the saved candles themselves: their prices already respect each direction.
+    // The thumbnail draws the saved candles, green and red ones with the wick and body proportions of the
+    // « Presets mathématiques » as long as the pattern's conditions stay true.
     private static (int, PatternIllustration, int, int, string?) Parse(SavedPatternDefinition definition)
     {
         try
         {
             var document = PatternDocument.Load(definition);
             var candles = document.Sequence.Candles;
-            var drawn = candles.Where(c => c.BarsAgo < ThumbnailCandles).ToArray();
+            var library = PatternPresetLibrary.FromDefinitions(document.Presets, document.Conditions);
+            var drawn = PatternIllustrationBuilder.Proportioned(document.Sequence, library).Candles
+                .Where(c => c.BarsAgo < ThumbnailCandles).ToArray();
             return (candles.Count, new PatternIllustration(drawn, [], candles.Count, null),
                 document.Conditions.Leaves().Count(), document.Rectangles.Length, null);
         }

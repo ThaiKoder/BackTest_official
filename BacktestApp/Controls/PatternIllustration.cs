@@ -113,6 +113,16 @@ internal sealed class PatternIllustrationBuilder
         }).ToArray()
     };
 
+    /// <summary>
+    /// <see cref="Proportioned(CandleSequencePreview)"/> for a drawing that is not solved again: the sequence keeps
+    /// its own prices when the reshaped ones would contradict its conditions.
+    /// </summary>
+    internal static CandleSequencePreview Proportioned(CandleSequencePreview sequence, PatternPresetLibrary library)
+    {
+        var shaped = Proportioned(sequence);
+        return new PatternPreviewEvaluator(shaped, library).Evaluate(library.Conditions).Value == true ? shaped : sequence;
+    }
+
     /// <summary>Deterministic illustrative candles N - <paramref name="previous"/> … N, oldest first.</summary>
     internal static CandleSequencePreview Candles(int previous)
     {
