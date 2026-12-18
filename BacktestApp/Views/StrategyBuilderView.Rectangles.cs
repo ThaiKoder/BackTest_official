@@ -13,15 +13,23 @@ namespace BacktestApp.Views;
 internal sealed partial class StrategyBuilderView
 {
     private readonly ToggleButton _drawRectangle = new() { Name = "ScenarioRectangleButton", Margin = new Thickness(3) };
+    private readonly ToggleButton _drawLine = new() { Name = "ScenarioLineButton", Margin = new Thickness(3) };
+    private ToggleButton? _activeDrawingTool;
     private readonly DockPanel _drawingPanel = new() { Name = "ScenarioDrawingPanel", IsVisible = false, Width = 310 };
     private PriceActionPatternBuilderCanvas? _drawingEditor;
 
-    private void OpenDrawingPanel()
+    private void ToggleDrawing(ToggleButton tool, PatternDrawingKind kind)
     {
+        if (tool.IsChecked != true)
+        {
+            if (_activeDrawingTool == tool) CloseDrawingPanel();
+            return;
+        }
+        CloseDrawingPanel();
         var candidates = Scenario?.Drawn.Where(s => s.HasCandles && LocalStep(s.StepId, out _, out _)).ToArray() ?? [];
         if (_current == null || IsEditorOpen || candidates.Length == 0)
         {
-            _drawRectangle.IsChecked = false;
+            tool.IsChecked = false;
             SetScenarioStatus(IsEditorOpen ? "Terminez l’édition en cours." :
                 "Ajoutez des bougies libres ou rendez le pattern de l’étape local pour y dessiner.");
             return;
@@ -30,11 +38,12 @@ internal sealed partial class StrategyBuilderView
         var owner = selected?.Owner ?? (selected.HasValue ? DrawnOf(selected.Value).FirstOrDefault() : _selectedStep);
         if (owner is Guid target && target != Guid.Empty && !candidates.Any(s => s.StepId == target))
         {
-            _drawRectangle.IsChecked = false;
+            tool.IsChecked = false;
             SetScenarioStatus("Sélectionnez des bougies libres ou rendez le pattern sélectionné local avant de dessiner.");
             return;
         }
         _selectTool.IsChecked = _compare.IsChecked = false;
+        _activeDrawingTool = tool;
         _relink = null;
         _creationPanel.IsVisible = _selectionBar.IsVisible = false;
         _chart.Focus();
@@ -52,24 +61,25 @@ internal sealed partial class StrategyBuilderView
         {
             if (picker.SelectedIndex < 0) return;
             var id = candidates[picker.SelectedIndex].StepId;
-            StartDrawing(id, selected is { Kind: StrategyElementKind.Drawing } drawing && drawing.Owner == id ? drawing.Id : null);
+            StartDrawing(id, kind, selected is { Kind: StrategyElementKind.Drawing } drawing && drawing.Owner == id ? drawing.Id : null);
         };
         picker.SelectedIndex = candidates.Length == 1 ? 0 : Array.FindIndex(candidates, s => s.StepId == owner);
-        if (picker.SelectedIndex < 0) SetScenarioStatus("Choisissez la séquence de bougies à laquelle rattacher le rectangle.");
+        if (picker.SelectedIndex < 0) SetScenarioStatus("Choisissez la séquence de bougies à laquelle rattacher le dessin.");
     }
 
-    private void StartDrawing(Guid owner, Guid? selected)
+    private void StartDrawing(Guid owner, PatternDrawingKind kind, Guid? selected)
     {
         if (!LocalStep(owner, out _, out var pattern) || Scenario?.Step(owner) is not { } target) return;
         ClearDrawingEditor();
         var editor = _drawingEditor = new PriceActionPatternBuilderCanvas { Name = "ScenarioDrawingEditor" };
         _drawingPanel.Children.Add(editor);
         _chart.DrawingOwner = owner;
-        editor.HostDrawingEditor(pattern, target.Sequence, selected, Preview, ApplyDrawing, CloseDrawingPanel);
+        editor.HostDrawingEditor(pattern, target.Sequence, kind, selected, Preview, ApplyDrawing, CloseDrawingPanel);
         SetScenarioStatus($"Dessin sur « {target.Name} » · cliquez sur les niveaux des bougies. Échap pour annuler.");
 
         void Preview(PatternRectangle? drawing, RectangleGeometry? geometry)
         {
+            _chart.DrawingLine = editor.IsLineDraft;
             _chart.DraftShape = drawing == null || geometry == null ? null :
                 StrategyScenario.ProjectDrawing(target, drawing, geometry, "Brouillon");
             _chart.InvalidateVisual();
@@ -93,7 +103,7 @@ internal sealed partial class StrategyBuilderView
         }
     }
 
-    private void PickDrawingPoint(int bar, decimal price)
+    private void PickDrawingPoint(int bar, decimal price, bool dragEnd)
     {
         if (_drawingEditor == null || _chart.DrawingOwner is not Guid owner ||
             Scenario?.Step(owner)?.Candle(bar)?.Candle is not { } candle) return;
@@ -107,7 +117,7 @@ internal sealed partial class StrategyBuilderView
         };
         var equivalent = Enum.GetValues<CandleCharacteristic>().Where(c => candle.Value(c) == value).ToArray();
         _drawingEditor.PickDrawingPoint(new(_drawingEditor.Sequence.Id, candle.Id, bar, candle.ReferenceLabel, zone,
-            field, value, $"{field}({candle.ReferenceLabel})", equivalent));
+            field, value, $"{field}({candle.ReferenceLabel})", equivalent), dragEnd);
     }
 
     private void ClearDrawingEditor()
@@ -119,6 +129,7 @@ internal sealed partial class StrategyBuilderView
             _drawingEditor = null;
         }
         _chart.DrawingOwner = null;
+        _chart.DrawingLine = false;
         _chart.DraftShape = null;
         _chart.InvalidateVisual();
     }
@@ -129,7 +140,9 @@ internal sealed partial class StrategyBuilderView
         _drawingPanel.IsVisible = false;
         ClearDrawingEditor();
         _drawingPanel.Children.Clear();
-        _drawRectangle.IsChecked = false;
+        var tool = _activeDrawingTool;
+        _activeDrawingTool = null;
+        if (tool != null) tool.IsChecked = false;
         PushSelection();
     }
 }

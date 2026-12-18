@@ -201,10 +201,26 @@ pattern local ». Le preset d’origine reste intact.
 3. Vérifier le brouillon sur le graphique et cliquer sur **Ajouter** ou
    **Appliquer**. Échap ou Fermer abandonne le brouillon. Appliquer avant de
    changer de séquence, de dessin ou de mode.
-4. Pour modifier un dessin, le sélectionner puis ouvrir Rectangle, ou le choisir
+4. Pour modifier un rectangle, le sélectionner puis ouvrir Rectangle, ou le choisir
    dans la liste du volet. Son identifiant est conservé. Une référence dans une
    condition ou une position bloque la suppression. Les dessins appliqués sont
    annulables et enregistrés avec la construction.
+
+**Tracer une ligne horizontale.** Cliquer sur le trait sous le bouton Rectangle.
+L’outil partage le volet de Price Action Studio et les mêmes règles de sauvegarde
+que Rectangle. Choisir une séquence libre ou le pattern local d’une étape.
+
+- Sur plusieurs bougies, glisser de gauche à droite ou cliquer sur deux
+  bougies successivement. A fixe le début et le niveau dynamique. B fixe la
+  fin et garde le prix de A, même si le pointeur a changé de hauteur.
+- Sur une bougie seule, cliquer sur le niveau souhaité. La ligne va par défaut
+  de N à N+1. Si la largeur est calculée ou ouverte, un clic de prix conserve
+  cette largeur.
+- Utiliser **X de A**, **X de B** ou **Prix** pour changer une seule référence.
+  Le volet permet de régler la largeur, l’expression de prix, le style, les
+  prolongements et l’invalidation. Cliquer sur **Ajouter** pour valider.
+- Pour modifier une ligne, la sélectionner puis ouvrir **Ligne horizontale**.
+  **Appliquer** conserve son identifiant. Échap abandonne le brouillon.
 
 Une création à partir d’une partie de séquence libre conserve les autres
 bougies en séquences distinctes. Les portions sélectionnées sont réunies dans

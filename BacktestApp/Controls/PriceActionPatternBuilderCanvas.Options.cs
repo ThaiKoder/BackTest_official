@@ -115,6 +115,11 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             "Cliquez sur un point doré pour choisir l’ancrage ou le prix seul. " +
             (_options.Width == WidthMode.Bounds ? "En deux clics, A fixe le prix et B garde ce prix." :
             "La largeur détermine l’autre borne.");
+        if (line && _applyDrawing != null)
+            AnchorInstructions.Text = _options.Top != null ? "Prix calculé par expression. Utilisez X de A ou X de B pour déplacer une borne." :
+                Sequence.PreviousCandleCount == 0 || _options.Width != WidthMode.Bounds
+                    ? "Cliquez sur un niveau pour définir le prix. Ajustez la largeur ci-dessous."
+                    : "Glissez ou cliquez deux fois de gauche à droite. A fixe le prix, B fixe la fin de la ligne.";
         HeightModeBox.IsVisible = HeightLabel.IsVisible = !line;
         TopCaption.Text = line ? "Prix commun à A et B" : "Niveau supérieur";
         LeftPosition.IsVisible = _options.UsesLeft;

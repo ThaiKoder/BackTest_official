@@ -60,6 +60,114 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
         new(drawnId, barsAgo, view.Scenario!.Characteristics(drawnId, barsAgo).First(c => c.Names.Contains(name)).Annotation);
 
     [AvaloniaFact]
+    public void LineTool_DragKeepsFirstPrice_AndEditingTheSelectedLinePreservesItsId()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.ResizeLocalPattern(id, 2);
+            var before = view.Current;
+            var chart = view.ScenarioChart;
+            var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioLineButton");
+            void Gesture(Control control, Point start, Point end)
+            {
+                var from = control.TranslatePoint(start, window)!.Value;
+                var to = control.TranslatePoint(end, window)!.Value;
+                window.MouseMove(from, RawInputModifiers.None);
+                window.MouseDown(from, MouseButton.Left, RawInputModifiers.None);
+                window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+            }
+            var center = new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2);
+            Gesture(tool, center, center);
+            Assert.True(chart.DrawingLine);
+            Assert.Equal(1, Find<ComboBox>(view, "RectangleList").SelectedIndex);
+            Assert.False(Find<ComboBox>(view, "HeightModeBox").IsVisible);
+            chart.FitAll();
+            Gesture(chart, chart.CharacteristicPoint(id, 2, "Low"), chart.CharacteristicPoint(id, 1, "High"));
+            Assert.Same(before, view.Current);
+            var first = view.Scenario!.Step(id)!.Candle(2)!.Candle;
+            Assert.True(chart.DraftShape!.IsLine);
+            Assert.Equal(first.Low, chart.DraftShape.Top);
+            Click(view, "ApplyRectangle");
+            var line = Assert.Single(view.Scenario!.Objects);
+            Assert.True(line.IsLine);
+            Assert.Equal(first.Low, line.Top);
+            var drawing = Assert.Single(view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Rectangles);
+            Assert.Equal((-2, -1), (drawing.Left, drawing.Right));
+            Assert.Equal(new RectangleLevel(first.Id, CandleCharacteristic.Low), drawing.Top);
+            Assert.False(tool.IsChecked);
+            Assert.Null(chart.DraftShape);
+
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = true;
+            chart.FitAll();
+            var at = chart.ComponentBounds().Single(c => c.Element.Kind == StrategyElementKind.Drawing).Bounds.Center;
+            Gesture(chart, at, at);
+            Assert.Equal(drawing.Id, Assert.Single(view.ConstructionSelection.Items).Id);
+            tool.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, Find<ComboBox>(view, "RectangleList").SelectedIndex);
+            Click(view, "PickLinePrice");
+            chart.FitAll();
+            var high = chart.CharacteristicPoint(id, 0, "High");
+            Gesture(chart, high, high);
+            Click(view, "ApplyRectangle");
+            var edited = Assert.Single(view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Rectangles);
+            Assert.Equal((drawing.Id, -2, -1), (edited.Id, edited.Left, edited.Right));
+            Assert.Equal(new RectangleLevel(view.Scenario!.Step(id)!.Candle(0)!.Candle.Id, CandleCharacteristic.High), edited.Top);
+            view.Undo();
+            Assert.Equal(line, Assert.Single(view.Scenario!.Objects));
+            view.Undo();
+            Assert.Empty(view.Scenario!.Objects);
+            view.Redo();
+            Assert.Equal(line, Assert.Single(view.Scenario!.Objects));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void LineTool_SingleCandle_SwitchesToolsAndSavesTheDynamicLevel()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            var chart = view.ScenarioChart;
+            var line = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioLineButton");
+            var rectangle = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton");
+            rectangle.IsChecked = true;
+            line.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(rectangle.IsChecked);
+            Assert.True(line.IsChecked);
+            chart.FitAll();
+            var at = chart.TranslatePoint(chart.CharacteristicPoint(id, 0, "Low"), window)!.Value;
+            window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "ApplyRectangle");
+            Click(view, "SaveStrategyButton");
+            var saved = Assert.Single(new StrategyDefinitionStore(_root).Constructions().LoadAll());
+            var pattern = saved.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id];
+            var item = Assert.Single(pattern.Rectangles);
+            Assert.True(item.Options.IsLine);
+            Assert.Equal((0, 1), (item.Left, item.Right));
+            Assert.Equal(new RectangleLevel(pattern.Sequence.Candles.Single().Id, CandleCharacteristic.Low), item.Top);
+            line.IsChecked = true;
+            rectangle.IsChecked = true;
+            Assert.False(line.IsChecked);
+            Assert.False(chart.DrawingLine);
+            Assert.False(chart.DraftShape!.IsLine);
+            rectangle.IsChecked = false;
+            Assert.Null(chart.DraftShape);
+            Assert.Equal(item.Id, Assert.Single(view.Scenario!.Objects).DrawingId);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void RectangleTool_LocalStepKeepsDynamicPositionReferenceAndRefusesDeletion()
     {
         var (window, view) = Open();

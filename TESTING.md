@@ -734,6 +734,10 @@ sans trade, côté inconnu, passage de session Globex).
   enregistrées à part des presets de stratégies, migrées une seule fois depuis
   `strategies.json` (laissé intact), jamais recopiées depuis des presets publiés
   ensuite, rien d'écrit si la bibliothèque est illisible.
+- Les tests `LineTool_` de `StrategyFreeConstructionViewTests` vérifient le tracé
+  horizontal sur une ou plusieurs bougies, le prix dynamique de A, la modification
+  du prix seul, la conservation de l’identifiant, le passage entre les deux outils
+  de dessin, l’historique et la sauvegarde dans la construction.
 - Les tests `RectangleTool_` de `StrategyFreeConstructionViewTests` vérifient les
   ancrages graphiques par clic et glissement, le choix du propriétaire, le
   brouillon, les bornes invalides, les dimensions en bougies et ticks, la

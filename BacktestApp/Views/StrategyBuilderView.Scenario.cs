@@ -129,7 +129,9 @@ internal sealed partial class StrategyBuilderView
         ConfigureTool(_selectTool, LucideIconNames.SquareDashedMousePointer, "Sélectionner",
             "Sélectionner pour créer un pattern, une étape ou une stratégie. Cliquez ou tracez un rectangle. Ctrl pour ajouter ou retirer. Échap pour quitter.");
         ConfigureTool(_drawRectangle, LucideIconNames.Square, "Rectangle",
-            "Créer un rectangle sur les bougies locales ou modifier le dessin sélectionné.");
+            "Créer un rectangle sur les bougies locales ou modifier le rectangle sélectionné.");
+        ConfigureTool(_drawLine, LucideIconNames.Minus, "Ligne horizontale",
+            "Créer une ligne horizontale sur les bougies locales ou modifier la ligne sélectionnée.");
         ConfigureTool(_compare, LucideIconNames.Spline, "Comparer",
             "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.");
         var position = Group("Position", LucideIconNames.Target, "ToolPositionButton",
@@ -157,17 +159,14 @@ internal sealed partial class StrategyBuilderView
             MenuSeparator(), _detailed, _autoAlign, _grid, offset);
         _displayMenu = display;
 
-        var tools = new StackPanel { Children = { _selectTool, construction, _drawRectangle, patterns, _compare, position, framing, display } };
+        var tools = new StackPanel { Children = { _selectTool, construction, _drawRectangle, _drawLine, patterns, _compare, position, framing, display } };
         var toolbar = new Border { Child = tools };
         toolbar.Classes.Add("sb-toolbar");
         foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
 
         _chart.DrawingPointPicked += PickDrawingPoint;
-        _drawRectangle.IsCheckedChanged += (_, _) =>
-        {
-            if (_drawRectangle.IsChecked == true) OpenDrawingPanel();
-            else CloseDrawingPanel();
-        };
+        _drawRectangle.IsCheckedChanged += (_, _) => ToggleDrawing(_drawRectangle, PatternDrawingKind.Rectangle);
+        _drawLine.IsCheckedChanged += (_, _) => ToggleDrawing(_drawLine, PatternDrawingKind.HorizontalLine);
         _selectTool.IsCheckedChanged += (_, _) =>
         {
             _chart.RectangleSelection = _selectTool.IsChecked == true;

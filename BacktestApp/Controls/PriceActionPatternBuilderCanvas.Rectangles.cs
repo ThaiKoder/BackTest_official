@@ -35,8 +35,9 @@ internal sealed partial class PriceActionPatternBuilderCanvas
     private Action<PatternRectangle?, RectangleGeometry?>? _previewDrawing;
     private Action? _closeDrawing;
     internal Guid DraftDrawingId => _draftId;
+    internal bool IsLineDraft => _options.IsLine;
 
-    internal void HostDrawingEditor(PatternDocument pattern, CandleSequencePreview sequence, Guid? selected,
+    internal void HostDrawingEditor(PatternDocument pattern, CandleSequencePreview sequence, PatternDrawingKind kind, Guid? selected,
         Action<PatternRectangle?, RectangleGeometry?> preview, Func<PatternRectangle?, RectanglePreviewAxis, string?> apply,
         Action close)
     {
@@ -53,7 +54,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         Content = RectanglePanel;
         MarketRectanglesButton.IsVisible = false;
         RectanglePanel.IsVisible = true;
-        RefreshRectangles(Array.FindIndex(_rectangles.ToArray(), r => r.Id == selected));
+        RefreshRectangles(Array.FindIndex(_rectangles.ToArray(), r => r.Id == selected && r.Options.Kind == kind), kind);
     }
 
     internal void EndDrawingEditor()
@@ -65,9 +66,20 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         RectanglePanel.IsVisible = false;
     }
 
-    internal void PickDrawingPoint(CandleZoneSelection point)
+    internal void PickDrawingPoint(CandleZoneSelection point, bool dragEnd)
     {
-        if (_pickStep == 0 && !_options.IsLine) _pickStep = 1;
+        // A drag supplies B only when the first point actually started a two-point operation.
+        if (dragEnd && _pickStep != 2) return;
+        if (_pickStep == 0 && (!_options.IsLine || _options.Top == null))
+        {
+            _singlePoint = null;
+            if (_options.IsLine && (Sequence.PreviousCandleCount == 0 || _options.Width != WidthMode.Bounds))
+            {
+                // Keep the configured span. A single candle has no second timestamp to pick.
+                _singlePoint = PickLinePrice;
+            }
+            _pickStep = 1;
+        }
         PickRectangleAnchor(point);
     }
 
@@ -205,7 +217,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         DrawRectangles();
     }
 
-    private void RefreshRectangles(int selected = -1)
+    private void RefreshRectangles(int selected = -1, PatternDrawingKind kind = PatternDrawingKind.Rectangle)
     {
         RectanglesButton.Content = $"Rectangles et lignes ({_rectangles.Length})";
         if (!RectanglePanel.IsVisible)
@@ -217,7 +229,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         RectangleList.ItemsSource = _rectangles.Select((r, i) =>
             r.Options.IsLine ? $"Ligne horizontale {i + 1}" : $"Rectangle {i + 1}")
             .Prepend("+ Nouvelle ligne horizontale").Prepend("+ Nouveau rectangle").ToArray();
-        RectangleList.SelectedIndex = selected < 0 ? 0 : selected + NewDrawingChoices;
+        RectangleList.SelectedIndex = selected >= 0 ? selected + NewDrawingChoices :
+            kind == PatternDrawingKind.HorizontalLine ? 1 : 0;
         TopCandle.ItemsSource = BottomCandle.ItemsSource =
             Sequence.Candles.Reverse().Select(c => c.ReferenceLabel).ToArray();
         LoadRectangle();
@@ -244,13 +257,16 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         BottomCandle.SelectedIndex = Sequence.Candles.FirstOrDefault(c => c.Id == item?.Bottom?.CandleId)?.BarsAgo ?? 0;
         TopField.SelectedItem = item?.Top.Characteristic ?? CandleCharacteristic.High;
         BottomField.SelectedItem = item?.Bottom.Characteristic ?? CandleCharacteristic.Low;
-        if (_applyDrawing != null && item == null && !options.IsLine)
+        if (_applyDrawing != null && item == null)
         {
-            AnchorMode.SelectedIndex = (int)(Sequence.PreviousCandleCount == 0 ? RectangleAnchors.Left : RectangleAnchors.TopLeftBottomRight);
             SetPosition(LeftUnit, LeftBar, null, -Sequence.PreviousCandleCount);
             SetPosition(RightUnit, RightBar, null, Sequence.PreviousCandleCount == 0 ? 1 : 0);
             TopCandle.SelectedIndex = Sequence.PreviousCandleCount;
-            AnchorInstructions.Text = "Reliez deux niveaux des bougies par glissement ou deux clics. Ajustez les bornes ci-dessous.";
+            if (!options.IsLine)
+            {
+                AnchorMode.SelectedIndex = (int)(Sequence.PreviousCandleCount == 0 ? RectangleAnchors.Left : RectangleAnchors.TopLeftBottomRight);
+                AnchorInstructions.Text = "Reliez deux niveaux des bougies par glissement ou deux clics. Ajustez les bornes ci-dessous.";
+            }
         }
         ApplyRectangle.Content = item == null ? "Ajouter" : "Appliquer";
         RemoveRectangle.IsEnabled = item != null;

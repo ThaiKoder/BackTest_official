@@ -135,7 +135,8 @@ internal sealed class StrategyScenarioChart : Control
     internal bool RectangleSelection { get; set; }
     internal Guid? DrawingOwner { get; set; }
     internal StrategyScenarioObject? DraftShape { get; set; }
-    internal event Action<int, decimal>? DrawingPointPicked;
+    internal bool DrawingLine { get; set; }
+    internal event Action<int, decimal, bool>? DrawingPointPicked;
     private (Guid Owner, int Bar)? _drawingStart;
 
     private int? DrawingBar(Guid owner, Point point)
@@ -803,9 +804,14 @@ internal sealed class StrategyScenarioChart : Control
                     box.Inflate(5), 2, 2);
         if (_rectangleStart is { } start)
         {
+            var pen = new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.8), 1, new DashStyle([3, 2], 0));
+            if (DrawingLine && _drawingStart != null)
+            {
+                context.DrawLine(pen, start, new Point(_rectangleEnd.X, start.Y));
+                return;
+            }
             var area = new Rect(start, _rectangleEnd).Normalize();
-            context.DrawRectangle(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.08),
-                new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.8), 1, new DashStyle([3, 2], 0)), area);
+            context.DrawRectangle(new SolidColorBrush(ChartPalette.AnnotationAccent, 0.08), pen, area);
         }
     }
 
@@ -1291,10 +1297,10 @@ internal sealed class StrategyScenarioChart : Control
             {
                 _drawingStart = null;
                 if (DrawingOwner != anchor.Owner) return;
-                DrawingPointPicked?.Invoke(anchor.Bar, PriceAt(from.Y));
+                DrawingPointPicked?.Invoke(anchor.Bar, PriceAt(from.Y), false);
                 var end = e.GetPosition(this);
                 if (!click && DrawingBar(anchor.Owner, end) is int bar)
-                    DrawingPointPicked?.Invoke(bar, PriceAt(end.Y));
+                    DrawingPointPicked?.Invoke(bar, PriceAt(end.Y), true);
                 return;
             }
             var hits = ComponentBounds().Where(c => click ? c.Bounds.Inflate(3).Contains(from) : c.Bounds.Intersects(area));
