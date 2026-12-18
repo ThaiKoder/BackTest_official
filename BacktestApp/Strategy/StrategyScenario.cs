@@ -21,7 +21,7 @@ internal enum StrategyScenarioStepKind
 
 /// <summary>One illustrative candle placed on the common axes: synthetic prices, illustrative open time.</summary>
 internal sealed record StrategyScenarioCandle(Guid StepId, CandlePreviewConfiguration Candle, long OpenNanoseconds,
-    long DurationNanoseconds, bool Edited)
+    long DurationNanoseconds)
 {
     internal int BarsAgo => Candle.BarsAgo;
     internal long EndNanoseconds => OpenNanoseconds + DurationNanoseconds;
@@ -49,8 +49,7 @@ internal sealed record StrategyScenarioStep(
     Guid? PatternId,
     string? Solver,
     string? Window,
-    StrategyStepLayout? Adjustment = null,
-    bool Locked = false)
+    StrategyStepAdjustment? Adjustment = null)
 {
     internal bool HasCandles => !Candles.IsEmpty;
     internal decimal High => Candles.IsEmpty ? 0 : Candles.Max(c => c.Candle.High);
@@ -209,9 +208,9 @@ internal sealed class StrategyScenario
         GeometryResult Solve(PatternDocument pattern) =>
             solved.TryGetValue(pattern.Sequence.Id, out var known) ? known : solved[pattern.Sequence.Id] = solve!(pattern);
         var names = name;
-        StrategyScenario Assemble(IReadOnlyDictionary<Guid, StrategyStepLayout> auto) =>
+        StrategyScenario Assemble(IReadOnlyDictionary<Guid, StrategyStepAdjustment> auto) =>
             StrategyScenario.Assemble(strategy, layout, patterns, presets, chartSeconds, solve == null ? null : Solve, names, auto);
-        var scenario = Assemble(new Dictionary<Guid, StrategyStepLayout>());
+        var scenario = Assemble(new Dictionary<Guid, StrategyStepAdjustment>());
         // Candles of a pattern belong to its solved geometry: only the context candles added before it may be retouched.
         var own = strategy.Steps.Where(s => s.PatternId is Guid id && patterns.ContainsKey(id))
             .ToDictionary(s => s.Id, s => patterns[s.PatternId!.Value].Sequence.PreviousCandleCount);
@@ -220,7 +219,7 @@ internal sealed class StrategyScenario
 
     private static StrategyScenario Assemble(StrategyDocument strategy, StrategyScenarioLayout layout,
         IReadOnlyDictionary<Guid, PatternDocument> patterns, PatternPresetLibrary presets, int? chartSeconds,
-        Func<PatternDocument, GeometryResult>? solve, Func<Guid, string> name, IReadOnlyDictionary<Guid, StrategyStepLayout> auto)
+        Func<PatternDocument, GeometryResult>? solve, Func<Guid, string> name, IReadOnlyDictionary<Guid, StrategyStepAdjustment> auto)
     {
         var problems = new List<string>();
         var steps = ImmutableArray.CreateBuilder<StrategyScenarioStep>();
@@ -264,9 +263,6 @@ internal sealed class StrategyScenario
                 library = presets;
                 sequence = kind == StrategyScenarioStepKind.Candles ? CandleSequencePreview.Create(HistoryRead(step)) : CandleSequencePreview.Create(0);
             }
-            if (kind != StrategyScenarioStepKind.Time && placement.PreviousCandles is int more && more > sequence.PreviousCandleCount)
-                sequence = sequence.Resize(more);
-
             string? window = null;
             long start, end;
             if (kind == StrategyScenarioStepKind.Time)
@@ -292,19 +288,18 @@ internal sealed class StrategyScenario
             {
                 foreach (var candle in sequence.Candles.OrderByDescending(c => c.BarsAgo))
                 {
-                    var edit = placement.Edit(candle.BarsAgo);
-                    var synthetic = Apply(candle, edit.Plus(adjustment?.Edit(candle.BarsAgo)),
+                    var synthetic = Apply(candle, adjustment?.Edit(candle.BarsAgo) ?? new(candle.BarsAgo),
                         placement.ShiftY + (adjustment?.ShiftY ?? 0) + offset);
                     adjusted.Add(synthetic);
                     long open = start + (sequence.PreviousCandleCount - candle.BarsAgo) * candleNs;
-                    candles.Add(new(step.Id, synthetic, open, candleNs, !edit.IsEmpty));
+                    candles.Add(new(step.Id, synthetic, open, candleNs));
                 }
             }
             var drawn = kind == StrategyScenarioStepKind.Time ? sequence
                 : new CandleSequencePreview(sequence.Id, sequence.PreviousCandleCount, adjusted.ToArray());
             bool candleIllustrative = kind == StrategyScenarioStepKind.Pattern && step.PatternTimeframe is > 0 ? false : illustrative;
             steps.Add(new(step.Id, index, step.Name, kind, candleSeconds, candleIllustrative, start, end, candles.ToImmutable(), drawn, library,
-                pattern?.Sequence.Id, solverText, window, adjustment is { IsDefault: false } ? adjustment : null, placement.Locked));
+                pattern?.Sequence.Id, solverText, window, adjustment is { IsDefault: false } ? adjustment : null));
         }
 
         var built = steps.ToImmutable();
@@ -315,13 +310,12 @@ internal sealed class StrategyScenario
     }
 
     /// <summary>
-    /// Candle with the retouch applied on top of its base geometry, keeping valid OHLC by construction:
+    /// Candle with an alignment change applied on top of its base geometry, keeping valid OHLC by construction:
     /// body base, body length and both wicks are moved independently, never below zero.
     /// </summary>
     internal static CandlePreviewConfiguration Apply(CandlePreviewConfiguration candle, StrategyCandleEdit edit, decimal shift)
     {
         decimal open = candle.Open, close = candle.Close;
-        if (edit.Inverted && candle.Direction == CandleDirectionConstraint.Both) (open, close) = (close, open);
         decimal bottom = Math.Min(open, close);
         decimal body = Math.Max(0, Math.Abs(close - open) + edit.DeltaBody);
         decimal upper = Math.Max(0, candle.High - Math.Max(open, close) + edit.DeltaUpperWick);
@@ -345,17 +339,17 @@ internal sealed class StrategyScenario
     /// already placed, other steps are never deformed). A translation of the whole step (DeltaStepY) is
     /// preferred; when it cannot satisfy a comparison (bodies, wicks…), one targeted Delta of a candle read by
     /// the comparison is changed. The smallest change that keeps every required comparison of the step true is
-    /// chosen, so manual retouches are kept whenever they are compatible. Locked steps never move. The result
+    /// chosen. The result
     /// is never saved: it is recomputed from the definition, so nothing accumulates or drifts. A comparison
     /// that cannot be illustrated is reported, never removed, and the strategy stays valid.
     /// </summary>
     private static StrategyScenario Align(StrategyDocument strategy, StrategyScenarioLayout layout, StrategyScenario scenario,
-        Func<IReadOnlyDictionary<Guid, StrategyStepLayout>, StrategyScenario> assemble, IReadOnlyDictionary<Guid, int> patternCandles)
+        Func<IReadOnlyDictionary<Guid, StrategyStepAdjustment>, StrategyScenario> assemble, IReadOnlyDictionary<Guid, int> patternCandles)
     {
-        var auto = new Dictionary<Guid, StrategyStepLayout>();
+        var auto = new Dictionary<Guid, StrategyStepAdjustment>();
         var notes = new List<string>();
         decimal tick = FuturesInstrument.Nq.TickSize;
-        // §94–95: the comparisons between steps are first solved together, every unlocked step being able to move.
+        // §94–95: the comparisons between steps are first solved together, every drawn step being able to move.
         var initial = scenario;
         scenario = Coordinate(strategy, layout, scenario, auto, assemble);
         foreach (var step in strategy.Steps)
@@ -372,12 +366,6 @@ internal sealed class StrategyScenario
                 .Select(l => l.ConditionId).ToArray();
             if (firstBranch && targets.Any(id => Link(initial, id)?.Holds == false)) notes.Add($"{step.Name} : condition OU, la branche 1 est illustrée (les autres restent possibles).");
             if (targets.Length == 0 || targets.All(id => Link(scenario, id)?.Holds != false)) continue;
-            if (layout.Step(step.Id).Locked)
-            {
-                foreach (var id in targets.Where(id => Link(scenario, id)?.Holds == false))
-                    notes.Add($"{step.Name} : étape verrouillée, « {Link(scenario, id)!.Text} » n'est pas illustrée (la condition reste valide).");
-                continue;
-            }
             if (crossing.Length > 0)
                 scenario = Solve(scenario, step.Id, targets, (l, t) => l with { ShiftY = l.ShiftY + t });
             // Translation is not enough (or not involved): one targeted Delta of a candle read by a false comparison.
@@ -387,7 +375,7 @@ internal sealed class StrategyScenario
                 var bars = Bars(link).DefaultIfEmpty(0).Where(Editable);
                 foreach (int bar in bars)
                 {
-                    foreach (var delta in new Func<StrategyStepLayout, decimal, StrategyStepLayout>[]
+                    foreach (var delta in new Func<StrategyStepAdjustment, decimal, StrategyStepAdjustment>[]
                     {
                         (l, t) => l.WithEdit(l.Edit(bar) with { DeltaBody = l.Edit(bar).DeltaBody + t }),
                         (l, t) => l.WithEdit(l.Edit(bar) with { DeltaUpperWick = l.Edit(bar).DeltaUpperWick + t }),
@@ -412,9 +400,9 @@ internal sealed class StrategyScenario
         // One variable t added to the step by `apply`: each comparison is linear in t on the drawing (measured with a
         // probe at t = 1); the interval where all of them hold is intersected and the value closest to 0 is kept.
         StrategyScenario Solve(StrategyScenario current, Guid stepId, IReadOnlyCollection<Guid> conditions,
-            Func<StrategyStepLayout, decimal, StrategyStepLayout> apply)
+            Func<StrategyStepAdjustment, decimal, StrategyStepAdjustment> apply)
         {
-            var baseline = auto.GetValueOrDefault(stepId) ?? new StrategyStepLayout(stepId);
+            var baseline = auto.GetValueOrDefault(stepId) ?? new StrategyStepAdjustment(stepId);
             auto[stepId] = apply(baseline, 1);
             var probe = assemble(auto);
             auto[stepId] = baseline;
@@ -450,17 +438,17 @@ internal sealed class StrategyScenario
     private const decimal OtherStepMoveWeight = 4;
 
     /// <summary>
-    /// Global coordination of the steps (§94–95): one vertical translation per unlocked step drawn with candles,
+    /// Global coordination of the steps (§94–95): one vertical translation per step drawn with candles,
     /// all solved together so that every required comparison between steps holds at once. The step owning a
     /// false comparison is preferred (weight 1), so a scenario already illustrable step by step is unchanged;
-    /// an earlier or later step moves only when needed (owner locked, several steps constraining each other).
+    /// an earlier or later step moves only when needed (several steps constraining each other).
     /// Each comparison is measured on the assembled drawing at t = 0 and with each step translated by one point,
     /// so the problem stays linear; the result is assembled again and kept only if every comparison holds.
     /// Steps are never linked Open/Close to each other (their spacing in time is not specified, §96) and the
     /// business order of validation is never changed. Otherwise the scenario is returned as it was.
     /// </summary>
     private static StrategyScenario Coordinate(StrategyDocument strategy, StrategyScenarioLayout layout, StrategyScenario scenario,
-        Dictionary<Guid, StrategyStepLayout> auto, Func<IReadOnlyDictionary<Guid, StrategyStepLayout>, StrategyScenario> assemble)
+        Dictionary<Guid, StrategyStepAdjustment> auto, Func<IReadOnlyDictionary<Guid, StrategyStepAdjustment>, StrategyScenario> assemble)
     {
         decimal tick = FuturesInstrument.Nq.TickSize;
         var targets = new List<Guid>();
@@ -472,7 +460,7 @@ internal sealed class StrategyScenario
                 l.Comparison.Operator != "!=" && ReadsOtherStep(l.Comparison, step.Id)).Select(l => l.ConditionId));
         }
         if (targets.All(id => Link(scenario, id)?.Holds != false)) return scenario;
-        var movable = scenario.Steps.Where(s => s.HasCandles && !layout.Step(s.StepId).Locked).Select(s => s.StepId).ToArray();
+        var movable = scenario.Steps.Where(s => s.HasCandles).Select(s => s.StepId).ToArray();
         if (movable.Length == 0) return scenario;
         var owners = targets.Where(id => Link(scenario, id)!.Holds == false).Select(id => Link(scenario, id)!.OwnerStepId).ToHashSet();
 
@@ -481,8 +469,8 @@ internal sealed class StrategyScenario
         var slopes = new Dictionary<Guid, decimal[]>();
         for (int s = 0; s < movable.Length; s++)
         {
-            var probeLayouts = new Dictionary<Guid, StrategyStepLayout>(auto);
-            var baseline = probeLayouts.GetValueOrDefault(movable[s]) ?? new StrategyStepLayout(movable[s]);
+            var probeLayouts = new Dictionary<Guid, StrategyStepAdjustment>(auto);
+            var baseline = probeLayouts.GetValueOrDefault(movable[s]) ?? new StrategyStepAdjustment(movable[s]);
             probeLayouts[movable[s]] = baseline with { ShiftY = baseline.ShiftY + 1 };
             var probe = assemble(probeLayouts);
             foreach (var id in targets)
@@ -538,11 +526,11 @@ internal sealed class StrategyScenario
         foreach (bool wholeTicks in new[] { true, false })
         {
             if (Solve(wholeTicks) is not { } values || values.All(v => v == 0)) continue;
-            var candidate = new Dictionary<Guid, StrategyStepLayout>(auto);
+            var candidate = new Dictionary<Guid, StrategyStepAdjustment>(auto);
             for (int i = 0; i < movable.Length; i++)
             {
                 if (values[i] == 0) continue;
-                var baseline = candidate.GetValueOrDefault(movable[i]) ?? new StrategyStepLayout(movable[i]);
+                var baseline = candidate.GetValueOrDefault(movable[i]) ?? new StrategyStepAdjustment(movable[i]);
                 candidate[movable[i]] = baseline with { ShiftY = baseline.ShiftY + values[i] };
             }
             var placed = assemble(candidate);

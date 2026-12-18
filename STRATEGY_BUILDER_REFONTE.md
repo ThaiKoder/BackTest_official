@@ -115,5 +115,5 @@ du pattern local.
 | 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) |
 | 8 | Menus contextuels et inputs | à faire |
 | 9 | Popups et éditeurs mutualisés | à faire |
-| 10 | Suppression de l'ancien aperçu | à faire |
+| 10 | Suppression de l'ancien aperçu | ✅ retouches, poignées, verrou, bougies illustratives, inversion et réinitialisation retirés ; anciennes dispositions relues sans perte du placement (test de migration) |
 | 11 | Migrations, tests, régressions | continu |

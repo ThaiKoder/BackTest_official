@@ -20,8 +20,8 @@ namespace BacktestApp.Views;
 /// <summary>
 /// Common X/Y scenario chart of the Strategy Builder: the same <see cref="StrategyDocument"/> as the step
 /// cards, drawn and edited graphically. Business commands (add a step, a comparison, reorder, duplicate,
-/// delete) change the document explicitly; moving a step or retouching a candle only changes the
-/// presentation layout, saved in its own file. Undo and redo cover both.
+/// delete) change the document explicitly; moving a step only changes the presentation layout, saved in its
+/// own file. Undo and redo cover both.
 /// </summary>
 internal sealed partial class StrategyBuilderView
 {
@@ -132,8 +132,6 @@ internal sealed partial class StrategyBuilderView
             _toolFitStep,
             AsItem(ButtonFor("Centrer la sélection", () => _chart.FitSelection(), "ScenarioFitSelectionButton")),
             AsItem(ButtonFor("Centrer le RR", () => _chart.FitTrade(), "ScenarioFitTradeButton")),
-            MenuSeparator(),
-            AsItem(ButtonFor("Réinitialiser l'aperçu", ResetPreview, "ScenarioResetButton")),
             Hint("Molette : zoom horizontal · Ctrl+molette : vertical · Maj+molette : défilement · glisser un axe : zoom."));
         foreach (var box in new Control[] { _timeAxis, _comparisonFilter }) box.HorizontalAlignment = HorizontalAlignment.Stretch;
         var offset = new StackPanel
@@ -180,7 +178,6 @@ internal sealed partial class StrategyBuilderView
         _chart.StepMenuRequested += ShowStepMenu;
         _chart.CandleMenuRequested += ShowCandleMenu;
         _chart.StepMoved += MoveStepGraphically;
-        _chart.CandleEdited += RetouchCandle;
         _chart.CharacteristicPicked += CharacteristicPicked;
         _chart.LinkMenuRequested += ShowLinkMenu;
         _chart.TradeLevelMoved += MoveTradeLevel;
@@ -425,8 +422,8 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>
-    /// What the selection is on the chart: the step, its order, how it is drawn and what the preview did to it
-    /// (automatic alignment, lock, illustration limits), so that a moved or retouched drawing is never mistaken for a rule.
+    /// What the selection is on the chart: the step, its order, how it is drawn and what the automatic alignment did
+    /// to it (and its illustration limits), so that a moved drawing is never mistaken for a rule.
     /// </summary>
     internal string? Selection(Guid stepId)
     {
@@ -442,8 +439,6 @@ internal sealed partial class StrategyBuilderView
             }
         };
         if (drawn.Adjustment != null) parts.Add("alignée automatiquement pour illustrer ses comparaisons");
-        if (drawn.Locked) parts.Add("aperçu verrouillé");
-        if (drawn.Candles.Any(c => c.Edited)) parts.Add("bougies retouchées à la main (illustration)");
         var issues = Scenario.Problems.Where(p => p.StartsWith(drawn.Name + " :", StringComparison.Ordinal)).ToArray();
         if (issues.Length > 0) parts.Add(string.Join(" ", issues));
         return string.Join(" · ", parts) + ".";
@@ -517,28 +512,6 @@ internal sealed partial class StrategyBuilderView
         RefreshScenario();
     }
 
-    private void RetouchCandle(Guid stepId, StrategyCandleEdit delta) => ChangeLayout(layout =>
-    {
-        var step = layout.Step(stepId);
-        return layout.With(step.WithEdit(step.Edit(delta.BarsAgo).Plus(delta)));
-    }, "Bougie retouchée : prévisualisation seulement, aucune condition créée ni modifiée.");
-
-    private void ResetPreview()
-    {
-        if (_layout == null) return;
-        if (_selectedStep is Guid id)
-            ChangeLayout(l => l.With(l.Step(id).ResetPreview()), "Aperçu de l'étape réinitialisé (conditions conservées).");
-        else
-            ChangeLayout(l => l with { Steps = l.StepLayouts.Select(s => s.ResetPreview()).ToImmutableArray() },
-                "Aperçu réinitialisé (conditions conservées).");
-    }
-
-    private MenuItem AddPreviousCandleItem(Guid stepId) =>
-        Item("Ajouter une bougie précédente", () => ChangeLayout(l => l.With(l.Step(stepId) with
-        {
-            PreviousCandles = Scenario?.Step(stepId)?.Candles.Length ?? 1
-        }), "Une bougie précédente de plus est affichée (illustration)."));
-
     private MenuItem Item(string header, Action action, bool enabled = true)
     {
         var item = new MenuItem { Header = header, IsEnabled = enabled };
@@ -565,17 +538,8 @@ internal sealed partial class StrategyBuilderView
                 Item("Dupliquer", () => DuplicateStep(stepId), _step == null),
                 Item("Monter (ordre d'exécution)", () => MoveStep(step, index - 1), index > 0 && _step == null),
                 Item("Descendre (ordre d'exécution)", () => MoveStep(step, index + 1), index < _current.Steps.Length - 1 && _step == null),
-                Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(stepId) with { StartNanoseconds = null }),
+                Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(stepId) with { StartNanoseconds = null, ShiftY = 0 }),
                     "Position automatique rétablie.")),
-                AddPreviousCandleItem(stepId),
-                Item("Retirer une bougie précédente", () => ChangeLayout(l => l.With(l.Step(stepId) with
-                {
-                    PreviousCandles = l.Step(stepId).PreviousCandles is > 1 and var p ? p - 1 : null
-                }), "Une bougie précédente de moins est affichée (illustration)."), _layout?.Step(stepId).PreviousCandles != null),
-                Item("Réinitialiser l'aperçu", () => ChangeLayout(l => l.With(l.Step(stepId).ResetPreview()), "Aperçu de l'étape réinitialisé.")),
-                Item(_layout?.Step(stepId).Locked == true ? "Déverrouiller l'aperçu" : "Verrouiller l'aperçu (pas d'alignement auto)",
-                    () => ChangeLayout(l => l.With(l.Step(stepId) with { Locked = !l.Step(stepId).Locked }),
-                        "Verrou graphique modifié : il protège l'illustration, jamais les conditions.")),
                 PlaceAfterMenu(step, index),
                 Item("Créer une variante du pattern dans la bibliothèque", () => CreateVariant(stepId), step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null),
                 new MenuItem { Header = "Pattern de l'étape", ItemsSource = LocalPatternItems(stepId, step).ToArray(), IsEnabled = step.PatternId != null },
@@ -603,7 +567,6 @@ internal sealed partial class StrategyBuilderView
                 Item("Tout afficher", () => _chart.FitAll()),
                 Item("Centrer la sélection", () => _chart.FitSelection()),
                 Item("Centrer le RR", () => _chart.FitTrade(), _current?.Position != null),
-                Item("Réinitialiser l'aperçu", ResetPreview, _layout != null),
                 new Separator(),
                 Item(Check(view.TimeAxis == StrategyTimeAxisMode.Compressed, "Temps compressé"),
                     () => _timeAxis.SelectedIndex = _timeAxis.SelectedIndex == 1 ? 0 : 1, has),
@@ -731,63 +694,16 @@ internal sealed partial class StrategyBuilderView
 
     private void ShowCandleMenu(Guid stepId, int barsAgo)
     {
-        var candle = Scenario?.Step(stepId)?.Candle(barsAgo);
-        if (candle == null) return;
-        bool both = candle.Candle.Direction == MarketData.Core.PriceAction.CandleDirectionConstraint.Both;
+        if (Scenario?.Step(stepId)?.Candle(barsAgo) == null) return;
         var menu = new ContextMenu
         {
             ItemsSource = new object[]
             {
-                Item("Inverser l'orientation (Both reste Both)", () => RetouchCandle(stepId, new(barsAgo, Inverted: true)), both),
-                Item("Réinitialiser cette bougie", () => ChangeLayout(l => l.With(l.Step(stepId).WithEdit(new(barsAgo))),
-                    "Bougie réinitialisée (conditions conservées).")),
-                AddPreviousCandleItem(stepId),
-                Item("Retouches numériques…", () =>
-                {
-                    var flyout = new Flyout { Content = RetouchEditor(stepId, barsAgo), Placement = PlacementMode.Pointer };
-                    flyout.ShowAt(_chart);
-                }),
                 Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; })
             }.Concat(LocalCandleItems(stepId, barsAgo)).ToArray()
         };
         _chart.ContextMenu = menu;
         menu.Open(_chart);
-    }
-
-    /// <summary>Numeric editor of the four Deltas of a candle's manual retouch (same values as the handles).</summary>
-    internal Control RetouchEditor(Guid stepId, int barsAgo)
-    {
-        var edit = (_layout ?? StrategyScenarioLayout.For(_current?.Id ?? Guid.Empty)).Step(stepId).Edit(barsAgo);
-        NumericUpDown Input(string name, decimal value) => new()
-        {
-            Name = name, Value = value, Increment = FuturesInstrument.Nq.TickSize, Minimum = -1_000_000, Maximum = 1_000_000,
-            FormatString = "0.##", Width = 130
-        };
-        var y = Input("RetouchDeltaY", edit.DeltaY);
-        var body = Input("RetouchDeltaBody", edit.DeltaBody);
-        var upper = Input("RetouchDeltaUpperWick", edit.DeltaUpperWick);
-        var lower = Input("RetouchDeltaLowerWick", edit.DeltaLowerWick);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
-        var rows = new (string Label, NumericUpDown Input)[] { ("DeltaY (translation)", y), ("DeltaBody (corps)", body),
-            ("DeltaUpperWick (mèche haute)", upper), ("DeltaLowerWick (mèche basse)", lower) };
-        for (int i = 0; i < rows.Length; i++)
-        {
-            var label = new TextBlock { Text = rows[i].Label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 8, 2) };
-            Grid.SetRow(label, i);
-            Grid.SetRow(rows[i].Input, i);
-            Grid.SetColumn(rows[i].Input, 1);
-            grid.Children.Add(label);
-            grid.Children.Add(rows[i].Input);
-        }
-        var apply = ButtonFor("Appliquer", () => ChangeLayout(l => l.With(l.Step(stepId).WithEdit(edit with
-        {
-            DeltaY = y.Value ?? 0, DeltaBody = body.Value ?? 0, DeltaUpperWick = upper.Value ?? 0, DeltaLowerWick = lower.Value ?? 0
-        })), "Bougie retouchée (valeurs numériques) : prévisualisation seulement."), "RetouchApplyButton");
-        return new StackPanel
-        {
-            Spacing = 6,
-            Children = { new TextBlock { Text = barsAgo == 0 ? "Retouches de N" : $"Retouches de N-{barsAgo}", FontWeight = FontWeight.SemiBold }, grid, apply }
-        };
     }
 
     // ───────────── trigger levels on the chart ─────────────

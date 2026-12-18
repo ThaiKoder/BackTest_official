@@ -327,8 +327,9 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void DraggingACandleOrAHandle_RetouchesThePreviewOnly()
+    public void DraggingACandle_NoLongerRetouchesIt_AndThePreviewCommandsAreGone()
     {
+        // Refonte §21: the former visual preview (retouches, handles, lock, reset, illustrative candles) is removed.
         var strategy = StrategyDocument.New("Retouche") with { Steps = [When("A", CloseAbove(1))] };
         var (window, view) = Open(strategy);
         try
@@ -340,24 +341,19 @@ public sealed class StrategyScenarioViewTests : IDisposable
 
             var center = OnWindow(view, window, chart.CandleCenter(a, 0));
             Drag(window, center, center - new Point(0, 40));
-            var moved = view.Scenario!.Step(a)!.Candle(0)!.Candle;
-            Assert.True(moved.High > original.High);
-            Assert.Equal(moved.High - original.High, moved.Low - original.Low);
-            Assert.True(view.Layout!.Step(a).Edit(0).DeltaY > 0);
-
-            chart.SelectCandle(a, 0);
-            Dispatcher.UIThread.RunJobs();
-            var upper = OnWindow(view, window, chart.HandlePoint(a, 0, StrategyCandleHandle.UpperWick));
-            Drag(window, upper, upper - new Point(0, 30));
-            var stretched = view.Scenario!.Step(a)!.Candle(0)!.Candle;
-            Assert.True(stretched.High > moved.High);
-            Assert.Equal(moved.Low, stretched.Low);
-            Assert.True(stretched.IsValid);
-
-            Assert.Equal(before, Json(view.Current!));
-            Click(view, "ScenarioResetButton");
+            Assert.Equal(original, view.Scenario!.Step(a)!.Candle(0)!.Candle);
             Assert.True(view.Layout!.Step(a).IsDefault);
-            Assert.Equal(original.High, view.Scenario!.Step(a)!.Candle(0)!.Candle.High);
+            Assert.Equal(before, Json(view.Current!));
+            Assert.False(view.CanUndo);
+
+            Assert.Empty(view.GetLogicalDescendants().OfType<Button>().Where(b => b.Name == "ScenarioResetButton"));
+            string[] obsolete = ["aperçu", "Retouches", "Inverser l'orientation", "bougie précédente", "Réinitialiser cette bougie"];
+            Tap(window, OnWindow(view, window, chart.HeaderPoint(a)), MouseButton.Right);
+            Assert.DoesNotContain(MenuItems(view), i => obsolete.Any(o => i.Header?.ToString()?.Contains(o) == true));
+            chart.ContextMenu?.Close();
+            Tap(window, OnWindow(view, window, chart.CandleCenter(a, 0)), MouseButton.Right);
+            Assert.DoesNotContain(MenuItems(view), i => obsolete.Any(o => i.Header?.ToString()?.Contains(o) == true));
+            chart.ContextMenu?.Close();
         }
         finally { window.Close(); }
     }
@@ -729,7 +725,7 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void MenusLockTheIllustration_PlaceAStepAfterAnother_AndRetouchNumerically()
+    public void TheAlignmentIllustratesComparisons_AndTheMenuPlacesAStepAfterAnother()
     {
         var pattern = SavePattern("Signal");
         var first = StrategyStep.New("Pattern") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
@@ -742,16 +738,7 @@ public sealed class StrategyScenarioViewTests : IDisposable
             var chart = view.ScenarioChart;
             Assert.True(Assert.Single(view.Scenario!.Links, l => l.OwnerStepId == second.Id).Holds); // Aligned automatically.
             Assert.NotNull(view.Scenario.Step(second.Id)!.Adjustment);
-
-            Tap(window, OnWindow(view, window, chart.HeaderPoint(second.Id)), MouseButton.Right);
-            Choose(view, h => h.StartsWith("Verrouiller", StringComparison.Ordinal));
-            Assert.True(view.Layout!.Step(second.Id).Locked);
-            Assert.True(view.Scenario!.Step(second.Id)!.Locked);
-            Assert.Contains("aperçu verrouillé", view.Selection(second.Id));
-            // The locked step stays still; the earlier step moves instead (§95), so the comparison still holds.
-            Assert.Null(view.Scenario.Step(second.Id)!.Adjustment);
-            Assert.True(Assert.Single(view.Scenario.Links, l => l.OwnerStepId == second.Id).Holds);
-            Assert.NotNull(view.Scenario.Step(first.Id)!.Adjustment);
+            Assert.Contains("alignée automatiquement", view.Selection(second.Id));
 
             Find<CheckBox>(view, "ScenarioAutoAlignInput").IsChecked = false;
             Dispatcher.UIThread.RunJobs();
@@ -764,15 +751,6 @@ public sealed class StrategyScenarioViewTests : IDisposable
             chart.ContextMenu?.Close();
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(["Pattern", "Fin", "Cassure"], view.Current!.Steps.Select(s => s.Name));
-
-            var editor = view.RetouchEditor(third.Id, 0);
-            var window2 = new Window { Content = editor };
-            window2.Show();
-            Find<NumericUpDown>(editor, "RetouchDeltaBody").Value = 3;
-            Find<NumericUpDown>(editor, "RetouchDeltaY").Value = -2;
-            Click(editor, "RetouchApplyButton");
-            window2.Close();
-            Assert.Equal(new StrategyCandleEdit(0, DeltaY: -2, DeltaBody: 3), view.Layout!.Step(third.Id).Edit(0));
         }
         finally { window.Close(); }
     }

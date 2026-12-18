@@ -64,9 +64,6 @@ internal sealed partial class StrategyBuilderView
         ShowFlow();
     }
 
-    /// <summary>Test surface: a retouch as the candle handles apply it.</summary>
-    internal void Test_RetouchCandle(Guid stepId, StrategyCandleEdit delta) => RetouchCandle(stepId, delta);
-
     private static string KindLabel(StrategyConstructionKind kind) => kind switch
     {
         StrategyConstructionKind.Draft => "Construction non classée",

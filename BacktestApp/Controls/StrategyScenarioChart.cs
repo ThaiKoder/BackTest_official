@@ -20,8 +20,8 @@ internal sealed record StrategyScenarioMark(long TimeNanoseconds, Guid? StepId, 
 /// nanoseconds, proportional or compressed) and one price axis: candles with the shared
 /// <see cref="PatternAnnotationRenderer"/> (Bullish green, Bearish red, Both blue), characteristics as
 /// blue points, comparisons as blue dashed links, pattern drawings, the trading trigger as a reused RR.
-/// The camera (zoom, pan) never changes the data; moving a step or retouching a candle only raises
-/// events, applied by the owner to the presentation layout. Rendering never mutates anything.
+/// The camera (zoom, pan) never changes the data; moving a step only raises an event, applied by the owner to
+/// the presentation layout. Rendering never mutates anything.
 /// </summary>
 internal sealed class StrategyScenarioChart : Control
 {
@@ -33,7 +33,6 @@ internal sealed class StrategyScenarioChart : Control
     internal const double PriceAxisWidth = ChartPlotLayout.LeftAxisWidth;
     private const double HitRadius = 7;
     private const double DragThreshold = 4;
-    private const double HandleSize = 7;
 
     private StrategyScenario? _scenario;
     private StrategyScenarioTrade? _trade;
@@ -120,9 +119,6 @@ internal sealed class StrategyScenarioChart : Control
 
     /// <summary>A step was dragged: new illustrative start (aligned on its timeframe) and translation delta.</summary>
     internal event Action<Guid, long, decimal>? StepMoved;
-
-    /// <summary>A candle or one of its handles was dragged: the retouch to add (four Deltas).</summary>
-    internal event Action<Guid, StrategyCandleEdit>? CandleEdited;
 
     /// <summary>A characteristic was clicked: the point and every name sharing its position.</summary>
     internal event Action<StrategyScenarioPoint, IReadOnlyList<string>>? CharacteristicPicked;
@@ -244,9 +240,9 @@ internal sealed class StrategyScenarioChart : Control
 
     /// <summary>
     /// Whether the user changed a candle, as the Pattern Builder marks it (direction other than Both, configured
-    /// prices, read by a condition) or by a retouch on this chart.
+    /// prices, read by a condition).
     /// </summary>
-    internal static bool IsModified(StrategyScenarioCandle candle) => candle.Edited || candle.Candle.IsExplicitlyModified;
+    internal static bool IsModified(StrategyScenarioCandle candle) => candle.Candle.IsExplicitlyModified;
 
     /// <summary>Colour of the candle's number: highlighted when the candle was modified.</summary>
     internal static Color CandleLabelColor(StrategyScenarioCandle candle) =>
@@ -341,8 +337,7 @@ internal sealed class StrategyScenarioChart : Control
 
     private string Header(StrategyScenarioStep step) =>
         $"{step.Index + 1} · {step.Name} · {Timeframes.TimeframeCatalog.Label(step.TimeframeSeconds)}" +
-        (step.IllustrativeTimeframe ? "*" : "") + (step.Solver != null ? " ⚠" : "") + (step.Adjustment != null ? " ⇅" : "") +
-        (step.Locked ? " 🔒" : "");
+        (step.IllustrativeTimeframe ? "*" : "") + (step.Solver != null ? " ⚠" : "") + (step.Adjustment != null ? " ⇅" : "");
 
     /// <summary>Point to click to reach a characteristic of a drawn candle, in control coordinates.</summary>
     internal Point CharacteristicPoint(Guid stepId, int barsAgo, string name)
@@ -365,29 +360,14 @@ internal sealed class StrategyScenarioChart : Control
         return new Point(box.Center, (Y(candle.Candle.Open) + Y(candle.Candle.Close)) / 2);
     }
 
-    internal Point HandlePoint(Guid stepId, int barsAgo, StrategyCandleHandle handle)
-    {
-        var candle = _scenario!.Step(stepId)!.Candle(barsAgo)!;
-        var box = CandleBox(candle);
-        return Handle(box, candle.Candle, handle);
-    }
-
     private static double MeasureX((double Left, double Right, double Center, double Body) box, int column) =>
         box.Center + box.Body / 2 + 6 + column * 6;
 
-    private Point Handle((double Left, double Right, double Center, double Body) box, CandlePreviewConfiguration c,
-        StrategyCandleHandle handle) => handle switch
-    {
-        StrategyCandleHandle.UpperWick => new Point(box.Center - box.Body / 2 - 6, Y(c.High)),
-        StrategyCandleHandle.LowerWick => new Point(box.Center - box.Body / 2 - 6, Y(c.Low)),
-        _ => new Point(box.Center - box.Body / 2 - 6, Y(Math.Max(c.Open, c.Close)))
-    };
-
     // ───────────── hit testing ─────────────
 
-    private enum HitKind { Handle, Characteristic, Level, Link, Candle, Header, Zone, Empty }
+    private enum HitKind { Characteristic, Level, Link, Candle, Header, Zone, Empty }
 
-    private sealed record Hit(HitKind Kind, Guid? StepId = null, int BarsAgo = 0, StrategyCandleHandle Handle = default,
+    private sealed record Hit(HitKind Kind, Guid? StepId = null, int BarsAgo = 0,
         StrategyScenarioPoint? Point = null, IReadOnlyList<string>? Names = null, StrategyScenarioLink? Link = null,
         string? Level = null);
 
@@ -419,17 +399,10 @@ internal sealed class StrategyScenarioChart : Control
         _ => null
     };
 
-    /// <summary>Priority: control points, characteristics, trigger levels, comparisons, candles, objects, headers, step zones.</summary>
+    /// <summary>Priority: characteristics, trigger levels, comparisons, candles, objects, headers, step zones.</summary>
     private Hit Find(Point p)
     {
         if (_scenario == null) return new(HitKind.Empty);
-        if (SelectedCandle is { } selected && _scenario.Step(selected.StepId)?.Candle(selected.BarsAgo) is { } chosen)
-        {
-            var box = CandleBox(chosen);
-            foreach (var handle in Enum.GetValues<StrategyCandleHandle>())
-                if (Distance(p, Handle(box, chosen.Candle, handle)) <= HandleSize)
-                    return new(HitKind.Handle, selected.StepId, selected.BarsAgo, handle);
-        }
         if (_trade is { IsComplete: true } trade && p.X >= X(trade.StartNanoseconds) && p.X <= X(trade.EndNanoseconds))
             foreach (var level in new[] { "SL", "TP", "Entry" })
                 if (LevelPrice(trade, level) is decimal price && Math.Abs(p.Y - Y(price)) <= 4) return new(HitKind.Level, Level: level);
@@ -695,26 +668,14 @@ internal sealed class StrategyScenarioChart : Control
             var c = candle.Candle;
             var box = CandleBox(candle);
             double dy = offset.Y;
-            bool moving = _dragging && _pressHit is { Kind: HitKind.Candle } hit && hit.StepId == step.StepId && hit.BarsAgo == candle.BarsAgo;
-            if (moving) dy += _dragOffset.Y;
             double top = Y(Math.Max(c.Open, c.Close)) + dy, bottom = Y(Math.Min(c.Open, c.Close)) + dy;
             double x = box.Center + offset.X;
             var body = new Rect(x - box.Body / 2, top, box.Body, bottom - top);
             PatternAnnotationRenderer.DrawCandle(context, PatternAnnotationRenderer.DirectionColor(c.Direction), x, Y(c.High) + dy,
                 Y(c.Low) + dy, body);
-            if (candle.Edited && View.Detailed)
-                context.DrawEllipse(new SolidColorBrush(ChartPalette.Text), null, new Point(x, Y(c.Low) + dy + 6), 1.5, 1.5);
             if (SelectedCandle == (step.StepId, candle.BarsAgo))
-            {
                 context.DrawRectangle(null, new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent), 1, new DashStyle([2, 2], 0)),
                     new Rect(box.Left + offset.X, Y(c.High) + dy - 4, Math.Max(4, box.Right - box.Left), Y(c.Low) - Y(c.High) + 8));
-                foreach (var handle in Enum.GetValues<StrategyCandleHandle>())
-                {
-                    var h = Handle(box, c, handle) + new Vector(offset.X, dy);
-                    var square = new Rect(h.X - HandleSize / 2, h.Y - HandleSize / 2, HandleSize, HandleSize);
-                    context.DrawRectangle(new SolidColorBrush(Colors.White), new Pen(new SolidColorBrush(ChartPalette.Background), 1.2), square);
-                }
-            }
             if (View.Detailed && _unitWidth * (_axis.ToUnit(candle.EndNanoseconds) - _axis.ToUnit(candle.OpenNanoseconds)) > 18)
             {
                 string label = candle.BarsAgo == 0 ? "N" : $"N-{candle.BarsAgo}";
@@ -1011,7 +972,7 @@ internal sealed class StrategyScenarioChart : Control
             else if (hit.Kind == HitKind.Level || hit.Kind is HitKind.Zone or HitKind.Empty && InTrade(p)) TradeMenuRequested?.Invoke();
             else if (hit.StepId is Guid step)
             {
-                if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Handle && hit.Point?.DrawingId == null)
+                if (hit.Kind is HitKind.Candle or HitKind.Characteristic && hit.Point?.DrawingId == null)
                 {
                     SelectCandle(step, hit.BarsAgo);
                     CandleMenuRequested?.Invoke(step, hit.BarsAgo);
@@ -1095,7 +1056,6 @@ internal sealed class StrategyScenarioChart : Control
                 AxisZoom.Time => StandardCursorType.SizeWestEast,
                 _ => next.Kind switch
                 {
-                    HitKind.Handle => StandardCursorType.SizeNorthSouth,
                     HitKind.Header => StandardCursorType.SizeAll,
                     HitKind.Level => StandardCursorType.SizeNorthSouth,
                     HitKind.Characteristic or HitKind.Candle or HitKind.Link => StandardCursorType.Hand,
@@ -1120,7 +1080,7 @@ internal sealed class StrategyScenarioChart : Control
         else
         {
             _dragOffset = p - start;
-            if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Handle or HitKind.Level or HitKind.Link)
+            if (hit.Kind is HitKind.Candle or HitKind.Characteristic or HitKind.Level or HitKind.Link)
                 _dragOffset = new Vector(0, _dragOffset.Y);
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && hit.Kind == HitKind.Header)
                 _dragOffset = Math.Abs(_dragOffset.X) > Math.Abs(_dragOffset.Y) ? new Vector(_dragOffset.X, 0) : new Vector(0, _dragOffset.Y);
@@ -1160,19 +1120,8 @@ internal sealed class StrategyScenarioChart : Control
                     StepMoved?.Invoke(stepId, aligned, deltaPrice);
                     break;
                 }
-                case HitKind.Candle or HitKind.Characteristic when hit.StepId is Guid stepId && hit.Point?.DrawingId == null:
-                    CandleEdited?.Invoke(stepId, new StrategyCandleEdit(hit.BarsAgo, DeltaY: deltaPrice));
-                    break;
                 case HitKind.Level when hit.Level is { } level && _trade is { } trade && LevelPrice(trade, level) is decimal price:
                     TradeLevelMoved?.Invoke(level, Round(price + deltaPrice));
-                    break;
-                case HitKind.Handle when hit.StepId is Guid stepId:
-                    CandleEdited?.Invoke(stepId, hit.Handle switch
-                    {
-                        StrategyCandleHandle.UpperWick => new StrategyCandleEdit(hit.BarsAgo, DeltaUpperWick: deltaPrice),
-                        StrategyCandleHandle.LowerWick => new StrategyCandleEdit(hit.BarsAgo, DeltaLowerWick: -deltaPrice),
-                        _ => new StrategyCandleEdit(hit.BarsAgo, DeltaBody: deltaPrice)
-                    });
                     break;
             }
             InvalidateVisual();
@@ -1288,4 +1237,3 @@ internal sealed class StrategyScenarioChart : Control
 }
 
 /// <summary>Control points of a selected candle: drag to change the upper wick, the lower wick or the body length.</summary>
-internal enum StrategyCandleHandle { UpperWick, LowerWick, Body }

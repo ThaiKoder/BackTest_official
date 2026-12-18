@@ -578,14 +578,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
             view.SetCandleDirection(step.Id, 0, CandleDirectionConstraint.Bullish);    // Direction (Pattern Builder).
             Assert.Equal(ChartPalette.ModifiedCandleLabel, StrategyScenarioChart.CandleLabelColor(Candle(0)));
             Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(2)));
-
-            // A retouch on the chart marks the candle too; « Réinitialiser l'aperçu » removes the mark.
-            view.Test_RetouchCandle(step.Id, new StrategyCandleEdit(1, DeltaY: 5));
-            Assert.Equal(ChartPalette.ModifiedCandleLabel, StrategyScenarioChart.CandleLabelColor(Candle(1)));
-            Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(2)));
-            Click(view, "ScenarioResetButton");
             Assert.Equal(ChartPalette.Text, StrategyScenarioChart.CandleLabelColor(Candle(1)));
-            Assert.Equal(ChartPalette.ModifiedCandleLabel, StrategyScenarioChart.CandleLabelColor(Candle(0))); // Definition kept.
         }
         finally { window.Close(); }
     }

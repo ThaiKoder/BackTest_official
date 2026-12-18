@@ -689,18 +689,19 @@ sans trade, côté inconnu, passage de session Globex).
 - `StrategyScenarioTests` (sans interface) couvre le scénario commun X/Y du
   Strategy Builder : placement des étapes sur un seul axe temps avec leurs propres
   timeframes (fenêtre horaire qui contient les suivantes), échelle de prix commune
-  et stratégie inchangée par la disposition, retouches à quatre Deltas sur
-  Bullish, Bearish et Both (OHLC toujours valides, orientation Both inversée),
+  et stratégie inchangée par la disposition, ajustements d'alignement à quatre
+  Deltas sur Bullish, Bearish et Both (OHLC toujours valides),
   lien inter-étapes qui suit la translation, expression complexe, rectangles des
   patterns et liens `ObjectField`, plan de position illustré en RR (long et court,
   mêmes niveaux que `ManualRiskReward.FromLevels`), `StrategyCondition.And` sans
   changement de sens, duplication d'étape, série synthétique réagrégée exécutée
-  par le vrai `StrategyRunner`, stockage séparé de la disposition ; alignement
+  par le vrai `StrategyRunner`, stockage séparé de la disposition, lecture d'une
+  disposition de l'ancien aperçu (placement conservé, retouches, verrou et
+  bougies illustratives ignorés puis absents de la sauvegarde suivante) ; alignement
   automatique (plus petite translation de l'étape la plus tardive, Delta ciblé
   quand la translation ne suffit pas, bougie de contexte d'une étape à pattern
-  seule retouchée, première branche d'un OU, étape propriétaire verrouillée
-  compensée par la translation de l'étape précédente, deux étapes verrouillées
-  signalées, comparaisons de trois étapes résolues ensemble en déplaçant une étape
+  seule retouchée, première branche d'un OU, comparaisons de trois étapes
+  résolues ensemble en déplaçant une étape
   qui ne porte aucune comparaison) et test
   de performance (30 étapes construites et alignées sous 2 s).
 - `PriceActionCompatibilityTests` relit une stratégie écrite au format antérieur
@@ -736,15 +737,14 @@ sans trade, côté inconnu, passage de session Globex).
   place, Annuler la retire) ; en invalidation, elle reste une comparaison de
   l'étape. Une nouvelle construction ouverte après une stratégie lointaine est
   recadrée sur sa bougie N sans « Tout afficher », et l'enregistrement garde la
-  caméra. Le numéro d'une bougie modifiée (direction, retouche) change de couleur
-  et reprend la couleur normale après réinitialisation d'une simple retouche.
+  caméra. Le numéro d'une bougie modifiée (direction) change de couleur.
   `StrategyReplayIntegrationTests` vérifie dans la vraie fenêtre qu'une
   construction définie comme pattern s'ajoute aux indicateurs du graphique.
 - `StrategyScenarioViewTests` (headless) pilote le graphique par de vrais
   événements souris : glisser un en-tête ne change que la disposition (ordre et
   conditions identiques), Annuler/Rétablir, disposition enregistrée, rechargée et
-  supprimée avec la stratégie ; glisser une bougie et une poignée de mèche puis
-  réinitialiser ; comparaison par deux clics et choix de l'opérateur ajoutée en ET
+  supprimée avec la stratégie ; glisser une bougie ne la retouche plus et les
+  commandes de l'ancien aperçu ont disparu des menus ; comparaison par deux clics et choix de l'opérateur ajoutée en ET
   à l'étape la plus tardive ; refus d'une bougie d'étape sans pattern ; menu d'étape (duplication,
   suppression confirmée en deux temps qui nomme les dépendants) ; simulation sur le
   moteur réel puis retour en construction ; formule de prix (brouillon invalide
@@ -752,8 +752,8 @@ sans trade, côté inconnu, passage de session Globex).
   modifiée, déplacée en invalidation et supprimée depuis son badge ; SL et TP
   choisis sur une caractéristique puis niveaux glissés (constante, RR recalculé,
   expression dynamique refusée) ; réunion des presets sans conflit ; étape créée
-  par double clic ; variante locale d'un pattern ; verrou d'aperçu et
-  résumé de sélection, « Placer après… », retouches numériques ; en-tête glissé
+  par double clic ; variante locale d'un pattern ; alignement automatique et
+  résumé de sélection, « Placer après… » ; en-tête glissé
   au-delà d'une autre étape qui change l'ordre d'exécution (liste comprise) en une
   action annulable ; carte glissée dans la liste qui change l'ordre et replace le
   graphique (cartes qui glissent pendant le geste, rien de modifié avant le

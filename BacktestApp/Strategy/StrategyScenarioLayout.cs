@@ -9,51 +9,46 @@ using System.Text.Json.Serialization;
 namespace BacktestApp.Strategy;
 
 /// <summary>
-/// Manual illustrative retouch of one candle of a step, expressed with the four Deltas of the
-/// geometry solver in price units: <see cref="DeltaY"/> translates the whole candle,
-/// <see cref="DeltaBody"/> changes the body length (its base stays), <see cref="DeltaUpperWick"/> and
-/// <see cref="DeltaLowerWick"/> change each wick independently. <see cref="Inverted"/> shows a Both
-/// candle with the other orientation (Open on top); it never changes the configured direction.
-/// A retouch never creates, changes or removes a condition.
+/// Change of one candle computed by the automatic alignment of the scenario, expressed with the Deltas of the
+/// geometry solver in price units: <see cref="DeltaY"/> translates the candle, <see cref="DeltaBody"/> changes the
+/// body length (its base stays), <see cref="DeltaUpperWick"/> and <see cref="DeltaLowerWick"/> change each wick.
+/// It is recomputed from the definition at every build and never saved: the manual retouches of the former
+/// preview were removed (refonte §21).
 /// </summary>
 internal sealed record StrategyCandleEdit(int BarsAgo, decimal DeltaY = 0, decimal DeltaBody = 0,
-    decimal DeltaUpperWick = 0, decimal DeltaLowerWick = 0, bool Inverted = false)
+    decimal DeltaUpperWick = 0, decimal DeltaLowerWick = 0)
 {
-    internal bool IsEmpty => DeltaY == 0 && DeltaBody == 0 && DeltaUpperWick == 0 && DeltaLowerWick == 0 && !Inverted;
-
-    /// <summary>Both retouches together (deltas added, orientations combined).</summary>
-    internal StrategyCandleEdit Plus(StrategyCandleEdit? other) => other == null ? this : this with
-    {
-        DeltaY = DeltaY + other.DeltaY, DeltaBody = DeltaBody + other.DeltaBody,
-        DeltaUpperWick = DeltaUpperWick + other.DeltaUpperWick, DeltaLowerWick = DeltaLowerWick + other.DeltaLowerWick,
-        Inverted = Inverted ^ other.Inverted
-    };
+    internal bool IsEmpty => DeltaY == 0 && DeltaBody == 0 && DeltaUpperWick == 0 && DeltaLowerWick == 0;
 }
 
 /// <summary>
-/// Presentation of one step on the scenario chart. <see cref="StartNanoseconds"/> is the illustrative
-/// open time of its oldest candle (null: placed automatically after the previous step);
-/// <see cref="ShiftY"/> translates every candle of the step (DeltaStepY); <see cref="PreviousCandles"/>
-/// shows more history than the conditions read. <see cref="Locked"/> protects the illustrative prices of
-/// the step from the automatic alignment of the scenario (a graphic lock, never a trading constraint).
-/// None of these values is a trading condition.
+/// What the automatic alignment did to a step to illustrate its comparisons: a translation of all its candles and
+/// targeted Deltas. Never saved; shown by « ⇅ » in the step header.
 /// </summary>
-internal sealed record StrategyStepLayout(Guid StepId, long? StartNanoseconds = null, decimal ShiftY = 0,
-    int? PreviousCandles = null, ImmutableArray<StrategyCandleEdit> Candles = default, bool Locked = false)
+internal sealed record StrategyStepAdjustment(Guid StepId, decimal ShiftY = 0, ImmutableArray<StrategyCandleEdit> Candles = default)
 {
     internal ImmutableArray<StrategyCandleEdit> Edits => Candles.IsDefault ? [] : Candles;
 
     internal StrategyCandleEdit Edit(int barsAgo) => Edits.FirstOrDefault(e => e.BarsAgo == barsAgo) ?? new(barsAgo);
 
-    internal StrategyStepLayout WithEdit(StrategyCandleEdit edit) => this with
+    internal StrategyStepAdjustment WithEdit(StrategyCandleEdit edit) => this with
     {
         Candles = Edits.RemoveAll(e => e.BarsAgo == edit.BarsAgo) is var rest && edit.IsEmpty ? rest : rest.Add(edit)
     };
 
-    /// <summary>Forgets the manual retouches and the translation, keeping the position on the time axis.</summary>
-    internal StrategyStepLayout ResetPreview() => this with { ShiftY = 0, Candles = [] };
+    internal bool IsDefault => ShiftY == 0 && Edits.IsEmpty;
+}
 
-    internal bool IsDefault => StartNanoseconds == null && ShiftY == 0 && PreviousCandles == null && Edits.IsEmpty && !Locked;
+/// <summary>
+/// Graphic placement of one step on the scenario chart. <see cref="StartNanoseconds"/> is the illustrative open
+/// time of its oldest candle (null: placed automatically after the previous step); <see cref="ShiftY"/> translates
+/// every candle of the step, as dragging its header does. Neither value is a trading condition. Layouts saved by
+/// the former preview also held per-candle retouches, a lock and illustrative candles: those properties are no
+/// longer read and are dropped at the next save (refonte §21, migration without loss of any business data).
+/// </summary>
+internal sealed record StrategyStepLayout(Guid StepId, long? StartNanoseconds = null, decimal ShiftY = 0)
+{
+    internal bool IsDefault => StartNanoseconds == null && ShiftY == 0;
 }
 
 /// <summary>How the time axis of the scenario chart is drawn. Business timestamps never change.</summary>
@@ -108,10 +103,7 @@ internal sealed record StrategyScenarioLayout(Guid StrategyId, ImmutableArray<St
         StepLayouts.Where(s => steps.ContainsKey(s.StepId)).Select(s => s with { StepId = steps[s.StepId] }).ToImmutableArray(), View);
 
     /// <summary>Same layout without uninitialised arrays (records created with their default values), ready to serialise.</summary>
-    internal StrategyScenarioLayout Normalized() => this with
-    {
-        Steps = StepLayouts.Select(s => s with { Candles = s.Edits }).ToImmutableArray(), View = Display
-    };
+    internal StrategyScenarioLayout Normalized() => this with { Steps = StepLayouts, View = Display };
 
     /// <summary>Layout restricted to the steps that still exist (presentation of deleted steps is dropped).</summary>
     internal StrategyScenarioLayout Prune(StrategyDocument strategy) => this with

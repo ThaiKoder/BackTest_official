@@ -82,7 +82,7 @@ commun X/Y** construit exclusivement avec les composants existants :
         │ lecture                          │ commandes explicites (ajout, comparaison, ordre…)
         ▼                                   │
  StrategyScenario.Build ◄── StrategyScenarioLayout (présentation seule) ── StrategyScenarioLayoutStore (strategy-layouts.json)
-   │  bougies : PatternDocument.Sequence + PatternGeometrySolver (Delta) + retouches manuelles (4 Deltas)
+   │  bougies : PatternDocument.Sequence + PatternGeometrySolver (Delta) + alignement automatique (non enregistré)
    │  axes : temps en ns (proportionnel ou compressé), prix illustratifs communs
    │  comparaisons : PatternIllustrationBuilder.Characteristic → points / tirets / mesures
    ▼
@@ -94,13 +94,13 @@ commun X/Y** construit exclusivement avec les composants existants :
 Principes :
 
 1. **Métier et présentation séparés.** La disposition (positions illustratives,
-   translations, retouches de bougies, mode d'affichage) est enregistrée dans un
+   translations, mode d'affichage) est enregistrée dans un
    fichier distinct, indexé par l'identifiant de stratégie. Elle n'entre ni dans
    `strategies.json`, ni dans l'empreinte des résultats, ni dans le moteur.
 2. **Aucun second moteur.** Les valeurs affichées viennent de
    `PatternPreviewEvaluator` ; la simulation graphique exécute le vrai
    `StrategyRunner` sur une série synthétique ; le moteur ne lit jamais de pixels.
-3. **Aucune condition implicite.** Déplacer une étape ou retoucher une bougie ne
+3. **Aucune condition implicite.** Déplacer une étape ne
    crée, ne modifie et ne supprime aucune condition. Une comparaison n'est créée
    que par la commande explicite « Comparer ».
 4. **Formulaires conservés.** Les cartes d'étapes et éditeurs détaillés restent
@@ -122,7 +122,7 @@ points de contrôle sont strictement identiques pour les trois types.
 | 1 | Cet audit | — |
 | 2 | Palette Both, contraste des points, modèle de disposition et magasin séparé | `PatternAnnotationRenderer`, conventions de `StrategyDefinitionStore` |
 | 3–4 | Graphique commun : axes, caméra, en-têtes, sélection et déplacement des étapes | `PatternChartLayout` (principes), `TimeframeCatalog` |
-| 5 | Retouches de bougies (4 Deltas, translation de l'étape) et réinitialisation | `CandleSequencePreview`, invariants OHLC |
+| 5 | Retouches de bougies (4 Deltas, translation de l'étape) et réinitialisation — retouches supprimées par la refonte §21 | `CandleSequencePreview`, invariants OHLC |
 | 6–8 | Points bleus, comparaisons graphiques réelles, formule texte dans les stratégies | `PatternIllustrationBuilder`, `PatternExpressionSyntax`, `StrategyComparison` |
 | 7 | Étape depuis un pattern de la bibliothèque (grille) | `PatternIllustrationControl`, `GalleryTile` |
 | 9 | Rectangles et lignes des patterns affichés sur le graphique commun (leur création sur ce graphique est **exclue** à la demande de l'utilisateur) | `PatternDocument.Rectangles` |
@@ -168,7 +168,7 @@ le graphique » d'une carte revient au mode Graphique et cadre l'étape.
 | Patterns…, Presets mathématiques | Outil Patterns ; il propose aussi, pour l'étape sélectionnée, Modifier le pattern local…, Rendre le pattern local, Enregistrer comme pattern de la bibliothèque, Créer une variante dans la bibliothèque (également dans le menu d'étape) |
 | Comparer | Outil Comparaison (bascule, accentuée quand elle est active ; Échap pour quitter) |
 | Déclencheur, Configurer / Retirer la position | Outil Position (Configurer la position…, Retirer la position, Centrer le RR), clic droit sur la zone RR ; Manuel : carte « Exécution de la position » |
-| Tout afficher, Centrer l'étape / la sélection / le RR, Réinitialiser l'aperçu | Outil Cadrage (touche F inchangée) ; clic droit sur le vide |
+| Tout afficher, Centrer l'étape / la sélection / le RR | Outil Cadrage (touche F inchangée) ; clic droit sur le vide |
 | Temps proportionnel / compressé, filtre des comparaisons, Détaillé, Alignement auto, Grille, Référence de prix | Outil Affichage ; « ⋯ » → Paramètres d'affichage… ; bascules rapides au clic droit sur le vide |
 | Simuler, Construction | Menu ▷ de la barre → SCÉNARIO |
 | Carte « Backtest visuel… » : Exécuter sur le Replay, Backtest rapide, Arrêter, état | Menu ▷ → DONNÉES DU GRAPHIQUE PRINCIPAL ; pendant une exécution, indicateur ● et bouton d'arrêt dans la barre |
@@ -201,10 +201,10 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   comparaison sélectionnée), « Centrer le RR ». Outil Affichage : « Référence de
   prix » décale toute l'échelle ; « Grille » affiche ou masque la grille.
 - Chaque étape a un en-tête « n · Nom · TF » (`*` : timeframe illustratif, `⚠` :
-  solveur en échec, `⇅` : aperçu aligné automatiquement, `🔒` : aperçu verrouillé).
+  solveur en échec, `⇅` : aperçu aligné automatiquement).
   Les en-têtes sont répartis sur deux rangées pour qu'une zone horaire et les
   étapes qu'elle contient restent lisibles. Sélectionner une étape résume dans la
-  barre d'état son type, son alignement, son verrou, ses retouches et ses limites
+  barre d'état son type, son alignement et ses limites
   d'illustration. Glisser l'en-tête déplace l'étape en X/Y (Maj : un seul axe) ;
   la position est alignée sur le timeframe de l'étape, le prix arrondi au tick.
 - Déplacer une étape sur le graphique **change l'ordre d'exécution** dès qu'elle
@@ -233,39 +233,36 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   vers son point. Les noms de bougies (N, N-1…) sont masqués plutôt que
   superposés.
 
-### 4.2 Bougies et retouches (phase 5, exigence Both)
+### 4.2 Bougies et alignement (phase 5, exigence Both)
 
 - Les bougies viennent du solveur Delta (Z3) pour une étape à pattern, de la
   prévisualisation de Price Action Studio pour une étape à conditions de bougies.
 - Bullish (vert), Bearish (rouge) et Both (bleu `Palette.CandleBoth`) ont la même
   géométrie ; les points d'annotation ont un liseré sombre lisible sur le bleu.
-- Glisser une bougie la translate (DeltaY). Sélectionner une bougie affiche trois
-  poignées : mèche haute, mèche basse, corps (DeltaUpperWick, DeltaLowerWick,
-  DeltaBody). Les OHLC restent valides et la direction configurée est conservée.
-- Menu de bougie (clic droit) : inverser l'orientation d'une bougie Both (elle
-  reste Both), réinitialiser, ajouter une bougie précédente, **retouches
-  numériques** (DeltaY, corps, mèches au tick près), comparer.
+- **Ancien aperçu supprimé** (refonte, `STRATEGY_BUILDER_REFONTE.md` §21) : les
+  retouches manuelles (glisser une bougie, poignées de mèches et de corps,
+  retouches numériques DeltaY/Body/Wicks), l'inversion visuelle d'une bougie
+  Both, le verrou d'aperçu, les bougies précédentes illustratives et
+  « Réinitialiser l'aperçu » n'existent plus. Une disposition enregistrée avec
+  ces propriétés se charge en gardant le placement des étapes ; elles
+  disparaissent à la sauvegarde suivante. Les bougies historiques réelles se
+  règlent dans le pattern local (menu de bougie).
 - **Alignement automatique** (case « Alignement auto », activée par défaut) : les
   comparaisons obligatoires entre étapes (branches ET ; pour un OU, la première
   branche seulement ; les négations et `!=` ne sont pas forcées) sont d'abord
-  résolues **ensemble** (§94–95) : une translation verticale par étape non
-  verrouillée, la plus petite possible, l'étape qui porte une comparaison fausse
+  résolues **ensemble** (§94–95) : une translation verticale par étape, la plus
+  petite possible, l'étape qui porte une comparaison fausse
   bougeant de préférence (poids 1) et les autres seulement si nécessaire (poids 4,
-  par exemple quand l'étape propriétaire est verrouillée ou quand trois étapes se
-  contraignent mutuellement). Aucune continuité Open/Close n'est imposée entre deux
+  par exemple quand trois étapes se contraignent mutuellement). Aucune continuité Open/Close n'est imposée entre deux
   étapes, dont l'écart temporel n'est pas spécifié (§96), et l'ordre métier ne
   change pas. Ensuite, pour chaque étape dans l'ordre métier, ce qui reste faux est
   illustré par la plus petite translation de l'étape la plus tardive, puis si besoin par **un** Delta ciblé
   (corps, puis mèche haute, puis mèche basse) d'une bougie lue par la comparaison.
   Les bougies d'un pattern restent celles du solveur Z3 : seules les bougies de
-  contexte ajoutées avant lui (lues en N − x) sont retouchées. Une étape
-  **verrouillée** (menu d'étape) n'est jamais ajustée ; ce sont alors les autres
-  étapes qui bougent si elles le peuvent. Ce qui reste non
+  contexte ajoutées avant lui (lues en N − x) sont ajustées. Ce qui reste non
   illustrable est signalé : la condition reste valide et sera évaluée par le
   moteur. Les ajustements automatiques ne sont pas enregistrés et ne modifient
   jamais une condition.
-- « Réinitialiser l'aperçu » efface retouches et translations sans toucher aux
-  conditions.
 
 ### 4.3 Comparaisons graphiques et formule (phases 6–8)
 
@@ -322,8 +319,7 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   comparables depuis une étape suivante (`ObjectField`).
 - Menu d'étape (clic droit sur l'en-tête) : Modifier (aussi double clic), Centrer,
   Dupliquer (nouveaux identifiants, placée après l'originale), Monter, Descendre,
-  Placer automatiquement, Ajouter / Retirer une bougie précédente, Réinitialiser
-  l'aperçu, Verrouiller l'aperçu, **Placer après…** (connexion : change l'ordre
+  Placer automatiquement (efface aussi la translation), **Placer après…** (connexion : change l'ordre
   d'exécution réel), **Créer une variante locale du pattern** (copie enregistrée
   sous un nouveau nom ; l'étape et ses références `Step[…]` passent à la variante,
   l'original n'est pas modifié), Supprimer (deux confirmations ; les étapes et la position qui la référencent
@@ -351,9 +347,7 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   ajouter / retirer une bougie historique et « Ouvrir dans Price Action Studio… ».
   Une bougie lue par une condition ou un dessin n'est jamais retirée. Le numéro
   (N, N-1…) d'une bougie modifiée s'affiche en ambre : direction autre que Both,
-  prix configurés, bougie lue par une condition (comme le Pattern Builder) ou
-  retouche sur le graphique ; « Réinitialiser l'aperçu » n'enlève que la marque
-  des retouches. Ces
+  prix configurés, bougie lue par une condition (comme le Pattern Builder). Ces
   changements modifient la définition du pattern local, donc la détection ;
   Annuler / Rétablir les couvrent.
 - **+ Étape bougies** (barre du graphique) ajoute une étape construite à la main

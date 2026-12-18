@@ -89,7 +89,7 @@ public sealed class StrategyScenarioTests : IDisposable
     [InlineData(CandleDirectionConstraint.Both)]
     [InlineData(CandleDirectionConstraint.Bullish)]
     [InlineData(CandleDirectionConstraint.Bearish)]
-    public void RetouchesKeepValidOhlcAndTheConfiguredDirection(CandleDirectionConstraint direction)
+    public void AlignmentChangesKeepValidOhlcAndTheConfiguredDirection(CandleDirectionConstraint direction)
     {
         var candle = new CandlePreviewConfiguration(Guid.NewGuid(), 0, 45, 70, 30, 55, direction);
         if (direction == CandleDirectionConstraint.Bearish) candle = candle with { Open = 55, Close = 45 };
@@ -118,14 +118,8 @@ public sealed class StrategyScenarioTests : IDisposable
             Assert.True(result.IsValid);
             Assert.Equal(direction, result.Direction);
         }
-        var inverted = StrategyScenario.Apply(candle, new(0, Inverted: true), 0);
-        if (direction == CandleDirectionConstraint.Both)
-        {
-            Assert.True(inverted.Open > inverted.Close); // Bearish orientation, still a Both candle.
-            Assert.Equal(CandleDirectionConstraint.Both, inverted.Direction);
-            Assert.Equal(candle.High, inverted.High);
-        }
-        else Assert.Equal(candle with { Id = candle.Id }, inverted);
+        // Without change the candle is drawn as it is (the visual inversion of the former preview is gone, §21).
+        Assert.Equal(candle, StrategyScenario.Apply(candle, new(0), 0));
     }
 
     [Fact]
@@ -194,22 +188,6 @@ public sealed class StrategyScenarioTests : IDisposable
         var raised = StrategyScenarioLayout.For(strategy.Id);
         raised = raised.With(raised.Step(second.Id) with { ShiftY = 10 });
         Assert.Null(Build(strategy, raised, pattern).Step(second.Id)!.Adjustment);
-
-        // The owner locked: the earlier step moves instead (§95), translated only, the business order unchanged.
-        var locked = StrategyScenarioLayout.For(strategy.Id);
-        locked = locked.With(locked.Step(second.Id) with { Locked = true });
-        var earlier = Build(strategy, locked, pattern);
-        Assert.True(Assert.Single(earlier.Links).Holds);
-        Assert.Null(earlier.Step(second.Id)!.Adjustment);
-        Assert.Equal(-FuturesInstrument.Nq.TickSize, earlier.Step(first.Id)!.Adjustment!.ShiftY);
-        Assert.Empty(earlier.Step(first.Id)!.Adjustment!.Edits);
-        Assert.Equal([first.Id, second.Id], earlier.Steps.OrderBy(s => s.StartNanoseconds).Select(s => s.StepId));
-
-        // Both locked: a graphic lock wins over the alignment, the comparison is reported, never removed.
-        locked = locked.With(locked.Step(first.Id) with { Locked = true });
-        var frozen = Build(strategy, locked, pattern);
-        Assert.False(Assert.Single(frozen.Links).Holds);
-        Assert.Contains(frozen.Problems, p => p.Contains("verrouillée"));
         Assert.Single(strategy.Steps[1].Validation.Comparisons());
     }
 
@@ -255,7 +233,6 @@ public sealed class StrategyScenarioTests : IDisposable
         Assert.True(edit.DeltaBody > 0);
         Assert.Equal((0m, 0m, 0m), (edit.DeltaY, edit.DeltaUpperWick, edit.DeltaLowerWick));
         Assert.All(scenario.Step(step.Id)!.Candles, c => Assert.True(c.Candle.IsValid));
-        Assert.False(scenario.Step(step.Id)!.Candle(0)!.Edited); // Not a manual retouch.
         Assert.Null(scenario.Step(strategy.Steps[0].Id)!.Adjustment);
 
         // Across steps: a body larger than twice the body of an acquired pattern.
@@ -338,7 +315,7 @@ public sealed class StrategyScenarioTests : IDisposable
             When("M15", CloseAbove(0)) with { Timeframe = 900 },
             When("M5", Cmp(P(Close), ">", P(Open))) with { Timeframe = 300 });
         var layout = StrategyScenarioLayout.For(strategy.Id);
-        layout = layout.With(layout.Step(strategy.Steps[0].Id) with { Candles = [new(0, DeltaBody: 5, DeltaUpperWick: 3)] });
+        layout = layout.With(layout.Step(strategy.Steps[0].Id) with { ShiftY = 5 });
         var scenario = Build(strategy, layout);
         var series = scenario.ToSeries();
         Assert.Equal(300, series.BaseSeconds);
@@ -369,7 +346,7 @@ public sealed class StrategyScenarioTests : IDisposable
         string definitions = File.ReadAllText(store.FilePath);
 
         var layout = StrategyScenarioLayout.For(strategy.Id) with { View = new(StrategyTimeAxisMode.Compressed, false, 100) };
-        layout = layout.With(new StrategyStepLayout(strategy.Steps[0].Id, StrategyScenario.Origin, 4, 3, [new(1, DeltaY: 2, Inverted: true)]));
+        layout = layout.With(new StrategyStepLayout(strategy.Steps[0].Id, StrategyScenario.Origin, 4));
         layouts.Save(layout);
         Assert.Equal(definitions, File.ReadAllText(store.FilePath));
         Assert.NotEqual(store.FilePath, layouts.FilePath);
@@ -378,8 +355,7 @@ public sealed class StrategyScenarioTests : IDisposable
         Assert.Equal(StrategyTimeAxisMode.Compressed, loaded.Display.TimeAxis);
         Assert.Equal(100, loaded.Display.PriceOffset);
         var step = loaded.Step(strategy.Steps[0].Id);
-        Assert.Equal((StrategyScenario.Origin, 4m, 3), (step.StartNanoseconds!.Value, step.ShiftY, step.PreviousCandles!.Value));
-        Assert.Equal(new StrategyCandleEdit(1, DeltaY: 2, Inverted: true), step.Edit(1));
+        Assert.Equal((StrategyScenario.Origin, 4m), (step.StartNanoseconds!.Value, step.ShiftY));
 
         // A strategy without layout gets an empty (automatic) one; a corrupt file never blocks.
         Assert.Empty(layouts.Load(Guid.NewGuid()).StepLayouts);
@@ -389,16 +365,48 @@ public sealed class StrategyScenarioTests : IDisposable
     }
 
     [Fact]
-    public void ResettingThePreviewKeepsThePosition()
+    public void LayoutsSavedByTheFormerPreview_LoadWithTheirPlacement_AndLoseOnlyThePreviewRetouches()
     {
-        var id = Guid.NewGuid();
-        var step = new StrategyStepLayout(id, 42, 5, 2, [new(0, DeltaBody: 1)]);
-        var reset = step.ResetPreview();
-        Assert.Equal(42, reset.StartNanoseconds);
-        Assert.Equal(2, reset.PreviousCandles);
-        Assert.Equal(0, reset.ShiftY);
-        Assert.Empty(reset.Edits);
-        Assert.True(new StrategyStepLayout(id).WithEdit(new(0, DeltaY: 1)).WithEdit(new(0)).IsDefault);
+        // Refonte §21 and §27: retouches, lock and illustrative candles of the former preview are no longer read; the
+        // placement (start, translation) and the display preferences are kept, and the next save drops the rest.
+        var store = new StrategyDefinitionStore(_root);
+        var layouts = new StrategyScenarioLayoutStore(store.FilePath);
+        var strategy = Strategy(When("A", CloseAbove(1)));
+        store.Save(strategy);
+        Guid stepId = strategy.Steps[0].Id;
+        Directory.CreateDirectory(Path.GetDirectoryName(layouts.FilePath)!);
+        File.WriteAllText(layouts.FilePath, $$"""
+            {
+              "schemaVersion": 1,
+              "layouts": [
+                {
+                  "strategyId": "{{strategy.Id}}",
+                  "steps": [
+                    {
+                      "stepId": "{{stepId}}", "startNanoseconds": {{StrategyScenario.Origin}}, "shiftY": 4,
+                      "previousCandles": 3, "locked": true,
+                      "candles": [ { "barsAgo": 1, "deltaY": 2, "deltaBody": 1, "deltaUpperWick": 0, "deltaLowerWick": 0, "inverted": true } ]
+                    }
+                  ],
+                  "view": { "timeAxis": "Compressed", "detailed": false, "priceOffset": 100, "comparisons": "All", "manualOnly": false, "grid": true }
+                }
+              ]
+            }
+            """);
+
+        var loaded = layouts.Load(strategy.Id);
+        Assert.Equal(new StrategyStepLayout(stepId, StrategyScenario.Origin, 4), loaded.Step(stepId));
+        Assert.Equal(StrategyTimeAxisMode.Compressed, loaded.Display.TimeAxis);
+        Assert.Equal(100, loaded.Display.PriceOffset);
+        // The drawing ignores the obsolete retouches: the same as a layout written without them.
+        Assert.Equal(Prices(Build(strategy, StrategyScenarioLayout.For(strategy.Id) with { Steps = [new(stepId, StrategyScenario.Origin, 4)], View = loaded.View }), stepId),
+            Prices(Build(strategy, loaded), stepId));
+
+        layouts.Save(loaded);
+        string saved = File.ReadAllText(layouts.FilePath);
+        foreach (string obsolete in new[] { "previousCandles", "locked", "candles", "inverted", "deltaBody" })
+            Assert.DoesNotContain(obsolete, saved);
+        Assert.Equal(loaded.Step(stepId), layouts.Load(strategy.Id).Step(stepId));
     }
 
     [Fact]
