@@ -26,13 +26,16 @@ internal enum StrategyElementKind
     /// <summary>A group of the workspace: local pattern or local strategy.</summary>
     Group,
     /// <summary>A rectangle or line of a local pattern (<see cref="StrategyElementRef.Owner"/> is the pattern).</summary>
-    Drawing
+    Drawing,
+    /// <summary>One candle, identified independently of its index in the drawn sequence.</summary>
+    Candle
 }
 
 /// <summary>Stable designation of a selectable element: its kind, its identifier and, when needed, its owner.</summary>
 internal readonly record struct StrategyElementRef(StrategyElementKind Kind, Guid Id, Guid? Owner = null)
 {
     internal static StrategyElementRef Candles(Guid patternId) => new(StrategyElementKind.Candles, patternId);
+    internal static StrategyElementRef Candle(Guid candleId, Guid owner) => new(StrategyElementKind.Candle, candleId, owner);
     internal static StrategyElementRef Step(Guid stepId) => new(StrategyElementKind.Step, stepId);
     internal static StrategyElementRef Group(Guid groupId) => new(StrategyElementKind.Group, groupId);
     internal static StrategyElementRef Comparison(Guid conditionId, Guid stepId) => new(StrategyElementKind.Comparison, conditionId, stepId);
@@ -83,7 +86,12 @@ internal static class StrategyElements
         [StrategyElementKind.Step] = new("Étape", (_, _) => Common | StrategyElementCapabilities.Edit |
             StrategyElementCapabilities.Dissociate | StrategyElementCapabilities.Strategy),
         [StrategyElementKind.Comparison] = new("Comparaison", (_, _) =>
-            StrategyElementCapabilities.Select | StrategyElementCapabilities.Delete | StrategyElementCapabilities.Edit),
+            StrategyElementCapabilities.Select | StrategyElementCapabilities.Delete | StrategyElementCapabilities.Edit |
+            StrategyElementCapabilities.Strategy),
+        [StrategyElementKind.Candle] = new("Bougie", (document, element) =>
+            StrategyElementCapabilities.Select | (element.Owner is Guid id && document.Space.ObjectList.Contains(id) &&
+                document.Space.GroupOf(StrategyElementRef.Candles(id)) == null
+                ? StrategyElementCapabilities.Pattern | StrategyElementCapabilities.Step : StrategyElementCapabilities.None)),
         [StrategyElementKind.Position] = new("Position", (_, _) =>
             StrategyElementCapabilities.Select | StrategyElementCapabilities.Delete | StrategyElementCapabilities.Edit |
             StrategyElementCapabilities.Strategy),
@@ -182,8 +190,8 @@ internal sealed record StrategyWorkspace(ImmutableArray<Guid> Objects = default,
                 return GroupOf(element) is { } strategy ? StrategyElementRef.Group(strategy.Id) : null;
             case StrategyElementKind.Comparison when element.Owner is Guid stepId:
                 return StrategyElementRef.Step(stepId);
-            case StrategyElementKind.Drawing when element.Owner is Guid patternId:
-                return StrategyElementRef.Candles(patternId);
+            case StrategyElementKind.Candle or StrategyElementKind.Drawing when element.Owner is Guid patternId:
+                return document.IndexOf(patternId) >= 0 ? StrategyElementRef.Step(patternId) : StrategyElementRef.Candles(patternId);
             default:
                 return null;
         }
@@ -272,9 +280,9 @@ internal sealed record StrategySelection(ImmutableArray<StrategyElementRef> Item
     }
 
     /// <summary>A click: alone it replaces the selection, with Ctrl it adds or removes the target.</summary>
-    internal StrategySelection Click(StrategyDocument document, StrategyElementRef hit, bool additive)
+    internal StrategySelection Click(StrategyDocument document, StrategyElementRef hit, bool additive, bool direct = false)
     {
-        var target = Target(document, hit);
+        var target = direct ? hit : Target(document, hit);
         if (!StrategyElements.Capabilities(document, target).HasFlag(StrategyElementCapabilities.Select)) return this;
         if (!additive) return this with { Items = [target] };
         var items = Items.IsDefault ? [] : Items;
@@ -282,10 +290,10 @@ internal sealed record StrategySelection(ImmutableArray<StrategyElementRef> Item
     }
 
     /// <summary>Rectangle selection: the targets of every element inside, added to the selection with Ctrl.</summary>
-    internal StrategySelection Rectangle(StrategyDocument document, IEnumerable<StrategyElementRef> inside, bool additive)
+    internal StrategySelection Rectangle(StrategyDocument document, IEnumerable<StrategyElementRef> inside, bool additive, bool direct = false)
     {
         var items = additive && !Items.IsDefault ? Items.ToList() : [];
-        foreach (var target in inside.Select(e => Target(document, e)).Distinct())
+        foreach (var target in inside.Select(e => direct ? e : Target(document, e)).Distinct())
             if (!items.Contains(target) && StrategyElements.Capabilities(document, target).HasFlag(StrategyElementCapabilities.Select))
                 items.Add(target);
         return this with { Items = [.. items] };
@@ -346,6 +354,61 @@ internal static class StrategyConstructionEditor
             Workspace = space with { Objects = space.ObjectList.Add(pattern.Sequence.Id) }
         };
         return new(updated, [], Created: StrategyElementRef.Candles(pattern.Sequence.Id));
+    }
+
+    // Keep individual candles as references until confirmation. Partition a private document into
+    // chronological runs so the existing commands never consume unselected candles.
+    internal static StrategyConstructionResult FromSelection(StrategyDocument source, IReadOnlyList<StrategyElementRef> selection,
+        Func<Guid, long> startOf, bool regroup,
+        Func<StrategyDocument, IReadOnlyList<StrategyElementRef>, Func<Guid, long>, StrategyConstructionResult> create)
+    {
+        var candles = selection.Where(e => e.Kind == StrategyElementKind.Candle).GroupBy(e => e.Owner).ToArray();
+        if (candles.Length == 0) return create(source, selection, startOf);
+        var document = source;
+        var items = selection.Where(e => e.Kind != StrategyElementKind.Candle).ToList();
+        var patterns = source.WithLocalPatterns(new Dictionary<Guid, PatternDocument>());
+        var starts = new Dictionary<Guid, long>();
+        foreach (var group in candles)
+        {
+            if (group.Key is not Guid id || !source.Space.ObjectList.Contains(id) ||
+                !patterns.TryGetValue(id, out var pattern) || source.Space.GroupOf(StrategyElementRef.Candles(id)) != null)
+                return StrategyConstructionResult.Refused(source, "Sélectionnez le groupe ou dissociez-le avant de séparer ses bougies.");
+            var selected = group.Select(e => e.Id).ToHashSet();
+            var sequence = pattern.Sequence.Candles.OrderByDescending(c => c.BarsAgo).Select(c => c.Id).ToArray();
+            if (!selected.IsSubsetOf(sequence)) return StrategyConstructionResult.Refused(source, "Une bougie sélectionnée est introuvable.");
+            var whole = StrategyElementRef.Candles(id);
+            if (items.Contains(whole)) continue;
+            if (selected.Count == sequence.Length) { items.Add(whole); continue; }
+            var parts = new List<StrategyGroupPart>();
+            for (int first = 0; first < sequence.Length;)
+            {
+                bool include = selected.Contains(sequence[first]);
+                int end = first + 1;
+                while (end < sequence.Length && selected.Contains(sequence[end]) == include) end++;
+                var partId = first == 0 ? id : Guid.NewGuid();
+                parts.Add(new(partId, pattern.Name, [.. sequence[first..end]]));
+                starts[partId] = startOf(id);
+                if (include) items.Add(StrategyElementRef.Candles(partId));
+                first = end;
+            }
+            try
+            {
+                var pieces = StrategyPatternJoin.Split(pattern, parts);
+                var objects = document.Space.ObjectList;
+                int index = objects.IndexOf(id);
+                document = document with { Workspace = document.Space with
+                {
+                    Objects = objects.RemoveAt(index).InsertRange(index, parts.Select(p => p.ObjectId))
+                }};
+                foreach (var piece in pieces) document = document.WithLocalPattern(piece);
+            }
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException or System.IO.InvalidDataException)
+            {
+                return StrategyConstructionResult.Refused(source, error.Message);
+            }
+        }
+        var result = create(document, items, id => starts.TryGetValue(id, out long start) ? start : startOf(id));
+        return regroup && result.Succeeded ? result : result with { Document = source };
     }
 
     // ───────────── dependencies ─────────────
@@ -647,7 +710,7 @@ internal static class StrategyConstructionEditor
             updated = updated with { Workspace = (space with { Groups = groups }).WithGroup(group) };
             created = StrategyElementRef.Group(group.Id);
         }
-        return new(updated, [], null, preset, created);
+        return new(options.Regroup ? updated : document, [], null, preset, created);
     }
 
     /// <summary>

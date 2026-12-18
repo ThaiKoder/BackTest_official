@@ -158,13 +158,28 @@ le graphique » d'une carte revient au mode Graphique et cadre l'étape.
 
 Une nouvelle construction et l’ajout de bougies libres laissent la sélection vide.
 Le premier bouton de la barre verticale, **Sélectionner**, permet de cliquer sur
-un objet ou de tracer un rectangle depuis le fond du graphique. Ctrl+clic ajoute
+un objet ou de tracer un rectangle depuis le fond ou une bougie. Ctrl+clic ajoute
 ou retire un objet. Ctrl+glisser ajoute les objets du rectangle, même sans activer
 l’outil. La barre propose alors **Créer un pattern**, **Créer une étape** et
-**Créer une stratégie** selon les objets sélectionnés. Une séquence de bougies
-libres compte comme un seul objet. Un clic sur le fond efface la sélection
+**Créer une stratégie** selon les objets sélectionnés. Un clic sur le fond efface la sélection
 dans cet outil. Échap quitte aussi l’outil. Faire glisser un en-tête d’étape
 conserve la possibilité de modifier l’ordre d’exécution.
+
+Avec **Sélectionner**, viser une bougie pour la choisir individuellement,
+le badge d’une comparaison, une ligne, un rectangle ou la zone RR pour les
+ajouter à la sélection. Viser l’en-tête pour choisir l’ensemble, ou le nom
+d’un groupe pour le cibler directement. Un double-clic sur l’en-tête du groupe
+sélectionné permet d’entrer dans ce groupe. Le cadrage de la sélection tient
+compte des composants choisis.
+
+Une création à partir d’une partie de séquence libre conserve les autres
+bougies en séquences distinctes. Les portions sélectionnées sont réunies dans
+l’ordre du graphique pour un pattern. Une condition qui traverse la découpe
+bloque l’opération. Étendre alors la sélection aux bougies liées. Les dessins
+restent attachés au pattern et les étapes existantes gardent leurs conditions.
+Si le choix impose d’inclure un ensemble plus large, la fenêtre le nomme et
+demande de cocher **Inclure les dépendances**. Enregistrer uniquement un preset
+laisse le document de départ intact, même avec la structuration en étapes.
 
 | Fonction (ancien emplacement) | Nouvel emplacement |
 |---|---|

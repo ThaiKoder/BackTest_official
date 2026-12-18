@@ -168,8 +168,8 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>A step or a free object was clicked (its candles, header or zone); true with Ctrl (additive).</summary>
     internal event Action<Guid, bool>? ElementClicked;
 
-    /// <summary>A selection rectangle was drawn: the steps and free objects whose candles it touches; true with Ctrl.</summary>
-    internal event Action<IReadOnlyList<Guid>, bool>? RectangleSelected;
+    internal event Action<IReadOnlyList<StrategyElementRef>, bool, bool>? ComponentsSelected;
+    internal IReadOnlySet<StrategyElementRef> SelectedComponents { get; set; } = new HashSet<StrategyElementRef>();
 
 
     // ───────────── selection and camera commands ─────────────
@@ -208,9 +208,21 @@ internal sealed class StrategyScenarioChart : Control
         Fit(step.StartNanoseconds, step.EndNanoseconds, Prices(step));
     }
 
-    /// <summary>Shows the selected candle, or the selected step.</summary>
+    /// <summary>Frame the explicit selection, falling back to the current editing target.</summary>
     internal void FitSelection()
     {
+        if (_scenario == null) return;
+        if (SelectedComponents.Count > 0 || SelectedElements.Count > 0)
+        {
+            var area = EntryBounds(SelectedElements);
+            foreach (var (element, frame) in ComponentBounds())
+                if (SelectedComponents.Contains(element)) area = area?.Union(frame) ?? frame;
+            if (area is { } box)
+            {
+                Fit(TimeAt(box.Left), TimeAt(box.Right), (PriceAt(box.Bottom), PriceAt(box.Top)));
+                return;
+            }
+        }
         if (SelectedCandle is { } selected && _scenario?.Step(selected.StepId)?.Candle(selected.BarsAgo) is { } candle)
             Fit(candle.OpenNanoseconds - candle.DurationNanoseconds * 2, candle.EndNanoseconds + candle.DurationNanoseconds * 2,
                 (candle.Candle.Low, candle.Candle.High));
@@ -406,6 +418,7 @@ internal sealed class StrategyScenarioChart : Control
 
     // Where the badges of the comparisons were drawn last: presentation geometry only, used for hit testing.
     private readonly List<(Rect Box, StrategyScenarioLink Link)> _linkBoxes = [];
+    private readonly List<(StrategyElementRef Element, Rect Bounds)> _groupLabels = [];
 
     /// <summary>Badge of a drawn comparison, in control coordinates (tests and keyboard access).</summary>
     internal Rect? LinkBox(Guid conditionId) => _linkBoxes.Where(b => b.Link.ConditionId == conditionId).Select(b => (Rect?)b.Box).FirstOrDefault();
@@ -527,6 +540,12 @@ internal sealed class StrategyScenarioChart : Control
             Simulation(context, plot);
             // Texts last, above every drawing, and never on top of each other.
             PlaceLabels(context, plot, [bannerBox]);
+            if (SelectedComponents.Count > 0)
+            {
+                var pen = new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent), 1.5, new DashStyle([3, 2], 0));
+                foreach (var (element, frame) in ComponentBounds())
+                    if (SelectedComponents.Contains(element)) context.DrawRectangle(null, pen, frame.Inflate(3), 2, 2);
+            }
         }
         Axes(context, plot);
         using (context.PushClip(new Rect(plot.Left, 0, plot.Width, HeaderHeight))) Headers(context);
@@ -698,6 +717,39 @@ internal sealed class StrategyScenarioChart : Control
         return new Rect(box.Left, Y(candle.Candle.High), Math.Max(2, box.Right - box.Left), Math.Max(2, Y(candle.Candle.Low) - Y(candle.Candle.High)));
     }
 
+    // Click, marquee and highlighting use the same geometry and stable identities.
+    internal IEnumerable<(StrategyElementRef Element, Rect Bounds)> ComponentBounds()
+    {
+        if (_scenario == null) yield break;
+        foreach (var (box, link) in _linkBoxes)
+            yield return (StrategyElementRef.Comparison(link.ConditionId, link.OwnerStepId), box);
+        foreach (var label in _groupLabels) yield return label;
+        foreach (var step in _scenario.Drawn)
+        {
+            bool single = step.Free && step.Candles.Length == 1 && !_scenario.Objects.Any(o => o.StepId == step.StepId)
+                && !_groups.Any(g => g.Members.Contains(step.StepId));
+            foreach (var candle in step.Candles)
+            {
+                var box = CandleBox(candle);
+                var bounds = CandleBounds(candle);
+                var element = single ? StrategyElementRef.Candles(step.StepId) : StrategyElementRef.Candle(candle.Candle.Id, step.StepId);
+                yield return (element, new Rect(box.Center - box.Body / 2, bounds.Top, box.Body, bounds.Height).Translate(Offset(step)));
+            }
+        }
+        foreach (var shape in _scenario.Objects)
+        {
+            if (shape.Top is not decimal top || !shape.IsLine && shape.Bottom == null) continue;
+            var bounds = new Rect(new Point(X(shape.Start), Y(top)), new Point(X(shape.End), Y(shape.IsLine ? top : shape.Bottom ?? top))).Normalize();
+            yield return (new(StrategyElementKind.Drawing, shape.DrawingId, shape.StepId), bounds.Inflate(1));
+        }
+        if (_trade is { IsComplete: true } trade)
+        {
+            var prices = new[] { trade.Entry, trade.StopLoss, trade.TakeProfit }.OfType<decimal>().ToArray();
+            yield return (StrategyElementRef.Position, new Rect(new Point(X(trade.StartNanoseconds), Y(prices.Max())),
+                new Point(X(trade.EndNanoseconds), Y(prices.Min()))).Normalize());
+        }
+    }
+
     /// <summary>Bounds of the candles of drawn entries, with the move being dragged.</summary>
     private Rect? EntryBounds(IEnumerable<Guid> entries)
     {
@@ -718,6 +770,7 @@ internal sealed class StrategyScenarioChart : Control
     /// </summary>
     private void Outlines(DrawingContext context)
     {
+        _groupLabels.Clear();
         foreach (var group in _groups)
         {
             if (EntryBounds(group.Members) is not { } box) continue;
@@ -727,7 +780,9 @@ internal sealed class StrategyScenarioChart : Control
             context.DrawRectangle(null, new Pen(new SolidColorBrush(color, group.Selected ? 0.95 : 0.55), group.Selected ? 1.6 : 1,
                 new DashStyle([5, 3], 0)), frame, 4, 4);
             var label = PatternAnnotationRenderer.Text(group.Name, 10, color);
-            context.DrawText(label, new Point(frame.Left + 4, frame.Top - label.Height - 1));
+            var origin = new Point(frame.Left + 4, frame.Top - label.Height - 1);
+            _groupLabels.Add((StrategyElementRef.Group(group.GroupId), new Rect(origin, new Size(label.Width, label.Height))));
+            context.DrawText(label, origin);
         }
         foreach (var id in _selectedElements)
             if (EntryBounds([id]) is { } box)
@@ -1095,7 +1150,7 @@ internal sealed class StrategyScenarioChart : Control
             e.Handled = true;
             return;
         }
-        if (point.Properties.IsLeftButtonPressed && hit.Kind is HitKind.Empty or HitKind.Zone && Plot.Contains(p) &&
+        if (point.Properties.IsLeftButtonPressed && Plot.Contains(p) && hit.Kind != HitKind.Header &&
             (RectangleSelection || e.KeyModifiers.HasFlag(KeyModifiers.Control)))
         {
             _rectangleStart = p;
@@ -1200,14 +1255,21 @@ internal sealed class StrategyScenarioChart : Control
             var area = new Rect(from, e.GetPosition(this)).Normalize();
             InvalidateVisual();
             if (_scenario == null) return;
-            if (area.Width < DragThreshold && area.Height < DragThreshold)
-            {
-                // A simple click on the background with the selection tool clears the selection.
-                ElementClicked?.Invoke(Guid.Empty, e.KeyModifiers.HasFlag(KeyModifiers.Control));
-                return;
-            }
-            var inside = _scenario.Drawn.Where(s => s.Candles.Any(c => area.Intersects(CandleBounds(c)))).Select(s => s.StepId).ToArray();
-            RectangleSelected?.Invoke(inside, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+            bool click = area.Width < DragThreshold && area.Height < DragThreshold;
+            var hits = ComponentBounds().Where(c => click ? c.Bounds.Inflate(3).Contains(from) : c.Bounds.Intersects(area));
+            // Text is drawn above shapes. Keep thin lines reachable where they cross candles.
+            var inside = (click ? hits.OrderBy(c => c.Element.Kind switch
+                {
+                    StrategyElementKind.Comparison or StrategyElementKind.Group => 0,
+                    StrategyElementKind.Drawing when c.Bounds.Height <= 2 => 1,
+                    _ => 2
+                }).Take(1) : hits)
+                .Select(c => c.Element).Distinct().ToList();
+            if (!click && area.Top < Plot.Top)
+                foreach (var (id, box) in HeaderRects())
+                    if (area.Intersects(box))
+                        inside.Add(_scenario.Step(id)!.Free ? StrategyElementRef.Candles(id) : StrategyElementRef.Step(id));
+            ComponentsSelected?.Invoke(inside, e.KeyModifiers.HasFlag(KeyModifiers.Control), click);
             return;
         }
         if (_axisZoom != AxisZoom.None)
@@ -1250,15 +1312,17 @@ internal sealed class StrategyScenarioChart : Control
             case HitKind.Link when hit.Link != null:
                 LinkMenuRequested?.Invoke(hit.Link);
                 break;
-            case HitKind.Characteristic when RectangleSelection && hit.StepId is Guid owner:
-                SelectCandle(owner, hit.Point?.DrawingId == null ? hit.BarsAgo : null);
-                ElementClicked?.Invoke(owner, e.KeyModifiers.HasFlag(KeyModifiers.Control));
-                break;
             case HitKind.Characteristic when hit.Point != null:
                 if (hit.Point.DrawingId == null) SelectCandle(hit.Point.StepId, hit.Point.BarsAgo);
                 CharacteristicPicked?.Invoke(hit.Point, hit.Names ?? [hit.Point.Annotation.Label]);
                 break;
             case HitKind.Candle when hit.StepId is Guid stepId:
+                if (_scenario.Step(stepId) is { Free: true, Candles.Length: > 1 } free &&
+                    free.Candle(hit.BarsAgo) is { } bar && !_groups.Any(g => g.Members.Contains(stepId)))
+                {
+                    ComponentsSelected?.Invoke([StrategyElementRef.Candle(bar.Candle.Id, stepId)], false, true);
+                    break;
+                }
                 SelectCandle(stepId, SelectedCandle == (stepId, hit.BarsAgo) ? null : hit.BarsAgo);
                 ElementClicked?.Invoke(stepId, e.KeyModifiers.HasFlag(KeyModifiers.Control));
                 break;

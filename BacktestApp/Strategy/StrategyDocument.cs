@@ -200,7 +200,8 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
             step.Validation.Nodes().Concat(step.Invalidation.Nodes()).Any(n => n.Id == element.Id && n.Comparison != null),
         StrategyElementKind.Position => Position != null,
         StrategyElementKind.Group => Space.Group(element.Id) != null,
-        StrategyElementKind.Drawing => element.Owner is Guid pattern && IsLocalPattern(pattern),
+        StrategyElementKind.Candle or StrategyElementKind.Drawing => element.Owner is Guid ownerId &&
+            (Space.ObjectList.Contains(ownerId) || IndexOf(ownerId) >= 0 || IsLocalPattern(ownerId)),
         _ => false
     };
 

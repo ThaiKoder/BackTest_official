@@ -216,6 +216,87 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void CtrlClick_TogglesIndividualCandles_AndAConditionCannotBeSplit()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.ResizeLocalPattern(id, 2);
+            Assert.Null(view.AddComparison((Point(view, id, 0, "Low"), "Low"), ">", (Point(view, id, 1, "High"), "High"), false));
+            var source = view.Current;
+            var chart = view.ScenarioChart;
+            chart.FitAll();
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            void Pick(int bar, RawInputModifiers keys)
+            {
+                var at = chart.TranslatePoint(chart.CandleCenter(id, bar), window)!.Value;
+                window.MouseDown(at, MouseButton.Left, keys);
+                window.MouseUp(at, MouseButton.Left, keys);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Pick(0, RawInputModifiers.None);
+            var current = Assert.Single(view.ConstructionSelection.Items);
+            Assert.Equal(StrategyElementKind.Candle, current.Kind);
+            Pick(2, RawInputModifiers.Control);
+            Assert.Equal(2, view.ConstructionSelection.Items.Length);
+            Pick(2, RawInputModifiers.Control);
+            Assert.Equal(current, Assert.Single(view.ConstructionSelection.Items));
+            Assert.NotEmpty(view.CreatePatternFromSelection(new("Partiel", true, false)));
+            Assert.Same(source, view.Current);
+            Pick(1, RawInputModifiers.Control);
+            Assert.Empty(view.CreatePatternFromSelection(new("Liées", true, false)));
+            var group = Assert.Single(view.Current!.Space.GroupList);
+            var pattern = view.Current.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[group.Members[0].Id];
+            Assert.Equal(2, pattern.Sequence.Candles.Count);
+            Assert.Single(pattern.Conditions.Comparisons());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void CandleSelection_UsesOnlyTheChosenBars_AndKeepsTheRestOnUndo()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.ResizeLocalPattern(id, 3);
+            var source = view.Current!;
+            var chart = view.ScenarioChart;
+            chart.FitAll();
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            var step = view.Scenario!.Step(id)!;
+            var expected = new[] { step.Candle(2)!.Candle.Id, step.Candle(1)!.Candle.Id };
+            Point At(int bar) => chart.TranslatePoint(chart.CandleCenter(id, bar), window)!.Value;
+            var from = At(2);
+            var to = At(1);
+            window.MouseDown(from, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(to + new Vector(0, 3), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(to + new Vector(0, 3), MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(expected, view.ConstructionSelection.Items.Select(e => e.Id));
+            Assert.Empty(chart.SelectedElements);
+            Assert.Equal(2, chart.SelectedComponents.Count);
+            Assert.Empty(view.CreateStrategyFromSelection(new("Copie", false, true), structureObjects: true));
+            Assert.Same(source, view.Current);
+            var copy = Assert.Single(new StrategyDefinitionStore(_root).LoadAll());
+            Assert.Equal(2, Assert.Single(copy.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())).Value.Sequence.Candles.Count);
+            Assert.Empty(view.CreateStepFromSelection("Milieu"));
+            var created = Assert.Single(view.Current!.Steps);
+            Assert.Equal(expected, view.Scenario!.Step(created.Id)!.Candles.Select(c => c.Candle.Id));
+            Assert.Equal(2, view.Current.Space.ObjectList.Length);
+            Assert.Equal(2, view.Scenario.Free.Sum(s => s.Candles.Length));
+            view.Undo();
+            Assert.Equal(source, view.Current);
+            Assert.Equal(4, Assert.Single(view.Scenario!.Free).Candles.Length);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void CreatePatternPopup_NeedsAtLeastOneChoice_ThenGroupsTheObjects_WithAnOutline_AndUndo()
     {
         var (window, view) = Open();
@@ -417,7 +498,7 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             view.ScenarioChart.FitAll();
             Dispatcher.UIThread.RunJobs();
             var items = RightClick(window, view, view.ScenarioChart.HeaderPoint(id));
-            Assert.Equal(["Paramètres… (Price Action Studio : conditions, presets, rectangles)", "Créer une étape", "Placer automatiquement",
+            Assert.Equal(["Paramètres… (Price Action Studio : conditions, presets, rectangles)", "Placer automatiquement",
                 "Dupliquer", "Supprimer"], items.Select(i => i.Header?.ToString()));
 
             items = RightClick(window, view, view.ScenarioChart.CandleCenter(id, 0));

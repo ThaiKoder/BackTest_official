@@ -598,6 +598,71 @@ public sealed class StrategyScenarioViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void SelectionTool_LineRequiresExplicitInclusionOfItsStep()
+    {
+        var pattern = Bullish("Ligne");
+        var line = pattern.Rectangles.Single() with { Options = new() { Kind = PatternDrawingKind.HorizontalLine, Style = new(ShowFill: false) } };
+        pattern = pattern with { Rectangles = [line] };
+        pattern.Save(new PatternDefinitionStore(_root));
+        var first = StrategyStep.New("Origine") with { PatternId = pattern.Sequence.Id, Signal = StrategySignalKind.Event };
+        var (window, view) = Open(StrategyDocument.New("Choix") with { Steps = [first] });
+        try
+        {
+            var chart = view.ScenarioChart;
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = true;
+            var frame = chart.ComponentBounds().Single(c => c.Element.Kind == StrategyElementKind.Drawing).Bounds;
+            var visible = frame.Intersect(chart.Plot);
+            Assert.True(visible.Width > 0, $"line {frame}, plot {chart.Plot}");
+            Tap(window, OnWindow(view, window, visible.Center));
+            Assert.Equal(new StrategyElementRef(StrategyElementKind.Drawing, line.Id, first.Id), Assert.Single(view.ConstructionSelection.Items));
+            var create = Find<Button>(view, "CreateStrategyButton");
+            create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, create));
+            var confirm = Find<Button>(view, "CreationConfirmButton");
+            Assert.False(confirm.IsEnabled);
+            Assert.Contains(first.Name, Find<TextBlock>(view, "CreationProblems").Text);
+            Find<CheckBox>(view, "CreationIncludeInput").IsChecked = true;
+            Assert.True(confirm.IsEnabled);
+            confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, confirm));
+            Assert.Equal(StrategyElementRef.Step(first.Id), Assert.Single(Assert.Single(view.Current!.Space.GroupList).Members));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SelectionTool_PicksComparisonDrawingAndPosition_WithoutEditingThem()
+    {
+        var (_, first, second) = ZoneThenReturn();
+        var (window, view) = Open(StrategyDocument.New("Choix") with { Steps = [first, second] });
+        try
+        {
+            var shape = Assert.Single(view.Scenario!.Objects);
+            var point = new StrategyScenarioPoint(first.Id, 0,
+                new PatternAnnotation(PatternAnnotationKind.Level, 0, shape.Bottom!.Value, shape.Bottom.Value, "Bottom"), shape.DrawingId);
+            Assert.Null(view.SetTradeLevel("SL", point, "Bottom"));
+            var chart = view.ScenarioChart;
+            chart.FitAll();
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioSelectButton").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            // Badge hit boxes are populated by the render pass after FitAll changes the camera.
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+            var before = view.Current;
+            var link = view.Scenario!.Links.First(l => l.OwnerStepId == second.Id);
+            Tap(window, OnWindow(view, window, chart.LinkBox(link.ConditionId)!.Value.Center));
+            Assert.Equal(StrategyElementRef.Comparison(link.ConditionId, second.Id), Assert.Single(view.ConstructionSelection.Items));
+            var rect = chart.ComponentBounds().Single(c => c.Element.Kind == StrategyElementKind.Drawing);
+            var at = OnWindow(view, window, new Point(rect.Bounds.Right - 1, rect.Bounds.Center.Y));
+            window.MouseDown(at, MouseButton.Left, RawInputModifiers.Control);
+            window.MouseUp(at, MouseButton.Left, RawInputModifiers.Control);
+            Assert.Contains(rect.Element, view.ConstructionSelection.Items);
+            Assert.Equal(2, view.ConstructionSelection.Items.Length);
+            Tap(window, OnWindow(view, window, chart.TradeLevelPoint("SL")!.Value));
+            Assert.Equal(StrategyElementRef.Position, Assert.Single(view.ConstructionSelection.Items));
+            Assert.Same(before, view.Current);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void RightClicks_OnTheRrZoneAndOnAnEmptyPlace_OpenThePositionAndConstructionMenus()
     {
         var (pattern, first, second) = ZoneThenReturn();

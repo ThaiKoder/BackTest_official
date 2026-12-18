@@ -493,6 +493,12 @@ public sealed class StrategyConstructionTests
         Assert.Equal(["Objet 1", "Objet 2"], structured.Document.Steps.Select(s => s.Name)); // Time order.
         Assert.All(structured.Document.Steps, s => Assert.True(s.Validation.IsEmpty));
         Assert.Empty(structured.Document.Space.ObjectList);
+
+        var presetOnly = StrategyConstructionEditor.CreateStrategy(document, selection, new("Copie", false, true),
+            NoPatterns, Presets, start, structureObjects: true);
+        Assert.True(presetOnly.Succeeded, string.Join(" ", presetOnly.Problems));
+        Assert.Equal(2, presetOnly.StrategyPreset!.Steps.Length);
+        Assert.Same(document, presetOnly.Document);
     }
 
     // ───────────── duplication and deletion ─────────────

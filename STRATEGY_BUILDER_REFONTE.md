@@ -130,7 +130,7 @@ du pattern local.
 | Création d'une comparaison | une commande par opérateur + Invalidation ▸ | sélecteur d'opérateur (relation observée présélectionnée), sélecteur de rôle, Créer la comparaison |
 | Zone RR | Configurer, Centrer, Retirer | Configurer, Retirer |
 | Caractéristique | Comparer, SL ▸, TP ▸, Entrée limite ▸, Centrer | Comparer, Définir le SL… / le TP… / une entrée limite… (ticket d'ordre du graphique principal, phase 9) |
-| Objet libre | — | Paramètres…, Créer une étape, Placer automatiquement, Dupliquer, Supprimer |
+| Objet libre | — | Paramètres…, Placer automatiquement, Dupliquer, Supprimer. Les créations depuis le graphique sont réunies dans la barre de sélection. |
 | Groupe sélectionné | — | Modifier (entrer, aussi double clic), Dupliquer, Dissocier, Enregistrer dans les presets, Supprimer |
 
 Doublons retirés : « Nouvelle stratégie », « Définir comme pattern / stratégie »
