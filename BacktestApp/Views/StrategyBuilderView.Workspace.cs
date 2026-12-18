@@ -510,4 +510,61 @@ internal sealed partial class StrategyBuilderView
         var result = StrategyConstructionEditor.PublishGroup(_current, SelectedItems[0].Id, _patterns, _presets);
         return Apply(result, $"{label} enregistré dans les presets (copie indépendante) ; la construction est inchangée.");
     }
+
+    // ───────────── Manuel mode ─────────────
+
+    /// <summary>
+    /// The free part of the construction in the Manuel mode (refonte §22): free candle objects and groups, from the same
+    /// document and through the same commands as the chart, so a change made in one mode is at once in the other.
+    /// </summary>
+    private IEnumerable<Control> WorkspaceCards()
+    {
+        if (_current == null || _current.Space.ObjectList.IsEmpty && _current.Space.GroupList.IsEmpty) yield break;
+        yield return SectionTitle("CONSTRUCTION LIBRE");
+        bool idle = _step == null;
+        foreach (var id in _current.Space.ObjectList)
+        {
+            var element = StrategyElementRef.Candles(id);
+            var panel = new StackPanel { Spacing = 3 };
+            panel.Children.Add(new TextBlock { Text = Describe(element), FontWeight = FontWeight.SemiBold });
+            if (Resolved.TryGetValue(id, out var pattern))
+                panel.Children.Add(Muted($"{pattern.Sequence.Candles.Count} bougie(s) · {pattern.Conditions.Comparisons().Count()} condition(s) de pattern"));
+            panel.Children.Add(new WrapPanel
+            {
+                Children =
+                {
+                    Command("Paramètres…", () => EditLocalPattern(id)),
+                    Command("Créer une étape", () => { _selection = new([element]); CreateStepFromSelection(NameOfObject(id)); }),
+                    Command("Dupliquer", () => { _selection = new([element]); DuplicateSelection(); }),
+                    Command("Supprimer", () => { _selection = new([element]); DeleteSelection(); })
+                }
+            });
+            yield return Card(panel, "FreeObjectCard");
+        }
+        foreach (var group in _current.Space.GroupList)
+        {
+            var element = StrategyElementRef.Group(group.Id);
+            var panel = new StackPanel { Spacing = 3 };
+            panel.Children.Add(new TextBlock { Text = Describe(element), FontWeight = FontWeight.SemiBold });
+            panel.Children.Add(Muted("Composants : " + string.Join(", ", group.Members.Select(Describe))));
+            panel.Children.Add(new WrapPanel
+            {
+                Children =
+                {
+                    Command("Dissocier", () => { _selection = new([element]); DissociateSelection(); }),
+                    Command("Enregistrer dans les presets", () => { _selection = new([element]); PublishSelectedGroup(); }),
+                    Command("Dupliquer", () => { _selection = new([element]); DuplicateSelection(); }),
+                    Command("Supprimer", () => { _selection = new([element]); DeleteSelection(); })
+                }
+            });
+            yield return Card(panel, "GroupCard");
+        }
+
+        Button Command(string label, Action action)
+        {
+            var button = ButtonFor(label, action);
+            button.IsEnabled = idle;
+            return button;
+        }
+    }
 }

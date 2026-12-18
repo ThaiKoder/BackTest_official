@@ -437,7 +437,9 @@ internal sealed partial class StrategyBuilderView : UserControl
         var add = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         add.Children.Add(ButtonFor("+ Ajouter une étape", () => EditStep(StrategyStep.New($"Étape {steps.Length + 1}"), true), "AddStepButton"));
         add.Children.Add(ButtonFor("+ Étape bougies", AddCandleStep, "AddCandleStepButton"));
+        add.Children.Add(ButtonFor("+ Bougies libres", AddFreeCandles, "AddFreeCandlesButton"));
         _body.Children.Add(add);
+        foreach (var card in WorkspaceCards()) _body.Children.Add(card);
         SelectStep(_selectedStep, true);
     }
 

@@ -747,7 +747,9 @@ sans trade, côté inconnu, passage de session Globex).
   dupliquer, dissocier et supprimer depuis la barre, avec annulation ; menu d'un
   groupe sélectionné (actions exactes, enregistrement dans les presets sans
   modifier la construction, groupe stratégie publié), entrée dans le groupe ;
-  menu d'un objet libre et champ numérique des bougies précédentes.
+  menu d'un objet libre et champ numérique des bougies précédentes ; mode Manuel
+  qui montre objets libres et groupes du même document (dissocier, créer une
+  étape depuis une carte, effet immédiat sur le graphique, annulation).
 - `StrategyLocalPatternTests` vérifie qu'une stratégie ancienne garde son fichier
   (ni `localPatterns` ni `construction`) et reste une stratégie ; qu'un pattern
   local est détecté exactement comme le même pattern enregistré, persiste dans

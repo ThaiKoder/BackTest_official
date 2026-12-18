@@ -113,11 +113,11 @@ du pattern local.
 | 4 | Regroupements et dépendances | ✅ modèle (groupes pattern/stratégie, imbrication, dissociation, duplication, suppression, dépendances, cycles) |
 | 5 | Création pattern / étape / stratégie depuis une sélection | ✅ modèle et interface : barre contextuelle (créer, dupliquer, dissocier, supprimer selon les capacités), popup compacte (nom, Regrouper / Enregistrer indépendants, validation désactivée sans choix, dépendances, « une étape par objet ») ; presets publiés seulement sur demande |
 | 6 | Séparation construction / presets | ✅ `constructions.json` distinct (migration unique, presets intacts), sélecteur réservé aux constructions, « Enregistrer » sans publication, « Enregistrer comme preset de stratégie » explicite (republier = mise à jour), « Ajouter aux indicateurs » sur le preset publié |
-| 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » est la seule création et démarre par un objet libre sélectionné (« Nouvelle stratégie » et le choix du type supprimés) |
+| 7 | Fenêtre et outils graphiques | partiellement existant (§1.1) ; objets de bougies libres dessinés et édités comme un pattern (menu de bougie, comparaisons entre leurs caractéristiques → conditions du pattern). « Nouvelle construction » est la seule création et démarre par un objet libre sélectionné (« Nouvelle stratégie » et le choix du type supprimés). Mode Manuel (§22) : section « Construction libre » (cartes d'objets libres et de groupes, mêmes commandes et même document que le graphique) |
 | 8 | Menus contextuels et inputs | ✅ voir §4 : menus réduits aux actions essentielles, valeurs en contrôles compacts, doublons de cadrage et d'affichage retirés, menus d'objet libre et de groupe, entrée dans un groupe par double clic, extrémités d'une comparaison déplacées graphiquement |
 | 9 | Popups et éditeurs mutualisés | ✅ ticket d'ordre du graphique principal réutilisé (mode référence dynamique) pour SL, TP et entrée limite ; `SetTradeLevel` passe par la même commande ; aucun prix figé ; éditeurs de pattern, de conditions et de paramètres de Price Action Studio déjà réutilisés |
 | 10 | Suppression de l'ancien aperçu | ✅ retouches, poignées, verrou, bougies illustratives, inversion et réinitialisation retirés ; anciennes dispositions relues sans perte du placement (test de migration) |
-| 11 | Migrations, tests, régressions | continu |
+| 11 | Migrations, tests, régressions | ✅ voir §5 |
 
 ## 4. Menus contextuels après la phase 8
 
@@ -136,3 +136,49 @@ du pattern local.
 Doublons retirés : « Nouvelle stratégie », « Définir comme pattern / stratégie »
 (phase 6), « Centrer » des menus, options d'affichage du menu vide, « Ajouter une
 étape bougies » du menu vide (reste dans la barre d'outils).
+
+## 5. Rapport final (§31, §32)
+
+### Réalisé
+
+- Modèle : construction libre (`StrategyDocument.Workspace`), sélection
+  générique, groupes pattern / stratégie imbriqués, dépendances et cycles,
+  commandes de `StrategyConstructionEditor` (créer, dissocier, dupliquer,
+  supprimer, extraire, publier un groupe), édition des comparaisons
+  (`StrategyComparisonEditing` : opérateur miroir, inversion, extrémités).
+- Sauvegardes : constructions (`Strategies/constructions.json`, migration unique
+  depuis la bibliothèque existante) séparées des presets de pattern et de
+  stratégie ; publication uniquement sur demande explicite.
+- Interface : barre contextuelle de sélection, popup de création à deux options
+  indépendantes, menus contextuels réduits à des actions et des contrôles
+  compacts (§4), ticket d'ordre du graphique principal réutilisé en mode
+  référence dynamique pour SL / TP / entrée limite, mode Manuel lisant le même
+  document que le graphique, ancien aperçu supprimé.
+- Annuler / Rétablir : toutes les commandes passent par une seule modification
+  du document, donc par l'historique existant.
+
+### Validation
+
+- Commande complète :
+  `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release`.
+- Tests ciblés : `--filter "FullyQualifiedName~Strategy|FullyQualifiedName~PriceAction"`.
+- Couverture mesurée avec
+  `--collect:"XPlat Code Coverage"` (Cobertura) : environ 88 % des lignes et
+  76 % des branches pour la solution ; fichiers de la refonte entre 82 % et
+  100 % des lignes (`StrategyConstruction` 93,6 %, `StrategyDefinitionStore`
+  98,3 %, `StrategyBuilderView.Workspace` 90,1 %, `MenuInputs` 100 %,
+  `LevelTicket` 91,1 %, `OrderTicketControl` 93,3 %).
+- Échec préexistant hors périmètre :
+  `MainWindowNavigationTests.Debug_Navigation_Buttons_Drive_The_Real_Chart_Control`
+  (Release seulement, voir TESTING.md).
+
+### Limites restantes
+
+- Aucune vérification visuelle dans l'application lancée : les parcours sont
+  prouvés par des tests Avalonia Headless.
+- Les extrémités d'une comparaison se remplacent par sélection (clic sur la
+  nouvelle cible), pas par glisser-déposer.
+- Le ticket d'ordre ne porte ni décalage d'entrée ni quantité : le décalage
+  reste disponible au niveau du modèle (`SetTradeLevel`).
+- L'entrée dans un groupe par double clic est testée via la commande
+  (`EnterGroupAt`), pas par un double clic simulé.

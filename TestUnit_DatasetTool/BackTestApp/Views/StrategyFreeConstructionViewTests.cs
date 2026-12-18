@@ -365,4 +365,56 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
         }
         finally { window.Close(); }
     }
+
+    private static void Press(Control card, string label)
+    {
+        var button = card.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, label));
+        Assert.True(button.IsEnabled, label);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static Border[] Cards(StrategyBuilderView view, string name) =>
+        view.GetLogicalDescendants().OfType<Border>().Where(b => b.Name == name).ToArray();
+
+    [AvaloniaFact]
+    public void TheManuelMode_ShowsFreeObjectsAndGroups_FromTheSameDocument_AndItsCommandsReachTheChart()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var objects = Objects(view, 2);
+            view.SelectElement(objects[0], false);
+            view.SelectElement(objects[1], true);
+            Assert.Empty(view.CreatePatternFromSelection(new("Double", Regroup: true, SaveAsPreset: false)));
+
+            // Refonte §22: no second model; the free objects and the groups are kept in the Manuel mode too.
+            view.SetMode(false);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(Cards(view, "FreeObjectCard"));
+            var group = Assert.Single(Cards(view, "GroupCard"));
+            Assert.Contains(group.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Double") == true);
+
+            Press(group, "Dissocier");
+            Assert.Empty(view.Current!.Space.GroupList);
+            Assert.Equal(2, Cards(view, "FreeObjectCard").Length);
+            Assert.Empty(Cards(view, "GroupCard"));
+
+            Press(Cards(view, "FreeObjectCard")[0], "Créer une étape");
+            var step = Assert.Single(view.Current!.Steps);
+            Assert.Single(Cards(view, "FreeObjectCard"));
+
+            // The same change is at once on the chart.
+            view.SetMode(true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(view.Scenario!.Step(step.Id)!.Free);
+            Assert.Single(view.Scenario.Free);
+
+            view.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(view.Current!.Steps);
+            Assert.Equal(2, view.Scenario!.Free.Length);
+        }
+        finally { window.Close(); }
+    }
 }
