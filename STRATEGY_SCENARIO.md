@@ -449,12 +449,13 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   zone RR : Configurer la position…, Retirer la position. Cadrage, grille,
   alignement, détail, compression et paramètres d'affichage ne sont plus dupliqués
   dans les menus : ils restent dans la barre d'outils (et le raccourci F).
-- La barre contextuelle flottante et sa popup de création sont par défaut en bas
-  du graphique, au-dessus des numéros de bougies (N, N-1…). Elle se déplace par sa
-  poignée « ⠿ » (position gardée pendant la session, sans sortir du graphique).
-  Elle ne nomme pas l'élément sélectionné (seul le nombre est affiché à partir de
-  deux) et porte, pour la bougie cliquée d'un pattern local, la direction et le
-  nombre de bougies précédentes.
+- La barre contextuelle de sélection et sa popup de création sont par défaut en
+  bas du graphique, au-dessus des numéros de bougies (N, N-1…). Elle ne nomme pas
+  l'élément sélectionné (seul le nombre est affiché à partir de deux).
+- Une seconde barre, identique, apparaît **en haut** (sous les en-têtes) pour la
+  bougie cliquée d'un pattern local : direction et nombre de bougies précédentes.
+- Chaque barre se déplace par sa poignée « ⠿ » (position gardée pendant la
+  session, sans sortir du graphique).
 
 ### 4.4 bis Construction commune (phases 7–14)
 
@@ -464,7 +465,7 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   devient une étape par « Créer une étape » (barre contextuelle) ; le même pattern
   local porte alors l'étape.
 - Les bougies d'un pattern local se construisent sur le graphique de scénario avec
-  **la barre flottante** (clic sur une bougie) : la **Direction** est un
+  **la barre du haut** (clic sur une bougie) : la **Direction** est un
   sélecteur segmenté Both / Bullish / Bearish et le nombre de **bougies
   précédentes** un champ numérique (il remplace « Nombre de bougies
   précédentes… » et ajouter / retirer une bougie historique, mêmes contrôles) ;

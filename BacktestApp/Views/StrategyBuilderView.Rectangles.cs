@@ -69,7 +69,7 @@ internal sealed partial class StrategyBuilderView
     {
         _selectTool.IsChecked = _compare.IsChecked = false;
         _relink = null;
-        _creationPanel.IsVisible = _selectionBar.IsVisible = false;
+        _creationPanel.IsVisible = _selectionBar.IsVisible = _candleBar.IsVisible = false;
         _chart.Focus();
     }
 

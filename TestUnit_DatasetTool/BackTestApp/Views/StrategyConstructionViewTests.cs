@@ -444,7 +444,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     private static T BarInput<T>(StrategyBuilderView view, Func<T, bool> match) where T : Control =>
-        view.SelectionBar.GetLogicalDescendants().OfType<T>().Single(match);
+        view.CandleBar.GetLogicalDescendants().OfType<T>().Single(match);
 
     private static void PickBar(StrategyBuilderView view, string option)
     {
@@ -464,18 +464,20 @@ public sealed class StrategyConstructionViewTests : IDisposable
             view.ScenarioChart.FitAll();
             Dispatcher.UIThread.RunJobs();
             Tap(window, view.ScenarioChart.TranslatePoint(view.ScenarioChart.CandleCenter(step.Id, 0), window)!.Value);
-            var bar = view.SelectionBar;
-            Assert.True(bar.IsVisible);
-            var grip = BarInput<Border>(view, b => b.Name == "SelectionBarGrip");
+            var bar = view.CandleBar;
+            Assert.True(bar.IsVisible && view.SelectionBar.IsVisible);
+            // The candle bar sits at the top of the chart, the selection bar at the bottom.
+            Assert.True(bar.Bounds.Bottom < view.SelectionBar.Bounds.Top);
+            var grip = BarInput<Border>(view, b => b.Name == "CandleBarGrip");
             var from = grip.TranslatePoint(new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value;
             var before = bar.TranslatePoint(default, window)!.Value;
             window.MouseMove(from, Avalonia.Input.RawInputModifiers.None);
             window.MouseDown(from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
-            window.MouseMove(from + new Point(20, -60), Avalonia.Input.RawInputModifiers.LeftMouseButton);
-            window.MouseUp(from + new Point(20, -60), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+            window.MouseMove(from + new Point(20, 60), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+            window.MouseUp(from + new Point(20, 60), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             var moved = bar.TranslatePoint(default, window)!.Value - before;
-            Assert.Equal(-60, moved.Y, 1.0);
+            Assert.Equal(60, moved.Y, 1.0);
 
             var empty = new Point(view.ScenarioChart.Plot.Right - 5, view.ScenarioChart.Plot.Top + 5);
             var at = view.ScenarioChart.TranslatePoint(empty, window)!.Value;

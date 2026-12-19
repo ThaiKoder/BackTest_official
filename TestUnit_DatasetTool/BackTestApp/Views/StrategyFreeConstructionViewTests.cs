@@ -944,7 +944,7 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             items = RightClick(window, view, view.ScenarioChart.CandleCenter(id, 0));
             Assert.DoesNotContain(items, i => i.ItemsSource != null);    // No cascading sub-menu.
             view.ScenarioChart.ContextMenu?.Close();
-            var history = view.SelectionBar.GetLogicalDescendants().OfType<NumericUpDown>().Single(n => n.Name == "PreviousCandlesInput");
+            var history = view.CandleBar.GetLogicalDescendants().OfType<NumericUpDown>().Single(n => n.Name == "PreviousCandlesInput");
             history.Value = 2;
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(3, view.Scenario!.Step(id)!.Candles.Length);
