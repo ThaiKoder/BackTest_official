@@ -23,11 +23,16 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
     private long _duration;
     private Point? _pointer;
     private string? _tip;
+    internal string? HoverText => _tip;
     private Action? _refresh;
 
     internal void Connect(string? directory, string? schema, string? symbol, Action? refresh)
     {
         Clear();
+        Options = Options with { Schema = schema };
+        if (Options.Mode == FootprintMode.Icebergs && !Options.CanDetectIcebergs ||
+            Options.Mode == FootprintMode.Absorption && !Options.CanAbsorb)
+            Options.Mode = FootprintMode.Imbalances;
         _refresh = refresh;
         _source = directory != null && schema != null && TradeTapeCache.IsSupported(schema)
             ? new(directory, schema, symbol) : null;
@@ -35,9 +40,18 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
 
     internal void Configure(FootprintOptions options)
     {
-        if (options.Step != Options.Step || options.Stack != Options.Stack || options.Ratio != Options.Ratio)
+        options = options with { Schema = Options.Schema };
+        if (options.Mode == FootprintMode.Icebergs && !options.CanDetectIcebergs ||
+            options.Mode == FootprintMode.Absorption && !options.CanAbsorb) return;
+        if (options.Step != Options.Step || options.Stack != Options.Stack || options.Ratio != Options.Ratio ||
+            options.UsesSignals != Options.UsesSignals || options.Tick != Options.Tick || options.Detection != Options.Detection)
+        {
             Clear();
+            _source = _source?.NewReader();
+        }
         Options = options;
+        _absorptionPen = null;
+        _icebergBrush = null;
         _brushes.Clear();
         _labels.Clear();
         _refresh?.Invoke();

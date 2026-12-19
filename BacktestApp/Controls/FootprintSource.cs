@@ -14,6 +14,8 @@ internal sealed class FootprintSource(string directory, string schema, string? p
     private Dictionary<DateOnly, string>? _files;
     private string? _singleFile;
     private string? _path;
+    private FootprintTimeline? _timeline;
+    private int _contract = -1;
     private TradeTape _tape = TradeTape.Empty;
 
     internal FootprintBar Read(long from, long to, FootprintOptions options, CancellationToken token,
@@ -38,9 +40,22 @@ internal sealed class FootprintSource(string directory, string schema, string? p
                 {
                     _tape = TradeTapeCache.Load(path, schema, token);
                     _path = path;
+                    _timeline = null;
                 }
                 string? symbol = primary == "NQ front contract" ? TradeTapeCache.NqFrontSymbol(from) : primary;
-                Append(bar, _tape, symbol, from, end, token);
+                int contract = string.IsNullOrEmpty(symbol) && _tape.Symbols.Length == 1 ? 0 :
+                    Array.FindIndex(_tape.Symbols, s => string.Equals(s, symbol, StringComparison.OrdinalIgnoreCase));
+                if (contract >= 0)
+                {
+                    Append(bar, _tape, contract, from, end, token);
+                    if (options.UsesSignals)
+                    {
+                        if (_timeline == null || _contract != contract)
+                            _timeline = new(path, schema, _tape, contract, options);
+                        _contract = contract;
+                        _timeline.Apply(bar, from, end, token);
+                    }
+                }
             }
             from = end;
         }
@@ -48,12 +63,9 @@ internal sealed class FootprintSource(string directory, string schema, string? p
         return bar;
     }
 
-    internal static void Append(FootprintBar bar, TradeTape tape, string? symbol, long from, long to,
+    private static void Append(FootprintBar bar, TradeTape tape, int contract, long from, long to,
         CancellationToken token = default)
     {
-        int contract = string.IsNullOrEmpty(symbol) && tape.Symbols.Length == 1 ? 0 :
-            Array.FindIndex(tape.Symbols, s => string.Equals(s, symbol, StringComparison.OrdinalIgnoreCase));
-        if (contract < 0) return;
         for (int i = tape.LowerBound(from); i < tape.Count && tape.Timestamps[i] < to; i++)
         {
             if ((i & 4095) == 0) token.ThrowIfCancellationRequested();

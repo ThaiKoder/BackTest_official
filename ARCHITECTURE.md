@@ -558,7 +558,13 @@ par défaut sont exposées en lecture seule par `MathPresetBridge`.
 | `FootprintBar` | `BacktestApp/Controls/FootprintBar.cs` | Agréger les transactions par pas de prix et calculer le POC et les imbalances. | Une extension du replay travaille sur une copie de la bougie publiée. |
 | `FootprintLevel` | `BacktestApp/Controls/FootprintBar.cs` | Conserver les volumes, le nombre de transactions et les ratios par niveau. | Le volume inconnu reste distinct des deux côtés. |
 | `FootprintOptions` | `BacktestApp/Controls/FootprintBar.cs` | Regrouper les réglages de calcul et de rendu. | La fenêtre édite une copie. |
-| `FootprintMode` | `BacktestApp/Controls/FootprintBar.cs` | Identifier les modes de représentation. | Les modes nécessitant un détecteur de carnet restent désactivés. |
+| `FootprintMode` | `BacktestApp/Controls/FootprintBar.cs` | Identifier les sept représentations. | La source détermine les modes accessibles. |
+| `FootprintDetection` | `BacktestApp/Controls/FootprintSignals.cs` | Paramétrer les détecteurs. | La fenêtre édite une copie indépendante. |
+| `FlowSignal`, `FlowState` | `BacktestApp/Controls/FootprintSignals.cs` | Décrire un signal horodaté et son état. | Les transitions restent consultables après un recul du replay. |
+| `AbsorptionDetector` et son type privé `Episode` | `BacktestApp/Controls/FootprintSignals.cs` | Suivre les agressions au prix exact, la dominance et le déplacement ultérieur. | Le regroupement visuel ne modifie pas les seuils en ticks. |
+| `FootprintBook`, son type privé `Order` et `Refill` | `BacktestApp/Controls/FootprintBook.cs` | Suivre les ordres MBO et les variations de quantité MBP-10. | Les fills apportent des indices sans ajouter de volume aux trades. |
+| `IcebergDetector` et `Chain` | `BacktestApp/Controls/FootprintBook.cs` | Évaluer les recharges à identifiant constant ou successif. | Sépare les deux hypothèses et leurs seuils. |
+| `FootprintTimeline` | `BacktestApp/Controls/FootprintTimeline.cs` | Fusionner chronologiquement les indices du carnet et les transactions du contrat. | Un lecteur en arrière-plan conserve les événements utiles et filtre les bornes du replay. |
 | `ActiveIndicatorListControl` | `BacktestApp/Controls/ActiveIndicatorListControl.axaml.cs` | Afficher une colonne compacte, réductible et défilable d'indicateurs actifs avec suppression individuelle. | Réutilise exactement le même composant sur le graphique et dans le panneau d'indicateurs. |
 | `ChartCrosshair` | `BacktestApp/Controls/ChartCrosshair.cs` | Encapsuler le mode, la position, la visibilité, la bougie survolée et le rendu du guide de pointeur. | Le crosshair et Rewind partagent un état conservé mais possèdent des comportements de rendu distincts. |
 | `ChartCrosshairMode` | `BacktestApp/Controls/ChartCrosshair.cs` | Définir explicitement les modes `Standard` et `Rewind`. | Remplace un booléen de rendu dispersé par un état métier explicite et extensible. |

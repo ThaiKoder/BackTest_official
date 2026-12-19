@@ -13,15 +13,22 @@ internal sealed partial class IndicatorSettingsWindow
 
     private Control FootprintEditor(FootprintOptions current)
     {
-        var o = _footprint = current with { };
+        var o = _footprint = current with { Detection = current.Detection with { } };
+        var d = o.Detection;
         var panel = new StackPanel { Spacing = 6 };
         string[] names = ["Bid × Ask", "Volume", "Delta", "Volume Profile", "Bid × Ask + Imbalances",
-            "Absorption (indisponible)", "Icebergs (indisponible)"];
+            o.CanAbsorb ? "Bid × Ask + Absorption" : "Absorption · transactions requises",
+            o.CanDetectIcebergs ? "Bid × Ask + Icebergs" : "Icebergs · MBO requis"];
         var mode = new ComboBox
         {
             ItemsSource = names.Select((name, i) => new ComboBoxItem
             {
-                Content = name, IsEnabled = i < (int)FootprintMode.Absorption
+                Content = name, IsEnabled = (FootprintMode)i switch
+                {
+                    FootprintMode.Absorption => o.CanAbsorb,
+                    FootprintMode.Icebergs => o.CanDetectIcebergs,
+                    _ => true
+                }
             }).ToArray(),
             SelectedIndex = (int)o.Mode, HorizontalAlignment = HorizontalAlignment.Stretch
         };
@@ -54,6 +61,30 @@ internal sealed partial class IndicatorSettingsWindow
         Toggle("Valeurs nulles", o.Zeros, v => o.Zeros = v);
         Toggle("Corps", o.Body, v => o.Body = v);
         Toggle("Mèches", o.Wicks, v => o.Wicks = v);
+        if (o.CanAbsorb)
+        {
+            panel.Children.Add(new TextBlock { Text = "Absorption estimée", FontWeight = FontWeight.Bold });
+            Number("Volume agressif min.", d.Volume, 1, int.MaxValue, v => d.Volume = v);
+            Number("Dominance (%)", d.Dominance, 100, 100000, v => d.Dominance = v);
+            Number("Tolérance (ticks)", d.BreakTicks, 0, 1000, v => d.BreakTicks = v);
+            Number("Rejet (ticks)", d.RejectTicks, 1, 1000, v => d.RejectTicks = v);
+            Number("Fenêtre (ms)", d.WindowMs, 1, 600000, v => d.WindowMs = v);
+            Number("Score min. / 100", d.Score, 0, 100, v => d.Score = v);
+            Toggle("Seuil adaptatif au volume", d.Adaptive, v => d.Adaptive = v);
+        }
+        if (o.CanDetectIcebergs || string.Equals(o.Schema, "mbp-10", StringComparison.OrdinalIgnoreCase))
+            Number("Recharge max. (ms)", d.DelayMs, 1, 60000, v => d.DelayMs = v);
+        if (o.CanDetectIcebergs)
+        {
+            panel.Children.Add(new TextBlock { Text = "Icebergs potentiels · MBO", FontWeight = FontWeight.Bold });
+            Toggle("Même identifiant (natif)", d.Native, v => d.Native = v);
+            Toggle("Identifiants successifs (synthétique)", d.Synthetic, v => d.Synthetic = v);
+            Number("Recharges min.", d.Refills, 1, 1000, v => d.Refills = v);
+            Number("Volume exécuté min.", d.IceVolume, 1, int.MaxValue, v => d.IceVolume = v);
+            Number("Tolérance taille (%)", d.Tolerance, 0, 100, v => d.Tolerance = v);
+            Number("Exécuté / affiché (%)", d.Multiple, 100, 100000, v => d.Multiple = v);
+            Number("Score min. / 100", d.IceScore, 0, 100, v => d.IceScore = v);
+        }
         return new ScrollViewer { Content = panel, MaxHeight = 390 };
 
         void Field(string name, Control input)

@@ -10,6 +10,11 @@ internal enum FootprintMode { BidAsk, Volume, Delta, Profile, Imbalances, Absorp
 internal sealed record FootprintOptions
 {
     internal FootprintMode Mode { get; set; } = FootprintMode.Imbalances;
+    internal FootprintDetection Detection { get; set; } = new();
+    internal string? Schema { get; set; }
+    internal bool CanAbsorb => DatasetTool.TradeTapeCache.IsSupported(Schema);
+    internal bool CanDetectIcebergs => string.Equals(Schema, "mbo", StringComparison.OrdinalIgnoreCase);
+    internal bool UsesSignals => Mode is FootprintMode.Absorption or FootprintMode.Icebergs;
     internal decimal Tick { get; set; } = 0.25m;
     internal int Group { get; set; } = 1;
     internal long Step => checked((long)(Tick * MarketData.Core.MarketDataFormat.FixedPointScale) * Group);
@@ -42,9 +47,10 @@ internal sealed class FootprintLevel(long price)
     internal long Delta => Ask - Bid;
     internal double? BidRatio, AskRatio;
     internal bool BidStack, AskStack;
-    internal string? BookInfo { get; set; }
-    internal bool PossibleAbsorption { get; set; }
-    internal bool PossibleIceberg { get; set; }
+    internal FlowSignal? Absorption, Iceberg;
+    internal long BidAdded, AskAdded;
+    internal int Refills;
+    internal FootprintLevel Clone() => (FootprintLevel)MemberwiseClone();
 }
 
 // Single writer. Publish only after Finish, never mutate a published bar.
@@ -60,20 +66,39 @@ internal sealed class FootprintBar(long step)
     {
         var copy = new FootprintBar(step) { Total = Total, Delta = Delta };
         foreach (var row in Rows)
-            copy._levels.Add(row.Price, new(row.Price)
-            {
-                Bid = row.Bid, Ask = row.Ask, Unknown = row.Unknown, Count = row.Count
-            });
+            copy._levels.Add(row.Price, row.Clone());
         if (Poc != null) copy.Poc = copy._levels[Poc.Price];
         return copy;
     }
 
-    internal void Add(in TradePrint trade)
+    private FootprintLevel Level(long price)
     {
-        long remainder = trade.Price % step;
-        long key = trade.Price - remainder - (remainder < 0 ? step : 0);
+        long remainder = price % step;
+        long key = price - remainder - (remainder < 0 ? step : 0);
         if (!_levels.TryGetValue(key, out var row))
             _levels.Add(key, row = new(key));
+        return row;
+    }
+
+    internal void Apply(FlowSignal signal)
+    {
+        var row = Level(signal.Price);
+        if (signal.State is FlowState.Native or FlowState.Synthetic) row.Iceberg = signal;
+        else row.Absorption = signal;
+    }
+
+    internal void Apply(Refill refill)
+    {
+        var row = Level(refill.Price);
+        row.Refills++;
+        if (refill.Bid) row.BidAdded += refill.Quantity;
+        else row.AskAdded += refill.Quantity;
+        if (refill.Iceberg is { } signal) Apply(signal);
+    }
+
+    internal void Add(in TradePrint trade)
+    {
+        var row = Level(trade.Price);
         row.Count++;
         Total += trade.Size;
         switch (trade.Side)
@@ -82,7 +107,7 @@ internal sealed class FootprintBar(long step)
             case TradeSide.Sell: row.Bid += trade.Size; Delta -= trade.Size; break;
             default: row.Unknown += trade.Size; break;
         }
-        if (Poc == null || row.Total > Poc.Total || row.Total == Poc.Total && key < Poc.Price)
+        if (Poc == null || row.Total > Poc.Total || row.Total == Poc.Total && row.Price < Poc.Price)
             Poc = row;
     }
 

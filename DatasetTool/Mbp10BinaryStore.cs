@@ -189,8 +189,12 @@ public sealed class Mbp10BinaryReader : IDisposable
 
     public long Count { get; }
 
-    public Mbp10Event Read(long index)
+    public Mbp10Event Read(long index) => ReadInto(index, new Mbp10Level[Mbp10BinaryFormat.LevelCount]);
+
+    /// <summary>The returned event borrows the caller's ten levels until the next read.</summary>
+    public Mbp10Event ReadInto(long index, Mbp10Level[] levels)
     {
+        if (levels.Length != Mbp10BinaryFormat.LevelCount) throw new ArgumentException("Expected ten levels.", nameof(levels));
         if ((ulong)index >= (ulong)Count)
             throw new ArgumentOutOfRangeException(nameof(index));
 
@@ -215,7 +219,6 @@ public sealed class Mbp10BinaryReader : IDisposable
         if (symbolIndex >= _symbols.Length)
             throw new InvalidDataException("The MBP-10 record references an unknown symbol.");
 
-        var levels = new Mbp10Level[Mbp10BinaryFormat.LevelCount];
         for (int levelIndex = 0; levelIndex < levels.Length; levelIndex++)
         {
             long bidPrice = _reader.ReadInt64();

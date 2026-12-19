@@ -980,7 +980,7 @@ unitaire, avec un dataset versionné ou fourni par configuration.
 ## Footprint du graphique principal
 
 ```powershell
-dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~FootprintTests|FullyQualifiedName~IndicatorManagementTests|FullyQualifiedName~TradeTapeCacheTests"
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~Footprint|FullyQualifiedName~IndicatorManagementTests|FullyQualifiedName~TradeTapeCacheTests|FullyQualifiedName~Mbp10"
 ```
 
 Les tests couvrent les volumes par côté et non classés, le delta, le POC,
@@ -998,6 +998,33 @@ l'Ask au Bid inférieur et le Bid à l'Ask supérieur. Une contrepartie absente
 ou nulle ne déclenche aucun signal. Les seuils initiaux sont 300 % et trois
 niveaux consécutifs. Le filtre de volume masque des lignes sans changer les totaux.
 
-Une source OHLCV seule conserve les bougies ordinaires. Les modes Absorption
-et Icebergs sont inactifs en l'absence de détecteur. Les tests de dessin
-ne mesurent pas la fluidité sur un flux réel.
+Une source OHLCV seule conserve les bougies ordinaires. `FootprintSignalTests`
+contrôle les seuils, le sens, les transitions, la lecture du carnet et le retour
+en arrière. Pour vérifier manuellement les modes supplémentaires, utiliser
+le clic droit sur Footprint puis **Paramètres**.
+
+- **Absorption** fonctionne avec Trades, MBP-10 et MBO. Un cadre pointillé
+  indique une formation, un cadre plein un rejet observé et une barre oblique
+  une invalidation. La fenêtre débute au premier impact au prix exact.
+  Par défaut, il faut 100 contrats, une dominance de 300 % et un rejet de
+  deux ticks dans les trois secondes. Un dépassement défavorable de plus
+  d'un tick invalide le signal. Le seuil adaptatif retient au minimum 1,5 fois
+  la moyenne exponentielle des volumes dominants des épisodes terminés.
+  Les transitions sont évaluées à la transaction suivante. Le score combine
+  volume relatif, impacts, recharges et rejet.
+- **MBP-10** estime un réapprovisionnement après une baisse puis une hausse
+  à prix et côté constants dans la profondeur observée. La sortie du niveau
+  des dix rangs interrompt le suivi. Trades seul ne renseigne pas les recharges.
+- **Icebergs** demande MBO. Un cercle bordé de blanc signale une hypothèse
+  native (même ID), un cercle simple une hypothèse synthétique (nouvel ID).
+  Par défaut, il faut trois recharges dans un délai individuel de 250 ms,
+  une taille à ±20 %, au moins 100 contrats exécutés et 300 % de la quantité
+  initiale. Le score dépend du type, du nombre et de la régularité des recharges.
+  Les messages F servent au suivi des exécutions passives. Seuls les T alimentent
+  les volumes. Un effacement du carnet coupe les chaînes.
+
+Survoler le niveau pour consulter l'heure UTC, le côté et les indices.
+Les scores sont heuristiques et ne représentent pas des probabilités.
+Le signal affiché est le dernier état observé par ligne et mode dans la bougie.
+Le suivi recommence au changement de fichier ou de contrat. Les tests de
+dessin ne mesurent pas la fluidité de l'application sur un flux réel.

@@ -11,6 +11,9 @@ internal sealed partial class FootprintIndicator
 {
     private readonly Dictionary<(string Color, int Tone), IBrush> _brushes = new();
     private readonly Dictionary<(string Value, int Size), FormattedText> _labels = new();
+    private Pen? _absorptionPen;
+    private IBrush? _icebergBrush;
+    private static readonly Pen FormingPen = new(Brushes.Goldenrod, 1, DashStyle.Dash);
     private static readonly Pen PocPen = new(Brushes.Gold, 1.2);
     private static readonly Pen ImbalancePen = new(Brushes.White, 1);
 
@@ -50,24 +53,44 @@ internal sealed partial class FootprintIndicator
         foreach (var row in bar.Rows)
         {
             double mid = y(row.Price / scale + (step - (double)o.Tick) / 2);
-            if (mid + height / 2 < plot.Top || mid - height / 2 > plot.Bottom || row.Total < o.Minimum) continue;
+            if (mid + height / 2 < plot.Top || mid - height / 2 > plot.Bottom) continue;
+            var signal = o.Mode == FootprintMode.Absorption ? row.Absorption :
+                o.Mode == FootprintMode.Icebergs ? row.Iceberg : null;
+            if (row.Total < o.Minimum && (signal == null || row.Count > 0)) continue;
             var bounds = new Rect(x - half, mid - height / 2, half * 2, height);
-            if (split)
+            if (split && row.Count > 0)
             {
                 Cell(bounds.X, half - gap, row.Bid, o.Bid, signals && row.BidRatio >= o.Ratio, row.BidStack);
                 Cell(x + gap, half - gap, row.Ask, o.Ask, signals && row.AskRatio >= o.Ratio, row.AskStack);
             }
-            else
+            else if (!split && row.Count > 0)
             {
                 long value = o.Mode == FootprintMode.Delta ? row.Delta : row.Total;
                 Cell(bounds.X, bounds.Width, value, row.Delta == 0 ? "#74879B" : row.Delta > 0 ? o.Ask : o.Bid, false, false);
             }
             if (o.Poc && row == bar.Poc && half >= 2 && height >= 1)
                 ctx.DrawRectangle(null, PocPen, bounds);
-            if (o.Mode == FootprintMode.Absorption && row.PossibleAbsorption)
-                ctx.DrawRectangle(null, new Pen(Brush.Parse(o.Absorption)), bounds);
-            if (o.Mode == FootprintMode.Icebergs && row.PossibleIceberg)
-                ctx.DrawEllipse(Brush.Parse(o.Iceberg), null, bounds.TopRight, 3, 3);
+            if (signal != null)
+            {
+                var cell = new Rect(signal.Bid ? bounds.X : x + gap, bounds.Y, half - gap, height);
+                switch (signal.State)
+                {
+                    case FlowState.Native:
+                    case FlowState.Synthetic:
+                        var marker = new Point(signal.Bid ? bounds.Left : bounds.Right, mid);
+                        ctx.DrawEllipse(_icebergBrush ??= Brush.Parse(o.Iceberg),
+                            signal.State == FlowState.Native ? ImbalancePen : null, marker, 3, 3);
+                        break;
+                    case FlowState.Invalidated:
+                        ctx.DrawLine(ImbalancePen, cell.BottomLeft, cell.TopRight);
+                        break;
+                    default:
+                        var pen = signal.State == FlowState.Forming ? FormingPen :
+                            _absorptionPen ??= new Pen(Brush.Parse(o.Absorption), 2);
+                        ctx.DrawRectangle(null, pen, cell);
+                        break;
+                }
+            }
             if (_pointer is Point point && bounds.Contains(point))
             {
                 string price = (row.Price / (decimal)MarketDataFormat.FixedPointScale).ToString("0.#########");
@@ -75,7 +98,9 @@ internal sealed partial class FootprintIndicator
                 _tip = $"Prix  {price}\nBid  {row.Bid}    Ask  {row.Ask}\nΔ  {row.Delta}    Volume  {row.Total}" +
                     $"\nNon classé  {row.Unknown}    Transactions  {row.Count}" +
                     $"\nDiagonale Bid  {Ratio(row.BidRatio)}    Ask  {Ratio(row.AskRatio)}" +
-                    (row.BookInfo == null ? "" : "\n" + row.BookInfo);
+                    (o.UsesSignals ? $"\nSource {o.Schema}" : "") +
+                    (row.Refills == 0 ? "" : $"\nRecharges estimées {row.Refills} · Bid +{row.BidAdded} / Ask +{row.AskAdded}") +
+                    (signal == null ? "" : "\n" + signal.Describe());
             }
 
             void Cell(double left, double width, long value, string color, bool highlight, bool stack)
