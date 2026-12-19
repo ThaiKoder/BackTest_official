@@ -173,7 +173,7 @@ internal sealed class RectangleLayer(PatternRectangle definition, RectangleMetri
                 try
                 {
                     metrics.TimeResolutions++;
-                    var times = RectangleTimes.Resolve(Definition, bars, item.N, m, state.Times);
+                    var times = RectangleTimes.Resolve(Definition, bars, item.N, m, state.Times, evaluator.Placement(item.N));
                     if (state.StoppedLeft) times = times with { Start = times.Left };
                     if (state.StoppedRight) times = times with { End = state.Times.End.Pending ? times.Right : state.Times.End };
                     Update(index, state with { Times = times });
@@ -211,7 +211,7 @@ internal sealed class RectangleLayer(PatternRectangle definition, RectangleMetri
             metrics.Geometries++;
             var prices = RectangleGeometry.ResolvePrices(Definition, evaluator, evaluator.ReadLevel);
             metrics.TimeResolutions++;
-            var times = RectangleTimes.Resolve(Definition, bars, m, m);
+            var times = RectangleTimes.Resolve(Definition, bars, m, m, null, evaluator.Placement(m));
             var state = new RectangleState(times, prices);
             int index = Items.Count;
             Items.Add(new(m, confirmation, state));

@@ -169,14 +169,15 @@ internal sealed partial class PriceActionPatternBuilderCanvas : UserControl
 
     private void PatternHistory_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var history = MarketChart?.Invoke()?.CaptureClosedHistory();
+        var chart = MarketChart?.Invoke();
+        var history = chart?.CaptureClosedHistory();
         if (history is not { Length: > 0 })
         {
             MarketStatus.Text = "Indisponible · Aucune bougie clôturée chargée.";
             return;
         }
         // A snapshot of the pattern is analysed: several histories may stay open side by side.
-        WindowManager.Open(this, new PatternHistoryWindow(CapturePattern(), history));
+        WindowManager.Open(this, new PatternHistoryWindow(CapturePattern(), history, chart!.ActiveCandleDurationNanoseconds));
     }
 
     private void EvaluateMarket_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

@@ -48,7 +48,7 @@ internal sealed class StrategyPatternFeed : IStrategyOccurrenceSource
                 throw new InvalidOperationException($"Pattern utilisé deux fois : {document.Name}.");
             if (document.Rectangles.IsEmpty)
             {
-                pattern.Detector = new StrategyPatternDetector(document);
+                pattern.Detector = new StrategyPatternDetector(document, barDurationNanoseconds);
                 continue;
             }
             pattern.Runtime = _session.Configure(document);
@@ -85,7 +85,10 @@ internal sealed class StrategyPatternFeed : IStrategyOccurrenceSource
                 : pattern.Runtime!.Occurrences.Count != 0 && pattern.Runtime.Occurrences.Ranks[^1] == rank;
             if (!detected) continue;
             var occurrence = new StrategyOccurrence(Key(pattern.Id, rank), rank,
-                checked(bar.TimestampNanoseconds + _barDuration - 1), Snapshots(pattern, rank));
+                checked(bar.TimestampNanoseconds + _barDuration - 1), Snapshots(pattern, rank))
+            {
+                Placement = pattern.Detector != null ? pattern.Detector.Placement(rank) : pattern.Runtime!.Placement(rank)
+            };
             pattern.Occurrences.Add(occurrence);
             (found ??= []).Add(occurrence);
         }

@@ -294,7 +294,8 @@ public sealed partial class CandleChartControl : Control, IDisposable
 
         PriceActionCandle Read(int offset) => ReadMarketCandle(last - offset, offset != 0 || !partial);
 
-        return (Read(0), PatternPreviewEvaluator.EvaluateMarket(configuration, library, last + 1, Read));
+        return (Read(0), PatternPreviewEvaluator.EvaluateMarket(configuration, library, last + 1, Read,
+            ActiveCandleDurationNanoseconds));
     }
 
     // =========================

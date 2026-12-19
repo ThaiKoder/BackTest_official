@@ -22,6 +22,9 @@ internal sealed class PatternRectangleRuntime
     internal readonly PatternOccurrenceLog Occurrences = new();
     internal string Name { get; private set; } = "";
 
+    /// <summary>Offsets from N of the candles of a detection with temporal constraints (null: consecutive bars).</summary>
+    internal IReadOnlyList<int>? Placement(int rank) => _evaluator.Placement(rank);
+
     /// <summary>Closed bar of the session at <paramref name="rank"/> (the N of an occurrence).</summary>
     internal PriceActionCandle Bar(int rank) => _bars[rank];
 
@@ -50,12 +53,13 @@ internal sealed class PatternRectangleRuntime
         }
         var key = JsonSerializer.Serialize(new
         {
-            Candles = document.Sequence.Candles.Select(c => new { c.Id, c.Direction }),
+            Candles = document.Sequence.Candles.Select(c => new { c.Id, c.Direction, c.Timing }),
             document.Conditions,
             Presets = Dependencies(document.Conditions.Comparisons().SelectMany(c => new[] { c.Left, c.Right }))
         });
         _conditions = document.Conditions;
-        _evaluator = PatternPreviewEvaluator.ForMarket(document.Sequence, library, offset => _bars[_current - offset]);
+        var previous = _evaluator;
+        _evaluator = PatternPreviewEvaluator.ForMarket(document.Sequence, library, offset => _bars[_current - offset], _duration);
         if (key != _detectionKey)
         {
             _detectionKey = key;
@@ -65,6 +69,8 @@ internal sealed class PatternRectangleRuntime
             Metrics.Error = null;
             for (int i = 0; i < _bars.Count; i++) Detect(i);
         }
+        // Same detections: the place of their candles is still known.
+        else _evaluator.InheritPlacements(previous);
         foreach (var id in Layers.Keys.Where(id => !document.Rectangles.Any(r => r.Id == id)).ToArray())
         {
             Metrics.Removed += Layers[id].Items.Count;

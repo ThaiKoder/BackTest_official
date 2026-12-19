@@ -131,6 +131,8 @@ internal sealed class StrategyRunner
     private readonly Dictionary<Guid, int> _stepIndex;
     private readonly Dictionary<int, Frame> _frames = [];
     private readonly Frame _base;
+    /// <summary>Candles of each step constrained relatively to a candle of an earlier step.</summary>
+    private readonly Dictionary<Guid, (int BarsAgo, CandleTiming Timing, Guid StepId, int ReferenceBarsAgo)[]> _timings = [];
     private readonly StrategyEventLedger _ledger = new();
     private readonly List<StrategyRunnerState> _states = [StrategyRunnerState.Initial];
 
@@ -169,6 +171,42 @@ internal sealed class StrategyRunner
             _frames[seconds] = new Frame(seconds, context, feed);
         }
         _base = _frames[timeframes.BaseSeconds];
+        for (int i = 0; i < _steps.Length; i++)
+        {
+            if (_steps[i].PatternId is not Guid id) continue;
+            _timed |= patterns[id].Sequence.Candles.Any(c => c.Timing != null);
+            var links = CandleTimingRules.External(patterns[id].Sequence).Select(c =>
+            {
+                var (step, barsAgo) = strategy.TimingReference(patterns, i, c.Timing!.Relation!.CandleId)!.Value;
+                return (c.BarsAgo, c.Timing, step.Id, barsAgo);
+            }).ToArray();
+            if (links.Length > 0) _timings[_steps[i].Id] = links;
+        }
+    }
+
+    private readonly bool _timed;
+    private const long TimedWarmupSeconds = 4 * 86_400;
+
+    /// <summary>
+    /// Whether the candles constrained relatively to an earlier step are the nearest compatible ones before or after
+    /// the candle retained by that step. Only closed bars are read.
+    /// </summary>
+    private bool FollowsSteps(StrategyStep step, StrategyOccurrence occurrence)
+    {
+        if (!_timings.TryGetValue(step.Id, out var links)) return true;
+        foreach (var (barsAgo, timing, referenceStep, referenceBarsAgo) in links)
+        {
+            if (!_base.Context.Steps.TryGetValue(referenceStep, out var binding) || binding.Occurrence is not { } retained) return false;
+            var frame = _frames[retained.TimeframeSeconds];
+            var reference = frame.Feed.Bars[retained.RankOf(referenceBarsAgo)];
+            var feed = _frames[occurrence.TimeframeSeconds].Feed;
+            int count = occurrence.Rank + 1;
+            var search = new CandleTimeSearch(offset => feed.Bars[count - 1 - offset], count, TimeframeCatalog.Nanoseconds(feed.TimeframeSeconds));
+            var found = timing.Relation!.Position == CandleTimingPosition.After
+                ? search.After(timing, frame.Context.CloseTimeOf(reference) + 1) : search.Before(timing, reference.TimestampNanoseconds, 0);
+            if (!found.Found || count - 1 - found.Offset != occurrence.RankOf(barsAgo)) return false;
+        }
+        return true;
     }
 
     private StrategyMarketContext? Context(int seconds) => _frames.TryGetValue(seconds, out var frame) ? frame.Context : null;
@@ -176,10 +214,11 @@ internal sealed class StrategyRunner
     /// <summary>
     /// Base bars to feed before the first evaluated instant so that about a hundred bars
     /// of the largest timeframe exist (N − x, averages and patterns of that timeframe);
-    /// 0 when the strategy only reads the base series (the caller's own warm-up applies).
+    /// 0 when the strategy only reads the base series (the caller's own warm-up applies). A temporal constraint needs
+    /// several days, to find the candle of the day before.
     /// </summary>
-    internal int WarmupBars => _plan.All[^1] == _plan.Timeframes.BaseSeconds ? 0
-        : (int)Math.Min(int.MaxValue, 100L * (_plan.All[^1] / _plan.Timeframes.BaseSeconds));
+    internal int WarmupBars => (int)Math.Min(int.MaxValue, Math.Max(_plan.All[^1] == _plan.Timeframes.BaseSeconds ? 0
+        : 100L * (_plan.All[^1] / _plan.Timeframes.BaseSeconds), _timed ? TimedWarmupSeconds / _plan.Timeframes.BaseSeconds : 0));
 
     /// <summary>Timeframes resolved for this execution (chart timeframe frozen at its creation).</summary>
     internal StrategyTimeframePlan Timeframes => _plan;
@@ -449,7 +488,7 @@ internal sealed class StrategyRunner
                 var occurrence = occurrences[i];
                 if (occurrence.AvailableAtNanoseconds > now) break;
                 var signal = new StrategyEvent(occurrence.Key, occurrence.AvailableAtNanoseconds);
-                if (!_ledger.IsUsable(signal, activatedAt)) continue;
+                if (!_ledger.IsUsable(signal, activatedAt) || !FollowsSteps(step, occurrence)) continue;
                 if (!step.Validation.IsEmpty)
                 {
                     var result = at.Evaluator(step).Evaluate(step.Validation);

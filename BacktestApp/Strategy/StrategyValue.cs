@@ -133,6 +133,22 @@ internal static class StrategyTime
         return FromUtc(new DateTimeOffset(utc, TimeSpan.Zero));
     }
 
+    /// <summary>
+    /// Every UTC instant at which the clocks of the zone show this date and time, oldest first: none when a
+    /// daylight-saving change skips it, two when it is repeated.
+    /// </summary>
+    internal static IReadOnlyList<long> Instants(DateOnly date, TimeOnly time, string zone)
+    {
+        var info = Resolve(zone);
+        var local = date.ToDateTime(time);
+        if (info.IsInvalidTime(local)) return [];
+        var offsets = info.IsAmbiguousTime(local) ? info.GetAmbiguousTimeOffsets(local) : [info.GetUtcOffset(local)];
+        var instants = new long[offsets.Length];
+        for (int i = 0; i < offsets.Length; i++) instants[i] = FromUtc(new DateTimeOffset(local, offsets[i]));
+        Array.Sort(instants);
+        return instants;
+    }
+
     internal static long FromUtc(DateTimeOffset value) =>
         checked((value.UtcTicks - DateTime.UnixEpoch.Ticks) * 100L);
 

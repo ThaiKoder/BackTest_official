@@ -302,9 +302,38 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
     internal bool PositionRefers(Guid stepId) => Position?.Terms().SelectMany(t => t.Nodes())
         .Any(t => t.Occurrence is { Selector: StrategyOccurrenceSelector.Step } r && r.StepId == stepId) == true;
 
-    internal IEnumerable<StrategyStep> StepsReferring(Guid stepId) => Steps.Where(step =>
-        Terms(step).Any(term => term.Occurrence is { Selector: StrategyOccurrenceSelector.Step } reference &&
-            reference.StepId == stepId));
+    internal IEnumerable<StrategyStep> StepsReferring(Guid stepId)
+    {
+        var timed = TimingLinks().Where(l => l.ReferenceStepId == stepId).Select(l => l.StepId).ToHashSet();
+        return Steps.Where(step => timed.Contains(step.Id) ||
+            Terms(step).Any(term => term.Occurrence is { Selector: StrategyOccurrenceSelector.Step } reference &&
+                reference.StepId == stepId));
+    }
+
+    /// <summary>
+    /// Steps whose local pattern constrains a candle relatively to a candle of another step (a saved pattern never
+    /// depends on a candle outside it). A pattern without temporal constraint is not even read.
+    /// </summary>
+    internal IEnumerable<(Guid StepId, Guid ReferenceStepId)> TimingLinks()
+    {
+        if (!Locals.Any(l => l.Json.Contains("\"relation\"", StringComparison.Ordinal))) return [];
+        var patterns = WithLocalPatterns(new Dictionary<Guid, PatternDocument>());
+        var links = new List<(Guid, Guid)>();
+        for (int i = 0; i < Steps.Length; i++)
+            if (Steps[i].PatternId is Guid id && patterns.TryGetValue(id, out var pattern))
+                foreach (var candle in CandleTimingRules.External(pattern.Sequence))
+                    if (TimingReference(patterns, i, candle.Timing!.Relation!.CandleId) is { } found) links.Add((Steps[i].Id, found.Step.Id));
+        return links.Distinct();
+    }
+
+    /// <summary>The closest step before <paramref name="stepIndex"/> whose pattern holds the candle, with its position; null when none does.</summary>
+    internal (StrategyStep Step, int BarsAgo)? TimingReference(IReadOnlyDictionary<Guid, PatternDocument> patterns, int stepIndex, Guid candleId)
+    {
+        for (int i = stepIndex - 1; i >= 0; i--)
+            if (Steps[i].PatternId is Guid id && patterns.TryGetValue(id, out var pattern) &&
+                pattern.Sequence.Candles.FirstOrDefault(c => c.Id == candleId) is { } candle) return (Steps[i], candle.BarsAgo);
+        return null;
+    }
 
     /// <summary>Patterns used by the strategy, as triggers or as references.</summary>
     internal IEnumerable<Guid> PatternIds() => Steps.Select(step => step.PatternId).OfType<Guid>()
@@ -385,6 +414,11 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
             {
                 if (!patterns.ContainsKey(patternId))
                     Report("Pattern déclencheur introuvable : il a été supprimé ou n'est plus valide.");
+                else
+                    foreach (var candle in CandleTimingRules.External(patterns[patternId].Sequence))
+                        if (TimingReference(patterns, IndexOf(step.Id), candle.Timing!.Relation!.CandleId) == null)
+                            Report($"Contrainte temporelle de {candle.ReferenceLabel} : la bougie de référence est supprimée ou " +
+                                "n'appartient pas à une étape précédente.");
                 if (step.Mode != StrategyEvaluationMode.OnBarClose)
                     Report("Un pattern est confirmé à la clôture : choisissez le mode « clôture ».");
                 if (step.Signal != StrategySignalKind.Event)

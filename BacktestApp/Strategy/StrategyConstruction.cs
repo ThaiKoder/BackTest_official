@@ -422,6 +422,7 @@ internal static class StrategyConstructionEditor
         var selected = Expand(document, selection);
         var stepsSelected = selected.Where(e => e.Kind == StrategyElementKind.Step).Select(e => e.Id).ToHashSet();
         var result = new List<StrategyDependency>();
+        var timings = document.TimingLinks().ToArray();
         void Need(StrategyElementRef element, Guid stepId, string reason)
         {
             if (stepsSelected.Contains(stepId) || document.IndexOf(stepId) < 0) return;
@@ -435,6 +436,8 @@ internal static class StrategyConstructionEditor
                 case StrategyElementKind.Step when document.Steps.FirstOrDefault(s => s.Id == element.Id) is { } step:
                     foreach (var referred in ReferredSteps(step.Validation).Concat(ReferredSteps(step.Invalidation)))
                         if (referred != step.Id) Need(element, referred, $"« {step.Name} » lit « {NameOf(document, referred)} »");
+                    foreach (var (_, referred) in timings.Where(l => l.StepId == step.Id))
+                        Need(element, referred, $"une heure de « {step.Name} » dépend d'une bougie de « {NameOf(document, referred)} »");
                     break;
                 // A comparison of a selected step is covered by its step.
                 case StrategyElementKind.Comparison when element.Owner is Guid owner && !stepsSelected.Contains(owner):
@@ -874,6 +877,7 @@ internal static class StrategyConstructionEditor
         var originals = document.Steps.Where(s => stepIds.Contains(s.Id)).ToArray();
         foreach (var step in originals) map[step.Id] = Guid.NewGuid();
         var locals = new List<PatternDocument>();
+        var candles = new Dictionary<Guid, Guid>();
         StrategyTerm Remap(StrategyTerm term) => term.MapReferences(reference =>
             reference.Selector == StrategyOccurrenceSelector.Step && map.TryGetValue(reference.StepId, out var id)
                 ? reference with { StepId = id, PatternId = map.GetValueOrDefault(reference.PatternId, reference.PatternId) } : reference);
@@ -888,6 +892,7 @@ internal static class StrategyConstructionEditor
                 var copy = pattern.Duplicate(pattern.Name);
                 map[pid] = copy.Sequence.Id;
                 locals.Add(copy);
+                foreach (var (before, after) in pattern.Sequence.Candles.Zip(copy.Sequence.Candles)) candles[before.Id] = after.Id;
             }
         var copies = originals.Select(step => step with
         {
@@ -897,7 +902,12 @@ internal static class StrategyConstructionEditor
         }).ToArray();
         int index = originals.Max(s => document.IndexOf(s.Id)) + 1;
         var updated = document with { Steps = document.Steps.InsertRange(index, copies) };
-        foreach (var local in locals) updated = updated.WithLocalPattern(local);
+        // A temporal reference between two copied steps follows the copies; one to another step keeps its candle.
+        foreach (var local in locals)
+            updated = updated.WithLocalPattern(local with
+            {
+                Sequence = local.Sequence with { Candles = CandleTimingRules.Remap(local.Sequence.Candles, candles) }
+            });
         StrategyElementRef created = StrategyElementRef.Step(copies[0].Id);
         if (group != null)
         {

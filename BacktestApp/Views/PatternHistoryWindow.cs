@@ -24,7 +24,7 @@ internal sealed class PatternHistoryWindow : PopupWindow
     };
     private readonly ListBox _rows = new();
 
-    internal PatternHistoryWindow(PatternDocument pattern, PriceActionCandle[] history)
+    internal PatternHistoryWindow(PatternDocument pattern, PriceActionCandle[] history, long barDurationNanoseconds)
     {
         Title = "Historique · " + (pattern.Name.Length == 0 ? "Pattern en cours" : pattern.Name);
         Width = 820;
@@ -47,20 +47,20 @@ internal sealed class PatternHistoryWindow : PopupWindow
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
         Content = new DockPanel { Margin = new Thickness(16), Children = { header, _rows } };
         _summary.Text = "Analyse en cours… Fermez la fenêtre pour annuler.";
-        Opened += async (_, _) => await Scan(pattern, history);
+        Opened += async (_, _) => await Scan(pattern, history, barDurationNanoseconds);
     }
 
     private static string Date(PriceActionCandle candle) =>
         DateTimeOffset.FromUnixTimeMilliseconds(candle.TimestampNanoseconds / 1_000_000)
             .ToString("yyyy-MM-dd HH:mm:ss");
 
-    private async Task Scan(PatternDocument pattern, PriceActionCandle[] history)
+    private async Task Scan(PatternDocument pattern, PriceActionCandle[] history, long duration)
     {
         var token = Lifetime;
         try
         {
             var results = await RunInBackgroundAsync(cancel => PatternPreviewEvaluator.EvaluateHistory(
-                pattern.Sequence, pattern.Validate(), history, cancel));
+                pattern.Sequence, pattern.Validate(), history, cancel, duration));
             int matches = results.Count(r => r.Value == true);
             int misses = results.Count(r => r.Value == false);
             int missing = results.Count(r => r.Missing);

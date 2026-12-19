@@ -32,21 +32,38 @@ internal sealed class PatternPreviewEvaluator
         new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Guid> _active = new();
     private readonly bool _valid;
+    private readonly bool _timed;
     private readonly Dictionary<Guid, PatternResult<bool>> _results = new();
     private int _fixedOffset;
     private RectanglePrices? _levels;
+    // Temporal constraints: where each candle of the sequence is, as offsets from N, for N and for the detections.
+    private readonly PatternTimeResolver? _resolver;
+    private readonly Dictionary<int, int[]> _placed = [];
+    private int[]? _map;
     internal long ExpressionCount { get; private set; }
 
     internal static PatternPreviewEvaluator ForMarket(CandleSequencePreview sequence, PatternPresetLibrary library,
-        Func<int, PriceActionCandle> read) => new(sequence, library, 0, read);
+        Func<int, PriceActionCandle> read, long duration = 0) => new(sequence, library, 0, read, duration);
+
+    /// <summary>
+    /// Offsets from N of the candles (index: BarsAgo) of the detection whose N has this rank; null without temporal
+    /// constraint, where the candle N − x is simply the bar N − x.
+    /// </summary>
+    internal IReadOnlyList<int>? Placement(int occurrence) => _placed.GetValueOrDefault(occurrence);
 
     // The reader is relative to the latest closed bar M. Explicit N references
     // keep the occurrence's original position, including inside nested presets.
+    internal void InheritPlacements(PatternPreviewEvaluator previous)
+    {
+        foreach (var (occurrence, offsets) in previous._placed) _placed[occurrence] = offsets;
+    }
+
     internal void BeginClosedBar(int current, int occurrence, RectanglePrices? levels = null)
     {
         _available = current + 1;
         _fixedOffset = current - occurrence;
         _levels = levels;
+        _map = _resolver == null ? null : _placed.GetValueOrDefault(occurrence);
         _cache.Clear();
         _means.Clear();
         _results.Clear();
@@ -54,7 +71,7 @@ internal sealed class PatternPreviewEvaluator
 
     internal decimal ReadLevel(RectangleLevel level)
     {
-        var candle = Candle(Position(_positions[level.CandleId]));
+        var candle = Candle(Position(Placed(_positions[level.CandleId])));
         return level.Characteristic switch
         {
             CandleCharacteristic.High => candle.High,
@@ -68,14 +85,18 @@ internal sealed class PatternPreviewEvaluator
     }
 
     internal PatternPreviewEvaluator(CandleSequencePreview sequence, PatternPresetLibrary library)
-        : this(sequence, library, sequence.Candles.Count, null) { }
+        : this(sequence, library, sequence.Candles.Count, null, 0) { }
 
     private PatternPreviewEvaluator(CandleSequencePreview sequence, PatternPresetLibrary library,
-        int available, Func<int, PriceActionCandle>? market)
+        int available, Func<int, PriceActionCandle>? market, long duration)
     {
         _valid = sequence.IsValid && sequence.Candles.DistinctBy(c => c.Id).Count() == sequence.Candles.Count;
         _configuration = _valid ? sequence.Candles.ToDictionary(c => c.BarsAgo) : [];
         _available = available;
+        // The illustrative candles have no instant: constraints only apply to the market.
+        _resolver = market != null && _valid ? PatternTimeResolver.For(sequence, duration) : null;
+        _timed = _resolver != null && duration <= 0 ? throw new ArgumentOutOfRangeException(nameof(duration),
+            "Durée de bougie requise par les contraintes temporelles.") : _resolver != null;
         _read = market ?? Preview;
         _positions = _valid ? sequence.Candles.ToDictionary(c => c.Id, c => c.BarsAgo) : [];
         _presets = library.Items.ToDictionary(p => p.Id);
@@ -88,19 +109,21 @@ internal sealed class PatternPreviewEvaluator
     }
 
     internal static PatternResult<bool> EvaluateMarket(CandleSequencePreview configuration,
-        PatternPresetLibrary library, int available, Func<int, PriceActionCandle> read)
+        PatternPresetLibrary library, int available, Func<int, PriceActionCandle> read, long duration = 0)
     {
         ArgumentNullException.ThrowIfNull(read);
-        var evaluator = new PatternPreviewEvaluator(configuration, library, available, read);
+        var evaluator = new PatternPreviewEvaluator(configuration, library, available, read, duration);
         return evaluator.Evaluate(library.Conditions);
     }
 
+    /// <param name="placements">Receives <see cref="Placement"/> for each detection of a constrained pattern.</param>
     internal static PatternResult<bool>[] EvaluateHistory(CandleSequencePreview configuration,
-        PatternPresetLibrary library, IReadOnlyList<PriceActionCandle> history, CancellationToken token = default)
+        PatternPresetLibrary library, IReadOnlyList<PriceActionCandle> history, CancellationToken token = default,
+        long duration = 0, IDictionary<int, IReadOnlyList<int>>? placements = null)
     {
         var results = new PatternResult<bool>[history.Count];
         int n = 0;
-        var evaluator = new PatternPreviewEvaluator(configuration, library, 0, offset => history[n - offset]);
+        var evaluator = new PatternPreviewEvaluator(configuration, library, 0, offset => history[n - offset], duration);
         for (; n < history.Count; n++)
         {
             token.ThrowIfCancellationRequested();
@@ -113,6 +136,7 @@ internal sealed class PatternPreviewEvaluator
             evaluator._means.Clear();
             evaluator._available = n + 1;
             results[n] = evaluator.Evaluate(library.Conditions);
+            if (placements != null && evaluator.Placement(n) is { } placed) placements[n] = placed;
         }
         return results;
     }
@@ -128,6 +152,29 @@ internal sealed class PatternPreviewEvaluator
 
     internal PatternResult<bool> Evaluate(PatternRule root)
     {
+        if (!_timed) return EvaluatePlaced(root);
+        int occurrence = _available - 1 - _fixedOffset;
+        _placed.Remove(occurrence);
+        PatternResult<bool>? failure = null;
+        foreach (var offsets in _resolver!.Resolve(_available, _read))
+        {
+            _map = offsets;
+            _cache.Clear();
+            _means.Clear();
+            var result = EvaluatePlaced(root);
+            if (result.Value == true)
+            {
+                _placed[occurrence] = offsets;
+                return result;
+            }
+            failure ??= result;
+        }
+        _map = null;
+        return failure ?? (_resolver.Failure is string missing ? new(null, missing, true) : new(false));
+    }
+
+    private PatternResult<bool> EvaluatePlaced(PatternRule root)
+    {
         _results.Clear();
         var result = Visit(root);
         if (!_valid) return new(null, "Séquence OHLC invalide.");
@@ -137,7 +184,7 @@ internal sealed class PatternPreviewEvaluator
         bool directions = true;
         foreach (var configured in _configuration.Values)
         {
-            var candle = _read(configured.BarsAgo);
+            var candle = _read((int)Placed(configured.BarsAgo));
             if (!candle.IsValid) return new(null, $"OHLC invalides pour {configured.ReferenceLabel}.");
             directions &= configured.Direction switch
             {
@@ -231,14 +278,22 @@ internal sealed class PatternPreviewEvaluator
         return (int)index;
     }
 
-    private decimal Calculate(PatternTerm term, int position)
+    /// <summary>Offset from N of the candle N − <paramref name="logical"/> of the pattern; beyond it, the bars before its oldest candle.</summary>
+    private long Placed(long logical) => _map is not { } map ? logical
+        : logical < map.Length ? map[logical] : map[^1] + logical - map.Length + 1;
+
+    // `nested`: inside a preset or an average, whose own offsets count consecutive market bars from the candle they are
+    // applied to. Tracking conditions (with levels) count from the current bar, not from a candle of the pattern.
+    private decimal Calculate(PatternTerm term, int position, bool nested = false)
     {
         int arity = PatternTerm.Arity(term.Kind);
         if ((term.Left != null) != (arity > 0) || (term.Right != null) != (arity == 2) || term.Offset < 0)
             throw new InvalidOperationException("Expression incomplète ou décalage invalide.");
-        decimal Left() => Calculate(term.Left!, position);
-        decimal Right() => Calculate(term.Right!, position);
-        int Index() => Position((long)(term.FromN ? _fixedOffset : position) + term.Offset);
+        decimal Left() => Calculate(term.Left!, position, nested);
+        decimal Right() => Calculate(term.Right!, position, nested);
+        bool physical = nested || _levels != null;
+        int Index() => Position(term.FromN ? (long)_fixedOffset + Placed(term.Offset)
+            : physical ? (long)position + term.Offset : Placed((long)position + term.Offset));
         if (term.Kind >= RectangleTop && _levels is { } levels)
         {
             decimal? value = term.Kind switch
@@ -272,7 +327,7 @@ internal sealed class PatternPreviewEvaluator
             Divide => Left() / Right(),
             Minimum => Math.Min(Left(), Right()),
             Maximum => Math.Max(Left(), Right()),
-            Average => Mean(term, position, Right()),
+            Average => Mean(term, physical ? position : Position(Placed(position)), Right()),
             _ => throw new InvalidOperationException("Opération inconnue.")
         };
     }
@@ -288,7 +343,7 @@ internal sealed class PatternPreviewEvaluator
             _means[term] = windows = new Dictionary<int, decimal>();
         if (windows.TryGetValue(position, out decimal cached)) return cached;
         decimal total = 0;
-        for (int i = 0; i < (int)period; i++) total += Calculate(term.Left!, position + i);
+        for (int i = 0; i < (int)period; i++) total += Calculate(term.Left!, position + i, true);
         return windows[position] = total / period;
     }
 
@@ -300,7 +355,7 @@ internal sealed class PatternPreviewEvaluator
         if (!_active.Add(id)) throw new InvalidOperationException($"Dépendance circulaire vers {preset.Name}.");
         try
         {
-            value = Calculate(preset.Expression, position);
+            value = Calculate(preset.Expression, position, true);
             _cache.Add((id, position), value);
             return value;
         }

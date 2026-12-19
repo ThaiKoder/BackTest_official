@@ -19,7 +19,7 @@ internal readonly record struct RectangleTimes(RectangleMoment Left, RectangleMo
     internal bool Pending => Left.Pending || Right.Pending || Start.Pending || End.Pending;
 
     internal static RectangleTimes Resolve(PatternRectangle item, IReadOnlyList<PriceActionCandle> bars,
-        int n, int last, RectangleTimes? previous = null)
+        int n, int last, RectangleTimes? previous = null, IReadOnlyList<int>? placement = null)
     {
         const long minute = 60 * MarketDataFormat.NanosecondsPerSecond;
         long Time(int i) => bars[i].TimestampNanoseconds;
@@ -31,7 +31,10 @@ internal readonly record struct RectangleTimes(RectangleMoment Left, RectangleMo
         RectangleMoment Date(DateTimeOffset date) => new(checked((date.UtcTicks - DateTime.UnixEpoch.Ticks) * 100L));
         RectangleMoment Minutes(RectangleMoment from, long count) => from.Time is long time
             ? new(checked(time + count * minute)) : from;
-        RectangleMoment Anchor(int offset, RectangleTime? date) => date == null ? At((long)n + offset) :
+        // A side fixed on a candle of the pattern follows it when a temporal constraint places it further back.
+        long Placed(int offset) => placement == null || offset >= 0 ? offset
+            : -offset < placement.Count ? -placement[-offset] : offset + placement.Count - 1 - placement[^1];
+        RectangleMoment Anchor(int offset, RectangleTime? date) => date == null ? At(n + Placed(offset)) :
             date.AbsoluteUtc is { } utc ? Date(utc) : Minutes(At(n), date.MinutesFromN!.Value);
 
         RectangleMoment Step(RectangleMoment from, long count)

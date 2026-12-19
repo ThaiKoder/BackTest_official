@@ -68,6 +68,12 @@ internal sealed record StrategyOccurrence(StrategyEventKey Key, int Rank, long A
 {
     internal Guid PatternId => Key.DefinitionId;
 
+    /// <summary>Offsets from N of the candles (index: BarsAgo) of a pattern with temporal constraints; null: consecutive bars.</summary>
+    internal IReadOnlyList<int>? Placement { get; init; }
+
+    /// <summary>Rank, in the series of detection, of the candle N − <paramref name="barsAgo"/> of the pattern.</summary>
+    internal int RankOf(int barsAgo) => Rank - (Placement?[barsAgo] ?? barsAgo);
+
     /// <summary>Timeframe of detection in seconds (0: the single series of a standalone feed).</summary>
     internal int TimeframeSeconds => Key.TimeframeSeconds;
 

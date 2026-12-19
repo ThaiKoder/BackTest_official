@@ -1,6 +1,7 @@
 using BacktestApp.Controls;
 using MarketData.Core.PriceAction;
 using System;
+using System.Collections.Generic;
 
 namespace BacktestApp.Strategy;
 
@@ -17,15 +18,19 @@ internal sealed class StrategyPatternDetector
     private readonly PatternPreviewEvaluator _evaluator;
     private StrategyMarketContext? _context;
 
-    internal StrategyPatternDetector(PatternDocument document)
+    internal StrategyPatternDetector(PatternDocument document, long barDurationNanoseconds = 0)
     {
         ArgumentNullException.ThrowIfNull(document);
         _library = document.Validate();
         DefinitionId = document.Sequence.Id;
         Name = string.IsNullOrWhiteSpace(document.Name) ? "Sans nom" : document.Name;
         _evaluator = PatternPreviewEvaluator.ForMarket(document.Sequence, _library,
-            offset => _context!.Bar(offset) ?? throw new ArgumentOutOfRangeException(null, "Historique insuffisant."));
+            offset => _context!.Bar(offset) ?? throw new ArgumentOutOfRangeException(null, "Historique insuffisant."),
+            barDurationNanoseconds);
     }
+
+    /// <summary>Offsets from N of the candles of a detection with temporal constraints (null: consecutive bars).</summary>
+    internal IReadOnlyList<int>? Placement(int rank) => _evaluator.Placement(rank);
 
     internal Guid DefinitionId { get; }
     internal string Name { get; }

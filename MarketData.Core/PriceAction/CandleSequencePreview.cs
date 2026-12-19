@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MarketData.Core.PriceAction;
 
 public enum CandleDirectionConstraint : byte
@@ -36,6 +38,10 @@ public sealed record CandlePreviewConfiguration(
     bool IsOhlcExplicitlyModified = false,
     IReadOnlyList<string>? FilterReferences = null)
 {
+    /// <summary>Temporal constraint (null: none). Not written when unset, so earlier files keep their content.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CandleTiming? Timing { get; init; }
+
     public bool IsValid =>
         Id != Guid.Empty &&
         BarsAgo >= 0 &&
@@ -44,6 +50,7 @@ public sealed record CandlePreviewConfiguration(
     public bool IsExplicitlyModified =>
         Direction != CandleDirectionConstraint.Both ||
         IsOhlcExplicitlyModified ||
+        Timing is not null ||
         FilterReferences is { Count: > 0 };
 
     public string ReferenceLabel => BarsAgo == 0 ? "N" : $"N - {BarsAgo}";
@@ -119,6 +126,15 @@ public sealed record CandleSequencePreview(
         {
             throw new InvalidOperationException(
                 $"Cannot remove {referencedRemoval.ReferenceLabel} because it is referenced by a filter.");
+        }
+        var kept = Candles.Where(candle => candle.BarsAgo <= previousCandleCount).ToArray();
+        CandlePreviewConfiguration? timingReference = Candles.FirstOrDefault(candle =>
+            candle.BarsAgo > previousCandleCount &&
+            kept.Any(other => other.Timing?.Relation?.CandleId == candle.Id));
+        if (timingReference is not null)
+        {
+            throw new InvalidOperationException(
+                $"Cannot remove {timingReference.ReferenceLabel} because a temporal constraint refers to it.");
         }
         var existing = Candles.ToDictionary(candle => candle.BarsAgo);
         CandlePreviewConfiguration[] resized = BarsAgoRange(previousCandleCount)

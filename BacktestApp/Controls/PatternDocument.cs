@@ -39,7 +39,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         var sequence = Sequence with
         {
             Id = Guid.NewGuid(),
-            Candles = Sequence.Candles.Select(c => c with { Id = ids[c.Id] }).ToArray()
+            Candles = CandleTimingRules.Remap(Sequence.Candles.Select(c => c with { Id = ids[c.Id] }), ids)
         };
         return this with
         {
@@ -80,6 +80,9 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
         if (string.IsNullOrWhiteSpace(Name) || Name != Name.Trim())
             throw new InvalidDataException("Donnez un nom au pattern.");
         Validate();
+        if (CandleTimingRules.External(Sequence).FirstOrDefault() is { } external)
+            throw new InvalidDataException($"{external.ReferenceLabel} dépend de l'heure d'une bougie d'un autre objet : " +
+                "regroupez-les avant d'enregistrer le pattern.");
         var entries = storage.LoadAll();
         if (entries.Any(e => e.Id != Sequence.Id && string.Equals(e.Name, Name, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Ce nom de pattern est déjà utilisé.");
@@ -99,6 +102,7 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
             !Sequence.IsValid || Sequence.Candles.DistinctBy(c => c.Id).Count() != Sequence.Candles.Count ||
             Sequence.Candles.Where((c, i) => c.BarsAgo != Sequence.PreviousCandleCount - i).Any())
             throw new InvalidDataException("Bougies ou références temporelles invalides.");
+        if (CandleTimingRules.Problem(Sequence) is string timing) throw new InvalidDataException(timing);
         if (!double.IsFinite(Zoom) || Zoom <= 0 || !double.IsFinite(OffsetX) || !double.IsFinite(OffsetY) ||
             OffsetX < 0 || OffsetY < 0 || Conditions == null || Conditions.Comparison != null || Presets == null)
             throw new InvalidDataException("Configuration du pattern incomplète.");
