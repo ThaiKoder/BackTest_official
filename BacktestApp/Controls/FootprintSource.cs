@@ -16,6 +16,8 @@ internal sealed class FootprintSource(string directory, string schema, string? p
     private string? _path;
     private FootprintTimeline? _timeline;
     private int _contract = -1;
+    private string? _symbol;
+    private int _symbolIndex = -1;
     private TradeTape _tape = TradeTape.Empty;
 
     internal FootprintBar Read(long from, long to, FootprintOptions options, CancellationToken token,
@@ -41,10 +43,16 @@ internal sealed class FootprintSource(string directory, string schema, string? p
                     _tape = TradeTapeCache.Load(path, schema, token);
                     _path = path;
                     _timeline = null;
+                    _symbolIndex = -1;
                 }
                 string? symbol = primary == "NQ front contract" ? TradeTapeCache.NqFrontSymbol(from) : primary;
-                int contract = string.IsNullOrEmpty(symbol) && _tape.Symbols.Length == 1 ? 0 :
-                    Array.FindIndex(_tape.Symbols, s => string.Equals(s, symbol, StringComparison.OrdinalIgnoreCase));
+                if (_symbolIndex < 0 || _symbol != symbol)
+                {
+                    _symbol = symbol;
+                    _symbolIndex = string.IsNullOrEmpty(symbol) && _tape.Symbols.Length == 1 ? 0 :
+                        Array.FindIndex(_tape.Symbols, s => string.Equals(s, _symbol, StringComparison.OrdinalIgnoreCase));
+                }
+                int contract = _symbolIndex;
                 if (contract >= 0)
                 {
                     Append(bar, _tape, contract, from, end, token);

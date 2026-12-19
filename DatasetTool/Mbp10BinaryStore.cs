@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 
@@ -219,17 +220,20 @@ public sealed class Mbp10BinaryReader : IDisposable
         if (symbolIndex >= _symbols.Length)
             throw new InvalidDataException("The MBP-10 record references an unknown symbol.");
 
+        Span<byte> payload = stackalloc byte[Mbp10BinaryFormat.LevelsPayloadSize];
+        _stream.ReadExactly(payload);
         for (int levelIndex = 0; levelIndex < levels.Length; levelIndex++)
         {
-            long bidPrice = _reader.ReadInt64();
-            long askPrice = _reader.ReadInt64();
+            var level = payload.Slice(levelIndex * Mbp10BinaryFormat.LevelRecordSize, Mbp10BinaryFormat.LevelRecordSize);
+            long bidPrice = BinaryPrimitives.ReadInt64LittleEndian(level);
+            long askPrice = BinaryPrimitives.ReadInt64LittleEndian(level[8..]);
             levels[levelIndex] = new Mbp10Level(
                 bidPrice == Mbp10BinaryFormat.NullPrice ? null : bidPrice,
                 askPrice == Mbp10BinaryFormat.NullPrice ? null : askPrice,
-                _reader.ReadUInt32(),
-                _reader.ReadUInt32(),
-                _reader.ReadUInt32(),
-                _reader.ReadUInt32());
+                BinaryPrimitives.ReadUInt32LittleEndian(level[16..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(level[20..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(level[24..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(level[28..]));
         }
 
         return new Mbp10Event(

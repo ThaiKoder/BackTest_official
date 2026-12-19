@@ -1028,3 +1028,20 @@ Les scores sont heuristiques et ne représentent pas des probabilités.
 Le signal affiché est le dernier état observé par ligne et mode dans la bougie.
 Le suivi recommence au changement de fichier ou de contrat. Les tests de
 dessin ne mesurent pas la fluidité de l'application sur un flux réel.
+
+### Contrôles de performance et de cohérence
+
+`FootprintIncrementalTests` compare le replay de 100 000 transactions
+synthétiques ES sur une seconde à dix reconstructions historiques, niveau
+par niveau. Un second cas vérifie le partage des lignes inchangées et
+l'invalidation des diagonales et des séries voisines, sans mutation de
+la version précédente.
+
+Pour mesurer les coûts séparément, utiliser des copies locales des fichiers
+binaires et de leurs tables de symboles. Distinguer la création de la bande,
+l'analyse du carnet, puis le rendu. Comparer les volumes et deltas d'une
+journée aux transactions du contrat seul. Rejouer la minute la plus active
+par pas de 100 ms et comparer le résultat final à la lecture historique.
+Pour le dessin, mesurer 100 images après cinq images de chauffe et préciser
+les dimensions, le zoom et le nombre de bougies. Un temps de dessin du seul
+Footprint ne donne pas la cadence de la fenêtre complète.

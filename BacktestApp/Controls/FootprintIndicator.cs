@@ -20,7 +20,7 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
     private readonly List<(long Start, long End)> _missing = [];
     private bool _busy, _hasData;
     private string? _error;
-    private long _duration;
+    private long _duration, _left, _right;
     private Point? _pointer;
     private string? _tip;
     internal string? HoverText => _tip;
@@ -29,6 +29,7 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
     internal void Connect(string? directory, string? schema, string? symbol, Action? refresh)
     {
         Clear();
+        ClearNumbers();
         Options = Options with { Schema = schema };
         if (Options.Mode == FootprintMode.Icebergs && !Options.CanDetectIcebergs ||
             Options.Mode == FootprintMode.Absorption && !Options.CanAbsorb)
@@ -54,6 +55,7 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
         _icebergBrush = null;
         _brushes.Clear();
         _labels.Clear();
+        ClearNumbers();
         _refresh?.Invoke();
     }
 
@@ -81,6 +83,8 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
             _cache.Clear();
         }
         _missing.Clear();
+        _left = long.MaxValue;
+        _right = long.MinValue;
         _hasData = false;
         _pointer = pointer;
         _tip = null;
@@ -89,6 +93,8 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
     internal FootprintBar? GetBar(long start, long? cutoff)
     {
         if (_source == null || _error != null) return null;
+        _left = Math.Min(_left, start);
+        _right = Math.Max(_right, start);
         long end = start + _duration;
         if (cutoff is long cursor && cursor < end) end = cursor + 1;
         if (end <= start) return null;
@@ -131,8 +137,14 @@ internal sealed partial class FootprintIndicator : IGraphIndicator
                 _busy = false;
                 if (duration == _duration)
                 {
-                    if (_cache.Count > 8192) _cache.Clear();
                     for (int i = 0; i < jobs.Length; i++) _cache[jobs[i].Start] = (jobs[i].End, bars[i]);
+                    if (_cache.Count > 8192)
+                    {
+                        // Drop only off-screen bars. Removing entries during enumeration
+                        // is supported by Dictionary on .NET 8.
+                        foreach (long start in _cache.Keys)
+                            if (start < _left || start > _right) _cache.Remove(start);
+                    }
                 }
                 _refresh?.Invoke();
             });

@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using MarketData.Core;
 using System;
 using System.Collections.Generic;
@@ -11,6 +12,22 @@ internal sealed partial class FootprintIndicator
 {
     private readonly Dictionary<(string Color, int Tone), IBrush> _brushes = new();
     private readonly Dictionary<(string Value, int Size), FormattedText> _labels = new();
+    private readonly Dictionary<(long Number, int Size), TextLayout> _numbers = new();
+
+    private TextLayout Number(long number, int size)
+    {
+        if (_numbers.TryGetValue((number, size), out var layout)) return layout;
+        if (_numbers.Count >= 2048) ClearNumbers();
+        return _numbers[(number, size)] = new(number.ToString(CultureInfo.InvariantCulture),
+            Typeface.Default, size, Brushes.White);
+    }
+
+    private void ClearNumbers()
+    {
+        foreach (var layout in _numbers.Values) layout.Dispose();
+        _numbers.Clear();
+    }
+
     private Pen? _absorptionPen;
     private IBrush? _icebergBrush;
     private static readonly Pen FormingPen = new(Brushes.Goldenrod, 1, DashStyle.Dash);
@@ -50,10 +67,19 @@ internal sealed partial class FootprintIndicator
         bool signals = o.Mode == FootprintMode.Imbalances;
         double Normalize(long value) => o.LogScale ? Math.Log(1d + value) / Math.Log(1 + max) : value / max;
 
-        foreach (var row in bar.Rows)
+        double offset = (step - (double)o.Tick) / 2;
+        int first = 0, upper = bar.Rows.Length;
+        while (first < upper)
         {
-            double mid = y(row.Price / scale + (step - (double)o.Tick) / 2);
-            if (mid + height / 2 < plot.Top || mid - height / 2 > plot.Bottom) continue;
+            int middle = (first + upper) / 2;
+            if (y(bar.Rows[middle].Price / scale + offset) - height / 2 > plot.Bottom) first = middle + 1;
+            else upper = middle;
+        }
+        for (int index = first; index < bar.Rows.Length; index++)
+        {
+            var row = bar.Rows[index];
+            double mid = y(row.Price / scale + offset);
+            if (mid + height / 2 < plot.Top) break;
             var signal = o.Mode == FootprintMode.Absorption ? row.Absorption :
                 o.Mode == FootprintMode.Icebergs ? row.Iceberg : null;
             if (row.Total < o.Minimum && (signal == null || row.Count > 0)) continue;
@@ -120,9 +146,9 @@ internal sealed partial class FootprintIndicator
                 if (!o.Numbers || value == 0 && !o.Zeros || width < 7 || height < 9) return;
                 int size = Math.Min(o.Font, (int)(height * .76));
                 if (size < 7) return;
-                var text = Label(value.ToString(CultureInfo.InvariantCulture), size);
+                var text = Number(value, size);
                 if (text.Width + 2 <= width && text.Height <= height)
-                    ctx.DrawText(text, new Point(left + (width - text.Width) / 2, mid - text.Height / 2));
+                    text.Draw(ctx, new Point(left + (width - text.Width) / 2, mid - text.Height / 2));
             }
         }
 

@@ -58,6 +58,7 @@ internal sealed class AbsorptionDetector(FootprintDetection settings, long tick)
 
     private readonly Dictionary<long, Episode> _active = new();
     private readonly List<long> _retired = [];
+    private readonly Stack<Episode> _pool = new();
     private double _mean;
     private long _lastPrice;
     private long _nextExpiry;
@@ -106,6 +107,7 @@ internal sealed class AbsorptionDetector(FootprintDetection settings, long tick)
                 if (expired)
                 {
                     _mean = .9 * _mean + .1 * Math.Max(episode.Bid, episode.Ask);
+                    _pool.Push(episode);
                     _retired.Add(level);
                 }
                 else _nextExpiry = Math.Min(_nextExpiry, episode.Start + window + 1);
@@ -116,7 +118,12 @@ internal sealed class AbsorptionDetector(FootprintDetection settings, long tick)
         if (trade.Side == TradeSide.Unknown || trade.Size == 0) return;
         if (!_active.TryGetValue(price, out var current))
         {
-            _active.Add(price, current = new() { Start = time });
+            current = _pool.TryPop(out var reused) ? reused : new();
+            current.Start = time;
+            current.Bid = current.Ask = 0;
+            current.Buys = current.Sells = current.BidRefills = current.AskRefills = 0;
+            current.Candidate = null;
+            _active.Add(price, current);
             _nextExpiry = Math.Min(_nextExpiry, time + window + 1);
         }
         bool bid = trade.Side == TradeSide.Sell;

@@ -1,7 +1,6 @@
 ﻿using MarketData.Core.Trades;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace BacktestApp.Controls;
 
@@ -56,27 +55,46 @@ internal sealed class FootprintLevel(long price)
 // Single writer. Publish only after Finish, never mutate a published bar.
 internal sealed class FootprintBar(long step)
 {
-    private readonly Dictionary<long, FootprintLevel> _levels = new();
+    // Only the writer holds a map. Published bars keep just a sorted array.
+    private Dictionary<long, FootprintLevel>? _changes;
+    private int _insertions;
+    private long _first = long.MaxValue, _last = long.MinValue;
     internal FootprintLevel[] Rows { get; private set; } = [];
     internal FootprintLevel? Poc { get; private set; }
     internal long Total { get; private set; }
     internal long Delta { get; private set; }
 
-    internal FootprintBar Copy()
+    internal FootprintBar Copy() => new(step) { Total = Total, Delta = Delta, Rows = Rows, Poc = Poc };
+
+    private int Find(long key)
     {
-        var copy = new FootprintBar(step) { Total = Total, Delta = Delta };
-        foreach (var row in Rows)
-            copy._levels.Add(row.Price, row.Clone());
-        if (Poc != null) copy.Poc = copy._levels[Poc.Price];
-        return copy;
+        int lo = 0, hi = Rows.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (Rows[mid].Price < key) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
     private FootprintLevel Level(long price)
     {
         long remainder = price % step;
         long key = price - remainder - (remainder < 0 ? step : 0);
-        if (!_levels.TryGetValue(key, out var row))
-            _levels.Add(key, row = new(key));
+        _changes ??= new();
+        if (_changes.TryGetValue(key, out var row)) return row;
+        int index = Find(key);
+        if (index < Rows.Length && Rows[index].Price == key) row = Rows[index].Clone();
+        else
+        {
+            row = new(key);
+            _insertions++;
+        }
+        _changes.Add(key, row);
+        _first = Math.Min(_first, key);
+        _last = Math.Max(_last, key);
+        if (Poc?.Price == key) Poc = row;
         return row;
     }
 
@@ -113,24 +131,70 @@ internal sealed class FootprintBar(long step)
 
     internal void Finish(FootprintOptions options)
     {
-        Rows = _levels.Values.OrderBy(r => r.Price).ToArray();
-        int bids = 0, asks = 0;
-        for (int i = 0; i < Rows.Length; i++)
+        if (_changes == null) return;
+        var rows = new FootprintLevel[Rows.Length + _insertions];
+        Rows.CopyTo(rows, 0);
+        int next = Rows.Length;
+        foreach (var (key, row) in _changes)
         {
-            var row = Rows[i];
-            row.BidStack = row.AskStack = false;
-            row.BidRatio = Compare(row.Bid, _levels.GetValueOrDefault(row.Price + step)?.Ask);
-            row.AskRatio = Compare(row.Ask, _levels.GetValueOrDefault(row.Price - step)?.Bid);
-            if (i > 0 && row.Price - Rows[i - 1].Price != step) bids = asks = 0;
-            bids = row.BidRatio >= options.Ratio ? bids + 1 : 0;
-            asks = row.AskRatio >= options.Ratio ? asks + 1 : 0;
-            if (bids >= options.Stack)
-                for (int j = bids == options.Stack ? i - bids + 1 : i; j <= i; j++) Rows[j].BidStack = true;
-            if (asks >= options.Stack)
-                for (int j = asks == options.Stack ? i - asks + 1 : i; j <= i; j++) Rows[j].AskStack = true;
+            int index = Find(key);
+            if (index < Rows.Length && Rows[index].Price == key) rows[index] = row;
+            else rows[next++] = row;
+        }
+        if (_insertions > 0) Array.Sort(rows, static (a, b) => a.Price.CompareTo(b.Price));
+        Rows = rows;
+
+        // A modified level can affect the two diagonals next to it, then
+        // membership in a run of at most Stack consecutive qualifying rows.
+        int first = Math.Max(0, Find(_first) - 1);
+        int last = Math.Min(rows.Length - 1, Find(_last) + 1);
+        for (int i = first; i <= last; i++)
+        {
+            var row = rows[i];
+            double? bid = i + 1 < rows.Length && rows[i + 1].Price == row.Price + step
+                ? Compare(row.Bid, rows[i + 1].Ask) : null;
+            double? ask = i > 0 && rows[i - 1].Price == row.Price - step
+                ? Compare(row.Ask, rows[i - 1].Bid) : null;
+            if (row.BidRatio == bid && row.AskRatio == ask) continue;
+            row = Writable(i);
+            row.BidRatio = bid;
+            row.AskRatio = ask;
+        }
+        for (int i = Math.Max(0, first - options.Stack + 1); i <= Math.Min(rows.Length - 1, last + options.Stack - 1); i++)
+        {
+            bool bid = Stacked(i, true), ask = Stacked(i, false);
+            if (rows[i].BidStack == bid && rows[i].AskStack == ask) continue;
+            var row = Writable(i);
+            row.BidStack = bid;
+            row.AskStack = ask;
+        }
+        _changes = null;
+        _insertions = 0;
+        _first = long.MaxValue;
+        _last = long.MinValue;
+
+        FootprintLevel Writable(int i)
+        {
+            var row = rows[i];
+            if (_changes!.ContainsKey(row.Price)) return row;
+            rows[i] = row = row.Clone();
+            _changes.Add(row.Price, row);
+            if (Poc?.Price == row.Price) Poc = row;
+            return row;
         }
 
-        // A missing neighbour or a zero denominator gives no measurable ratio.
-        static double? Compare(long volume, long? opposite) => opposite > 0 ? 100d * volume / opposite : null;
+        bool Stacked(int index, bool bid)
+        {
+            if (!Qualifies(rows[index])) return false;
+            int count = 1;
+            for (int j = index - 1; count < options.Stack && j >= 0 &&
+                rows[j + 1].Price - rows[j].Price == step && Qualifies(rows[j]); j--) count++;
+            for (int j = index + 1; count < options.Stack && j < rows.Length &&
+                rows[j].Price - rows[j - 1].Price == step && Qualifies(rows[j]); j++) count++;
+            return count >= options.Stack;
+
+            bool Qualifies(FootprintLevel row) => (bid ? row.BidRatio : row.AskRatio) >= options.Ratio;
+        }
+        static double? Compare(long volume, long opposite) => opposite > 0 ? 100d * volume / opposite : null;
     }
 }
