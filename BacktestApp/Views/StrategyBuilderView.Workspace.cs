@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BacktestApp.Controls;
@@ -29,6 +30,15 @@ internal sealed partial class StrategyBuilderView
     private readonly Button _dissociateSelection = new() { Name = "DissociateSelectionButton", Content = "Dissocier" };
     private readonly Button _deleteSelection = new() { Name = "DeleteSelectionButton", Content = "Supprimer" };
     private readonly Border _selectionBar = new() { Name = "SelectionBar", IsVisible = false };
+    private readonly StackPanel _selectionActions = new() { Orientation = Orientation.Horizontal };
+    private readonly StackPanel _candleInputs = new() { Name = "SelectionCandleInputs", Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly Decorator _barDirection = new();
+    private readonly NumericUpDown _barHistory = new()
+    {
+        Name = "PreviousCandlesInput", Minimum = 0, Maximum = int.MaxValue, Increment = 1, FormatString = "0", Width = 110,
+        ShowButtonSpinner = true
+    };
+    private (Guid Step, int Bar)? _barCandle;
 
     // Compact creation popup: name, the two independent choices, dependencies and the strategy-only option.
     private readonly Border _creationPanel = new() { Name = "CreationPanel", IsVisible = false };
@@ -72,12 +82,27 @@ internal sealed partial class StrategyBuilderView
         _duplicateSelection.Click += (_, _) => DuplicateSelection();
         _dissociateSelection.Click += (_, _) => DissociateSelection();
         _deleteSelection.Click += (_, _) => DeleteSelection();
+        _barHistory.ValueChanged += (_, e) => ResizeFromBar(e.NewValue);
+        _candleInputs.Children.Add(Muted("Direction"));
+        _candleInputs.Children.Add(_barDirection);
+        _candleInputs.Children.Add(Muted("Bougies précédentes"));
+        _candleInputs.Children.Add(_barHistory);
+        foreach (var label in _candleInputs.Children.OfType<TextBlock>()) label.VerticalAlignment = VerticalAlignment.Center;
+        _selectionActions.Children.AddRange([_createPattern, _createStep, _createStrategy, Separator(), _duplicateSelection,
+            _dissociateSelection, _deleteSelection]);
+        var grip = new Border
+        {
+            Name = "SelectionBarGrip", Background = Brushes.Transparent, Padding = new Thickness(4, 0),
+            Cursor = new Cursor(StandardCursorType.SizeAll), Child = Muted("⠿"), VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(grip, "Glisser pour déplacer la barre");
         _selectionBar.Child = new StackPanel
         {
-            Orientation = Orientation.Horizontal,
-            Children = { _selectionText, _createPattern, _createStep, _createStrategy, Separator(), _duplicateSelection, _dissociateSelection, _deleteSelection }
+            Orientation = Orientation.Horizontal, Spacing = 4,
+            Children = { grip, _selectionText, _candleInputs, _selectionActions }
         };
         Style(_selectionBar);
+        MakeMovable(_selectionBar);
 
         _creationRegroup.IsCheckedChanged += (_, _) => RefreshCreation();
         _creationPreset.IsCheckedChanged += (_, _) => RefreshCreation();
@@ -100,19 +125,20 @@ internal sealed partial class StrategyBuilderView
         Style(_creationPanel);
         _creationPanel.Padding = new Thickness(10);
         // Above the bar, which stays visible to show what the popup applies to.
-        _creationPanel.Margin = new Thickness(0, 0, 0, StrategyScenarioChart.AxisHeight + 52);
+        _creationPanel.Margin = new Thickness(0, 0, 0, SelectionBarBottom + 44);
 
         _chart.ElementClicked += (id, additive) => SelectElement(id, additive);
         _chart.ComponentsSelected += SelectComponents;
+        _chart.SelectedCandleChanged += RefreshSelectionBar;
         return new Panel { Children = { _chart, _selectionBar, _creationPanel, LevelTicketHost() } };
 
-        // At the bottom of the chart, above the time axis: the headers of the steps (drawn at the top, where a right
-        // click opens their menu) are never covered.
+        // At the bottom of the chart, above the time axis and the candle names (N, N-1…): the headers of the steps
+        // (drawn at the top, where a right click opens their menu) are never covered.
         static void Style(Border border)
         {
             border.HorizontalAlignment = HorizontalAlignment.Center;
             border.VerticalAlignment = VerticalAlignment.Bottom;
-            border.Margin = new Thickness(0, 0, 0, StrategyScenarioChart.AxisHeight + 8);
+            border.Margin = new Thickness(0, 0, 0, SelectionBarBottom);
             border.Classes.Add("menu-surface");
         }
 
@@ -122,6 +148,89 @@ internal sealed partial class StrategyBuilderView
             line.Classes.Add("sb-separator");
             return line;
         }
+    }
+
+    // ───────────── floating bar: position and candle inputs ─────────────
+
+    private const double SelectionBarBottom = StrategyScenarioChart.AxisHeight + 32;
+
+    /// <summary>Drags the bar (and the creation popup that follows it) inside the chart; kept for the session.</summary>
+    private void MakeMovable(Border bar)
+    {
+        var offset = new TranslateTransform();
+        bar.RenderTransform = _creationPanel.RenderTransform = offset;
+        Point? last = null;
+        // Buttons and inputs handle their own presses: only the grip and the empty parts of the bar start a drag.
+        bar.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(bar).Properties.IsLeftButtonPressed || bar.Parent is not Visual host) return;
+            last = e.GetPosition(host);
+            e.Pointer.Capture(bar);
+            e.Handled = true;
+        };
+        bar.PointerMoved += (_, e) =>
+        {
+            if (last is not { } from || bar.Parent is not Visual host) return;
+            var to = e.GetPosition(host);
+            Move(offset.X + to.X - from.X, offset.Y + to.Y - from.Y);
+            last = to;
+        };
+        bar.PointerReleased += (_, e) => { last = null; e.Pointer.Capture(null); };
+        bar.PointerCaptureLost += (_, _) => last = null;
+        // A wider bar or a smaller chart never leaves it out of reach.
+        bar.LayoutUpdated += (_, _) => { if (bar.IsVisible) Move(offset.X, offset.Y); };
+
+        void Move(double x, double y)
+        {
+            if (bar.Parent is not Visual host) return;
+            var at = bar.Bounds;
+            x = Math.Clamp(x, Math.Min(0, -at.Left), Math.Max(0, host.Bounds.Width - at.Right));
+            y = Math.Clamp(y, Math.Min(0, -at.Top), Math.Max(0, host.Bounds.Height - at.Bottom));
+            if (x != offset.X) offset.X = x;
+            if (y != offset.Y) offset.Y = y;
+        }
+    }
+
+    /// <summary>
+    /// The candle whose direction and history the bar edits: the selected candle of a local pattern, unless another
+    /// element or several elements are selected.
+    /// </summary>
+    private (Guid Step, int Bar)? BarCandle(IReadOnlyList<StrategyElementRef> items)
+    {
+        if (items.Count > 1) return null;
+        (Guid Step, int Bar)? target = _chart.SelectedCandle is { } selected ? (selected.StepId, selected.BarsAgo) : null;
+        if (items.Count == 1)
+        {
+            if (items[0] is { Kind: StrategyElementKind.Candle, Owner: Guid owner })
+                target = Scenario?.Step(owner)?.Candles.FirstOrDefault(c => c.Candle.Id == items[0].Id) is { } candle
+                    ? (owner, candle.BarsAgo) : null;
+            else if (target is { } current && !DrawnOf(items[0]).Contains(current.Step)) return null;
+        }
+        return target is { } found && LocalStep(found.Step, out _, out _) ? found : null;
+    }
+
+    private void RefreshCandleInputs((Guid Step, int Bar)? target)
+    {
+        _barCandle = target;
+        _candleInputs.IsVisible = target != null;
+        if (target is not { } t || !LocalStep(t.Step, out _, out var pattern)) return;
+        // A candle removed by a shorter history leaves N as the edited candle.
+        var candle = pattern.Sequence.Candles.FirstOrDefault(c => c.BarsAgo == t.Bar)
+            ?? pattern.Sequence.Candles.Single(c => c.BarsAgo == 0);
+        _barDirection.Child = Segments("CandleDirectionInput", new[]
+        {
+            (CandleDirectionConstraint.Both, "Both"), (CandleDirectionConstraint.Bullish, "Bullish"), (CandleDirectionConstraint.Bearish, "Bearish")
+        }, candle.Direction, d => SetCandleDirection(t.Step, candle.BarsAgo, d));
+        _barHistory.Value = pattern.Sequence.PreviousCandleCount;
+        _candleInputs.IsEnabled = _step == null;
+    }
+
+    private void ResizeFromBar(decimal? value)
+    {
+        if (value is not decimal count || _barCandle is not { } target || !LocalStep(target.Step, out _, out var pattern) ||
+            (int)count == pattern.Sequence.PreviousCandleCount) return;
+        ResizeLocalPattern(target.Step, (int)count);
+        RefreshSelectionBar();                                          // Shows the real value again after a refusal.
     }
 
     // ───────────── selection ─────────────
@@ -229,9 +338,13 @@ internal sealed partial class StrategyBuilderView
     private void RefreshSelectionBar()
     {
         var items = _selection.Items.IsDefault ? [] : _selection.Items;
-        _selectionBar.IsVisible = !_drawingPanel.IsVisible && _current != null && items.Length > 0;
-        if (!_selectionBar.IsVisible || _current == null) return;
-        _selectionText.Text = items.Length == 1 ? Describe(items[0]) : $"{items.Length} éléments";
+        var target = _current == null ? null : BarCandle(items);
+        RefreshCandleInputs(target);
+        _selectionBar.IsVisible = !_drawingPanel.IsVisible && _current != null && (items.Length > 0 || target != null);
+        _selectionActions.IsVisible = items.Length > 0;
+        _selectionText.IsVisible = items.Length > 1;                    // A single element is not named.
+        if (!_selectionBar.IsVisible || _current == null || items.Length == 0) return;
+        _selectionText.Text = $"{items.Length} éléments";
         bool idle = _step == null;
         string busy = "Terminez l'édition en cours.";
         var targets = CreationTargets();

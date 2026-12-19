@@ -402,7 +402,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void TheCandleMenuOfALocalPattern_ChangesItsDirectionAndItsHistoricalCandles()
+    public void TheFloatingBar_ChangesTheDirectionAndTheHistoricalCandlesOfTheClickedCandle()
     {
         var (window, view) = Open();
         try
@@ -412,19 +412,17 @@ public sealed class StrategyConstructionViewTests : IDisposable
             view.ScenarioChart.FitAll();
             Dispatcher.UIThread.RunJobs();
             var at = view.ScenarioChart.TranslatePoint(view.ScenarioChart.CandleCenter(step.Id, 0), window)!.Value;
-            window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
-            window.MouseDown(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
-            window.MouseUp(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
-            Dispatcher.UIThread.RunJobs();
-            var items = (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)!.OfType<MenuItem>().ToArray();
-            // Refonte §18: the direction is a segmented selector, the historical candles a numeric input.
-            Assert.DoesNotContain(items, i => i.Header?.ToString()?.StartsWith("Direction") == true || i.ItemsSource != null);
-            PickSegment(items, "CandleDirectionInput", "Bearish");
+            Tap(window, at);
+            Assert.True(view.SelectionBar.IsVisible);
+            // The direction is a segmented selector, the historical candles a numeric input, in the bar only.
+            var menu = CandleMenu(window, view, step.Id, 0);
+            Assert.DoesNotContain(menu, i => i.Header is Control || i.Header?.ToString()?.StartsWith("Conditions du pattern") == true);
+            view.ScenarioChart.ContextMenu?.Close();
+            PickBar(view, "Bearish");
             Assert.Equal(CandleDirectionConstraint.Bearish, LocalPattern(view, step.Id).Sequence.Candles.Single().Direction);
-            Assert.True(MenuInput<Border>(items, "CandleDirectionInput").GetLogicalDescendants().OfType<Button>()
-                .Single(b => Equals(b.Content, "Bearish")).Classes.Contains("active"));
+            Assert.True(BarInput<Button>(view, b => Equals(b.Content, "Bearish")).Classes.Contains("active"));
 
-            var history = MenuInput<NumericUpDown>(items, "PreviousCandlesInput");
+            var history = BarInput<NumericUpDown>(view, n => n.Name == "PreviousCandlesInput");
             Assert.Equal((0m, 0m), (history.Value!.Value, history.Minimum));
             history.Value = 1;
             Dispatcher.UIThread.RunJobs();
@@ -433,6 +431,60 @@ public sealed class StrategyConstructionViewTests : IDisposable
             view.Undo();                                                   // Each input change is an ordinary undoable edit.
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(0, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void Tap(Window window, Point at)
+    {
+        window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static T BarInput<T>(StrategyBuilderView view, Func<T, bool> match) where T : Control =>
+        view.SelectionBar.GetLogicalDescendants().OfType<T>().Single(match);
+
+    private static void PickBar(StrategyBuilderView view, string option)
+    {
+        var button = BarInput<Button>(view, b => Equals(b.Content, option));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void TheFloatingBar_CanBeDragged_AndThePatternConditionsAreInTheChartMenu()
+    {
+        var (window, view) = Open();
+        try
+        {
+            StartWithAStep(view);
+            var step = view.Current!.Steps[0];
+            view.ScenarioChart.FitAll();
+            Dispatcher.UIThread.RunJobs();
+            Tap(window, view.ScenarioChart.TranslatePoint(view.ScenarioChart.CandleCenter(step.Id, 0), window)!.Value);
+            var bar = view.SelectionBar;
+            Assert.True(bar.IsVisible);
+            var grip = BarInput<Border>(view, b => b.Name == "SelectionBarGrip");
+            var from = grip.TranslatePoint(new Point(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value;
+            var before = bar.TranslatePoint(default, window)!.Value;
+            window.MouseMove(from, Avalonia.Input.RawInputModifiers.None);
+            window.MouseDown(from, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+            window.MouseMove(from + new Point(20, -60), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+            window.MouseUp(from + new Point(20, -60), Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            var moved = bar.TranslatePoint(default, window)!.Value - before;
+            Assert.Equal(-60, moved.Y, 1.0);
+
+            var empty = new Point(view.ScenarioChart.Plot.Right - 5, view.ScenarioChart.Plot.Top + 5);
+            var at = view.ScenarioChart.TranslatePoint(empty, window)!.Value;
+            window.MouseMove(at, Avalonia.Input.RawInputModifiers.None);
+            window.MouseDown(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
+            window.MouseUp(at, Avalonia.Input.MouseButton.Right, Avalonia.Input.RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            var items = (view.ScenarioChart.ContextMenu?.ItemsSource as IEnumerable<object>)!.OfType<MenuItem>();
+            Assert.Contains(items, i => i.Header?.ToString() == "Conditions du pattern (0)");
             view.ScenarioChart.ContextMenu?.Close();
         }
         finally { window.Close(); }
@@ -493,7 +545,8 @@ public sealed class StrategyConstructionViewTests : IDisposable
             Assert.Contains(items, i => Equals(i.Header, "Ajouter une comparaison…"));
             Assert.DoesNotContain(items, i => Equals(i.Header, "Ajouter un filtre…"));
             Assert.DoesNotContain(items, i => Equals(i.Header, "Nombre de bougies précédentes…"));
-            MenuInput<NumericUpDown>(items, "PreviousCandlesInput").Value = 2;
+            view.ScenarioChart.ContextMenu?.Close();
+            BarInput<NumericUpDown>(view, n => n.Name == "PreviousCandlesInput").Value = 2;
             Dispatcher.UIThread.RunJobs();
             Assert.Empty(window.OwnedWindows);
             Assert.Equal(2, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
@@ -501,7 +554,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
 
             // N-1: « Paramètres » (Pattern Builder window) sets direction and prices.
             items = CandleMenu(window, view, step.Id, 1);
-            Assert.Equal(2m, MenuInput<NumericUpDown>(items, "PreviousCandlesInput").Value);
+            Assert.Equal(2m, BarInput<NumericUpDown>(view, n => n.Name == "PreviousCandlesInput").Value);
             Choose(items, "Paramètres");
             var settings = Assert.IsType<CandlePreviewSettingsWindow>(Assert.Single(window.OwnedWindows));
             settings.Test_SetValues(CandleDirectionConstraint.Bearish, 60, 65, 40, 45);
@@ -522,7 +575,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
             var comparison = Assert.Single(pattern.Conditions.Comparisons());
             Assert.Equal(("≈", 0.25m), (comparison.Operator, comparison.Tolerance));
             Assert.NotEmpty(pattern.Sequence.Candles.Single(c => c.BarsAgo == 0).FilterReferences!);
-            Assert.Contains("Conditions du pattern (1)", CandleMenu(window, view, step.Id, 0).Select(i => i.Header?.ToString()));
+            Assert.DoesNotContain(CandleMenu(window, view, step.Id, 0), i => i.Header?.ToString()?.StartsWith("Conditions du pattern") == true);
             view.ScenarioChart.ContextMenu?.Close();
 
             // A candle read by a condition is kept, as in the Pattern Builder.

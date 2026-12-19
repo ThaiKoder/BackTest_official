@@ -502,31 +502,28 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>
-    /// The candle menu of a local pattern (step or free object), refonte §16 and §18: the direction is a segmented
-    /// selector and the historical candles a numeric input (same limits and checks as the Pattern Builder: a candle
-    /// read by a condition or a drawing is never removed); the Pattern Builder's windows stay one click away.
+    /// The candle menu of a local pattern (step or free object): the Pattern Builder's windows. Direction and
+    /// historical candles are inputs of the floating bar, and the pattern's conditions are in the chart's menu.
     /// </summary>
     private IEnumerable<object> LocalCandleItems(Guid stepId, int barsAgo)
     {
         if (!LocalStep(stepId, out _, out var pattern)) yield break;
         var candle = pattern.Sequence.Candles.FirstOrDefault(c => c.BarsAgo == barsAgo);
         if (candle == null) yield break;
-        var n = pattern.Sequence.Candles.Single(c => c.BarsAgo == 0).Id;
         bool idle = _step == null;
-        var direction = Segments("CandleDirectionInput", new[]
-        {
-            (CandleDirectionConstraint.Both, "Both"), (CandleDirectionConstraint.Bullish, "Bullish"), (CandleDirectionConstraint.Bearish, "Bearish")
-        }, candle.Direction, d => SetCandleDirection(stepId, barsAgo, d));
-        direction.IsEnabled = idle;
-        var history = Count("PreviousCandlesInput", pattern.Sequence.PreviousCandleCount, 0, int.MaxValue, c => ResizeLocalPattern(stepId, c));
-        history.IsEnabled = idle;
-        yield return MenuInput("Direction", direction);
-        yield return MenuInput("Bougies précédentes", history);
-        yield return new Separator();
         yield return Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; });
         yield return Item("Paramètres", () => OpenCandleSettings(stepId, candle.Id), idle);
         yield return Item("Ajouter une comparaison…", () => OpenLocalConditions(stepId, candle.Id, true), idle);
-        yield return Item($"Conditions du pattern ({pattern.Conditions.Comparisons().Count()})", () => OpenLocalConditions(stepId, n, false), idle);
         yield return Item("Ouvrir dans Price Action Studio… (rectangles, lignes, presets)", () => EditLocalPattern(stepId), idle);
+    }
+
+    /// <summary>« Conditions du pattern » of the step the pattern commands act on, if its pattern is local.</summary>
+    private IEnumerable<object> PatternConditionItems()
+    {
+        if (PatternTarget() is not { } target || !LocalStep(target.Id, out var step, out var pattern)) yield break;
+        var n = pattern.Sequence.Candles.Single(c => c.BarsAgo == 0).Id;
+        string owner = _current!.Steps.Length + _current.Space.ObjectList.Length > 1 ? $" · {step.Name}" : "";
+        yield return Item($"Conditions du pattern ({pattern.Conditions.Comparisons().Count()}){owner}",
+            () => OpenLocalConditions(step.Id, n, false), _step == null);
     }
 }

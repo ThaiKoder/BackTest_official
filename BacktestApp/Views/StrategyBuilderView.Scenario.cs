@@ -634,7 +634,7 @@ internal sealed partial class StrategyBuilderView
             {
                 Item("Ajouter des bougies libres", AddFreeCandles, _step == null),
                 Item("Ajouter une étape ici", () => AddStepAt(time), has && _step == null)
-            }
+            }.Concat(PatternConditionItems()).ToArray()
         };
         _chart.ContextMenu = menu;
         menu.Open(_chart);

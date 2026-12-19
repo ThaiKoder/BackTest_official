@@ -108,7 +108,20 @@ internal sealed class StrategyScenarioChart : Control
     internal string ModeText { get; set; } = "CONSTRUCTION · prix et heures illustratifs";
 
     internal Guid? SelectedStep { get; private set; }
-    internal (Guid StepId, int BarsAgo)? SelectedCandle { get; private set; }
+    internal (Guid StepId, int BarsAgo)? SelectedCandle
+    {
+        get => _selectedCandle;
+        private set
+        {
+            if (_selectedCandle == value) return;
+            _selectedCandle = value;
+            SelectedCandleChanged?.Invoke();
+        }
+    }
+
+    private (Guid StepId, int BarsAgo)? _selectedCandle;
+
+    internal event Action? SelectedCandleChanged;
 
     /// <summary>First operand of a comparison being built, highlighted until the second one is picked.</summary>
     internal StrategyScenarioPoint? PendingPoint { get; set; }

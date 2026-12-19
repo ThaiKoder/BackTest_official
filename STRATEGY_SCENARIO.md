@@ -444,12 +444,17 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   Modifier (entrer dans le groupe, aussi par double clic sur un de ses en-têtes),
   Dupliquer, Dissocier, Enregistrer dans les presets (copie indépendante ; une
   stratégie non exécutable est refusée avec son diagnostic), Supprimer.
-- Menu du vide : Ajouter des bougies libres, Ajouter une étape ici. Menu de la
+- Menu du vide : Ajouter des bougies libres, Ajouter une étape ici, Conditions
+  du pattern (pattern local de l'étape visée). Menu de la
   zone RR : Configurer la position…, Retirer la position. Cadrage, grille,
   alignement, détail, compression et paramètres d'affichage ne sont plus dupliqués
   dans les menus : ils restent dans la barre d'outils (et le raccourci F).
-- La barre contextuelle de sélection et sa popup de création sont en bas du
-  graphique, au-dessus de l'axe du temps : elles ne recouvrent jamais les en-têtes.
+- La barre contextuelle flottante et sa popup de création sont par défaut en bas
+  du graphique, au-dessus des numéros de bougies (N, N-1…). Elle se déplace par sa
+  poignée « ⠿ » (position gardée pendant la session, sans sortir du graphique).
+  Elle ne nomme pas l'élément sélectionné (seul le nombre est affiché à partir de
+  deux) et porte, pour la bougie cliquée d'un pattern local, la direction et le
+  nombre de bougies précédentes.
 
 ### 4.4 bis Construction commune (phases 7–14)
 
@@ -459,15 +464,16 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   devient une étape par « Créer une étape » (barre contextuelle) ; le même pattern
   local porte alors l'étape.
 - Les bougies d'un pattern local se construisent sur le graphique de scénario avec
-  **le menu de bougie** (clic droit sur une bougie) : la **Direction** est un
+  **la barre flottante** (clic sur une bougie) : la **Direction** est un
   sélecteur segmenté Both / Bullish / Bearish et le nombre de **bougies
-  précédentes** un champ numérique (refonte §18 ; il remplace « Nombre de bougies
+  précédentes** un champ numérique (il remplace « Nombre de bougies
   précédentes… » et ajouter / retirer une bougie historique, mêmes contrôles) ;
-  puis les fenêtres du Pattern Builder : « Paramètres » (direction et quatre prix
+  Le **menu de bougie** (clic droit) ouvre les fenêtres du Pattern Builder :
+  « Paramètres » (direction et quatre prix
   configurés, avec ses boutons de conditions), « Ajouter une comparaison… » et
-  « Conditions du pattern » (éditeur de règles : opérateurs dont `≈` avec
-  tolérance, groupes ET/OU, NOT, presets, références N − x), et « Ouvrir dans
-  Price Action Studio… ».
+  « Ouvrir dans Price Action Studio… ». « Conditions du pattern », dans le menu du
+  vide, ouvre l'éditeur de règles : opérateurs dont `≈` avec
+  tolérance, groupes ET/OU, NOT, presets, références N − x).
   Une bougie lue par une condition ou un dessin n'est jamais retirée. Le numéro
   (N, N-1…) d'une bougie modifiée s'affiche en ambre : direction autre que Both,
   prix configurés, bougie lue par une condition (comme le Pattern Builder). Ces
