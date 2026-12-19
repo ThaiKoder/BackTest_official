@@ -191,7 +191,8 @@ pas un profileur mémoire natif ni une recette visuelle complète.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionHorizontalLine --logger "console;verbosity=detailed"`.
 - §58 et phase 3 des rectangles — `PriceActionMarketRectangleTests` couvre
   l’activation, les clôtures, le replay, les décalages en bougies, les dates,
-  les corrections, les invalidations indépendantes et la sélection visible.
+  les corrections, les invalidations indépendantes et la sélection visible, ainsi
+  qu’un rectangle à chaque détection quand les niveaux sont inversés ou égaux.
   Exécuter `dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter FullyQualifiedName~PriceActionMarketRectangleTests --logger "console;verbosity=detailed"`.
   Le scénario de charge ajoute 100, 1 000 puis 10 000 bougies synthétiques à
   deux patterns. Le premier crée une zone de deux minutes ouverte en prix,

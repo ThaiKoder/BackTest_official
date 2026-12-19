@@ -177,7 +177,7 @@ public sealed partial class CandleChartControl
                 double bottom = state.Prices.Lower is decimal low ? PriceToY((double)low, plot) : plot.Bottom + margin;
                 bool line = layer.Definition.Options.IsLine;
                 if (right <= left || right < plot.Left || left > plot.Right ||
-                    bottom < plot.Top || top > plot.Bottom || (!line && top >= bottom)) return;
+                    bottom < plot.Top || top > plot.Bottom || (!line && top > bottom)) return;
                 var (fill, stroke) = RectangleBrushes(style);
                 double x1 = Math.Max(plot.Left - margin, left);
                 double x2 = Math.Min(plot.Right + margin, right);
@@ -192,7 +192,8 @@ public sealed partial class CandleChartControl
                 }
                 double y1 = Math.Max(plot.Top - margin, top);
                 double y2 = Math.Min(plot.Bottom + margin, bottom);
-                context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, y2 - y1));
+                // Equal levels: a flat rectangle stays visible, even without border.
+                context.DrawRectangle(fill, stroke, new Rect(x1, y1, x2 - x1, Math.Max(1, y2 - y1)));
                 runtime.Metrics.Drawn++;
             }, firstRank);
     }

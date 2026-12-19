@@ -209,7 +209,7 @@ internal sealed class RectangleLayer(PatternRectangle definition, RectangleMetri
         {
             evaluator.BeginClosedBar(m, m);
             metrics.Geometries++;
-            var prices = RectangleGeometry.ResolvePrices(Definition, evaluator, evaluator.ReadLevel);
+            var prices = RectangleGeometry.ResolvePrices(Definition, evaluator, evaluator.ReadLevel, market: true);
             metrics.TimeResolutions++;
             var times = RectangleTimes.Resolve(Definition, bars, m, m, null, evaluator.Placement(m));
             var state = new RectangleState(times, prices);

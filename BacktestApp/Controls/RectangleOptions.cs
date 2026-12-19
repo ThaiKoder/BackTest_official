@@ -240,8 +240,12 @@ internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBound
         }
     }
 
+    /// <param name="market">
+    /// On the market, a detection always has its rectangle: levels that come out inverted are exchanged (Top is the
+    /// higher one) and equal levels give a flat rectangle. In the preview, they are a mistake of the definition.
+    /// </param>
     internal static RectanglePrices ResolvePrices(PatternRectangle item, PatternPreviewEvaluator evaluator,
-        Func<RectangleLevel, decimal> read)
+        Func<RectangleLevel, decimal> read, bool market = false)
     {
         try
         {
@@ -262,7 +266,8 @@ internal sealed record RectangleGeometry(RectangleBounds Initial, RectangleBound
                 if (options.UsesBottom) top = bottom + size;
                 else bottom = top - size;
             }
-            if (top <= bottom) throw new InvalidDataException("Le niveau supérieur doit dépasser le niveau inférieur.");
+            if (market && top < bottom) (top, bottom) = (bottom, top);
+            if (!market && top <= bottom) throw new InvalidDataException("Le niveau supérieur doit dépasser le niveau inférieur.");
             decimal? Extend(decimal? price, RectangleExtension e, int direction)
             {
                 if (e.Mode == ExtensionMode.None) return price;

@@ -196,6 +196,28 @@ public sealed class PriceActionMarketRectangleTests(ITestOutputHelper output)
     private static PatternRule Compare(Guid owner, PatternTerm left, string op, PatternTerm right) =>
         PatternRule.Group([new(Guid.NewGuid(), new(owner, left, op, right), [])]);
 
+    [AvaloniaFact]
+    public void EveryDetectionHasItsRectangle_WhenTheLevelsAreInvertedOrEqualOnTheMarket()
+    {
+        var doc = PatternDocument.New(new PatternPresetLibrary().Items.ToArray());
+        var sequence = CandleSequencePreview.Create(1);
+        doc = doc with
+        {
+            Name = "Écart", Sequence = sequence,
+            Rectangles = [new PatternRectangle(Guid.NewGuid(), RectangleAnchors.TopLeftBottomRight, -1, 0,
+                new(sequence.Candles[0].Id, CandleCharacteristic.High), new(sequence.Candles[1].Id, CandleCharacteristic.Low))]
+        };
+        var session = new PatternRectangleSession(Minute);
+        var runtime = session.Configure(doc);
+        // High - Low of the next bar: 108 > 98, then 108 < 118 (gap up), then 128 = 128.
+        var series = new[] { Bar(0), Bar(1), Bar(2, 120), Bar(3, 130) };
+        session.Sync(0, series.Length, i => series[i], true);
+        var layer = runtime.Layers.Values.Single();
+        Assert.Null(runtime.Metrics.Error);
+        Assert.Equal(3, runtime.Occurrences.Ranks.Count);
+        Assert.Equal([(108m, 98m), (118m, 108m), (128m, 128m)], layer.Items.Select(i => (i.State.Prices.Top!.Value, i.State.Prices.Bottom!.Value)));
+    }
+
     [Fact]
     public void FormationGapsDuplicateTimesAndRewindOnlyTouchTheSuffix()
     {

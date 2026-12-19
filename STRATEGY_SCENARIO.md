@@ -454,6 +454,10 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   construction, une nouvelle construction est créée pour l'accueillir. Un double
   clic sur le fond crée une étape à cet instant (position illustrative ; aucune
   condition horaire n'est créée).
+- Sur le marché, chaque détection a son rectangle : si ses deux niveaux sont
+  inversés (Low de N au-dessus du High de N−1, par exemple), ils sont échangés et
+  Top reste le plus haut ; deux niveaux égaux donnent un rectangle plat. Dans
+  l'aperçu, des niveaux inversés restent refusés comme une erreur de définition.
 - Les rectangles et lignes horizontales des patterns sont dessinés avec leur
   prolongement estompé ; leurs bords (Top, Bottom) sont des caractéristiques
   comparables depuis une étape suivante (`ObjectField`).

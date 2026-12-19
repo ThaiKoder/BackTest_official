@@ -140,6 +140,8 @@ hauteur vers le haut, utiliser Range × 50 % par défaut et Body × 2 si
 Close > Open. L’éditeur utilise les presets du pattern. La condition
 géométrique ne modifie ni les bougies ni la détection. Les erreurs de
 calcul et les bornes inversées bloquent l’application du brouillon.
+Sur le marché, des niveaux inversés à une détection sont échangés (rectangle toujours
+tracé, Top le plus haut) et des niveaux égaux donnent un rectangle plat.
 
 **Infini et apparence.** Les côtés ouverts sont explicites, sans niveau
 numérique ni trait au bord du cadre. La projection les découpe au rendu.
