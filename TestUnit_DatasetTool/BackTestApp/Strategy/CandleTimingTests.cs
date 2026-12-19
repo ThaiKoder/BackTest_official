@@ -522,13 +522,15 @@ public sealed class CandleTimingTests
         string Label(PatternDocument p, int index) =>
             CandleTimingRules.Label(p.Sequence.Candles[index], id => p.Sequence.Candles.FirstOrDefault(c => c.Id == id));
         Assert.Equal("", Label(Pattern((CandleTiming?)null), 0));
-        Assert.Equal("20:00", Label(Pattern(T(20)), 0));
-        Assert.Equal("18/12/2026", Label(Pattern(D(2026, 12, 18)), 0));
-        Assert.Equal("18/12/2026 20:00", Label(Pattern(DT(2026, 12, 18, 20)), 0));
-        Assert.Equal("01:00 +1J", Label(Relate(Pattern(T(20), T(1)), 1, 0, CandleTimingPosition.After), 1));
-        Assert.Equal("20:00 −1J", Label(Relate(Pattern(T(20), T(1)), 0, 1, CandleTimingPosition.Before), 0));
-        Assert.Equal("22:00", Label(Relate(Pattern(T(20), T(22)), 1, 0, CandleTimingPosition.After), 1));
-        Assert.Equal("01:00", Label(Relate(Pattern(null, T(1)), 1, 0, CandleTimingPosition.After), 1));
-        Assert.Equal("⚠ 01:00", Label(Pattern(T(1) with { Relation = new(Guid.NewGuid(), CandleTimingPosition.After) }), 0));
+        Assert.Equal("20:00", Label(Pattern(T(20, zone: "UTC")), 0));             // UTC: the axis of the main chart.
+        Assert.Equal("20:00 NY", Label(Pattern(T(20)), 0));
+        Assert.Equal("20:00 Paris", Label(Pattern(T(20, zone: "Europe/Paris")), 0));
+        Assert.Equal("18/12/2026 NY", Label(Pattern(D(2026, 12, 18)), 0));
+        Assert.Equal("18/12/2026 20:00 NY", Label(Pattern(DT(2026, 12, 18, 20)), 0));
+        Assert.Equal("01:00 NY +1J", Label(Relate(Pattern(T(20), T(1)), 1, 0, CandleTimingPosition.After), 1));
+        Assert.Equal("20:00 NY −1J", Label(Relate(Pattern(T(20), T(1)), 0, 1, CandleTimingPosition.Before), 0));
+        Assert.Equal("22:00 NY", Label(Relate(Pattern(T(20), T(22)), 1, 0, CandleTimingPosition.After), 1));
+        Assert.Equal("01:00 NY", Label(Relate(Pattern(null, T(1)), 1, 0, CandleTimingPosition.After), 1));
+        Assert.Equal("⚠ 01:00 NY", Label(Pattern(T(1) with { Relation = new(Guid.NewGuid(), CandleTimingPosition.After) }), 0));
     }
 }

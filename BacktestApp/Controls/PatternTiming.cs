@@ -67,7 +67,8 @@ internal static class CandleTimingRules
             ? c with { Timing = t with { Relation = r with { CandleId = id } } } : c).ToArray();
 
     /// <summary>
-    /// Indication drawn near the candle: « 20:00 », « 01:00 +1J », « 18/12/2026 ». The day shift is the nominal one
+    /// Indication drawn near the candle: « 20:00 », « 01:00 +1J », « 18/12/2026 », in UTC as the main chart; another zone
+    /// is always named (« 09:00 NY »), as it designates another bar there. The day shift is the nominal one
     /// relative to the reference; a reference that cannot be found or is circular is marked « ⚠ ».
     /// </summary>
     internal static string Label(CandlePreviewConfiguration candle, Func<Guid, CandlePreviewConfiguration?> find)
@@ -75,12 +76,29 @@ internal static class CandleTimingRules
         if (candle.Timing is not { } timing) return "";
         string time = timing.Time is { } t ? t.ToString(t.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture) : "";
         string date = timing.Date?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";
-        string text = string.Join(" ", new[] { date, time }.Where(s => s.Length > 0));
+        string text = string.Join(" ", new[] { date, time, ZoneSuffix(timing.Zone) }.Where(s => s.Length > 0));
         if (timing.Relation is not { } relation) return text;
         if (find(relation.CandleId) is not { } reference || IsCircular(candle.Id, id => id == candle.Id ? candle : find(id))) return "⚠ " + text;
         int days = DayShift(timing, reference.Timing);
         return days == 0 ? text : $"{text} {(days > 0 ? "+" : "−")}{Math.Abs(days)}J";
     }
+
+    /// <summary>Zone of the time axis of the main chart, where patterns are detected.</summary>
+    internal const string ChartZone = StrategyTime.Utc;
+
+    /// <summary>
+    /// Zone proposed for a new constraint: the one already used by the pattern, then by the other candles of the
+    /// construction, so that two times of one pattern never silently differ; otherwise the one of the main chart.
+    /// </summary>
+    internal static string DefaultZone(CandleSequencePreview sequence, IEnumerable<CandlePreviewConfiguration> others) =>
+        sequence.Candles.Concat(others).Select(c => c.Timing?.Zone).FirstOrDefault(z => z != null) ?? ChartZone;
+
+    private static string ZoneSuffix(string zone) => zone switch
+    {
+        ChartZone => "",
+        StrategyTime.NewYork => "NY",
+        _ => zone[(zone.LastIndexOf('/') + 1)..]
+    };
 
     // Without a time of day, or with two zones and no date to compare them on, the shift is unknown: nothing is shown.
     private static int DayShift(CandleTiming timing, CandleTiming? reference)

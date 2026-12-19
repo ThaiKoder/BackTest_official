@@ -226,7 +226,7 @@ public sealed class StrategyTimingViewTests : IDisposable
         Assert.Same(before, view.Current);
         Find<CalendarDatePicker>(settings, "TimingDateInput").SelectedDate = new DateTime(2026, 12, 18);
         Press(settings, "Appliquer");
-        Assert.Equal(new CandleTiming(CandleTimingMode.DateTime, StrategyTime.NewYork, new TimeOnly(20, 0), new DateOnly(2026, 12, 18)),
+        Assert.Equal(new CandleTiming(CandleTimingMode.DateTime, StrategyTime.Utc, new TimeOnly(20, 0), new DateOnly(2026, 12, 18)),
             Candle(view, id, 0).Timing);
         Assert.Equal("18/12/2026 20:00", Label(view, id, 0));
 

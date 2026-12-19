@@ -151,6 +151,61 @@ public sealed class CandleChartNavigationTests
     }
 
     [AvaloniaFact]
+    public void ATimedObject_SavedAsAPattern_IsDetectedByTheIndicator_AtTheTimesOfTheChartAxis()
+    {
+        using var data = CreateReplayDataset();                              // 15 bars of one minute from 00:00 UTC.
+        using var chart = CreateChart(data);
+        string root = Path.Combine(Path.GetTempPath(), "timed-indicator-" + Guid.NewGuid().ToString("N"));
+        var store = new PatternDefinitionStore(root);
+        var view = new StrategyBuilderView(new(root), store);
+        var window = new Window { Content = view, Width = 1600, Height = 1000 };
+        try
+        {
+            window.Show();
+            view.AddFreeCandles();
+            var id = Assert.Single(view.Current!.Space.ObjectList);
+            view.ResizeLocalPattern(id, 1);
+            string SetTime(int barsAgo, string time, string? zone = null)
+            {
+                view.OpenCandleSettings(id, view.Scenario!.Step(id)!.Candle(barsAgo)!.Candle.Id);
+                Dispatcher.UIThread.RunJobs();
+                var settings = Assert.IsType<CandlePreviewSettingsWindow>(Assert.Single(window.OwnedWindows));
+                T Input<T>(string name) where T : Control => settings.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+                string proposed = (string)Input<ComboBox>("TimingZoneInput").SelectedItem!;
+                Input<ComboBox>("TimingModeInput").SelectedIndex = 1;
+                Input<TextBox>("TimingTimeInput").Text = time;
+                if (zone != null) Input<ComboBox>("TimingZoneInput").SelectedItem = zone;
+                settings.CloseWith(settings.CreateResult()!);
+                Dispatcher.UIThread.RunJobs();
+                return proposed;
+            }
+            Assert.Equal("UTC", SetTime(1, "00:03"));
+            Assert.Equal("UTC", SetTime(0, "00:07"));
+            view.SelectElement(id, false);
+            Assert.Empty(view.CreatePatternFromSelection(new("Heures", Regroup: true, SaveAsPreset: true)));
+
+            using var indicators = new PatternChartIndicators(chart, store);
+            var runtime = indicators.Add(Assert.Single(store.LoadAll()).Id);
+            int n = Assert.Single(runtime.Occurrences.Ranks);
+            static string Time(PriceActionCandle bar) => DateTime.UnixEpoch.AddTicks(bar.TimestampNanoseconds / 100).ToString("HH:mm");
+            Assert.Equal(("00:07", "00:03"), (Time(runtime.Bar(n)), Time(runtime.Bar(n - runtime.Placement(n)![1]))));
+
+            // Another zone chosen for one candle is proposed for the next ones: no pattern mixes zones unknowingly.
+            view.AddFreeCandles();
+            id = view.Current!.Space.ObjectList[^1];
+            view.ResizeLocalPattern(id, 1);
+            SetTime(1, "09:00", StrategyTime.NewYork);
+            Assert.Equal(StrategyTime.NewYork, SetTime(0, "10:00"));
+        }
+        finally
+        {
+            foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+            window.Close();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
     public void PatternMarketTest_StepsThroughTheShownOutcome_AndRenders()
     {
         var bars = Enumerable.Range(0, 5).Select(i => new PriceActionCandle(i * 60L, 10, 12, 9, 11, 1, true)).ToArray();

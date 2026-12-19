@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using BacktestApp.Controls;
 using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
@@ -28,7 +29,7 @@ internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewCon
     private readonly TextBlock _error;
 
     internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle, IEnumerable<CandleTimingChoice>? references = null,
-        bool showDirection = true, Action<CandlePreviewSettingsWindow>? pickReference = null)
+        bool showDirection = true, Action<CandlePreviewSettingsWindow>? pickReference = null, string zone = CandleTimingRules.ChartZone)
     {
         ArgumentNullException.ThrowIfNull(candle);
         _original = candle;
@@ -47,7 +48,7 @@ internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewCon
         _high = Number(candle.High);
         _low = Number(candle.Low);
         _close = Number(candle.Close);
-        if (references != null) Timing = new CandleTimingEditor(candle.Timing, references, pickReference == null ? null : () => pickReference(this));
+        if (references != null) Timing = new CandleTimingEditor(candle.Timing, references, zone, pickReference == null ? null : () => pickReference(this));
         _error = new TextBlock { Classes = { "popup-error" } };
         var fields = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
         fields.Children.Add(new TextBlock

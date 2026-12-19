@@ -253,7 +253,8 @@ internal sealed partial class StrategyBuilderView
         if (WindowManager.TryActivate(this, key)) return;
         Guid patternId = step.PatternId!.Value;
         var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
-        var dialog = new CandlePreviewSettingsWindow(candle, TimingChoices(stepId, pattern.Sequence, candle), showDirection: false, PickReference);
+        var dialog = new CandlePreviewSettingsWindow(candle, TimingChoices(stepId, pattern.Sequence, candle), showDirection: false, PickReference,
+            CandleTimingRules.DefaultZone(pattern.Sequence, _current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>()).Values.SelectMany(p => p.Sequence.Candles)));
         dialog.Closed += (_, _) => { if (_referencePick == dialog) CancelReferencePick(); };
         var draft = library.Conditions;
         void AddAction(string label, bool create)

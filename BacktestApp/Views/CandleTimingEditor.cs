@@ -72,8 +72,9 @@ internal sealed class CandleTimingEditor : StackPanel
     private readonly Guid? _unknown;
 
     /// <param name="references">Candles that can be the reference of a relative time.</param>
+    /// <param name="zone">Zone proposed while the candle has no constraint.</param>
     /// <param name="pickReference">Lets the user click the reference on the chart; null where there is none.</param>
-    internal CandleTimingEditor(CandleTiming? initial, IEnumerable<CandleTimingChoice> references, Action? pickReference)
+    internal CandleTimingEditor(CandleTiming? initial, IEnumerable<CandleTimingChoice> references, string zone, Action? pickReference)
     {
         Spacing = 8;
         _choices = references.ToArray();
@@ -81,7 +82,8 @@ internal sealed class CandleTimingEditor : StackPanel
         _mode.SelectedIndex = initial == null ? 0 : 1 + (int)initial.Mode;
         _time.Text = initial?.Time?.ToString(initial.Time.Value.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture);
         _date.SelectedDate = initial?.Date?.ToDateTime(TimeOnly.MinValue);
-        _zone.SelectedItem = initial?.Zone ?? StrategyTime.NewYork;     // As the time axis of the construction chart.
+        _zone.SelectedItem = initial?.Zone ?? zone;
+        ToolTip.SetTip(_zone, "Le graphique principal affiche l'heure UTC.");
         _reference.ItemsSource = _choices;
         if (initial?.Relation is { } relation)
         {

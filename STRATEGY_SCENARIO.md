@@ -342,8 +342,10 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 - **Direction** : elle se choisit seulement en cliquant la bougie (barre du haut).
   Les paramètres de la bougie n'ont plus de second sélecteur.
 - **Contrainte temporelle** (Paramètres de la bougie, champ « Temps ») : aucune,
-  heure, date, ou date et heure, dans un fuseau explicite (New York par défaut,
-  comme l'axe du graphique).
+  heure, date, ou date et heure, dans un fuseau explicite. Le fuseau
+  proposé est celui déjà utilisé par le pattern ou la construction, sinon **UTC**,
+  l'heure affichée par le graphique principal (l'axe illustratif du Strategy
+  Builder est, lui, en heure de New York).
   - Une bougie est désignée par son **ouverture** ; une heure désigne la bougie qui
     la contient, quel que soit le timeframe. Les dates sont celles du calendrier du
     fuseau, y compris dans une session de nuit.
@@ -362,7 +364,8 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   - Les bougies sans contrainte restent contiguës à leurs voisines. Les conditions
     du pattern (`High(N − 1)`…) lisent les bougies ainsi placées ; les décalages
     internes aux presets et aux moyennes comptent des barres consécutives.
-  - L'indication (`20:00`, `01:00 +1J`, `18/12/2026 20:00`) est dessinée au-dessus
+  - L'indication (`20:00`, `01:00 +1J`, `18/12/2026 20:00`) est en UTC ; un autre
+    fuseau y est toujours nommé (`09:00 NY`). Elle est dessinée au-dessus
     de la bougie ; un clic dessus ouvre les mêmes paramètres. En mode Manuel, une
     entrée par bougie ouvre aussi cette fenêtre.
 - **Alignement automatique** (case « Alignement auto », activée par défaut) : les
