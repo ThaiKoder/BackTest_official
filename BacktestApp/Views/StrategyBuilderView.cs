@@ -778,6 +778,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     /// <summary>Follows the Replay: called after each step, play tick or navigation of the chart.</summary>
     internal void SyncReplay()
     {
+        RefreshMarketTest();
         if (Session == null || ReplaySource?.Invoke() is not { } input) return;
         Session.Sync(input.Closed);
     }

@@ -312,7 +312,7 @@ namespace BacktestApp.Views
             var runner = view.DisplayedRunner;
             // The Strategy Builder's run, then the strategies added as indicators (each with its own settings).
             // No layer at all while there is nothing to draw.
-            if (runner == null && _strategyIndicators is not { All.Count: > 0 })
+            if (runner == null && view.MarketTest == null && _strategyIndicators is not { All.Count: > 0 })
             {
                 chart.StrategyLayer = null;
                 return;
@@ -323,6 +323,7 @@ namespace BacktestApp.Views
                     StrategyChartLayer.Render(context, plot, timeToX, priceToY, runner, view.MarkerFilter, view.HighlightedAttempt,
                         chart.ActiveCandleDurationNanoseconds);
                 DrawStrategyIndicators(context, plot, timeToX, priceToY);
+                view.MarketTest?.Render(context, plot, timeToX, priceToY, chart.ActiveCandleDurationNanoseconds);
             };
         }
 

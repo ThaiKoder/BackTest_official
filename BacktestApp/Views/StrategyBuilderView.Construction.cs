@@ -13,12 +13,12 @@ namespace BacktestApp.Views;
 /// <summary>
 /// Common construction (refonte §6, §14): a construction starts in a free workspace with one free candle object (N,
 /// Both), is built on the scenario chart with the candle tools of Price Action Studio, and its parts are published
-/// as pattern or strategy presets only on explicit request. Local patterns are edited by Price Action Studio's own
-/// editor and never touch the library unless published.
+/// as pattern or strategy presets only on explicit request. Local patterns are edited on the chart and never touch the
+/// library unless published.
 /// </summary>
 internal sealed partial class StrategyBuilderView
 {
-    /// <summary>Chart of the main window, for « Évaluer sur le graphique » in the local pattern editor.</summary>
+    /// <summary>Chart of the main window, on which « Tester sur le marché » evaluates and shows the pattern.</summary>
     internal Func<CandleChartControl?>? MarketChart { get; set; }
 
     /// <summary>Adds a saved strategy to the main chart's indicators; returns an error message or null.</summary>
@@ -42,9 +42,6 @@ internal sealed partial class StrategyBuilderView
             : $"Non ajouté aux indicateurs : {error}");
         return error;
     }
-
-    /// <summary>Editor windows of local patterns opened from this view (tests and closing).</summary>
-    internal PriceActionPatternBuilderCanvas? LocalPatternEditor { get; private set; }
 
     /// <summary>Test surface: an edit of the strategy as the step editor would apply it (undoable).</summary>
     internal void Test_Change(StrategyDocument strategy)
@@ -376,28 +373,6 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>
-    /// Opens the local pattern of a step in Price Action Studio's own editor (conditions with ≈, presets, the
-    /// spreadsheet editor, rectangles and lines). « Enregistrer » writes it back into the step only.
-    /// </summary>
-    internal void EditLocalPattern(Guid stepId)
-    {
-        if (Busy() || !LocalStep(stepId, out var step, out var pattern)) return;
-        var window = new PriceActionManagerWindow { Title = $"Pattern local · {step.Name}" };
-        var editor = window.FindControl<PriceActionPatternBuilderCanvas>("PatternBuilderCanvas")!;
-        editor.PatternStorage = _patternStore;
-        editor.MarketChart = MarketChart;
-        Guid id = pattern.Sequence.Id;
-        editor.OpenLocal(pattern, edited =>
-        {
-            if (_current == null || !_current.IsLocalPattern(id)) return "L'étape ou son pattern local n'existe plus.";
-            if (edited.Sequence.Id != id) return "Le pattern local doit garder son identifiant.";
-            return ReplaceLocalPattern(edited, $"Pattern local de « {step.Name} » mis à jour.") ? null : "Modification refusée.";
-        });
-        LocalPatternEditor = editor;
-        WindowManager.Open(this, window, ("local-pattern", id));
-    }
-
-    /// <summary>
     /// Makes the trigger pattern of a step local (§18, §120, scenario J): an independent copy with new identifiers
     /// is stored in the strategy and the step and the references to its occurrence use it; the saved pattern and
     /// the other strategies are never changed.
@@ -492,10 +467,7 @@ internal sealed partial class StrategyBuilderView
     {
         bool local = step.PatternId is Guid id && _current?.IsLocalPattern(id) == true;
         if (local)
-        {
-            yield return Item("Modifier le pattern local… (conditions, presets, rectangles)", () => EditLocalPattern(stepId), _step == null);
             yield return Item("Enregistrer comme pattern de la bibliothèque", () => PublishLocalPattern(stepId), _step == null);
-        }
         else
             yield return Item("Rendre le pattern local (prolonger sans modifier l'original)", () => MakePatternLocal(stepId),
                 step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null);

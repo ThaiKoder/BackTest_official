@@ -18,29 +18,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas
 
     internal PatternDefinitionStore PatternStorage { get; set; } = PatternDefinitionStore.Shared();
 
-    private Func<PatternDocument, string?>? _localSave;
-
-    /// <summary>
-    /// Edits a pattern owned by a strategy step (§120): the same editor, but « Enregistrer » hands the document to
-    /// <paramref name="save"/> (which returns an error message or null) instead of the library, and the library
-    /// button is hidden so that another pattern cannot replace it by mistake.
-    /// </summary>
-    internal void OpenLocal(PatternDocument document, Func<PatternDocument, string?> save)
-    {
-        _localSave = save;
-        PatternsButton.IsVisible = false;
-        OpenDefinition(document);
-    }
-
-    internal bool IsLocal => _localSave != null;
-
-    /// <summary>Test surface: replaces the edited document as an edit (undoable), like the editor's own forms do.</summary>
-    internal void Test_Edit(PatternDocument document)
-    {
-        RecordChange(CapturePattern());
-        RestorePattern(document, switching: false);
-    }
-
     private bool HasChanges => _changed || _storedName != (PatternName.Text ?? "").Trim();
 
     internal PatternDocument CapturePattern() => new(PatternDocument.CurrentVersion,
@@ -54,7 +31,6 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         RedoPatternButton.IsEnabled = _redo.Count > 0;
         PatternMessage.Text = error ?? (_storedName.Length == 0 ? "Brouillon · non enregistré" :
             HasChanges ? "Modifications non enregistrées" :
-            _localSave != null ? "Pattern local enregistré dans l'étape" :
             _rectangles.IsEmpty ? "Indicateur enregistré · marqueur sur N" : "Indicateur enregistré");
         ToolTip.SetTip(PatternMessage, PatternMessage.Text);
     }
@@ -75,16 +51,7 @@ internal sealed partial class PriceActionPatternBuilderCanvas
             var document = CapturePattern();
             foreach (var rectangle in document.Rectangles)
                 GeometryFor(rectangle, document.PreviewAxis);
-            if (_localSave != null)
-            {
-                document.ToJson();
-                if (_localSave(document) is { } refused)
-                {
-                    UpdatePatternStatus(refused);
-                    return;
-                }
-            }
-            else document.Save(PatternStorage);
+            document.Save(PatternStorage);
             MarketStatus.Text = "";
             ToolTip.SetTip(MarketStatus, null);
             _storedName = document.Name;

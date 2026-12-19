@@ -17,8 +17,8 @@ namespace DatasetToolTest.BackTestApp.Views;
 
 /// <summary>
 /// Common construction in the Strategy Builder (§14–18, scenarios A, H and J; refonte §6, §14): a construction started
-/// in the free workspace, its free candles turned into a step, its local pattern edited on the scenario chart and in
-/// Price Action Studio's editor, then published as pattern or strategy presets only on request, without starting
+/// in the free workspace, its free candles turned into a step, its local pattern edited on the scenario chart, then
+/// published as pattern or strategy presets only on request, without starting
 /// again and without overwriting what is already saved.
 /// </summary>
 public sealed class StrategyConstructionViewTests : IDisposable
@@ -231,38 +231,6 @@ public sealed class StrategyConstructionViewTests : IDisposable
             foreach (var child in window.OwnedWindows.ToArray()) child.Close();
             window.Close();
         }
-    }
-
-    [AvaloniaFact]
-    public void TheLocalPattern_IsEditedByPriceActionStudiosEditor_AndSavedIntoTheStepOnly()
-    {
-        var (window, view) = Open();
-        try
-        {
-            StartWithAStep(view);
-            var step = view.Current!.Steps[0];
-            view.EditLocalPattern(step.Id);
-            Dispatcher.UIThread.RunJobs();
-            var editor = view.LocalPatternEditor!;
-            Assert.True(editor.IsLocal);
-            Assert.False(Find<Button>(editor, "PatternsButton").IsVisible);
-
-            // A condition with ≈ and tolerance, written in the editor's own model, then « Enregistrer ».
-            var edited = editor.CapturePattern();
-            var n = edited.Sequence.Candles.Single().Id;
-            var rule = PatternRule.Group([new(Guid.NewGuid(), new(n, new(PatternTermKind.Close), "≈", new(PatternTermKind.Open), 0.5m), [])]);
-            editor.Test_Edit(edited with { Conditions = rule, Sequence = PatternDocument.Link(edited.Sequence, rule) });
-            Click(editor, "SavePatternButton");
-            var local = LocalPattern(view, step.Id);
-            var comparison = Assert.Single(local.Conditions.Comparisons());
-            Assert.Equal(("≈", 0.5m), (comparison.Operator, comparison.Tolerance));
-            Assert.Equal(edited.Sequence.Id, local.Sequence.Id);
-            Assert.True(view.IsDirty);
-            Assert.Empty(new PatternDefinitionStore(_root).LoadAll());
-            Assert.Contains("étape", Find<TextBlock>(editor, "PatternMessage").Text);
-            Assert.Empty(view.Diagnostics);
-        }
-        finally { window.Close(); }
     }
 
     [AvaloniaFact]

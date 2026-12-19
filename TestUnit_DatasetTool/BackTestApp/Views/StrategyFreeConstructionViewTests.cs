@@ -938,8 +938,13 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             view.ScenarioChart.FitAll();
             Dispatcher.UIThread.RunJobs();
             var items = RightClick(window, view, view.ScenarioChart.HeaderPoint(id));
-            Assert.Equal(["Paramètres… (Price Action Studio : conditions, presets, rectangles)", "Placer automatiquement",
-                "Dupliquer", "Supprimer"], items.Select(i => i.Header?.ToString()));
+            Assert.Equal(["Placer automatiquement", "Dupliquer", "Supprimer"], items.Select(i => i.Header).OfType<string>());
+            var name = items.Select(i => i.Header).OfType<Control>().SelectMany(c => c.GetLogicalDescendants()).OfType<TextBox>()
+                .Single(t => t.Name == "ObjectNameInput");
+            name.Text = "Impulsion";
+            name.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter });
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Impulsion", view.Scenario!.Step(id)!.Name);
 
             items = RightClick(window, view, view.ScenarioChart.CandleCenter(id, 0));
             Assert.DoesNotContain(items, i => i.ItemsSource != null);    // No cascading sub-menu.

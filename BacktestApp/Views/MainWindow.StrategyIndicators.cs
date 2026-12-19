@@ -55,6 +55,7 @@ namespace BacktestApp.Views
         {
             _strategyIndicators?.Reset();
             SyncStrategyIndicators();
+            _strategyBuilder.RefreshMarketTest();
         }
 
         internal Guid? AddStrategyIndicator(Guid strategyId) => AddStrategyIndicator(strategyId, out _);

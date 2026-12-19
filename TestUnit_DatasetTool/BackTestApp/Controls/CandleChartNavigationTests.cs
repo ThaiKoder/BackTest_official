@@ -64,6 +64,90 @@ public sealed class CandleChartNavigationTests
     }
 
     [AvaloniaFact]
+    public async Task StrategyBuilderMarketTest_ShowsDetections_FollowsThePatternAndTheReplay()
+    {
+        using var data = CreateReplayDataset();
+        using var chart = CreateChart(data);
+        var all = chart.Test_GetRingCandles();
+        chart.ConfigureReplay(data.DirectoryPath, "1m", stepSeconds: 60);
+        chart.Test_SetReplayCutoff(CandleEnd(all[5].Ts, 60));
+        string root = Path.Combine(Path.GetTempPath(), "market-test-" + Guid.NewGuid().ToString("N"));
+        var view = new StrategyBuilderView(new(root), new(root)) { MarketChart = () => chart };
+        var window = new Window { Content = view, Width = 1600, Height = 1000 };
+        T Find<T>(string name) where T : Control => view.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+        async Task Settle()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                await view.MarketScan;
+                Dispatcher.UIThread.RunJobs();
+            }
+        }
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var tool = Find<Avalonia.Controls.Primitives.ToggleButton>("ScenarioMarketTestButton");
+            tool.IsChecked = true;                                         // Nothing to test yet: explained, not an error.
+            Assert.True(view.MarketTestBar.IsVisible);
+            Assert.Null(view.MarketTest);
+            view.NewConstruction();
+            await Settle();
+            // N alone, Both: every closed bar under the Replay cursor is a detection.
+            Assert.Equal(6, view.MarketTest!.Count(PatternMarketOutcome.Detected));
+            Assert.Contains("✓", Find<TextBlock>("MarketTestCurrent").Text);
+
+            // ◀ starts from the latest detection, then goes back; ▶ from the latest one links to the first.
+            view.StepMarketTest(-1);
+            Assert.Equal((5, "6 / 6"), (view.MarketTest!.Focus!.Value, Find<TextBlock>("MarketTestRank").Text));
+            view.StepMarketTest(-1);
+            Assert.Equal(4, view.MarketTest!.Focus);
+
+            // The Replay advances: the new bar is tested and the bar in focus is kept.
+            chart.Test_SetReplayCutoff(CandleEnd(all[6].Ts, 60));
+            view.SyncReplay();
+            await Settle();
+            Assert.Equal((7, 4), (view.MarketTest!.Count(PatternMarketOutcome.Detected), view.MarketTest.Focus!.Value));
+
+            // Each change of the pattern is tested at once: two previous candles are missing for the first two bars.
+            var id = Assert.Single(view.Current!.Space.ObjectList);
+            view.ResizeLocalPattern(id, 2);
+            await Settle();
+            Assert.Equal((5, 2), (view.MarketTest!.Count(PatternMarketOutcome.Detected), view.MarketTest.Count(PatternMarketOutcome.Missing)));
+            Assert.Null(view.MarketTest.Focus);
+            var bearish = all.Take(7).Skip(2).Count(c => c.C < c.O);
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bearish);
+            await Settle();
+            Assert.Equal(bearish, view.MarketTest!.Count(PatternMarketOutcome.Detected));
+
+            tool.IsChecked = false;
+            Assert.Null(view.MarketTest);
+            Assert.False(view.MarketTestBar.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void PatternMarketTest_StepsThroughTheShownOutcome_AndRenders()
+    {
+        var bars = Enumerable.Range(0, 5).Select(i => new PriceActionCandle(i * 60L, 10, 12, 9, 11, 1, true)).ToArray();
+        const PatternMarketOutcome yes = PatternMarketOutcome.Detected, no = PatternMarketOutcome.NotDetected;
+        var test = new PatternMarketTest([.. bars], [no, yes, no, yes, no], 2);
+        Assert.Equal(3, test.Step(1).Focus);
+        Assert.Equal(3, test.Step(-1).Focus);
+        Assert.Equal(1, test.Step(-1).Step(-1).Focus);
+        Assert.Equal((1, 1), (test.Step(1).Step(1).Focus!.Value, test.Step(1).Step(1).FocusRank));
+        Assert.Null((test with { Shown = PatternMarketOutcome.Invalid }).Step(1).Focus);
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(100, 100));
+        using var context = bitmap.CreateDrawingContext();
+        test.Step(-1).Step(-1).Render(context, new Rect(0, 0, 100, 100), t => t / 3d, p => 100 - (double)p * 5, 60);
+    }
+
+    [AvaloniaFact]
     public void PriceActionMarketButtonUsesReplayBoundaryAndKeepsPreviewUnchanged()
     {
         using var data = CreateReplayDataset();

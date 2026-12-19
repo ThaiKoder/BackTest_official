@@ -76,7 +76,6 @@ internal sealed partial class StrategyBuilderView
 
     // Contextual commands of the toolbar groups (enabled for the selected step, explained otherwise).
     private readonly Button _toolAddHistory = new() { Name = "ToolAddHistoryCandleButton" };
-    private readonly Button _toolEditLocal = new() { Name = "ToolEditLocalPatternButton" };
     private readonly Button _toolMakeLocal = new() { Name = "ToolMakeLocalPatternButton" };
     private readonly Button _toolPublish = new() { Name = "ToolPublishPatternButton" };
     private readonly Button _toolVariant = new() { Name = "ToolVariantButton" };
@@ -95,7 +94,6 @@ internal sealed partial class StrategyBuilderView
         {
             if (PatternTarget() is { } step) ResizeLocalPattern(step.Id, LocalStep(step.Id, out _, out var p) ? p.Sequence.PreviousCandleCount + 1 : 0);
         });
-        Bind(_toolEditLocal, "Modifier le pattern local…", () => { if (PatternTarget() is { } step) EditLocalPattern(step.Id); });
         Bind(_toolMakeLocal, "Rendre le pattern local", () => { if (PatternTarget() is { } step) MakePatternLocal(step.Id); });
         Bind(_toolPublish, "Enregistrer comme pattern de la bibliothèque", () => { if (PatternTarget() is { } step) PublishLocalPattern(step.Id); });
         Bind(_toolVariant, "Créer une variante dans la bibliothèque", () => { if (PatternTarget() is { } step) CreateVariant(step.Id); });
@@ -115,8 +113,8 @@ internal sealed partial class StrategyBuilderView
             AsItem(ButtonFor("Presets mathématiques", OpenPatternPresets, "ScenarioPresetsButton")),
             MenuSeparator(),
             MenuTitle("ÉTAPE SÉLECTIONNÉE"),
-            _toolEditLocal, _toolMakeLocal, _toolPublish, _toolVariant,
-            Hint("Clic droit sur une bougie : direction, paramètres, comparaisons et conditions du pattern."));
+            _toolMakeLocal, _toolPublish, _toolVariant,
+            Hint("Clic sur une bougie : direction et historique. Clic droit : paramètres et comparaisons ; sur le vide : conditions du pattern."));
         static void ConfigureTool(ToggleButton button, LucideIconNames icon, string label, string tip)
         {
             button.Classes.Add("sb-tool");
@@ -134,6 +132,8 @@ internal sealed partial class StrategyBuilderView
             "Créer une ligne horizontale sur les bougies locales. Cliquez une ligne existante pour la configurer.");
         ConfigureTool(_compare, LucideIconNames.Spline, "Comparer",
             "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.");
+        ConfigureTool(_marketTool, LucideIconNames.Radar, "Tester sur le marché",
+            "Tester le pattern sur le graphique principal : ses détections y sont dessinées et suivent chaque modification.");
         var position = Group("Position", LucideIconNames.Target, "ToolPositionButton",
             MenuTitle("POSITION"),
             AsItem(ButtonFor("Configurer la position…", EditPosition, "ScenarioTriggerButton")),
@@ -159,7 +159,7 @@ internal sealed partial class StrategyBuilderView
             MenuSeparator(), _detailed, _autoAlign, _grid, offset);
         _displayMenu = display;
 
-        var tools = new StackPanel { Children = { _selectTool, construction, _drawRectangle, _drawLine, patterns, _compare, position, framing, display } };
+        var tools = new StackPanel { Children = { _selectTool, construction, _drawRectangle, _drawLine, patterns, _compare, _marketTool, position, framing, display } };
         var toolbar = new Border { Child = tools };
         toolbar.Classes.Add("sb-toolbar");
         foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
@@ -284,7 +284,6 @@ internal sealed partial class StrategyBuilderView
         bool saved = target?.PatternId is Guid p && _patterns.ContainsKey(p) && _current?.IsLocalPattern(p) != true;
         string why = target == null ? "Ajoutez ou sélectionnez une étape." : !idle ? "Terminez l'édition en cours." : "";
         Set(_toolAddHistory, idle && local, why.Length > 0 ? why : "L'étape sélectionnée doit porter un pattern local (construction, « Ajouter une étape bougies » ou « Rendre le pattern local »).");
-        Set(_toolEditLocal, idle && local, why.Length > 0 ? why : "L'étape sélectionnée n'a pas de pattern local.");
         Set(_toolPublish, idle && local, why.Length > 0 ? why : "L'étape sélectionnée n'a pas de pattern local.");
         Set(_toolMakeLocal, idle && saved, why.Length > 0 ? why : "L'étape sélectionnée doit utiliser un pattern enregistré dans la bibliothèque.");
         Set(_toolVariant, idle && saved, why.Length > 0 ? why : "L'étape sélectionnée doit utiliser un pattern enregistré dans la bibliothèque.");

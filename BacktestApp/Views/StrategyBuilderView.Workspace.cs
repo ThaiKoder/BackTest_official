@@ -95,6 +95,12 @@ internal sealed partial class StrategyBuilderView
         var direction = Muted("Direction");
         var history = Muted("Bougies précédentes");
         direction.VerticalAlignment = history.VerticalAlignment = VerticalAlignment.Center;
+        _marketBar.Child = Movable("MarketTestBarGrip", MarketTestInputs());
+        Style(_marketBar);
+        // Below the candle bar, so that both can be shown.
+        _marketBar.VerticalAlignment = VerticalAlignment.Top;
+        _marketBar.Margin = new Thickness(0, StrategyScenarioChart.HeaderHeight + 56, 0, 0);
+        MakeMovable(_marketBar);
         _candleBar.Child = Movable("CandleBarGrip", direction, _barDirection, history, _barHistory);
         Style(_candleBar);
         // Same bar, at the top: below the step headers, which stay reachable.
@@ -128,7 +134,7 @@ internal sealed partial class StrategyBuilderView
         _chart.ElementClicked += (id, additive) => SelectElement(id, additive);
         _chart.ComponentsSelected += SelectComponents;
         _chart.SelectedCandleChanged += RefreshSelectionBar;
-        return new Panel { Children = { _chart, _selectionBar, _candleBar, _creationPanel, LevelTicketHost() } };
+        return new Panel { Children = { _chart, _selectionBar, _candleBar, _marketBar, _creationPanel, LevelTicketHost() } };
 
         // At the bottom of the chart, above the time axis and the candle names (N, N-1…): the headers of the steps
         // (drawn at the top, where a right click opens their menu) are never covered.
@@ -327,6 +333,7 @@ internal sealed partial class StrategyBuilderView
             _chart.SelectedComponents = new HashSet<StrategyElementRef>();
             _chart.Groups = [];
             _selectionBar.IsVisible = _candleBar.IsVisible = _creationPanel.IsVisible = false;
+            RefreshMarketTest();
             return;
         }
         _selection = _selection.Prune(_current);
@@ -344,6 +351,7 @@ internal sealed partial class StrategyBuilderView
         _chart.Groups = _current.Space.GroupList.Select(g => new StrategyScenarioGroupOutline(g.Id, g.Kind, g.Name,
             g.Members.SelectMany(DrawnOf).Distinct().ToArray(), items.Contains(StrategyElementRef.Group(g.Id)))).ToArray();
         RefreshSelectionBar();
+        RefreshMarketTest();
         _chart.InvalidateVisual();
     }
 
@@ -640,7 +648,7 @@ internal sealed partial class StrategyBuilderView
         {
             ItemsSource = new object[]
             {
-                Item("Paramètres… (Price Action Studio : conditions, presets, rectangles)", () => EditLocalPattern(objectId), _step == null),
+                MenuInput("Nom", ObjectName(objectId)),
                 Item("Placer automatiquement", () => ChangeLayout(l => l.With(l.Step(objectId) with { StartNanoseconds = null, ShiftY = 0 }),
                     "Position automatique rétablie.")),
                 Item("Dupliquer", () => { _selection = new([element]); DuplicateSelection(); }, _step == null),
@@ -649,6 +657,27 @@ internal sealed partial class StrategyBuilderView
         };
         target.ContextMenu = menu;
         menu.Open(target);
+    }
+
+    /// <summary>Name of a free object, applied with Entrée or when the input is left.</summary>
+    private TextBox ObjectName(Guid objectId)
+    {
+        var input = new TextBox { Name = "ObjectNameInput", Text = NameOfObject(objectId), Width = 180, IsEnabled = _step == null };
+        input.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            RenameObject(objectId, input.Text);
+            e.Handled = true;
+        };
+        input.LostFocus += (_, _) => RenameObject(objectId, input.Text);
+        return input;
+    }
+
+    internal void RenameObject(Guid objectId, string? name)
+    {
+        name = (name ?? "").Trim();
+        if (name.Length == 0 || _step != null || !LocalStep(objectId, out _, out var pattern) || pattern.Name == name) return;
+        ReplaceLocalPattern(pattern with { Name = name }, $"Objet renommé « {name} ».");
     }
 
     // ───────────── groups ─────────────
@@ -723,7 +752,11 @@ internal sealed partial class StrategyBuilderView
             {
                 Children =
                 {
-                    Command("Paramètres…", () => EditLocalPattern(id)),
+                    Command("Conditions…", () =>
+                    {
+                        if (LocalStep(id, out _, out var local))
+                            OpenLocalConditions(id, local.Sequence.Candles.Single(c => c.BarsAgo == 0).Id, false);
+                    }),
                     Command("Créer une étape", () => { _selection = new([element]); CreateStepFromSelection(NameOfObject(id)); }),
                     Command("Dupliquer", () => { _selection = new([element]); DuplicateSelection(); }),
                     Command("Supprimer", () => { _selection = new([element]); DeleteSelection(); })

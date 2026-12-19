@@ -253,7 +253,7 @@ laisse le document de départ intact, même avec la structuration en étapes.
 | ↶ Annuler / ↷ Rétablir | Icônes de la barre (Ctrl+Z / Ctrl+Y hors champ de saisie) |
 | + Étape, + Étape bougies | Outil Construction (+), double-clic ou clic droit sur le vide ; Manuel : boutons sous les cartes |
 | — | Outil Construction → Ajouter une bougie historique (étape sélectionnée à pattern local) |
-| Patterns…, Presets mathématiques | Outil Patterns ; il propose aussi, pour l'étape sélectionnée, Modifier le pattern local…, Rendre le pattern local, Enregistrer comme pattern de la bibliothèque, Créer une variante dans la bibliothèque (également dans le menu d'étape) |
+| Patterns…, Presets mathématiques | Outil Patterns ; il propose aussi, pour l'étape sélectionnée, Rendre le pattern local, Enregistrer comme pattern de la bibliothèque, Créer une variante dans la bibliothèque (également dans le menu d'étape) |
 | Comparer | Outil Comparaison (bascule, accentuée quand elle est active ; Échap pour quitter) |
 | Déclencheur, Configurer / Retirer la position | Outil Position (Configurer la position…, Retirer la position, Centrer le RR), clic droit sur la zone RR ; Manuel : carte « Exécution de la position » |
 | Tout afficher, Centrer l'étape / la sélection / le RR | Outil Cadrage (touche F inchangée) ; clic droit sur le vide |
@@ -436,11 +436,11 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   est dans la barre d'outils, son emplacement de référence.
 - Commandes du pattern (à plat, sans sous-menu) : « Rendre le pattern local » (copie à nouveaux
   identifiants gardée **dans la stratégie**, références `Step[…]` suivies, pattern
-  enregistré inchangé) ; pour un pattern local, « Modifier le pattern local… » et
+  enregistré inchangé) ; pour un pattern local,
   « Enregistrer comme pattern de la bibliothèque » (publication sous de nouveaux
   identifiants, l'étape garde sa copie).
-- Menu d'un **objet libre** : Paramètres… (Price Action Studio), Créer une étape,
-  Placer automatiquement, Dupliquer, Supprimer. Menu d'un **groupe sélectionné** :
+- Menu d'un **objet libre** : Nom (champ, validé par Entrée), Placer
+  automatiquement, Dupliquer, Supprimer. Menu d'un **groupe sélectionné** :
   Modifier (entrer dans le groupe, aussi par double clic sur un de ses en-têtes),
   Dupliquer, Dissocier, Enregistrer dans les presets (copie indépendante ; une
   stratégie non exécutable est refusée avec son diagnostic), Supprimer.
@@ -483,11 +483,20 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   comme un pattern (N Both, pattern local), sans pattern enregistré ; **+ Étape**
   reste l'étape à conditions seules. Dupliquer une étape copie son pattern local ; la
   supprimer retire son pattern local s'il n'est plus utilisé.
-- **Modifier le pattern local…** ouvre l'éditeur complet de Price Action Studio
-  (conditions avec `≈` et tolérance, presets, éditeur tableur, vignettes,
-  rectangles, lignes, Évaluer sur le graphique) ; « Enregistrer » renvoie le
-  document à l'étape seulement, le bouton « Patterns… » est masqué. La bibliothèque
-  n'est jamais modifiée.
+- Un pattern local s'édite **entièrement sur le graphique** (bougies, conditions,
+  presets, rectangles, lignes) : l'éditeur complet de Price Action Studio ne
+  s'ouvre plus depuis le Strategy Builder. La bibliothèque n'est jamais modifiée.
+- **Tester sur le marché** (bascule de la barre d'outils, remplace « Évaluer sur
+  le graphique » et « Historique… ») : le pattern visé (étape ou bougies
+  sélectionnées, sinon le premier), même incomplet ou enregistré, est évalué sur
+  les bougies clôturées chargées du graphique principal, à l'unité de temps
+  affichée. Une barre déplaçable donne l'état de la bougie actuelle (OHLC et heure
+  en info-bulle), les résultats avec leur nombre (Détectés, Non détectés,
+  Indisponibles, Invalides ; un clic choisit ceux qui sont dessinés) et
+  Précédente / Suivante. Le graphique principal marque chaque N d'un triangle et
+  encadre les bougies N - x … N de celle parcourue, centrée. Le test suit chaque
+  modification, le Replay (jamais au-delà du curseur) et l'unité de temps ; il ne
+  modifie ni la construction ni la bibliothèque.
 - **Sauvegardes indépendantes** (refonte §14) : « Enregistrer » écrit la
   construction seule (`constructions.json`), même incomplète ; elle ne publie
   jamais de preset. À la première ouverture, les documents de `strategies.json`

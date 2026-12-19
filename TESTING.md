@@ -748,6 +748,9 @@ sans trade, côté inconnu, passage de session Globex).
   (même classe) vérifie qu’un clic sur un dessin ouvre son panneau sans liste de
   sélection, et que « Paramètres » (clic droit) ouvre l’apparence, les prolongements
   et l’invalidation dans un popup, avec « Annuler » et « Appliquer ».
+- `CandleChartNavigationTests` couvre « Tester sur le marché » du Strategy Builder :
+  détections sous le curseur du Replay, navigation, bougie parcourue conservée,
+  mise à jour à chaque changement du pattern, arrêt de l'outil.
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
   libre dans la vue : proportions de mèches et de corps des bougies vertes
   et rouges reprises des presets mathématiques, sans modifier le pattern ; objets de bougies libres dessinés sans étape, édités par les
@@ -775,9 +778,8 @@ sans trade, côté inconnu, passage de session Globex).
   et les références d'occurrence vers un pattern local (diagnostic et scénario).
   `StrategyConstructionViewTests` (headless) crée une construction (objet libre N
   Both sélectionné, aucune étape ni « Nouvelle stratégie »), en fait une étape,
-  change directions et bougies historiques par les méthodes et par le
-  vrai menu de bougie, annule, modifie le pattern local dans l'éditeur de Price
-  Action Studio (`≈` avec tolérance, enregistré dans l'étape seulement) ;
+  change directions et bougies historiques par les méthodes et par
+  la barre flottante de la bougie, annule ;
   enregistre la construction sans publier aucun preset, publie sur demande le
   pattern puis un preset de stratégie, vérifie qu'enregistrer la construction ne
   les modifie plus et que republier met à jour le même preset, refuse de publier

@@ -346,7 +346,6 @@ public sealed class StrategyBuilderWindowTests : IDisposable
 
             Click(view, "ScenarioAddCandleStepButton");
             Assert.True(history.IsEnabled);
-            Assert.True(Find<Button>(view, "ToolEditLocalPatternButton").IsEnabled);
             Assert.False(Find<Button>(view, "ToolMakeLocalPatternButton").IsEnabled);
             Click(view, "ToolAddHistoryCandleButton");
             var local = view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[view.Current.Steps[0].PatternId!.Value];
