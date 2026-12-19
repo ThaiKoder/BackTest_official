@@ -187,7 +187,7 @@ internal sealed partial class StrategyBuilderView
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or System.IO.InvalidDataException)
         {
-            SetScenarioStatus($"Bougie conservée : elle est utilisée par une condition ou un dessin du pattern ({error.Message}).");
+            SetScenarioStatus($"Bougie conservée : elle est utilisée par une condition, un dessin ou une relation temporelle du pattern ({error.Message}).");
             return;
         }
         ReplaceLocalPattern(pattern with { Sequence = sequence }, previousCandles > pattern.Sequence.PreviousCandleCount
@@ -209,7 +209,12 @@ internal sealed partial class StrategyBuilderView
             return false;
         }
         var sequence = current.Sequence;
-        try { if (candle != null) sequence = sequence.UpdateCandle(candle); }
+        // The window has no direction input: the one set meanwhile on the chart is kept.
+        try
+        {
+            if (candle != null)
+                sequence = sequence.UpdateCandle(candle with { Direction = sequence.Candles.FirstOrDefault(c => c.Id == candle.Id)?.Direction ?? candle.Direction });
+        }
         catch (ArgumentException error)
         {
             SetScenarioStatus($"Paramètres refusés : {error.Message}");
@@ -236,7 +241,10 @@ internal sealed partial class StrategyBuilderView
             ApplyLocalConditions(stepId, patternId, library, root);
     }
 
-    /// <summary>« Paramètres » of the Pattern Builder: direction and the four configured prices, with its condition buttons.</summary>
+    /// <summary>
+    /// « Paramètres » of the Pattern Builder: the four configured prices and the temporal constraint, with its condition
+    /// buttons. The direction is set by clicking the candle on the chart, never here.
+    /// </summary>
     internal async void OpenCandleSettings(Guid stepId, Guid candleId)
     {
         if (Busy() || !LocalStep(stepId, out var step, out var pattern) ||
@@ -245,7 +253,8 @@ internal sealed partial class StrategyBuilderView
         if (WindowManager.TryActivate(this, key)) return;
         Guid patternId = step.PatternId!.Value;
         var library = PatternPresetLibrary.FromDefinitions(pattern.Presets, pattern.Conditions);
-        var dialog = new CandlePreviewSettingsWindow(candle);
+        var dialog = new CandlePreviewSettingsWindow(candle, TimingChoices(stepId, pattern.Sequence, candle), showDirection: false, PickReference);
+        dialog.Closed += (_, _) => { if (_referencePick == dialog) CancelReferencePick(); };
         var draft = library.Conditions;
         void AddAction(string label, bool create)
         {

@@ -448,6 +448,7 @@ internal sealed partial class StrategyBuilderView
     {
         if (IsGraphMode == graph) return;
         CloseDrawingPanel();
+        CancelReferencePick();
         CloseMenus();
         IsGraphMode = graph;
         _graphView.IsVisible = graph;
@@ -642,6 +643,7 @@ internal sealed partial class StrategyBuilderView
         else if (control && e.Key == Key.Z) { Undo(); e.Handled = true; }
         else if (control && e.Key == Key.Y) { Redo(); e.Handled = true; }
         else if (e.Key == Key.Escape && _drawingPanel.IsVisible) { CloseDrawingPanel(); e.Handled = true; }
+        else if (e.Key == Key.Escape && CancelReferencePick()) e.Handled = true;
         else if (e.Key == Key.Escape && _editorCancel is { } cancel) { cancel(); e.Handled = true; }
         else if (e.Key == Key.Escape && IsGraphMode && (_selectTool.IsChecked == true || !_selection.IsEmpty || _creationPanel.IsVisible))
         {

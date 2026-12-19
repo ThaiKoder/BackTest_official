@@ -126,10 +126,6 @@ internal sealed partial class StrategyBuilderView
         }
         ConfigureTool(_selectTool, LucideIconNames.SquareDashedMousePointer, "Sélectionner",
             "Sélectionner pour créer un pattern, une étape ou une stratégie. Cliquez ou tracez un rectangle. Ctrl pour ajouter ou retirer. Échap pour quitter.");
-        ConfigureTool(_drawRectangle, LucideIconNames.Square, "Rectangle",
-            "Créer un rectangle sur les bougies locales. Cliquez un rectangle existant pour le configurer.");
-        ConfigureTool(_drawLine, LucideIconNames.Minus, "Ligne horizontale",
-            "Créer une ligne horizontale sur les bougies locales. Cliquez une ligne existante pour la configurer.");
         ConfigureTool(_compare, LucideIconNames.Spline, "Comparer",
             "Mode comparaison : cliquez une caractéristique (point bleu) puis une seconde, puis choisissez l'opérateur. Échap pour quitter.");
         ConfigureTool(_marketTool, LucideIconNames.Radar, "Tester sur le marché",
@@ -159,19 +155,18 @@ internal sealed partial class StrategyBuilderView
             MenuSeparator(), _detailed, _autoAlign, _grid, offset);
         _displayMenu = display;
 
-        var tools = new StackPanel { Children = { _selectTool, construction, _drawRectangle, _drawLine, patterns, _compare, _marketTool, position, framing, display } };
+        var tools = new StackPanel { Children = { _selectTool, construction, GraphicToolMenu(), patterns, _compare, _marketTool, position, framing, display } };
         var toolbar = new Border { Child = tools };
         toolbar.Classes.Add("sb-toolbar");
         foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
 
         _chart.ComparisonPicking = () => _compare.IsChecked == true || _relink != null;
         _chart.DrawingPointPicked += PickDrawingPoint;
-        _drawRectangle.IsCheckedChanged += (_, _) => ToggleDrawing(_drawRectangle, PatternDrawingKind.Rectangle);
-        _drawLine.IsCheckedChanged += (_, _) => ToggleDrawing(_drawLine, PatternDrawingKind.HorizontalLine);
         _selectTool.IsCheckedChanged += (_, _) =>
         {
             _chart.RectangleSelection = _selectTool.IsChecked == true;
             if (!_chart.RectangleSelection) return;
+            CancelReferencePick();
             CloseDrawingPanel();
             _compare.IsChecked = false;
             _relink = null;
@@ -182,6 +177,7 @@ internal sealed partial class StrategyBuilderView
         {
             if (_compare.IsChecked == true)
             {
+                CancelReferencePick();
                 CloseDrawingPanel();
                 _selectTool.IsChecked = false;
             }
@@ -214,6 +210,8 @@ internal sealed partial class StrategyBuilderView
         };
         _chart.StepMenuRequested += ShowStepMenu;
         _chart.CandleMenuRequested += ShowCandleMenu;
+        _chart.TimingClicked += OpenCandleSettings;
+        _chart.CandlePicking = ReferencePicked;
         _chart.DrawingClicked = DrawingClicked;
         _chart.DrawingMenuRequested = ShowDrawingMenu;
         _chart.StepMoved += MoveStepGraphically;
@@ -229,7 +227,7 @@ internal sealed partial class StrategyBuilderView
             else if (e.Key == Key.Escape)
             {
                 if (_drawingPanel.IsVisible) CloseDrawingPanel();
-                else ExitSelection();
+                else if (!CancelReferencePick()) ExitSelection();
                 e.Handled = true;
             }
         };

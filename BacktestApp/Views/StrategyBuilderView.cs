@@ -514,6 +514,7 @@ internal sealed partial class StrategyBuilderView : UserControl
         essentials.Children.Add(new TextBlock { Text = $"Validation : {Describe(step.Validation, step)}", TextWrapping = TextWrapping.Wrap, FontSize = 11 });
         if (!step.Invalidation.IsEmpty)
             essentials.Children.Add(new TextBlock { Text = $"Invalidation : {Describe(step.Invalidation, step)}", TextWrapping = TextWrapping.Wrap, FontSize = 11 });
+        if (CandleTimingEntries(step.Id) is { } timings) essentials.Children.Add(timings);
         panel.Children.Add(essentials);
         if (!string.IsNullOrWhiteSpace(step.Description)) details.Children.Add(Muted(step.Description));
         details.Children.Add(Muted($"Timeframe de l'étape : {TimeframeText(step.Timeframe)}" + (step.PatternId == null ? ""

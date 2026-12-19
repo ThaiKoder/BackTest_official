@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using System;
 
@@ -12,7 +13,7 @@ namespace BacktestApp.Controls;
 /// « ⋯ » menu). The panel is a <see cref="Popup"/> kept in the logical tree, so its commands exist
 /// while it is closed (keyboard access, automation and tests reach them). A click on a control of
 /// class <c>menu-item</c> inside the panel closes it, unless it also has <c>keep-open</c>; other controls
-/// (check boxes, inputs) keep it open.
+/// (check boxes, inputs) keep it open. Escape closes it.
 /// </summary>
 internal sealed class MenuButton : Panel
 {
@@ -46,8 +47,17 @@ internal sealed class MenuButton : Panel
             if (e.Source is Control { Classes: var classes } && classes.Contains(ItemClass) && !classes.Contains(KeepOpenClass))
                 IsOpen = false;
         }, RoutingStrategies.Bubble, handledEventsToo: true);
+        Trigger.KeyDown += CloseOnEscape;
+        _surface.KeyDown += CloseOnEscape;
         Children.Add(Trigger);
         Children.Add(_popup);
+    }
+
+    private void CloseOnEscape(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !IsOpen) return;
+        IsOpen = false;
+        e.Handled = true;
     }
 
     /// <summary>The visible command; its style classes are those of the toolbar it belongs to.</summary>

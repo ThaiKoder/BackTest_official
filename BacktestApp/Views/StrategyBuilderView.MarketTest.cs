@@ -62,6 +62,11 @@ internal sealed partial class StrategyBuilderView
             Explain("Sélectionnez des bougies ou une étape à pattern.");
             return;
         }
+        if (CandleTimingRules.External(pattern.Sequence).FirstOrDefault() is { } external)
+        {
+            Explain($"{external.ReferenceLabel} dépend d'une bougie d'un autre objet : testez la stratégie entière.");
+            return;
+        }
         try
         {
             var (current, result) = chart.EvaluateDisplayedPattern(pattern.Sequence, pattern.Validate());
@@ -83,7 +88,7 @@ internal sealed partial class StrategyBuilderView
             if (key == _marketKey && MarketTest != null) return;
             bool samePattern = key.Item1 == _marketKey?.Pattern;
             _marketKey = key;
-            MarketScan = ScanMarket(pattern, bars, samePattern);
+            MarketScan = ScanMarket(pattern, bars, chart.ActiveCandleDurationNanoseconds, samePattern);
         }
         catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error)) { Explain(error.Message); }
 
@@ -95,17 +100,19 @@ internal sealed partial class StrategyBuilderView
         }
     }
 
-    private async Task ScanMarket(PatternDocument pattern, PriceActionCandle[] bars, bool samePattern)
+    private async Task ScanMarket(PatternDocument pattern, PriceActionCandle[] bars, long duration, bool samePattern)
     {
         _marketAgain = false;
         try
         {
-            var outcomes = await Task.Run(() => PatternPreviewEvaluator.EvaluateHistory(pattern.Sequence, pattern.Validate(), bars)
+            var placements = new Dictionary<int, IReadOnlyList<int>>();
+            var outcomes = await Task.Run(() => PatternPreviewEvaluator.EvaluateHistory(pattern.Sequence, pattern.Validate(), bars,
+                    default, duration, placements)
                 .Select(PatternMarketTest.OutcomeOf).ToImmutableArray());
             if (_marketTool.IsChecked == true && _marketKey != null)
             {
                 var test = new PatternMarketTest([.. bars], outcomes, pattern.Sequence.PreviousCandleCount,
-                    MarketTest?.Shown ?? PatternMarketOutcome.Detected);
+                    MarketTest?.Shown ?? PatternMarketOutcome.Detected) { Placements = placements };
                 // The bar in focus is kept while the Replay advances, never across two versions of the pattern.
                 if (samePattern && MarketTest is { Focus: int focus } previous)
                 {

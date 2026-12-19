@@ -157,6 +157,16 @@ Doublons retirés : « Nouvelle stratégie », « Définir comme pattern / strat
 - Annuler / Rétablir : toutes les commandes passent par une seule modification
   du document, donc par l'historique existant.
 
+### Ajouts complémentaires
+
+- Famille « Objets graphiques » dans la barre d'outils, contraintes et relations
+  temporelles des bougies avec leur indication sur le graphique (règles dans
+  [STRATEGY_SCENARIO.md](STRATEGY_SCENARIO.md), §4.0 et §4.2).
+- **Pas de doublon d'interaction** : une propriété réglée par une interaction directe
+  sur le graphique n'a pas de second sélecteur dans une fenêtre. Plusieurs accès
+  (menu, indication, mode Manuel) peuvent ouvrir le même éditeur. La direction d'une
+  bougie est ainsi retirée de ses paramètres ; cette règle vaut pour les objets à venir.
+
 ### Validation
 
 - Commande complète :

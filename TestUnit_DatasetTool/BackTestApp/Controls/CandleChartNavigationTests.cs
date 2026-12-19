@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using BacktestApp.Controls;
+using BacktestApp.Strategy;
 using BacktestApp.Views;
 using DatasetTool;
 using DatasetToolTest.TestInfrastructure;
@@ -119,6 +120,24 @@ public sealed class CandleChartNavigationTests
             view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bearish);
             await Settle();
             Assert.Equal(bearish, view.MarketTest!.Count(PatternMarketOutcome.Detected));
+
+            // A temporal constraint: the candles are those of the market at these instants, not the neighbouring bars.
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Both);
+            view.ResizeLocalPattern(id, 1);
+            CandleTiming At(int bar)
+            {
+                var instant = DateTime.UnixEpoch.AddTicks(all[bar].Ts / 100);
+                return new(CandleTimingMode.DateTime, StrategyTime.Utc, TimeOnly.FromDateTime(instant), DateOnly.FromDateTime(instant));
+            }
+            var local = view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id];
+            view.Test_Change(view.Current.WithLocalPattern(local with
+            {
+                Sequence = local.Sequence with { Candles = [local.Sequence.Candles[0] with { Timing = At(1) }, local.Sequence.Candles[1] with { Timing = At(5) }] }
+            }));
+            await Settle();
+            Assert.Equal(1, view.MarketTest!.Count(PatternMarketOutcome.Detected));
+            view.StepMarketTest(-1);
+            Assert.Equal([1, 5], view.MarketTest!.FocusBars());
 
             tool.IsChecked = false;
             Assert.Null(view.MarketTest);

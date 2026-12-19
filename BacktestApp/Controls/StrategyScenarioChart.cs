@@ -173,6 +173,12 @@ internal sealed class StrategyScenarioChart : Control
     internal event Action<Guid>? StepMenuRequested;
     internal event Action<Guid, int>? CandleMenuRequested;
 
+    /// <summary>The temporal indication of a candle was clicked (step, candle): the owner opens the candle's settings.</summary>
+    internal event Action<Guid, Guid>? TimingClicked;
+
+    /// <summary>Left click on a candle (step, candle); true when the host was waiting for one (reference of a temporal relation).</summary>
+    internal Func<Guid, Guid, bool>? CandlePicking;
+
     /// <summary>Left click on a drawing (step, drawing); true when the host opened its configuration.</summary>
     internal Func<Guid, Guid, bool>? DrawingClicked;
     /// <summary>Right click on a drawing, with the level under the pointer if any; true when the host opened its menu.</summary>
@@ -446,7 +452,7 @@ internal sealed class StrategyScenarioChart : Control
 
     // ───────────── hit testing ─────────────
 
-    private enum HitKind { Characteristic, Level, Link, Candle, Header, Zone, Empty }
+    private enum HitKind { Characteristic, Level, Link, Timing, Candle, Header, Zone, Empty }
 
     private sealed record Hit(HitKind Kind, Guid? StepId = null, int BarsAgo = 0,
         StrategyScenarioPoint? Point = null, IReadOnlyList<string>? Names = null, StrategyScenarioLink? Link = null,
@@ -455,6 +461,18 @@ internal sealed class StrategyScenarioChart : Control
     // Where the badges of the comparisons were drawn last: presentation geometry only, used for hit testing.
     private readonly List<(Rect Box, StrategyScenarioLink Link)> _linkBoxes = [];
     private readonly List<(StrategyElementRef Element, Rect Bounds)> _groupLabels = [];
+
+    // Temporal indications as drawn last, and the candles they may refer to.
+    private readonly List<(Rect Box, Guid StepId, CandlePreviewConfiguration Candle, string Text)> _timingBoxes = [];
+    private Dictionary<Guid, CandlePreviewConfiguration> _candlesById = [];
+    private readonly List<Rect> _candleAreas = [];
+
+    /// <summary>Temporal indication drawn near a candle (text and place), null without constraint.</summary>
+    internal (string Text, Rect Box)? TimingLabel(Guid candleId) =>
+        _timingBoxes.Where(b => b.Candle.Id == candleId).Select(b => ((string, Rect)?)(b.Text, b.Box)).FirstOrDefault();
+
+    /// <summary>Bodies and wicks as drawn last, in control coordinates.</summary>
+    internal IReadOnlyList<Rect> CandleAreas => _candleAreas;
 
     /// <summary>Badge of a drawn comparison, in control coordinates (tests and keyboard access).</summary>
     internal Rect? LinkBox(Guid conditionId) => _linkBoxes.Where(b => b.Link.ConditionId == conditionId).Select(b => (Rect?)b.Box).FirstOrDefault();
@@ -490,6 +508,8 @@ internal sealed class StrategyScenarioChart : Control
                 if (LevelPrice(trade, level) is decimal price && Math.Abs(p.Y - Y(price)) <= 4) return new(HitKind.Level, Level: level);
         foreach (var (box, link) in _linkBoxes)
             if (box.Inflate(2).Contains(p)) return new(HitKind.Link, link.OwnerStepId, Link: link);
+        foreach (var (box, stepId, candle, _) in _timingBoxes)
+            if (box.Contains(p)) return new(HitKind.Timing, stepId, candle.BarsAgo);
         foreach (var step in _scenario.Drawn)
             foreach (var candle in step.Candles)
             {
@@ -574,6 +594,9 @@ internal sealed class StrategyScenarioChart : Control
         if (!_fitted && Bounds.Width > 0) FitAll();
         var plot = Plot;
         _labels.Clear();
+        _timingBoxes.Clear();
+        _candleAreas.Clear();
+        _candlesById = _scenario.Drawn.SelectMany(s => s.Candles).Select(c => c.Candle).DistinctBy(c => c.Id).ToDictionary(c => c.Id);
         var banner = PatternAnnotationRenderer.Text(ModeText + (View.TimeAxis == StrategyTimeAxisMode.Compressed ? " · temps compressé" : ""),
             10, ChartPalette.Text);
         var bannerBox = new Rect(plot.Left + 6, plot.Bottom - banner.Height - 3, banner.Width, banner.Height);
@@ -606,19 +629,20 @@ internal sealed class StrategyScenarioChart : Control
 
     /// <param name="Priority">Lower first: placed closest to its anchor.</param>
     /// <param name="Movable">False: the label is dropped rather than moved when its place is taken (candle names).</param>
+    /// <param name="Above">The label only moves up, and never over a candle (temporal indications).</param>
     private sealed record LabelRequest(int Priority, Rect Preferred, Point? Anchor, Action<DrawingContext, Rect> Draw,
-        bool Movable = true, Action<Rect>? Placed = null);
+        bool Movable = true, Action<Rect>? Placed = null, bool Above = false);
 
     private readonly List<LabelRequest> _labels = [];
 
-    private const int PriorityTrade = 1, PriorityMark = 2, PriorityLink = 3, PriorityText = 4, PriorityCandle = 5, PriorityHover = 6;
+    private const int PriorityTiming = 0, PriorityTrade = 1, PriorityMark = 2, PriorityLink = 3, PriorityText = 4, PriorityCandle = 5, PriorityHover = 6;
 
     private void Label(int priority, Rect preferred, Point? anchor, Action<DrawingContext, Rect> draw, bool movable = true,
-        Action<Rect>? placed = null) => _labels.Add(new(priority, preferred, anchor, draw, movable, placed));
+        Action<Rect>? placed = null, bool above = false) => _labels.Add(new(priority, preferred, anchor, draw, movable, placed, above));
 
     /// <summary>Text in a rounded box (or plain when <paramref name="background"/> is null), placed without overlap.</summary>
     private void TextLabel(int priority, string text, Point at, Color foreground, Color? background, double size = 10,
-        Point? anchor = null, double maxWidth = 0, bool movable = true, Action<Rect>? placed = null)
+        Point? anchor = null, double maxWidth = 0, bool movable = true, Action<Rect>? placed = null, bool above = false)
     {
         var formatted = PatternAnnotationRenderer.Text(text, size, foreground);
         if (maxWidth > 0)
@@ -634,7 +658,7 @@ internal sealed class StrategyScenarioChart : Control
             if (background is Color color) context.DrawRectangle(new SolidColorBrush(color, 0.92), null, rect, 3, 3);
             else context.DrawRectangle(new SolidColorBrush(ChartPalette.Background, 0.7), null, rect.Inflate(1), 2, 2);
             context.DrawText(formatted, new Point(rect.X + pad, rect.Y + (background == null ? 0 : 1)));
-        }, movable, placed);
+        }, movable, placed, above);
     }
 
     /// <summary>
@@ -648,10 +672,10 @@ internal sealed class StrategyScenarioChart : Control
         foreach (var label in _labels.OrderBy(l => l.Priority).ToArray())
         {
             Rect? found = null;
-            foreach (var candidate in Candidates(label.Preferred, label.Movable))
+            foreach (var candidate in label.Above ? Rising(label.Preferred, area) : Candidates(label.Preferred, label.Movable))
             {
                 var rect = Inside(candidate, area);
-                if (taken.Any(t => t.Inflate(1).Intersects(rect))) continue;
+                if (taken.Any(t => t.Inflate(1).Intersects(rect)) || label.Above && _candleAreas.Any(c => c.Intersects(rect))) continue;
                 found = rect;
                 break;
             }
@@ -668,6 +692,15 @@ internal sealed class StrategyScenarioChart : Control
             }
             label.Draw(context, place);
             label.Placed?.Invoke(place);
+        }
+    }
+
+    private static IEnumerable<Rect> Rising(Rect preferred, Rect area)
+    {
+        for (var rect = preferred; ; rect = rect.Translate(new Vector(0, -4)))
+        {
+            yield return rect;
+            if (rect.Top <= area.Top) yield break;
         }
     }
 
@@ -866,6 +899,14 @@ internal sealed class StrategyScenarioChart : Control
             var body = new Rect(x - box.Body / 2, top, box.Body, bottom - top);
             PatternAnnotationRenderer.DrawCandle(context, PatternAnnotationRenderer.DirectionColor(c.Direction), x, Y(c.High) + dy,
                 Y(c.Low) + dy, body);
+            _candleAreas.Add(new Rect(body.Left, Y(c.High) + dy, body.Width, Math.Max(1, Y(c.Low) - Y(c.High))));
+            if (CandleTimingRules.Label(c, _candlesById.GetValueOrDefault) is { Length: > 0 } timing && x >= Plot.Left && x <= Plot.Right)
+            {
+                var text = PatternAnnotationRenderer.Text(timing, 10, ChartPalette.Text);
+                var high = new Point(x, Y(c.High) + dy);
+                TextLabel(PriorityTiming, timing, new Point(x - text.Width / 2 - 4, high.Y - text.Height - 8), ChartPalette.Text, ChartPalette.Surface,
+                    anchor: high, placed: place => _timingBoxes.Add((place, step.StepId, c, timing)), above: true);
+            }
             if (SelectedCandle == (step.StepId, candle.BarsAgo))
                 context.DrawRectangle(null, new Pen(new SolidColorBrush(ChartPalette.AnnotationAccent), 1, new DashStyle([2, 2], 0)),
                     new Rect(box.Left + offset.X, Y(c.High) + dy - 4, Math.Max(4, box.Right - box.Left), Y(c.Low) - Y(c.High) + 8));
@@ -1177,7 +1218,7 @@ internal sealed class StrategyScenarioChart : Control
             else if (hit.Kind == HitKind.Level || hit.Kind is HitKind.Zone or HitKind.Empty && InTrade(p)) TradeMenuRequested?.Invoke();
             else if (hit.StepId is Guid step)
             {
-                if (hit.Kind is HitKind.Candle or HitKind.Characteristic && hit.Point?.DrawingId == null)
+                if (hit.Kind is HitKind.Candle or HitKind.Timing or HitKind.Characteristic && hit.Point?.DrawingId == null)
                 {
                     SelectCandle(step, hit.BarsAgo);
                     CandleMenuRequested?.Invoke(step, hit.BarsAgo);
@@ -1290,7 +1331,7 @@ internal sealed class StrategyScenarioChart : Control
                 {
                     HitKind.Header => StandardCursorType.SizeAll,
                     HitKind.Level => StandardCursorType.SizeNorthSouth,
-                    HitKind.Characteristic or HitKind.Candle or HitKind.Link => StandardCursorType.Hand,
+                    HitKind.Characteristic or HitKind.Candle or HitKind.Link or HitKind.Timing => StandardCursorType.Hand,
                     HitKind.Empty or HitKind.Zone when RectangleSelection => StandardCursorType.Cross,
                     _ => StandardCursorType.Arrow
                 }
@@ -1395,6 +1436,13 @@ internal sealed class StrategyScenarioChart : Control
             InvalidateVisual();
             return;
         }
+        if (e.InitialPressMouseButton == MouseButton.Left && hit.Kind is HitKind.Candle or HitKind.Timing or HitKind.Characteristic &&
+            hit.Point?.DrawingId == null && hit.StepId is Guid picked && _scenario.Step(picked)?.Candle(hit.BarsAgo) is { } chosen &&
+            CandlePicking?.Invoke(picked, chosen.Candle.Id) == true)
+        {
+            InvalidateVisual();
+            return;
+        }
         if (e.InitialPressMouseButton == MouseButton.Left && !e.KeyModifiers.HasFlag(KeyModifiers.Control) &&
             pressed is { } at && DrawingAt(at, hit) is { } shape && DrawingClicked?.Invoke(shape.Step, shape.Drawing) == true)
         {
@@ -1405,6 +1453,10 @@ internal sealed class StrategyScenarioChart : Control
         {
             case HitKind.Link when hit.Link != null:
                 LinkMenuRequested?.Invoke(hit.Link);
+                break;
+            case HitKind.Timing when hit.StepId is Guid owner && _scenario.Step(owner)?.Candle(hit.BarsAgo) is { } constrained:
+                SelectCandle(owner, hit.BarsAgo);
+                TimingClicked?.Invoke(owner, constrained.Candle.Id);
                 break;
             case HitKind.Characteristic when hit.Point != null:
                 if (hit.Point.DrawingId == null) SelectCandle(hit.Point.StepId, hit.Point.BarsAgo);

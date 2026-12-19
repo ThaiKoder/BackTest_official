@@ -80,8 +80,17 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
                 window.MouseUp(to, MouseButton.Left, RawInputModifiers.None);
                 Dispatcher.UIThread.RunJobs();
             }
-            var center = new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2);
-            Gesture(tool, center, center);
+            // The tool is in the panel of the « Objets graphiques » family, opened by its single toolbar button.
+            var family = Find<Button>(view, "ToolGraphicsButton");
+            var center = new Point(family.Bounds.Width / 2, family.Bounds.Height / 2);
+            Gesture(family, center, center);
+            Assert.True(view.GraphicToolFamily.Menu.IsOpen);
+            var panel = TopLevel.GetTopLevel(tool)!;
+            var onTool = tool.TranslatePoint(new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2), panel)!.Value;
+            panel.MouseDown(onTool, MouseButton.Left, RawInputModifiers.None);
+            panel.MouseUp(onTool, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(view.GraphicToolFamily.Menu.IsOpen);
             Assert.True(chart.DrawingLine);
             Assert.Equal(1, Find<ComboBox>(view, "RectangleList").SelectedIndex);
             Assert.False(Find<ComboBox>(view, "HeightModeBox").IsVisible);
@@ -350,12 +359,14 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
             var tool = Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton");
             void Tap(Control target, Point position)
             {
-                var at = target.TranslatePoint(position, window)!.Value;
-                window.MouseMove(at, RawInputModifiers.None);
-                window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
-                window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+                var root = TopLevel.GetTopLevel(target)!;                    // The window, or the popup of the tool family.
+                var at = target.TranslatePoint(position, root)!.Value;
+                root.MouseMove(at, RawInputModifiers.None);
+                root.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+                root.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
                 Dispatcher.UIThread.RunJobs();
             }
+            Click(view, "ToolGraphicsButton");
             Tap(tool, new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2));
             Assert.True(Find<DockPanel>(view, "ScenarioDrawingPanel").IsVisible);
             Assert.False(Find<ComboBox>(view, "AnchorMode").IsVisible);

@@ -4,12 +4,20 @@ using Avalonia.Layout;
 using BacktestApp.Windowing;
 using MarketData.Core.PriceAction;
 using System;
+using System.Collections.Generic;
 
 namespace BacktestApp.Views;
 
+/// <summary>
+/// Settings of a candle: its prices, its direction where the caller has no other way to set it, its temporal constraint
+/// where the caller offers one (<see cref="CandleTimingEditor"/>). What is not shown keeps its original value.
+/// </summary>
 internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewConfiguration>
 {
     internal WrapPanel ConditionActions { get; } = new();
+
+    /// <summary>Null when the caller gives no references: the constraint of the candle is then kept as it is.</summary>
+    internal CandleTimingEditor? Timing { get; }
 
     private readonly CandlePreviewConfiguration _original;
     private readonly ComboBox _direction;
@@ -19,13 +27,14 @@ internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewCon
     private readonly NumericUpDown _close;
     private readonly TextBlock _error;
 
-    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle)
+    internal CandlePreviewSettingsWindow(CandlePreviewConfiguration candle, IEnumerable<CandleTimingChoice>? references = null,
+        bool showDirection = true, Action<CandlePreviewSettingsWindow>? pickReference = null)
     {
         ArgumentNullException.ThrowIfNull(candle);
         _original = candle;
         Title = $"Paramètres · {candle.ReferenceLabel}";
         Width = 360;
-        Height = 540 + TitleBarHeight;
+        Height = (references == null ? 540 : 640) + TitleBarHeight;
         CanResize = false;
 
         _direction = new ComboBox
@@ -38,6 +47,7 @@ internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewCon
         _high = Number(candle.High);
         _low = Number(candle.Low);
         _close = Number(candle.Close);
+        if (references != null) Timing = new CandleTimingEditor(candle.Timing, references, pickReference == null ? null : () => pickReference(this));
         _error = new TextBlock { Classes = { "popup-error" } };
         var fields = new StackPanel { Spacing = 8, Margin = new Thickness(18) };
         fields.Children.Add(new TextBlock
@@ -46,16 +56,18 @@ internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewCon
             FontSize = 18,
             FontWeight = Avalonia.Media.FontWeight.SemiBold
         });
-        fields.Children.Add(Field("Direction", _direction));
+        if (showDirection) fields.Children.Add(Field("Direction", _direction));
         fields.Children.Add(Field("Open", _open));
         fields.Children.Add(Field("High", _high));
         fields.Children.Add(Field("Low", _low));
         fields.Children.Add(Field("Close", _close));
+        if (Timing != null) fields.Children.Add(Timing);
         fields.Children.Add(_error);
         fields.Children.Add(ConditionActions);
         fields.Children.Add(new TextBlock
         {
-            Text = "Les prix servent à la prévisualisation. La direction ajuste automatiquement Open et Close.",
+            Text = "Les prix servent à la prévisualisation. " + (showDirection ? "La direction ajuste automatiquement Open et Close."
+                : "La direction se règle en cliquant la bougie sur le graphique."),
             Classes = { "popup-hint" }
         });
 
@@ -112,8 +124,15 @@ internal sealed class CandlePreviewSettingsWindow : PopupWindow<CandlePreviewCon
             _error.Text = "Sélectionnez une direction et renseignez les quatre prix.";
             return null;
         }
+        var (timing, problem) = Timing?.Read() ?? (_original.Timing, null);
+        if (problem != null)
+        {
+            _error.Text = problem;
+            return null;
+        }
         var result = _original with
         {
+            Timing = timing,
             Open = open,
             High = high,
             Low = low,

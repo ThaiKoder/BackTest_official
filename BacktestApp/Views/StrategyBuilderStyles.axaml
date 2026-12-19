@@ -104,7 +104,7 @@
   <Style Selector="Button.sb-tool:pointerover /template/ ContentPresenter, ToggleButton.sb-tool:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
   </Style>
-  <Style Selector="Button.sb-tool.open">
+  <Style Selector="Button.sb-tool.open, Button.sb-tool.active">
     <Setter Property="Background" Value="{DynamicResource Color.Surface.Elevated}" />
     <Setter Property="Foreground" Value="{DynamicResource Color.Accent}" />
   </Style>
@@ -142,6 +142,25 @@
   </Style>
   <Style Selector="Button.menu-item:disabled">
     <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <!-- Tools of a family (ToolFamily): the same entries, the active one in the accent colour. -->
+  <Style Selector="ToggleButton.menu-item">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.Primary}" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="ToggleButton.menu-item:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Background}" />
+  </Style>
+  <Style Selector="ToggleButton.menu-item:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Color.Accent}" />
+  </Style>
+  <Style Selector="ToggleButton.menu-item:checked">
+    <Setter Property="Foreground" Value="{DynamicResource Color.Text.OnAccent}" />
   </Style>
   <Style Selector="Button.menu-item.danger">
     <Setter Property="Foreground" Value="{DynamicResource Color.Negative}" />

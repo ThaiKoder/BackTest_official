@@ -523,11 +523,13 @@ public sealed class StrategyConstructionViewTests : IDisposable
             Assert.Equal(2, LocalPattern(view, step.Id).Sequence.PreviousCandleCount);
             Assert.Equal(3, view.Scenario!.Step(step.Id)!.Candles.Length);
 
-            // N-1: « Paramètres » (Pattern Builder window) sets direction and prices.
+            // N-1: « Paramètres » (Pattern Builder window) sets the prices; the direction is only set by the candle bar.
+            view.SetCandleDirection(step.Id, 1, CandleDirectionConstraint.Bearish);
             items = CandleMenu(window, view, step.Id, 1);
             Assert.Equal(2m, BarInput<NumericUpDown>(view, n => n.Name == "PreviousCandlesInput").Value);
             Choose(items, "Paramètres");
             var settings = Assert.IsType<CandlePreviewSettingsWindow>(Assert.Single(window.OwnedWindows));
+            Assert.DoesNotContain(settings.GetLogicalDescendants().OfType<ComboBox>(), c => c.SelectedItem is CandleDirectionConstraint);
             settings.Test_SetValues(CandleDirectionConstraint.Bearish, 60, 65, 40, 45);
             Press(settings, "Appliquer");
             var n1 = LocalPattern(view, step.Id).Sequence.Candles.Single(c => c.BarsAgo == 1);

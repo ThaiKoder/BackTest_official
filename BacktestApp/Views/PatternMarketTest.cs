@@ -3,6 +3,7 @@ using Avalonia.Media;
 using BacktestApp.Controls;
 using MarketData.Core.PriceAction;
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -18,6 +19,14 @@ internal enum PatternMarketOutcome { Detected, NotDetected, Missing, Invalid }
 internal sealed record PatternMarketTest(ImmutableArray<PriceActionCandle> Bars, ImmutableArray<PatternMarketOutcome> Outcomes,
     int PreviousCandles, PatternMarketOutcome Shown = PatternMarketOutcome.Detected, int? Focus = null)
 {
+    /// <summary>Offsets from N of the candles of each detection of a pattern with temporal constraints (empty otherwise).</summary>
+    internal IReadOnlyDictionary<int, IReadOnlyList<int>> Placements { get; init; } = ImmutableDictionary<int, IReadOnlyList<int>>.Empty;
+
+    /// <summary>The bars of the one in focus, oldest first: its placed candles, otherwise N - x … N.</summary>
+    internal int[] FocusBars() => Focus is not int focus ? []
+        : Placements.TryGetValue(focus, out var offsets) ? offsets.Select(o => focus - o).Order().ToArray()
+        : Enumerable.Range(Math.Max(0, focus - PreviousCandles), Math.Min(focus, PreviousCandles) + 1).ToArray();
+
     internal static PatternMarketOutcome OutcomeOf(PatternResult<bool> result) =>
         result.Value is bool value ? value ? PatternMarketOutcome.Detected : PatternMarketOutcome.NotDetected
             : result.Missing ? PatternMarketOutcome.Missing : PatternMarketOutcome.Invalid;
@@ -43,8 +52,8 @@ internal sealed record PatternMarketTest(ImmutableArray<PriceActionCandle> Bars,
     }
 
     /// <summary>
-    /// Draws a triangle under the Low of each bar N of the shown outcome, and a frame around the candles
-    /// N - x … N of the one in focus.
+    /// Draws a triangle under the Low of each bar N of the shown outcome, and a frame around each run of
+    /// consecutive candles of the one in focus.
     /// </summary>
     internal void Render(DrawingContext context, Rect plot, Func<long, double> timeToX, Func<decimal, double> priceToY, long duration)
     {
@@ -72,8 +81,17 @@ internal sealed record PatternMarketTest(ImmutableArray<PriceActionCandle> Bars,
             }
             context.DrawGeometry(brush, null, triangle);
         }
-        if (Focus is not int focus) return;
-        var candles = Bars.AsSpan(Math.Max(0, focus - PreviousCandles), Math.Min(focus, PreviousCandles) + 1);
+        var indexes = FocusBars();
+        for (int first = 0, last; first < indexes.Length; first = last + 1)
+        {
+            for (last = first; last + 1 < indexes.Length && indexes[last + 1] == indexes[last] + 1; last++) { }
+            Frame(context, Bars.AsSpan(indexes[first], last - first + 1), brush, timeToX, priceToY, duration);
+        }
+    }
+
+    private static void Frame(DrawingContext context, ReadOnlySpan<PriceActionCandle> candles, SolidColorBrush brush,
+        Func<long, double> timeToX, Func<decimal, double> priceToY, long duration)
+    {
         decimal high = candles[0].High, low = candles[0].Low;
         foreach (var candle in candles)
         {

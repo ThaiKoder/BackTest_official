@@ -751,6 +751,16 @@ sans trade, côté inconnu, passage de session Globex).
 - `CandleChartNavigationTests` couvre « Tester sur le marché » du Strategy Builder :
   détections sous le curseur du Replay, navigation, bougie parcourue conservée,
   mise à jour à chaque changement du pattern, arrêt de l'outil.
+- `CandleTimingTests` couvre le moteur des contraintes temporelles sur des séries
+  déterministes : heure, date, relations avant / après, changements de jour, de mois
+  et d'année, heure d'été, fuseaux, séances de nuit, fermetures, bougie manquante,
+  timeframes, conditions, dessins, références entre étapes, Replay, backtest,
+  persistance, duplication, regroupement et presets.
+- `StrategyTimingViewTests` (headless) couvre la famille d'outils graphiques
+  (ouverture, fermetures, outil actif, ajout d'un outil), les champs temporels selon
+  le mode, les indications du graphique et leur clic, la référence choisie sur le
+  graphique, la synchronisation Graphique / Manuel, Annuler / Rétablir, la
+  sauvegarde et l'absence de sélecteur de direction dans les paramètres.
 - `StrategyFreeConstructionViewTests` (Avalonia headless) couvre la construction
   libre dans la vue : proportions de mèches et de corps des bougies vertes
   et rouges reprises des presets mathématiques, sans modifier le pattern ; objets de bougies libres dessinés sans étape, édités par les

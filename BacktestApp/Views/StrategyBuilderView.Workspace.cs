@@ -748,6 +748,7 @@ internal sealed partial class StrategyBuilderView
             panel.Children.Add(new TextBlock { Text = Describe(element), FontWeight = FontWeight.SemiBold });
             if (Resolved.TryGetValue(id, out var pattern))
                 panel.Children.Add(Muted($"{pattern.Sequence.Candles.Count} bougie(s) · {pattern.Conditions.Comparisons().Count()} condition(s) de pattern"));
+            if (CandleTimingEntries(id) is { } timings) panel.Children.Add(timings);
             panel.Children.Add(new WrapPanel
             {
                 Children =

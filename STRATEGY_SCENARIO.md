@@ -183,8 +183,12 @@ d’un groupe pour le cibler directement. Un double-clic sur l’en-tête du gro
 sélectionné permet d’entrer dans ce groupe. Le cadrage de la sélection tient
 compte des composants choisis.
 
-**Dessiner un rectangle.** Dans la barre verticale, ouvrir **Rectangle** (carré
-sous le bouton +). Choisir la séquence dans le volet si plusieurs sont disponibles.
+**Objets graphiques.** La barre verticale n’a qu’un bouton pour tous les objets
+graphiques. Un clic montre **Ligne** et **Rectangle** ; un second clic, Échap ou un
+clic ailleurs referme le menu. Choisir un outil l’active et referme le menu : le
+bouton prend alors son icône et la couleur d’accent.
+
+**Dessiner un rectangle.** Choisir **Objets graphiques**, **Rectangle**. Choisir la séquence dans le volet si plusieurs sont disponibles.
 Le dessin appartient à une séquence libre ou au pattern local d’une étape.
 Pour dessiner sur un pattern de bibliothèque, utiliser d’abord « Rendre le
 pattern local ». Le preset d’origine reste intact.
@@ -210,7 +214,7 @@ pattern local ». Le preset d’origine reste intact.
    condition ou une position bloque la suppression. Les dessins appliqués sont
    annulables et enregistrés avec la construction.
 
-**Tracer une ligne horizontale.** Cliquer sur le trait sous le bouton Rectangle.
+**Tracer une ligne horizontale.** Choisir **Objets graphiques**, **Ligne**.
 L’outil partage le volet de Price Action Studio et les mêmes règles de sauvegarde
 que Rectangle. Choisir une séquence libre ou le pattern local d’une étape.
 
@@ -335,6 +339,32 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   ces propriétés se charge en gardant le placement des étapes ; elles
   disparaissent à la sauvegarde suivante. Les bougies historiques réelles se
   règlent dans le pattern local (menu de bougie).
+- **Direction** : elle se choisit seulement en cliquant la bougie (barre du haut).
+  Les paramètres de la bougie n'ont plus de second sélecteur.
+- **Contrainte temporelle** (Paramètres de la bougie, champ « Temps ») : aucune,
+  heure, date, ou date et heure, dans un fuseau explicite (New York par défaut,
+  comme l'axe du graphique).
+  - Une bougie est désignée par son **ouverture** ; une heure désigne la bougie qui
+    la contient, quel que soit le timeframe. Les dates sont celles du calendrier du
+    fuseau, y compris dans une session de nuit.
+  - Une heure peut être cherchée **avant** ou **après** une autre bougie, choisie
+    dans la liste ou cliquée sur le graphique (Échap annule). C'est l'occurrence
+    compatible la plus proche, pas la barre voisine : 01:00 après 20:00 est le
+    lendemain. La référence est un identifiant : elle suit les changements de la
+    bougie, les copies et les groupes. Une bougie qui sert de référence ne peut pas
+    être retirée.
+  - Références possibles : bougies du même pattern, des étapes **précédentes** à
+    pattern local et, pour un objet libre, des autres objets. Une référence
+    supprimée ou placée après est signalée dans les anomalies.
+  - Un trou d'au moins une heure dans les données est une fermeture du marché :
+    l'occurrence suivante est cherchée (10 jours au plus). Un trou plus court est
+    une bougie manquante : le pattern n'est pas détecté et rien n'est inventé.
+  - Les bougies sans contrainte restent contiguës à leurs voisines. Les conditions
+    du pattern (`High(N − 1)`…) lisent les bougies ainsi placées ; les décalages
+    internes aux presets et aux moyennes comptent des barres consécutives.
+  - L'indication (`20:00`, `01:00 +1J`, `18/12/2026 20:00`) est dessinée au-dessus
+    de la bougie ; un clic dessus ouvre les mêmes paramètres. En mode Manuel, une
+    entrée par bougie ouvre aussi cette fenêtre.
 - **Alignement automatique** (case « Alignement auto », activée par défaut) : les
   comparaisons obligatoires entre étapes (branches ET ; pour un OU, la première
   branche seulement ; les négations et `!=` ne sont pas forcées) sont d'abord
@@ -602,7 +632,15 @@ position.
 - Le mode backtest visuel sur données réelles reste celui du graphique principal
   (Replay et journal existants) ; le graphique de scénario ne montre que la
   simulation sur bougies synthétiques.
-- Les prix et heures du mode construction sont illustratifs.
+- Les prix et heures du mode construction sont illustratifs : des bougies à
+  contrainte temporelle restent dessinées côte à côte, leur heure est donnée par
+  l'indication, pas par l'axe.
+- L'application n'a pas de calendrier de fermetures : fermeture et bougie manquante
+  sont distinguées par la durée du trou (une heure). Une panne de données d'une
+  heure ou plus est donc prise pour une fermeture.
+- Un pattern qui dépend d'une bougie d'un autre objet ne se teste pas seul sur le
+  marché et ne s'enregistre pas dans la bibliothèque. Price Action Studio conserve
+  les contraintes temporelles d'un pattern mais ne permet pas de les éditer.
 
 ## 6. Validation
 

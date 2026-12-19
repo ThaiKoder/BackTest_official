@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using BacktestApp.Controls;
 using BacktestApp.Strategy;
+using LucideAvalonia.Enum;
 using MarketData.Core.PriceAction;
 using System;
 using System.Collections.Generic;
@@ -13,11 +14,34 @@ namespace BacktestApp.Views;
 
 internal sealed partial class StrategyBuilderView
 {
-    private readonly ToggleButton _drawRectangle = new() { Name = "ScenarioRectangleButton", Margin = new Thickness(3) };
-    private readonly ToggleButton _drawLine = new() { Name = "ScenarioLineButton", Margin = new Thickness(3) };
+    /// <summary>
+    /// Graphic objects that can be drawn, in menu order. A new one is a new entry here: the toolbar keeps its single
+    /// « Objets graphiques » button.
+    /// </summary>
+    private static readonly (PatternDrawingKind Kind, ToolFamilyItem Tool)[] GraphicTools =
+    [
+        (PatternDrawingKind.HorizontalLine, new("ScenarioLineButton", LucideIconNames.Minus, "Ligne",
+            "Créer une ligne horizontale sur les bougies locales. Cliquez une ligne existante pour la configurer.")),
+        (PatternDrawingKind.Rectangle, new("ScenarioRectangleButton", LucideIconNames.Square, "Rectangle",
+            "Créer un rectangle sur les bougies locales. Cliquez un rectangle existant pour le configurer."))
+    ];
+
+    private readonly ToolFamily _graphicTools = new("ToolGraphicsButton", "Objets graphiques", LucideIconNames.Shapes);
     private ToggleButton? _activeDrawingTool;
     private readonly DockPanel _drawingPanel = new() { Name = "ScenarioDrawingPanel", IsVisible = false, Width = 310 };
     private PriceActionPatternBuilderCanvas? _drawingEditor;
+
+    internal ToolFamily GraphicToolFamily => _graphicTools;
+
+    private Control GraphicToolMenu()
+    {
+        foreach (var (kind, item) in GraphicTools)
+        {
+            var tool = _graphicTools.Add(item);
+            tool.IsCheckedChanged += (_, _) => ToggleDrawing(tool, kind);
+        }
+        return _graphicTools.Menu;
+    }
 
     private void ToggleDrawing(ToggleButton tool, PatternDrawingKind kind)
     {
@@ -68,6 +92,7 @@ internal sealed partial class StrategyBuilderView
     private void PrepareDrawing()
     {
         _selectTool.IsChecked = _compare.IsChecked = false;
+        CancelReferencePick();
         _relink = null;
         _creationPanel.IsVisible = _selectionBar.IsVisible = _candleBar.IsVisible = false;
         _chart.Focus();
