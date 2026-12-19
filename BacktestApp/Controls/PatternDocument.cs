@@ -76,14 +76,11 @@ internal sealed record PatternDocument(int Version, string Name, CandleSequenceP
     }
 
     /// <summary>
-    /// The document under the identity of the library pattern of the same name, if any: saving it then updates that
-    /// pattern, with its indicators and the strategies using it. Its drawings keep their identifiers by rank, unless
+    /// The document under the identity of a library pattern: saving it then updates that pattern, with its indicators and the strategies using it. Its drawings keep their identifiers by rank, unless
     /// some were removed (the rank no longer tells which one is which).
     /// </summary>
-    internal PatternDocument Replacing(PatternDefinitionStore storage)
+    internal PatternDocument Replacing(SavedPatternDefinition entry)
     {
-        if (storage.LoadAll().FirstOrDefault(e => string.Equals(e.Name, Name, StringComparison.OrdinalIgnoreCase)) is not { } entry)
-            return this;
         var existing = Load(entry).Rectangles;
         return this with
         {

@@ -234,6 +234,7 @@ internal sealed partial class StrategyBuilderView : UserControl
             SetStatus($"Bibliothèque de constructions illisible : {error.Message}");
         }
         _current = select is Guid id ? _saved.FirstOrDefault(s => s.Id == id) : _saved.FirstOrDefault();
+        CloseQuestion();
         _dirty = false;
         _step = null;
         LoadLayout();
@@ -269,11 +270,14 @@ internal sealed partial class StrategyBuilderView : UserControl
         _name.IsEnabled = _description.IsEnabled = _duplicate.IsEnabled = _delete.IsEnabled = has;
         _revert.IsEnabled = has && _dirty;
         // A construction never saved yet can be saved as it is.
-        _save.IsEnabled = has && (_dirty || !_saved.Any(s => s.Id == _current!.Id));
+        RefreshSave();
         _publishStrategy.IsEnabled = _addIndicator.IsEnabled = has;
         _delete.Content = _deletePending ? "Confirmer la suppression" : "Supprimer la construction";
         RefreshSelector();
     }
+
+    private void RefreshSave() => _save.IsEnabled = _current != null &&
+        (_dirty || _step != null || _drawingEditor != null || !_saved.Any(s => s.Id == _current.Id));
 
     private void ListSelectionChanged()
     {
@@ -299,6 +303,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     private void Change(StrategyDocument strategy, bool remember = true)
     {
         if (remember) Remember();
+        CloseQuestion();
         _simulated = false;
         _current = strategy;
         _dirty = true;
@@ -339,7 +344,9 @@ internal sealed partial class StrategyBuilderView : UserControl
 
     private void Save()
     {
-        if (_current == null || Busy()) return;
+        if (_current == null || !ApplyPendingEdits()) return;
+        var conflicts = new List<(Guid Local, string Name)>();
+        var patterns = SaveOpenedPatterns(conflicts);
         try
         {
             _store.Save(_current);
@@ -351,10 +358,11 @@ internal sealed partial class StrategyBuilderView : UserControl
             var id = _current.Id;
             int problems = Diagnostics.Count;
             Reload(id);
-            // Saving writes the construction only: say it when one of its patterns was opened from the library.
-            var opened = _current?.Locals.Select(l => Resolved.TryGetValue(l.Id, out var p) ? p.Name : "").FirstOrDefault(InLibrary);
             SetStatus((problems == 0 ? "Construction enregistrée." : $"Construction enregistrée avec {problems} anomalie(s) à corriger avant exécution.") +
-                (opened == null ? "" : $" Le pattern « {opened} » de la bibliothèque n'est pas modifié : mettez-le à jour avec l'outil Patterns ou « Créer un pattern »."));
+                string.Concat(patterns.Select(m => " " + m)));
+            if (conflicts.Count > 0)
+                Ask($"Construction enregistrée. Le pattern « {conflicts[0].Name} » de la bibliothèque a été modifié ailleurs depuis son ouverture. " +
+                    "Voulez-vous le remplacer ?", () => ReplaceOpened(conflicts[0].Local));
         }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {
@@ -407,6 +415,7 @@ internal sealed partial class StrategyBuilderView : UserControl
     /// </summary>
     private void ShowFlow()
     {
+        RefreshSave();
         CloseDrawingPanel();
         _body.Children.Clear();
         RefreshScenario();

@@ -35,7 +35,12 @@ internal sealed record StrategyRunResult(
     internal const int CurrentSchema = 1;
 
     internal static string Fingerprint(StrategyDocument strategy) => Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(strategy with { Markers = StrategyMarkerFilter.All, Workspace = null },
+        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(strategy with
+        {
+            Markers = StrategyMarkerFilter.All, Workspace = null,
+            // The link to the library changes nothing to the results.
+            LocalPatterns = strategy.LocalPatterns.IsDefault ? default : [.. strategy.LocalPatterns.Select(l => l with { Origin = null })]
+        },
             StrategyDefinitionStore.Options))));
 
     /// <summary>Why these results may no longer describe <paramref name="strategy"/>, or null when they still do.</summary>

@@ -478,7 +478,7 @@ internal sealed partial class StrategyBuilderView
         };
         _creationName.Text = kind switch
         {
-            CreationKind.Pattern => LibraryNameOfSelection() ?? "Pattern",
+            CreationKind.Pattern => OpenedSelection()?.Name ?? "Pattern",
             CreationKind.Step => $"Étape {_current.Steps.Length + 1}",
             _ => string.IsNullOrWhiteSpace(_current.Name) ? "Stratégie" : _current.Name
         };
@@ -509,26 +509,14 @@ internal sealed partial class StrategyBuilderView
             problems.Add(problem);
         if (_creationInclude.IsChecked != true) problems.AddRange(MissingForCreation(_creationKind));
         _creationConfirm.IsEnabled = problems.Count == 0;
-        bool replaces = _creationKind != CreationKind.Step && _creationPreset.IsChecked == true && PresetExists(_creationKind, name);
-        if (replaces) problems.Add($"« {name.Trim()} » existe déjà dans les presets : il sera mis à jour.");
-        _creationConfirm.Content = replaces ? "Mettre à jour" : "Valider";
+        CloseQuestion();
         _creationProblems.Text = string.Join(" ", problems);
         _creationProblems.IsVisible = problems.Count > 0;
     }
 
-    /// <summary>Name of the only selected candle object when it was opened from a library pattern: the one to update.</summary>
-    private string? LibraryNameOfSelection() =>
-        CreationTargets() is [{ Kind: StrategyElementKind.Candles } only] && NameOfObject(only.Id) is var name && InLibrary(name) ? name : null;
-
-    private bool PresetExists(CreationKind kind, string name)
-    {
-        if (kind == CreationKind.Pattern) return InLibrary(name);
-        try { return StrategyPresetNamed(name) != null; }
-        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { return false; }      // Explained when saving.
-    }
-
-    private StrategyDocument? StrategyPresetNamed(string name) =>
-        _strategyPresets.LoadAll().FirstOrDefault(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+    /// <summary>The library pattern the only selected candle object was opened from: the one to update.</summary>
+    private PatternDocument? OpenedSelection() =>
+        CreationTargets() is [{ Kind: StrategyElementKind.Candles } only] ? OpenedFrom(only.Id) : null;
 
     private void ConfirmCreation()
     {
@@ -549,15 +537,45 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>« Créer un pattern » on the selection; returns the reasons of a refusal (nothing is changed then).</summary>
-    internal IReadOnlyList<string> CreatePatternFromSelection(StrategyCreationOptions options, bool includeDependencies = false)
+    internal IReadOnlyList<string> CreatePatternFromSelection(StrategyCreationOptions options, bool includeDependencies = false,
+        bool replace = false)
     {
         if (_current == null || Busy()) return ["Aucune construction."];
         if (!includeDependencies && MissingForCreation(CreationKind.Pattern) is { Count: > 0 } missing) return missing;
+        var opened = OpenedSelection();
+        Guid? local = opened == null ? null : CreationTargets()[0].Id;
+        bool updates = opened != null && SameName(opened.Name, options.Name);
+        if (options.SaveAsPreset && !replace && !updates && Existing(() => LibraryPattern(options.Name)?.Name) is string taken)
+            return AskReplace(taken, () => CreatePatternFromSelection(options, includeDependencies, replace: true));
         var result = StrategyConstructionEditor.FromSelection(_current, CreationTargets(), StartOf, options.Regroup,
             (document, items, start) => StrategyConstructionEditor.CreatePattern(document, items, options, start));
-        return Apply(result, options.Regroup
+        var problems = Apply(result, options.Regroup
             ? $"Pattern « {options.Name.Trim()} » regroupé dans la construction{(options.SaveAsPreset ? " et enregistré dans les presets" : "")}."
             : $"Pattern « {options.Name.Trim()} » enregistré dans les presets ; la construction est inchangée.");
+        if (problems.Count == 0 && options.SaveAsPreset && updates)
+        {
+            _current = LinkOpened(_current, local!.Value, opened!.Sequence.Id);
+            _dirty = true;
+            RefreshHeader();
+        }
+        return problems;
+    }
+
+    private static string? Existing(Func<string?> find)
+    {
+        try { return find(); }
+        catch (Exception error) when (IsLibraryError(error)) { return null; }       // Explained when saving.
+    }
+
+    /// <summary>Asks before replacing a preset; confirmed, the creation is done on the selection it was asked for.</summary>
+    private IReadOnlyList<string> AskReplace(string name, Func<IReadOnlyList<string>> create)
+    {
+        var selection = SelectedItems.ToArray();
+        return [Ask(ReplaceQuestion(name), () =>
+        {
+            if (!SelectedItems.SequenceEqual(selection)) { SetStatus("La sélection a changé : recommencez la création."); return; }
+            if (create().Count == 0) _creationPanel.IsVisible = false;
+        })];
     }
 
     /// <summary>« Créer une étape » on the selection (free objects or a pattern group).</summary>
@@ -575,10 +593,12 @@ internal sealed partial class StrategyBuilderView
 
     /// <summary>« Créer une stratégie » on the selection (steps and position), with its dependencies when asked.</summary>
     internal IReadOnlyList<string> CreateStrategyFromSelection(StrategyCreationOptions options, bool includeDependencies = false,
-        bool structureObjects = false)
+        bool structureObjects = false, bool replace = false)
     {
         if (_current == null || Busy()) return ["Aucune construction."];
         if (!includeDependencies && MissingForCreation(CreationKind.Strategy) is { Count: > 0 } missing) return missing;
+        if (options.SaveAsPreset && !replace && Existing(() => StrategyPresetNamed(options.Name)?.Name) is string taken)
+            return AskReplace(taken, () => CreateStrategyFromSelection(options, includeDependencies, structureObjects, replace: true));
         var selection = includeDependencies ? StrategyConstructionEditor.IncludeDependencies(_current, CreationTargets()) : [.. CreationTargets()];
         var result = StrategyConstructionEditor.FromSelection(_current, selection, StartOf, options.Regroup,
             (document, items, start) => StrategyConstructionEditor.CreateStrategy(document, items, options, _patterns, _presets, start, structureObjects));
@@ -628,13 +648,14 @@ internal sealed partial class StrategyBuilderView
         {
             if (result.PatternPreset is { } pattern)
             {
-                pattern.Replacing(_patternStore).Save(_patternStore);
+                if (LibraryPattern(pattern.Name) is { } entry) Overwrite(entry, pattern, entry.Name);
+                else pattern.Save(_patternStore);
                 LoadPatterns();
                 published.Add($"pattern « {pattern.Name} »");
             }
             if (result.StrategyPreset is { } strategy)
             {
-                // Saving under the name of a preset updates it: the indicators showing it follow.
+                // A replaced preset (confirmed) keeps its identifier: the indicators showing it follow.
                 _strategyPresets.Save(strategy with { Id = StrategyPresetNamed(strategy.Name)?.Id ?? strategy.Id });
                 published.Add($"stratégie « {strategy.Name} »");
             }

@@ -130,10 +130,14 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>Replaces the local pattern of a step (same identifier), after the pattern's own validation.</summary>
-    private bool ReplaceLocalPattern(PatternDocument pattern, string status)
+    private bool ReplaceLocalPattern(PatternDocument pattern, string status, Guid? openedFrom = null)
     {
         if (_current == null) return false;
-        try { Change(_current.WithLocalPattern(pattern)); }
+        try
+        {
+            var document = _current.WithLocalPattern(pattern);
+            Change(openedFrom is Guid library ? LinkOpened(document, pattern.Sequence.Id, library) : document);
+        }
         catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error))
         {
             SetScenarioStatus($"Modification refusée : {error.Message}");
@@ -332,7 +336,7 @@ internal sealed partial class StrategyBuilderView
     /// <summary>
     /// « Patterns… » of Price Action Studio: the same library window (search, categories, rename, delete, new). The
     /// pattern opened there becomes the target step's pattern, as a local copy, as opening it in Price Action Studio
-    /// makes it the pattern being built; the saved pattern is never changed.
+    /// makes it the pattern being built; « Enregistrer » then saves its changes back to the library.
     /// </summary>
     internal async void OpenPatternLibrary()
     {
@@ -370,16 +374,16 @@ internal sealed partial class StrategyBuilderView
         {
             // A free candle object keeps its identifier: its content becomes the opened pattern.
             ReplaceLocalPattern(copy with { Sequence = copy.Sequence with { Id = step.Id } },
-                $"« {opened.Name} » ouvert dans l'objet de bougies (copie locale : le pattern enregistré n'est pas modifié).");
+                $"« {opened.Name} » ouvert dans l'objet de bougies : « Enregistrer » mettra à jour le pattern de la bibliothèque.", opened.Sequence.Id);
             return;
         }
         var document = step.PatternId is Guid original
             ? Retarget(_current!, step.Id, original, copy.Sequence.Id)
             : _current!.ReplaceStep(step with { PatternId = copy.Sequence.Id });
-        Change(document.WithLocalPattern(copy).WithoutUnusedLocalPatterns());
+        Change(LinkOpened(document.WithLocalPattern(copy).WithoutUnusedLocalPatterns(), copy.Sequence.Id, opened.Sequence.Id));
         _selectedStep = step.Id;
         ShowFlow();
-        SetScenarioStatus($"« {opened.Name} » ouvert dans « {step.Name} » (copie locale : le pattern enregistré n'est pas modifié).");
+        SetScenarioStatus($"« {opened.Name} » ouvert dans « {step.Name} » : « Enregistrer » mettra à jour le pattern de la bibliothèque.");
     }
 
     /// <summary>
@@ -400,14 +404,32 @@ internal sealed partial class StrategyBuilderView
 
     /// <summary>
     /// Publishes the local pattern of a step in the library (§123): the step keeps its own local pattern, so later
-    /// local changes never alter the published one. Publishing under the name of a library pattern updates it.
+    /// local changes never alter the published one. The library pattern it was opened from is updated; another one of
+    /// the same name is replaced only after a confirmation.
     /// </summary>
-    internal void PublishLocalPattern(Guid stepId, string? name = null)
+    internal void PublishLocalPattern(Guid stepId, string? name = null, bool replace = false)
     {
         if (Busy() || !LocalStep(stepId, out var step, out var pattern)) return;
-        name = (name ?? PublicationName(step, pattern)).Trim();
-        bool update = InLibrary(name);
-        try { pattern.Duplicate(name).Replacing(_patternStore).Save(_patternStore); }
+        name = (name ?? OpenedFrom(pattern.Sequence.Id)?.Name ?? step.Name).Trim();
+        bool update;
+        try
+        {
+            var entry = LibraryPattern(name);
+            update = entry != null;
+            if (entry == null) pattern.Duplicate(name).Save(_patternStore);
+            else if (!replace && OpenedFrom(pattern.Sequence.Id)?.Sequence.Id != entry.Id)
+            {
+                Ask(ReplaceQuestion(entry.Name), () => PublishLocalPattern(stepId, name, replace: true));
+                return;
+            }
+            else
+            {
+                Overwrite(entry, pattern, entry.Name);
+                _current = LinkOpened(_current!, pattern.Sequence.Id, entry.Id);
+                _dirty = true;
+                RefreshHeader();
+            }
+        }
         catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error) || error is System.IO.IOException or UnauthorizedAccessException)
         {
             SetScenarioStatus($"Pattern non enregistré : {error.Message}");
@@ -418,16 +440,10 @@ internal sealed partial class StrategyBuilderView
         SetScenarioStatus($"Pattern « {name} » {(update ? "mis à jour" : "enregistré")} dans la bibliothèque. L'étape garde sa copie locale.");
     }
 
-    private bool InLibrary(string name) =>
-        _patterns.Values.Any(p => string.Equals(p.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>The library pattern the local one was opened from (same name), otherwise the name of the step.</summary>
-    private string PublicationName(StrategyStep step, PatternDocument pattern) => InLibrary(pattern.Name) ? pattern.Name : step.Name;
-
     /// <summary>Label of the publication command: it names the library pattern that would be updated.</summary>
     private string PublicationLabel(Guid stepId) =>
-        LocalStep(stepId, out var step, out var pattern) && PublicationName(step, pattern) is var name && InLibrary(name)
-            ? $"Mettre à jour « {name.Trim()} » dans la bibliothèque" : "Enregistrer comme pattern de la bibliothèque";
+        LocalStep(stepId, out _, out var pattern) && OpenedFrom(pattern.Sequence.Id) is { } opened
+            ? $"Mettre à jour « {opened.Name} » dans la bibliothèque" : "Enregistrer comme pattern de la bibliothèque";
 
     /// <summary>
     /// « Enregistrer comme preset de stratégie » (refonte §14): the whole construction, once its diagnostic is empty,
@@ -439,6 +455,17 @@ internal sealed partial class StrategyBuilderView
         if (_current == null || Busy()) return ["Aucune construction."];
         var problems = _current.Diagnose(_patterns, _presets, Frames).Select(d => d.Message).ToList();
         if (string.IsNullOrWhiteSpace(_current.Name)) problems.Add("Nommez la construction.");
+        if (problems.Count > 0)
+        {
+            SetStatus("Preset de stratégie non enregistré : " + string.Join(" ", problems));
+            return problems;
+        }
+        try
+        {
+            if (StrategyPresetNamed(_current.Name) is { } other && other.Id != _current.Id)
+                problems.Add($"Un autre preset s'appelle déjà « {other.Name} » : renommez la construction.");
+        }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { problems.Add(error.Message); }
         if (problems.Count > 0)
         {
             SetStatus("Preset de stratégie non enregistré : " + string.Join(" ", problems));

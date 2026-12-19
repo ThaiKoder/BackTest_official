@@ -749,9 +749,12 @@ sans trade, côté inconnu, passage de session Globex).
   (même classe) vérifie qu’un clic sur un dessin ouvre son panneau sans liste de
   sélection, et que « Paramètres » (clic droit) ouvre l’apparence, les prolongements
   et l’invalidation dans un popup, avec « Annuler » et « Appliquer ».
-- `AChangedPatternOrStrategy_SavedUnderTheSameName_UpdatesTheExistingOne` (même
-  classe) vérifie qu’un pattern ouvert, modifié puis enregistré sous son nom met à
-  jour celui de la bibliothèque (panneau de création, étape), et de même une stratégie.
+- Les tests `ALoadedPattern_`, `AnotherPatternOrStrategyOfTheSameName_` et `Save_` de la
+  même classe vérifient qu’« Enregistrer » met à jour le pattern chargé (aussi après
+  réouverture et depuis une étape), que le remplacement d’un homonyme ou d’un pattern
+  modifié ailleurs est demandé, et que les éditions en cours ne sont pas perdues.
+  `ALoadedPattern_ChangedThenSaved_UpdatesTheSameDefinition`
+  (`PriceActionPatternStorageTests`) vérifie le même parcours dans Price Action Studio.
 - `CandleChartNavigationTests` couvre « Tester sur le marché » du Strategy Builder :
   détections sous le curseur du Replay, navigation, bougie parcourue conservée,
   mise à jour à chaque changement du pattern, arrêt de l'outil.

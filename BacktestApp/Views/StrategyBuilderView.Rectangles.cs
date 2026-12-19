@@ -143,6 +143,7 @@ internal sealed partial class StrategyBuilderView
         ClearDrawingEditor();
         var editor = _drawingEditor = new PriceActionPatternBuilderCanvas { Name = "ScenarioDrawingEditor" };
         _drawingPanel.Children.Add(editor);
+        _save.IsEnabled = true;                                   // Saving applies the changed drawing first.
         _chart.DrawingOwner = owner;
         editor.HostDrawingEditor(pattern, target.Sequence, kind, selected, Preview, ApplyDrawing, CloseDrawingPanel);
         SetScenarioStatus($"Dessin sur « {target.Name} » · cliquez sur les niveaux des bougies. Échap pour annuler.");
@@ -213,6 +214,7 @@ internal sealed partial class StrategyBuilderView
         var tool = _activeDrawingTool;
         _activeDrawingTool = null;
         if (tool != null) tool.IsChecked = false;
+        RefreshSave();
         PushSelection();
     }
 }

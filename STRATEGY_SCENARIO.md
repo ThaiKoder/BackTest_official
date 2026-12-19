@@ -450,7 +450,7 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 - **Patterns…** ouvre exactement la fenêtre « Patterns enregistrés » de Price
   Action Studio (recherche, catégories, renommer, supprimer, nouveau). Le pattern
   ouvert devient celui de l'étape sélectionnée (ou de la première étape), sous la
-  forme d'une copie locale : le pattern enregistré n'est jamais modifié. Sans
+  forme d'une copie locale ; « Enregistrer » met à jour le pattern enregistré. Sans
   construction, une nouvelle construction est créée pour l'accueillir. Un double
   clic sur le fond crée une étape à cet instant (position illustrative ; aucune
   condition horaire n'est créée).
@@ -474,9 +474,9 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 - Commandes du pattern (à plat, sans sous-menu) : « Rendre le pattern local » (copie à nouveaux
   identifiants gardée **dans la stratégie**, références `Step[…]` suivies, pattern
   enregistré inchangé) ; pour un pattern local,
-  « Enregistrer comme pattern de la bibliothèque » (l'étape garde sa copie). Si la
-  bibliothèque a déjà un pattern de ce nom (celui qui a été ouvert, par exemple), la
-  commande devient « Mettre à jour « nom » dans la bibliothèque ».
+  « Enregistrer comme pattern de la bibliothèque » (l'étape garde sa copie) ; pour un
+  pattern ouvert depuis la bibliothèque, la commande devient « Mettre à jour « nom »
+  dans la bibliothèque ».
 - Menu d'un **objet libre** : Nom (champ, validé par Entrée), Placer
   automatiquement, Dupliquer, Supprimer. Menu d'un **groupe sélectionné** :
   Modifier (entrer dans le groupe, aussi par double clic sur un de ses en-têtes),
@@ -523,7 +523,8 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   supprimer retire son pattern local s'il n'est plus utilisé.
 - Un pattern local s'édite **entièrement sur le graphique** (bougies, conditions,
   presets, rectangles, lignes) : l'éditeur complet de Price Action Studio ne
-  s'ouvre plus depuis le Strategy Builder. La bibliothèque n'est jamais modifiée.
+  s'ouvre plus depuis le Strategy Builder. La bibliothèque n'est modifiée que par
+  « Enregistrer » (pattern chargé) ou une publication.
 - **Tester sur le marché** (bascule de la barre d'outils, remplace « Évaluer sur
   le graphique » et « Historique… ») : le pattern visé (étape ou bougies
   sélectionnées, sinon le premier), même incomplet ou enregistré, est évalué sur
@@ -549,12 +550,18 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   construction ne le modifie jamais.
 - **Patterns** : publiés seulement sur demande, par « Créer un pattern » →
   Enregistrer dans les presets, ou par « Enregistrer comme pattern de la
-  bibliothèque » (copie indépendante ; l'étape garde sa copie locale). Publier un
-  pattern ou une stratégie sous le nom d'un preset existant le **met à jour**
-  (même identifiant : les indicateurs qui l'affichent suivent) ; le panneau de
-  création et la commande l'annoncent. « Enregistrer » n'écrit toujours que la
-  construction, et le rappelle si un de ses patterns vient de la bibliothèque.
-  Les anciens « Définir comme pattern / comme stratégie » sont retirés : ils
+  bibliothèque » (copie indépendante ; l'étape garde sa copie locale). Un nom
+  déjà pris n'est jamais écrasé en silence : « Voulez-vous le remplacer ? » est
+  demandé (même identifiant ensuite : les indicateurs qui l'affichent suivent).
+- **Pattern chargé** : un pattern ouvert avec « Patterns… » garde un lien avec la
+  bibliothèque (`origin`, enregistré avec la construction). « Enregistrer » (Ctrl+S)
+  le met à jour s'il a changé ; s'il a aussi été modifié ailleurs entre-temps, le
+  remplacement est demandé ; supprimé, il n'est pas recréé. « Rendre le pattern
+  local » et les constructions antérieures à ce lien donnent une copie indépendante.
+- **Éditions en cours** : « Enregistrer » applique d'abord l'étape, la position ou le
+  dessin existant en cours d'édition ; si c'est impossible, ou si un nouveau dessin
+  n'est pas terminé, rien n'est perdu et le message l'explique.
+- Les anciens « Définir comme pattern / comme stratégie » sont retirés : ils
   doublaient ces commandes.
 - **Ajouter aux indicateurs** : le preset de stratégie publié depuis la
   construction est ajouté comme indicateur de stratégie du graphique principal ;

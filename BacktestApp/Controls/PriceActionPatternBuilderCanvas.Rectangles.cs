@@ -653,6 +653,8 @@ internal sealed partial class PriceActionPatternBuilderCanvas
         }
     }
 
+    internal void ApplyDraft() => ApplyRectangle_Click(null, new());
+
     private void ApplyRectangle_Click(object? sender, RoutedEventArgs e)
     {
         try

@@ -159,10 +159,24 @@ internal enum StrategyConstructionKind
 /// </summary>
 internal sealed record StrategyLocalPattern(Guid Id, string Name, string Json)
 {
+    /// <summary>The library pattern it was opened from, updated when the construction is saved; null for an independent one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StrategyPatternOrigin? Origin { get; init; }
+
+    /// <summary>Whether the content changed since it was opened from, or saved to, the library.</summary>
+    internal bool IsChanged => Origin != null && Origin.Content != StrategyPatternOrigin.Hash(Json);
+
     internal static StrategyLocalPattern From(PatternDocument pattern) => new(pattern.Sequence.Id, pattern.Name, pattern.ToJson());
 
     internal PatternDocument Document() =>
         PatternDocument.Load(new SavedPatternDefinition(Id, Name, "", Json, DateTimeOffset.UnixEpoch));
+}
+
+/// <summary>Library pattern a local one was opened from: its identifier, its version then, and a hash of the local content.</summary>
+internal sealed record StrategyPatternOrigin(Guid Id, DateTimeOffset Version, string Content)
+{
+    internal static string Hash(string json) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
 }
 
 /// <summary>
@@ -214,9 +228,17 @@ internal sealed record StrategyDocument(Guid Id, string Name, string Description
     internal StrategyDocument WithLocalPattern(PatternDocument pattern)
     {
         var local = StrategyLocalPattern.From(pattern);
+        local = local with { Origin = Locals.FirstOrDefault(p => p.Id == local.Id)?.Origin };
         var list = Locals.RemoveAll(p => p.Id == local.Id).Add(local);
         return this with { LocalPatterns = list };
     }
+
+    /// <summary>Links a local pattern, with its present content, to the library pattern it was opened from or saved to.</summary>
+    internal StrategyDocument WithOrigin(Guid localId, Guid libraryId, DateTimeOffset version) => this with
+    {
+        LocalPatterns = Locals.Select(l => l.Id == localId
+            ? l with { Origin = new(libraryId, version, StrategyPatternOrigin.Hash(l.Json)) } : l).ToImmutableArray()
+    };
 
     /// <summary>Removes the local patterns no step, no reference and no free object uses any more (never one still used).</summary>
     internal StrategyDocument WithoutUnusedLocalPatterns()

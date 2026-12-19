@@ -171,7 +171,9 @@ internal sealed partial class StrategyBuilderView
 
         DockPanel.SetDock(_topBar, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
-        Content = new DockPanel { Children = { _topBar, statusBar, _workspace } };
+        var question = QuestionPanel();
+        DockPanel.SetDock(question, Avalonia.Controls.Dock.Top);
+        Content = new DockPanel { Children = { _topBar, question, statusBar, _workspace } };
         RefreshModeButtons();
 
         AddHandler(KeyDownEvent, ShellKeyDown);
@@ -483,6 +485,7 @@ internal sealed partial class StrategyBuilderView
         _editorTitle.Text = title;
         _editorCancel = cancel;
         _editorBody.Children.Clear();
+        _save.IsEnabled = true;                                   // Saving applies the edit first.
         if (!_editorPanel.IsVisible)
         {
             _editorPanel.IsVisible = _editorSplitter.IsVisible = true;

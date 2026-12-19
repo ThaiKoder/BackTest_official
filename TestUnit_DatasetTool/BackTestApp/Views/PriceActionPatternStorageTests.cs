@@ -249,6 +249,28 @@ public sealed class PriceActionPatternStorageTests
     }
 
     [AvaloniaFact]
+    public void ALoadedPattern_ChangedThenSaved_UpdatesTheSameDefinition()
+    {
+        using var data = new TemporaryBinaryDataset();
+        var storage = new PatternDefinitionStore(data.DirectoryPath);
+        (PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = "Essai" }).Save(storage);
+        var entry = Assert.Single(storage.LoadAll());
+        var builder = new PriceActionPatternBuilderCanvas { PatternStorage = storage };
+        var window = new Window { Width = 900, Height = 600, Content = builder };
+        try
+        {
+            window.Show();
+            builder.OpenDefinition(PatternDocument.Load(entry));
+            builder.Test_SetPreviousCandleCount(2);
+            builder.FindControl<Button>("SavePatternButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var saved = Assert.Single(storage.LoadAll());
+            Assert.Equal(entry.Id, saved.Id);
+            Assert.Equal(2, PatternDocument.Load(saved).Sequence.PreviousCandleCount);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void ToolbarSavesRenamesSwitchesDuplicatesAndDeletesInOneCanvas()
     {
         using var data = new TemporaryBinaryDataset();

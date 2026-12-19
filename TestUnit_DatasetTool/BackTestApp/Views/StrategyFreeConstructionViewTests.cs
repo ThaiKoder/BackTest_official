@@ -802,48 +802,161 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
         finally { window.Close(); }
     }
 
+    private static CandleDirectionConstraint SavedDirection(PatternDefinitionStore store, string name) =>
+        PatternDocument.Load(store.LoadAll().Single(e => e.Name == name)).Sequence.Candles.Single().Direction;
+
+    /// <summary>A free object holding the library pattern « Marteau » (Both), opened from the library.</summary>
+    private Guid OpenMarteau(StrategyBuilderView view, out PatternDefinitionStore store)
+    {
+        store = new PatternDefinitionStore(_root);
+        (PatternDocument.New(new PatternPresetLibrary().Items.ToArray()) with { Name = "Marteau" }).Save(store);
+        var id = Objects(view, 1)[0];
+        view.SelectElement(id, false);
+        view.OpenPatternInConstruction(PatternDocument.Load(Assert.Single(store.LoadAll())));
+        return id;
+    }
+
     [AvaloniaFact]
-    public void AChangedPatternOrStrategy_SavedUnderTheSameName_UpdatesTheExistingOne()
+    public void ALoadedPattern_ChangedThenSaved_UpdatesTheLibrary_AgainAfterAnotherChange_AReopeningAndFromAStep()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = OpenMarteau(view, out var store);
+            var entry = Assert.Single(store.LoadAll());
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(entry, Assert.Single(store.LoadAll()));                 // Nothing changed: not rewritten.
+
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bullish);
+            Click(view, "SaveStrategyButton");
+            Assert.Equal((entry.Id, "Marteau"), (Assert.Single(store.LoadAll()).Id, store.LoadAll()[0].Name));
+            Assert.Equal(CandleDirectionConstraint.Bullish, SavedDirection(store, "Marteau"));
+
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Both);
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(CandleDirectionConstraint.Both, SavedDirection(store, "Marteau"));
+            Assert.False(Find<Border>(view, "ReplacePanel").IsVisible);
+        }
+        finally { window.Close(); }
+
+        (window, view) = Open();                                                 // The link is saved with the construction.
+        try
+        {
+            var store = new PatternDefinitionStore(_root);
+            view.SelectElement(Assert.Single(view.Current!.Space.ObjectList), false);
+            Assert.Empty(view.CreateStepFromSelection("Étape A"));
+            view.SetCandleDirection(Assert.Single(view.Current!.Steps).Id, 0, CandleDirectionConstraint.Bearish);
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(CandleDirectionConstraint.Bearish, SavedDirection(store, "Marteau"));
+            Assert.Single(store.LoadAll());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ALoadedPattern_ChangedElsewhereMeanwhile_IsReplacedOnlyAfterConfirmation()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = OpenMarteau(view, out var store);
+            var other = PatternDocument.Load(Assert.Single(store.LoadAll()));
+            (other with { Sequence = other.Sequence with { Candles = [other.Sequence.Candles[0] with { Direction = CandleDirectionConstraint.Bearish }] } }).Save(store);
+
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bullish);
+            Click(view, "SaveStrategyButton");
+            Assert.False(view.IsDirty);                                          // The construction itself is saved.
+            Assert.Equal(CandleDirectionConstraint.Bearish, SavedDirection(store, "Marteau"));
+            Assert.True(Find<Border>(view, "ReplacePanel").IsVisible);
+            Click(view, "ReplaceConfirmButton");
+            Assert.Equal(CandleDirectionConstraint.Bullish, SavedDirection(store, "Marteau"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void AnotherPatternOrStrategyOfTheSameName_IsReplacedOnlyAfterConfirmation()
+    {
+        var (window, view) = Open();
+        try
+        {
+            OpenMarteau(view, out var store);
+            var entry = Assert.Single(store.LoadAll());
+            view.AddFreeCandles();
+            var other = view.Current!.Space.ObjectList[^1];
+            view.SetCandleDirection(other, 0, CandleDirectionConstraint.Bullish);
+            view.SelectElement(other, false);
+            Click(view, "CreatePatternButton");
+            Find<TextBox>(view, "CreationNameInput").Text = "marteau";
+            Find<CheckBox>(view, "CreationRegroupInput").IsChecked = false;
+            Find<CheckBox>(view, "CreationPresetInput").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "CreationConfirmButton");
+            Assert.Contains("remplacer", Find<TextBlock>(view, "ReplaceQuestion").Text);
+            Click(view, "ReplaceCancelButton");
+            Assert.Equal(entry, Assert.Single(store.LoadAll()));
+            Click(view, "CreationConfirmButton");
+            Click(view, "ReplaceConfirmButton");
+            Assert.Equal(entry.Id, Assert.Single(store.LoadAll()).Id);
+            Assert.Equal(CandleDirectionConstraint.Bullish, SavedDirection(store, "Marteau"));
+            Assert.False(view.CreationPanel.IsVisible);
+
+            Assert.Empty(view.CreateStepFromSelection("Étape A"));
+            var step = Assert.Single(view.Current!.Steps);
+            view.SelectElement(step.Id, false);
+            Assert.Empty(view.CreateStrategyFromSelection(new("Rupture", Regroup: false, SaveAsPreset: true)));
+            var presets = new StrategyDefinitionStore(_root);
+            var preset = Assert.Single(presets.LoadAll());
+            Assert.NotEmpty(view.CreateStrategyFromSelection(new("Rupture", Regroup: false, SaveAsPreset: true)));
+            Assert.Equal(preset.Steps[0].Id, Assert.Single(presets.LoadAll()).Steps[0].Id);
+            Click(view, "ReplaceConfirmButton");
+            var replaced = Assert.Single(presets.LoadAll());
+            Assert.Equal(preset.Id, replaced.Id);
+            Assert.NotEqual(preset.Steps[0].Id, replaced.Steps[0].Id);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Save_AppliesTheStepStillBeingEdited_AndNeverDropsANewDrawing()
     {
         var (window, view) = Open();
         try
         {
             var id = Objects(view, 1)[0];
             view.SelectElement(id, false);
-            Assert.Empty(view.CreatePatternFromSelection(new("Marteau", Regroup: false, SaveAsPreset: true)));
-            var store = new PatternDefinitionStore(_root);
-            var first = Assert.Single(store.LoadAll());
-
-            // Opened from the library, changed, then saved with the creation panel: its name is proposed.
-            view.OpenPatternInConstruction(PatternDocument.Load(first));
-            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bullish);
-            view.SelectElement(id, false);
-            Click(view, "CreatePatternButton");
-            Assert.Equal("Marteau", Find<TextBox>(view, "CreationNameInput").Text);
-            Find<CheckBox>(view, "CreationPresetInput").IsChecked = true;
-            Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Mettre à jour", Find<Button>(view, "CreationConfirmButton").Content);
-            Click(view, "CreationConfirmButton");
-            var second = Assert.Single(store.LoadAll());
-            Assert.Equal((first.Id, "Marteau"), (second.Id, second.Name));
-            Assert.Equal(CandleDirectionConstraint.Bullish, PatternDocument.Load(second).Sequence.Candles.Single().Direction);
-
-            // The same from a step: the command names the pattern it updates.
-            Click(view, "SaveStrategyButton");
-            view.SelectElement(Assert.Single(view.Current!.Space.ObjectList), false);
             Assert.Empty(view.CreateStepFromSelection("Étape A"));
-            var step = Assert.Single(view.Current!.Steps);
-            view.SetCandleDirection(step.Id, 0, CandleDirectionConstraint.Bearish);
-            view.PublishLocalPattern(step.Id);
-            var third = Assert.Single(store.LoadAll());
-            Assert.Equal(first.Id, third.Id);
-            Assert.Equal(CandleDirectionConstraint.Bearish, PatternDocument.Load(third).Sequence.Candles.Single().Direction);
+            Click(view, "SaveStrategyButton");
+            view.SetMode(false);
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "EditStep1");
+            Dispatcher.UIThread.RunJobs();
+            Find<TextBox>(view, "StepNameInput").Text = "Étape B";
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "SaveStrategyButton");
+            Assert.Equal("Étape B", Assert.Single(new StrategyDefinitionStore(_root).Constructions().LoadAll()).Steps[0].Name);
 
-            view.SelectElement(StrategyElementRef.Step(step.Id).Id, false);
-            Assert.Empty(view.CreateStrategyFromSelection(new("Rupture", Regroup: false, SaveAsPreset: true)));
-            var preset = Assert.Single(new StrategyDefinitionStore(_root).LoadAll());
-            Assert.Empty(view.CreateStrategyFromSelection(new("Rupture", Regroup: false, SaveAsPreset: true)));
-            Assert.Equal(preset.Id, Assert.Single(new StrategyDefinitionStore(_root).LoadAll()).Id);
+            view.SetMode(true);
+            Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioRectangleButton").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            var chart = view.ScenarioChart;
+            chart.FitAll();
+            DragLevels(window, view, view.Current!.Steps[0].Id, 0, "High", 0, "Low");
+            Assert.NotNull(chart.DraftShape);
+            Click(view, "SaveStrategyButton");
+            Assert.True(Find<DockPanel>(view, "ScenarioDrawingPanel").IsVisible);
+            Assert.NotNull(chart.DraftShape);
+            Click(view, "ApplyRectangle");
+            var drawing = Assert.Single(view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Rectangles);
+            Click(view, "SaveStrategyButton");
+
+            // A changed drawing is applied by saving.
+            Assert.True(view.ConfigureDrawing(view.Current!.Steps[0].Id, drawing.Id));
+            Find<ComboBox>(view, "WidthModeBox").SelectedIndex = (int)WidthMode.OpenRight;
+            Dispatcher.UIThread.RunJobs();
+            Click(view, "SaveStrategyButton");
+            Assert.Equal(WidthMode.OpenRight, Assert.Single(view.Current!.WithLocalPatterns(new Dictionary<Guid, PatternDocument>())[id].Rectangles).Options.Width);
+            Assert.False(view.IsDirty);
         }
         finally { window.Close(); }
     }
