@@ -478,7 +478,7 @@ internal sealed partial class StrategyBuilderView
         };
         _creationName.Text = kind switch
         {
-            CreationKind.Pattern => "Pattern",
+            CreationKind.Pattern => LibraryNameOfSelection() ?? "Pattern",
             CreationKind.Step => $"Étape {_current.Steps.Length + 1}",
             _ => string.IsNullOrWhiteSpace(_current.Name) ? "Stratégie" : _current.Name
         };
@@ -508,10 +508,27 @@ internal sealed partial class StrategyBuilderView
         else if (new StrategyCreationOptions(name, _creationRegroup.IsChecked == true, _creationPreset.IsChecked == true).Problem is string problem)
             problems.Add(problem);
         if (_creationInclude.IsChecked != true) problems.AddRange(MissingForCreation(_creationKind));
+        _creationConfirm.IsEnabled = problems.Count == 0;
+        bool replaces = _creationKind != CreationKind.Step && _creationPreset.IsChecked == true && PresetExists(_creationKind, name);
+        if (replaces) problems.Add($"« {name.Trim()} » existe déjà dans les presets : il sera mis à jour.");
+        _creationConfirm.Content = replaces ? "Mettre à jour" : "Valider";
         _creationProblems.Text = string.Join(" ", problems);
         _creationProblems.IsVisible = problems.Count > 0;
-        _creationConfirm.IsEnabled = problems.Count == 0;
     }
+
+    /// <summary>Name of the only selected candle object when it was opened from a library pattern: the one to update.</summary>
+    private string? LibraryNameOfSelection() =>
+        CreationTargets() is [{ Kind: StrategyElementKind.Candles } only] && NameOfObject(only.Id) is var name && InLibrary(name) ? name : null;
+
+    private bool PresetExists(CreationKind kind, string name)
+    {
+        if (kind == CreationKind.Pattern) return InLibrary(name);
+        try { return StrategyPresetNamed(name) != null; }
+        catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error)) { return false; }      // Explained when saving.
+    }
+
+    private StrategyDocument? StrategyPresetNamed(string name) =>
+        _strategyPresets.LoadAll().FirstOrDefault(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private void ConfirmCreation()
     {
@@ -611,13 +628,14 @@ internal sealed partial class StrategyBuilderView
         {
             if (result.PatternPreset is { } pattern)
             {
-                pattern.Save(_patternStore);
+                pattern.Replacing(_patternStore).Save(_patternStore);
                 LoadPatterns();
                 published.Add($"pattern « {pattern.Name} »");
             }
             if (result.StrategyPreset is { } strategy)
             {
-                _strategyPresets.Save(strategy);
+                // Saving under the name of a preset updates it: the indicators showing it follow.
+                _strategyPresets.Save(strategy with { Id = StrategyPresetNamed(strategy.Name)?.Id ?? strategy.Id });
                 published.Add($"stratégie « {strategy.Name} »");
             }
         }

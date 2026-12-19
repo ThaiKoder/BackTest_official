@@ -282,6 +282,7 @@ internal sealed partial class StrategyBuilderView
         bool saved = target?.PatternId is Guid p && _patterns.ContainsKey(p) && _current?.IsLocalPattern(p) != true;
         string why = target == null ? "Ajoutez ou sélectionnez une étape." : !idle ? "Terminez l'édition en cours." : "";
         Set(_toolAddHistory, idle && local, why.Length > 0 ? why : "L'étape sélectionnée doit porter un pattern local (construction, « Ajouter une étape bougies » ou « Rendre le pattern local »).");
+        _toolPublish.Content = target == null ? "Enregistrer comme pattern de la bibliothèque" : PublicationLabel(target.Id);
         Set(_toolPublish, idle && local, why.Length > 0 ? why : "L'étape sélectionnée n'a pas de pattern local.");
         Set(_toolMakeLocal, idle && saved, why.Length > 0 ? why : "L'étape sélectionnée doit utiliser un pattern enregistré dans la bibliothèque.");
         Set(_toolVariant, idle && saved, why.Length > 0 ? why : "L'étape sélectionnée doit utiliser un pattern enregistré dans la bibliothèque.");

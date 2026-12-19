@@ -803,6 +803,52 @@ public sealed class StrategyFreeConstructionViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void AChangedPatternOrStrategy_SavedUnderTheSameName_UpdatesTheExistingOne()
+    {
+        var (window, view) = Open();
+        try
+        {
+            var id = Objects(view, 1)[0];
+            view.SelectElement(id, false);
+            Assert.Empty(view.CreatePatternFromSelection(new("Marteau", Regroup: false, SaveAsPreset: true)));
+            var store = new PatternDefinitionStore(_root);
+            var first = Assert.Single(store.LoadAll());
+
+            // Opened from the library, changed, then saved with the creation panel: its name is proposed.
+            view.OpenPatternInConstruction(PatternDocument.Load(first));
+            view.SetCandleDirection(id, 0, CandleDirectionConstraint.Bullish);
+            view.SelectElement(id, false);
+            Click(view, "CreatePatternButton");
+            Assert.Equal("Marteau", Find<TextBox>(view, "CreationNameInput").Text);
+            Find<CheckBox>(view, "CreationPresetInput").IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Mettre à jour", Find<Button>(view, "CreationConfirmButton").Content);
+            Click(view, "CreationConfirmButton");
+            var second = Assert.Single(store.LoadAll());
+            Assert.Equal((first.Id, "Marteau"), (second.Id, second.Name));
+            Assert.Equal(CandleDirectionConstraint.Bullish, PatternDocument.Load(second).Sequence.Candles.Single().Direction);
+
+            // The same from a step: the command names the pattern it updates.
+            Click(view, "SaveStrategyButton");
+            view.SelectElement(Assert.Single(view.Current!.Space.ObjectList), false);
+            Assert.Empty(view.CreateStepFromSelection("Étape A"));
+            var step = Assert.Single(view.Current!.Steps);
+            view.SetCandleDirection(step.Id, 0, CandleDirectionConstraint.Bearish);
+            view.PublishLocalPattern(step.Id);
+            var third = Assert.Single(store.LoadAll());
+            Assert.Equal(first.Id, third.Id);
+            Assert.Equal(CandleDirectionConstraint.Bearish, PatternDocument.Load(third).Sequence.Candles.Single().Direction);
+
+            view.SelectElement(StrategyElementRef.Step(step.Id).Id, false);
+            Assert.Empty(view.CreateStrategyFromSelection(new("Rupture", Regroup: false, SaveAsPreset: true)));
+            var preset = Assert.Single(new StrategyDefinitionStore(_root).LoadAll());
+            Assert.Empty(view.CreateStrategyFromSelection(new("Rupture", Regroup: false, SaveAsPreset: true)));
+            Assert.Equal(preset.Id, Assert.Single(new StrategyDefinitionStore(_root).LoadAll()).Id);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void CreateStep_FromAFreeObject_ThenAStrategyPreset_AndRefusedComparisonsBetweenObjectAndStep()
     {
         var (window, view) = Open();

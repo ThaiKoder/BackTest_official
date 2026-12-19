@@ -351,7 +351,10 @@ internal sealed partial class StrategyBuilderView : UserControl
             var id = _current.Id;
             int problems = Diagnostics.Count;
             Reload(id);
-            SetStatus(problems == 0 ? "Construction enregistrée." : $"Construction enregistrée avec {problems} anomalie(s) à corriger avant exécution.");
+            // Saving writes the construction only: say it when one of its patterns was opened from the library.
+            var opened = _current?.Locals.Select(l => Resolved.TryGetValue(l.Id, out var p) ? p.Name : "").FirstOrDefault(InLibrary);
+            SetStatus((problems == 0 ? "Construction enregistrée." : $"Construction enregistrée avec {problems} anomalie(s) à corriger avant exécution.") +
+                (opened == null ? "" : $" Le pattern « {opened} » de la bibliothèque n'est pas modifié : mettez-le à jour avec l'outil Patterns ou « Créer un pattern »."));
         }
         catch (Exception error) when (StrategyDefinitionStore.IsStorageError(error))
         {

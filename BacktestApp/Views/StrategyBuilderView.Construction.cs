@@ -399,15 +399,15 @@ internal sealed partial class StrategyBuilderView
     }
 
     /// <summary>
-    /// Publishes the local pattern of a step in the library (§123) under new identifiers: the step keeps its own
-    /// local pattern, so later local changes never alter the published one.
+    /// Publishes the local pattern of a step in the library (§123): the step keeps its own local pattern, so later
+    /// local changes never alter the published one. Publishing under the name of a library pattern updates it.
     /// </summary>
     internal void PublishLocalPattern(Guid stepId, string? name = null)
     {
         if (Busy() || !LocalStep(stepId, out var step, out var pattern)) return;
-        name = (name ?? step.Name).Trim();
-        var copy = pattern.Duplicate(name);
-        try { copy.Save(_patternStore); }
+        name = (name ?? PublicationName(step, pattern)).Trim();
+        bool update = InLibrary(name);
+        try { pattern.Duplicate(name).Replacing(_patternStore).Save(_patternStore); }
         catch (Exception error) when (PatternDefinitionStore.IsDefinitionError(error) || error is System.IO.IOException or UnauthorizedAccessException)
         {
             SetScenarioStatus($"Pattern non enregistré : {error.Message}");
@@ -415,8 +415,19 @@ internal sealed partial class StrategyBuilderView
         }
         LoadPatterns();
         ShowFlow();
-        SetScenarioStatus($"Pattern « {name} » enregistré dans la bibliothèque. L'étape garde sa copie locale.");
+        SetScenarioStatus($"Pattern « {name} » {(update ? "mis à jour" : "enregistré")} dans la bibliothèque. L'étape garde sa copie locale.");
     }
+
+    private bool InLibrary(string name) =>
+        _patterns.Values.Any(p => string.Equals(p.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The library pattern the local one was opened from (same name), otherwise the name of the step.</summary>
+    private string PublicationName(StrategyStep step, PatternDocument pattern) => InLibrary(pattern.Name) ? pattern.Name : step.Name;
+
+    /// <summary>Label of the publication command: it names the library pattern that would be updated.</summary>
+    private string PublicationLabel(Guid stepId) =>
+        LocalStep(stepId, out var step, out var pattern) && PublicationName(step, pattern) is var name && InLibrary(name)
+            ? $"Mettre à jour « {name.Trim()} » dans la bibliothèque" : "Enregistrer comme pattern de la bibliothèque";
 
     /// <summary>
     /// « Enregistrer comme preset de stratégie » (refonte §14): the whole construction, once its diagnostic is empty,
@@ -477,7 +488,7 @@ internal sealed partial class StrategyBuilderView
     {
         bool local = step.PatternId is Guid id && _current?.IsLocalPattern(id) == true;
         if (local)
-            yield return Item("Enregistrer comme pattern de la bibliothèque", () => PublishLocalPattern(stepId), _step == null);
+            yield return Item(PublicationLabel(stepId), () => PublishLocalPattern(stepId), _step == null);
         else
             yield return Item("Rendre le pattern local (prolonger sans modifier l'original)", () => MakePatternLocal(stepId),
                 step.PatternId is Guid p && _patterns.ContainsKey(p) && _step == null);

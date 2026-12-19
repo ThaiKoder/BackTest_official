@@ -749,6 +749,9 @@ sans trade, côté inconnu, passage de session Globex).
   (même classe) vérifie qu’un clic sur un dessin ouvre son panneau sans liste de
   sélection, et que « Paramètres » (clic droit) ouvre l’apparence, les prolongements
   et l’invalidation dans un popup, avec « Annuler » et « Appliquer ».
+- `AChangedPatternOrStrategy_SavedUnderTheSameName_UpdatesTheExistingOne` (même
+  classe) vérifie qu’un pattern ouvert, modifié puis enregistré sous son nom met à
+  jour celui de la bibliothèque (panneau de création, étape), et de même une stratégie.
 - `CandleChartNavigationTests` couvre « Tester sur le marché » du Strategy Builder :
   détections sous le curseur du Replay, navigation, bougie parcourue conservée,
   mise à jour à chaque changement du pattern, arrêt de l'outil.

@@ -474,8 +474,9 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 - Commandes du pattern (à plat, sans sous-menu) : « Rendre le pattern local » (copie à nouveaux
   identifiants gardée **dans la stratégie**, références `Step[…]` suivies, pattern
   enregistré inchangé) ; pour un pattern local,
-  « Enregistrer comme pattern de la bibliothèque » (publication sous de nouveaux
-  identifiants, l'étape garde sa copie).
+  « Enregistrer comme pattern de la bibliothèque » (l'étape garde sa copie). Si la
+  bibliothèque a déjà un pattern de ce nom (celui qui a été ouvert, par exemple), la
+  commande devient « Mettre à jour « nom » dans la bibliothèque ».
 - Menu d'un **objet libre** : Nom (champ, validé par Entrée), Placer
   automatiquement, Dupliquer, Supprimer. Menu d'un **groupe sélectionné** :
   Modifier (entrer dans le groupe, aussi par double clic sur un de ses en-têtes),
@@ -548,7 +549,11 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   construction ne le modifie jamais.
 - **Patterns** : publiés seulement sur demande, par « Créer un pattern » →
   Enregistrer dans les presets, ou par « Enregistrer comme pattern de la
-  bibliothèque » (copie à nouveaux identifiants ; l'étape garde sa copie locale).
+  bibliothèque » (copie indépendante ; l'étape garde sa copie locale). Publier un
+  pattern ou une stratégie sous le nom d'un preset existant le **met à jour**
+  (même identifiant : les indicateurs qui l'affichent suivent) ; le panneau de
+  création et la commande l'annoncent. « Enregistrer » n'écrit toujours que la
+  construction, et le rappelle si un de ses patterns vient de la bibliothèque.
   Les anciens « Définir comme pattern / comme stratégie » sont retirés : ils
   doublaient ces commandes.
 - **Ajouter aux indicateurs** : le preset de stratégie publié depuis la
