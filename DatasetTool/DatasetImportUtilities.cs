@@ -92,7 +92,7 @@ internal static class DatasetImportUtilities
             : null;
     }
 
-    private static string GetNqFrontSymbol(long timestampNs)
+    internal static string GetNqFrontSymbol(long timestampNs)
     {
         long seconds = Math.DivRem(timestampNs, NanosecondsPerSecond, out _);
         DateTimeOffset timestamp = DateTimeOffset.FromUnixTimeSeconds(seconds);

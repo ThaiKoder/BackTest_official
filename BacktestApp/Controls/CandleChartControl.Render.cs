@@ -108,6 +108,13 @@ public sealed partial class CandleChartControl
             DrawGrid(ctx, plot);
             DrawPatternRectangles(ctx, plot);
 
+            FootprintIndicator? footprint = null;
+            foreach (var indicator in _indicators)
+                if (indicator is FootprintIndicator active) footprint = active;
+            footprint?.BeginFrame(ActiveCandleDurationNanoseconds,
+                _crosshair.IsVisible ? _crosshair.PointerPosition : null);
+            Func<double, double>? footprintY = footprint == null ? null : price => PriceToY(price, plot);
+            double pitch = footprint == null ? 0 : ChartTimeframeSeconds / _secondsPerPixel;
             int lastDisplayedIndex = GetLastDisplayedCandleIndex();
             for (int i = 0; i <= lastDisplayedIndex; i++)
             {
@@ -130,14 +137,24 @@ public sealed partial class CandleChartControl
                 bool up = cl >= o;
                 var brush = up ? UpBrush : DownBrush;
 
-                ctx.DrawLine(up ? WickPen : DownWickPen, new Point(xCenter, yH), new Point(xCenter, yL));
+                var bar = footprint?.GetBar(GetTs(i), ReplayCutoffNanoseconds);
+                double width = bodyW;
+                if (bar != null)
+                {
+                    footprint!.DrawBar(ctx, plot, bar, xCenter, pitch, yL, footprintY!);
+                    if (footprint.Options.Mode is FootprintMode.Volume or FootprintMode.Delta or FootprintMode.Profile)
+                        xCenter -= footprint.HalfWidth(pitch);
+                    width = Math.Min(3, pitch * .08);
+                }
+                if (bar == null || footprint!.Options.Wicks)
+                    ctx.DrawLine(up ? WickPen : DownWickPen, new Point(xCenter, yH), new Point(xCenter, yL));
 
                 double top = Math.Min(yO, yC);
                 double bot = Math.Max(yO, yC);
 
                 double height = Math.Max(2, bot - top);
-                var body = new Rect(xCenter - bodyW / 2, top, bodyW, height);
-                ctx.FillRectangle(brush, body);
+                var body = new Rect(xCenter - width / 2, top, width, height);
+                if (bar == null || footprint!.Options.Body) ctx.FillRectangle(brush, body);
             }
 
             // IMPORTANT : les killzones sont dessinées ici

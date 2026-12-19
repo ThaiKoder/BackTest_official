@@ -164,6 +164,7 @@ namespace BacktestApp.Views
             _presetTradeLoading?.Cancel();
             _presetTradeLoading = null;
             _presetTradeDataset = dataset;
+            ConnectFootprint();
             _presetTrades.Clear();
             _presetTradeDaysLoading.Clear();
             _presetTradeStatus = null;

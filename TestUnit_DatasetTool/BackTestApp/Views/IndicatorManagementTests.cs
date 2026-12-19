@@ -63,7 +63,8 @@ public sealed class IndicatorManagementTests
                 ActiveIndicatorListControl>("ChartActiveIndicators")!;
             ScrollViewer scroller = list.FindControl<ScrollViewer>("ItemsScroller")!;
 
-            Assert.Equal(3, list.Test_ItemCount);
+            Assert.Equal(4, list.Test_ItemCount);
+            Assert.Contains("Footprint", window.AttachedChart!.Test_ActiveIndicatorNames);
             Assert.Equal(120, scroller.MaxHeight);
             Assert.Equal(
                 Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,

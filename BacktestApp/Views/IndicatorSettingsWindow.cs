@@ -33,7 +33,7 @@ internal sealed record IndicatorSettingsRequest(
 /// while choices change; <c>Appliquer</c> validates and returns the settings,
 /// <c>Annuler</c> keeps the previous configuration entirely.
 /// </summary>
-internal sealed class IndicatorSettingsWindow : PopupWindow<IndicatorSettings?>
+internal sealed partial class IndicatorSettingsWindow : PopupWindow<IndicatorSettings?>
 {
     private sealed record Option(int? Seconds, string Label, TimeframeAvailability Availability);
 
@@ -102,6 +102,8 @@ internal sealed class IndicatorSettingsWindow : PopupWindow<IndicatorSettings?>
             _visible.IsChecked = request.Current.Visible;
             content.Children.Add(_visible);
         }
+        if (request.Current.Footprint is { } options)
+            content.Children.Add(FootprintEditor(options));
         content.Children.Add(_error);
         var cancel = new Button { Name = "CancelIndicatorSettingsButton", Content = "Annuler" };
         cancel.Click += (_, _) => Close();
@@ -183,6 +185,6 @@ internal sealed class IndicatorSettingsWindow : PopupWindow<IndicatorSettings?>
         }
         _error.Text = "";
         return new IndicatorSettings(_request.HasVisibility ? _visible.IsChecked == true : _request.Current.Visible,
-            maximum, option.Seconds);
+            maximum, option.Seconds, _footprint);
     }
 }

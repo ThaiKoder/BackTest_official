@@ -6,7 +6,7 @@ using System.Linq;
 namespace BacktestApp.Controls;
 
 /// <summary>Settings edited by the common indicator settings window; null limit = unlimited, null timeframe = chart.</summary>
-internal sealed record IndicatorSettings(bool Visible, int? MaxOccurrences, int? TimeframeSeconds);
+internal sealed record IndicatorSettings(bool Visible, int? MaxOccurrences, int? TimeframeSeconds, FootprintOptions? Footprint = null);
 
 // Only identities, visibility, display limits and timeframes survive a chart restart. Market
 // data, projections and incremental layers belong to the attached chart and its series.

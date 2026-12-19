@@ -21,6 +21,7 @@ internal static class ChartIndicatorCatalog
 {
     internal static IReadOnlyList<ChartIndicatorDefinition> Definitions { get; } =
     [
+        Graph("footprint", "Footprint", () => new FootprintIndicator()),
         Graph("fvg", "FVG", () => new FvgIndicator("FVG")),
         Graph("ict-liquidity", "ICT Liquidity", () => new LiquidityLevelsIndicator()),
         Graph("silver-bullet", "Silver Bullet IFVG", () =>

@@ -156,6 +156,7 @@ namespace BacktestApp.Views
                 _bottomWorkspace.Dispose();
                 _chartIndicatorWorkspace.Dispose();
                 CvdChart.Dispose();
+                ActiveFootprint?.Connect(null, null, null, null);
                 _presetTradeLoading?.Cancel();
             };
             Closed += (_, _) => _replayPlayback.Dispose();
@@ -1162,6 +1163,7 @@ namespace BacktestApp.Views
                 _activeGraphIndicators.Add(
                     definition.Key,
                     definition.CreateGraphIndicator!());
+                if (definition.Key == "footprint") ConnectFootprint();
                 ApplyGraphIndicators();
             }
             else
@@ -1202,6 +1204,7 @@ namespace BacktestApp.Views
 
             if (definition.Placement == ChartIndicatorPlacement.Chart)
             {
+                if (definition.Key == "footprint") ActiveFootprint?.Connect(null, null, null, null);
                 _activeGraphIndicators.Remove(definition.Key);
                 ApplyGraphIndicators();
             }
@@ -1213,6 +1216,16 @@ namespace BacktestApp.Views
             RefreshActiveIndicatorViews();
         }
 
+
+        private FootprintIndicator? ActiveFootprint =>
+            _activeGraphIndicators.GetValueOrDefault("footprint") as FootprintIndicator;
+
+        private void ConnectFootprint()
+        {
+            var dataset = DatasetSelector.SelectedItem as DatasetChoice;
+            ActiveFootprint?.Connect(dataset?.Directory, dataset?.SourceSchema, dataset?.PrimarySymbol,
+                () => _chart?.InvalidateVisual());
+        }
 
         private void ApplyGraphIndicators()
         {
@@ -1306,6 +1319,10 @@ namespace BacktestApp.Views
                 return new IndicatorSettingsRequest(definition.Name, new IndicatorSettings(true, null, null), chart, baseSeconds,
                     HasVisibility: false, HasOccurrenceLimit: false,
                     FixedTimeframeReason: "Cet indicateur de panneau suit le timeframe du graphique (agrégation dédiée).");
+            if (indicator is FootprintIndicator footprint)
+                return new IndicatorSettingsRequest(definition.Name,
+                    new IndicatorSettings(true, null, null, footprint.Options), chart, baseSeconds,
+                    false, false, "Footprint suit les bougies du graphique.");
             return new IndicatorSettingsRequest(definition.Name,
                 new IndicatorSettings(true, null, _chart.GraphIndicatorTimeframe(indicator)), chart, baseSeconds,
                 HasVisibility: false, HasOccurrenceLimit: false);
@@ -1317,7 +1334,9 @@ namespace BacktestApp.Views
             if (_chart is null) return;
             try
             {
-                if (IsStrategyKey(key, out var strategyInstance))
+                if (key == "footprint" && settings.Footprint is { } options)
+                    ActiveFootprint?.Configure(options);
+                else if (IsStrategyKey(key, out var strategyInstance))
                     _strategyIndicators?.Configure(strategyInstance, settings.Visible, settings.MaxOccurrences);
                 else if (key.StartsWith("pattern:", StringComparison.Ordinal) &&
                     Guid.TryParse(key.AsSpan("pattern:".Length), out var instanceId))

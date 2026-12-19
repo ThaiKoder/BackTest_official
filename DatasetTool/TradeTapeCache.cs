@@ -190,6 +190,8 @@ public static class TradeTapeCache
     private const int RecordSize = 23;
     private const long DeduplicationWindowNs = 60_000_000_000;
 
+    public static string NqFrontSymbol(long timestampNs) => DatasetImportUtilities.GetNqFrontSymbol(timestampNs);
+
     public static bool IsSupported(string? sourceSchema) =>
         string.Equals(sourceSchema, "mbo", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(sourceSchema, "mbp-10", StringComparison.OrdinalIgnoreCase) ||

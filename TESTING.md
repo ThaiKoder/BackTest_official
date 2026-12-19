@@ -976,3 +976,28 @@ le test de constructeur sans comportement et les backtests exploratoires qui
 recopiaient la logique de production ont été retirés. Une validation exhaustive
 d'un dataset réel peut être conservée comme outil explicite hors de la suite
 unitaire, avec un dataset versionné ou fourni par configuration.
+
+## Footprint du graphique principal
+
+```powershell
+dotnet test TestUnit_DatasetTool/DatasetToolTest.csproj -c Release --filter "FullyQualifiedName~FootprintTests|FullyQualifiedName~IndicatorManagementTests|FullyQualifiedName~TradeTapeCacheTests"
+```
+
+Les tests couvrent les volumes par côté et non classés, le delta, le POC,
+les diagonales et les séries contiguës, le contrat NQ, les doublons MBO,
+le chargement asynchrone, le recul du replay et le dessin Avalonia à deux zooms.
+
+Pour contrôler le rendu, ouvrir un dataset importé Trades, MBO ou MBP-10
+et choisir **Indicateurs → Footprint**. Agrandir les deux axes pour lire les
+valeurs. Survoler un niveau, puis ouvrir **Paramètres** par clic droit sur
+l'indicateur actif. Vérifier le pas de cotation (0,25 par défaut pour NQ et ES).
+Le Bid à gauche cumule les ventes A et l'Ask à droite les achats B.
+Les transactions N comptent dans le volume et le POC, sans modifier le delta.
+À volume égal, le niveau le plus bas détermine le POC. Les ratios comparent
+l'Ask au Bid inférieur et le Bid à l'Ask supérieur. Une contrepartie absente
+ou nulle ne déclenche aucun signal. Les seuils initiaux sont 300 % et trois
+niveaux consécutifs. Le filtre de volume masque des lignes sans changer les totaux.
+
+Une source OHLCV seule conserve les bougies ordinaires. Les modes Absorption
+et Icebergs sont inactifs en l'absence de détecteur. Les tests de dessin
+ne mesurent pas la fluidité sur un flux réel.
