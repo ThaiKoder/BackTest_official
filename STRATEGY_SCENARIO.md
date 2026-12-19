@@ -354,7 +354,10 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
 
 ### 4.3 Comparaisons graphiques et formule (phases 6–8)
 
-- Les caractéristiques (High, Low, Close, Body…) sont des points bleus ; une
+- Les caractéristiques (High, Low, Close, Body…) sont des points bleus, affichés
+  au survol et à la sélection **seulement en mode Comparer** (ou pendant le
+  remplacement d'un opérande, et pendant le placement d'un dessin) ; ailleurs ils
+  restent cliquables sans être dessinés. Une
   comparaison existante est tracée en tirets entre ses deux points, avec un badge
   ✓ / ✗ / ? selon les prix illustratifs. Filtre : toutes, celles de l'étape, celles
   de la bougie sélectionnée, aucune.

@@ -380,7 +380,9 @@ public sealed class StrategyScenarioViewTests : IDisposable
         try
         {
             var chart = view.ScenarioChart;
+            Assert.False(chart.ComparisonPicking());
             Find<Avalonia.Controls.Primitives.ToggleButton>(view, "ScenarioCompareButton").IsChecked = true;
+            Assert.True(chart.ComparisonPicking());
             Tap(window, OnWindow(view, window, chart.CharacteristicPoint(first.Id, 0, "High")));
             if (MenuItems(view).Length > 0 && chart.PendingPoint == null) Choose(view, h => h.EndsWith(".High", StringComparison.Ordinal));
             Assert.NotNull(chart.PendingPoint);

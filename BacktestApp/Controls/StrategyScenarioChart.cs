@@ -113,6 +113,9 @@ internal sealed class StrategyScenarioChart : Control
     /// <summary>First operand of a comparison being built, highlighted until the second one is picked.</summary>
     internal StrategyScenarioPoint? PendingPoint { get; set; }
 
+    /// <summary>Whether a characteristic is being picked for a comparison: anchor points are only drawn then.</summary>
+    internal Func<bool> ComparisonPicking { get; set; } = () => false;
+
     private IReadOnlyCollection<Guid> _selectedElements = [];
 
     /// <summary>Drawn steps and free objects of the multiple selection (refonte §8), outlined without changing their drawing.</summary>
@@ -989,6 +992,9 @@ internal sealed class StrategyScenarioChart : Control
 
     private void Characteristics(DrawingContext context)
     {
+        // Outside comparisons, hovering or selecting shows no anchor point; placing a drawing still needs them.
+        bool picking = ComparisonPicking();
+        if (!picking && DrawingOwner == null) return;
         var shown = new List<(Guid Step, int Bar)>();
         if (DrawingOwner is Guid owner && _scenario?.Step(owner) is { } target)
             shown.AddRange(target.Candles.Select(c => (owner, c.BarsAgo)));

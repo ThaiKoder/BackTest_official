@@ -164,6 +164,7 @@ internal sealed partial class StrategyBuilderView
         toolbar.Classes.Add("sb-toolbar");
         foreach (var menu in new[] { construction, patterns, position, framing, display }) menu.Opened += RefreshToolStates;
 
+        _chart.ComparisonPicking = () => _compare.IsChecked == true || _relink != null;
         _chart.DrawingPointPicked += PickDrawingPoint;
         _drawRectangle.IsCheckedChanged += (_, _) => ToggleDrawing(_drawRectangle, PatternDrawingKind.Rectangle);
         _drawLine.IsCheckedChanged += (_, _) => ToggleDrawing(_drawLine, PatternDrawingKind.HorizontalLine);
@@ -910,6 +911,7 @@ internal sealed partial class StrategyBuilderView
         _selectTool.IsChecked = false;
         _compare.IsChecked = false;
         _relink = (link, left);
+        _chart.InvalidateVisual();
         SetScenarioStatus($"Cliquez la caractéristique qui remplace l'opérande {(left ? "gauche" : "droit")} de « {link.Text} » (Échap pour annuler).");
     }
 
