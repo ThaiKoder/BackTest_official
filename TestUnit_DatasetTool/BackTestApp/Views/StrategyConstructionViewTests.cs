@@ -545,6 +545,7 @@ public sealed class StrategyConstructionViewTests : IDisposable
             var items = CandleMenu(window, view, step.Id, 0);
             Assert.Contains(items, i => Equals(i.Header, "Paramètres"));
             Assert.Contains(items, i => Equals(i.Header, "Ajouter une comparaison…"));
+            Assert.DoesNotContain(items, i => i.Header?.ToString()?.StartsWith("Ouvrir dans Price Action Studio") == true);
             Assert.DoesNotContain(items, i => Equals(i.Header, "Ajouter un filtre…"));
             Assert.DoesNotContain(items, i => Equals(i.Header, "Nombre de bougies précédentes…"));
             view.ScenarioChart.ContextMenu?.Close();

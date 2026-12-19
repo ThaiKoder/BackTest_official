@@ -125,7 +125,7 @@ du pattern local.
 |---|---|---|
 | Vide | Ajouter une étape ici, étape bougies, cadrage (3), affichage (5) | Ajouter des bougies libres, Ajouter une étape ici ; cadrage et affichage restent dans la barre d'outils (emplacement de référence, raccourci F) |
 | Étape | Modifier, Centrer, Dupliquer, Monter, Descendre, Placer automatiquement, Placer après… ▸, variante, Pattern de l'étape ▸, Supprimer | Modifier, Dupliquer, **Ordre d'exécution** (liste déroulante), Dissocier, Placer automatiquement, commandes du pattern à plat, variante, Supprimer |
-| Bougie (pattern local) | Comparer, Nombre de bougies précédentes…, Paramètres, Ajouter une comparaison…, Conditions, Direction ▸, Ajouter / Retirer une bougie historique, Ouvrir dans Price Action Studio | **Direction** (sélecteur segmenté), **Bougies précédentes** (champ numérique), Comparer, Paramètres, Ajouter une comparaison…, Conditions, Ouvrir dans Price Action Studio |
+| Bougie (pattern local) | Comparer, Nombre de bougies précédentes…, Paramètres, Ajouter une comparaison…, Conditions, Direction ▸, Ajouter / Retirer une bougie historique, Ouvrir dans Price Action Studio | Comparer, Paramètres, Ajouter une comparaison… (direction et bougies précédentes : barre du haut ; conditions : menu du vide) |
 | Comparaison | Opérateur ▸, Inverser, Déplacer en (in)validation, Modifier, Centrer, Supprimer | **Opérateur** (sélecteur), **Rôle** Validation / Invalidation (sélecteur), Inverser, Remplacer l'opérande gauche / droit…, Modifier dans l'éditeur…, Supprimer |
 | Création d'une comparaison | une commande par opérateur + Invalidation ▸ | sélecteur d'opérateur (relation observée présélectionnée), sélecteur de rôle, Créer la comparaison |
 | Zone RR | Configurer, Centrer, Retirer | Configurer, Retirer |

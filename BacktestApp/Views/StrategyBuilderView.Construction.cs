@@ -514,7 +514,6 @@ internal sealed partial class StrategyBuilderView
         yield return Item("Comparer à partir d'ici…", () => { _compare.IsChecked = true; });
         yield return Item("Paramètres", () => OpenCandleSettings(stepId, candle.Id), idle);
         yield return Item("Ajouter une comparaison…", () => OpenLocalConditions(stepId, candle.Id, true), idle);
-        yield return Item("Ouvrir dans Price Action Studio… (rectangles, lignes, presets)", () => EditLocalPattern(stepId), idle);
     }
 
     /// <summary>« Conditions du pattern » of the step the pattern commands act on, if its pattern is local.</summary>

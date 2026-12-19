@@ -470,11 +470,10 @@ suppression) ne la remplace : la barre d'état demande de la terminer.
   précédentes** un champ numérique (il remplace « Nombre de bougies
   précédentes… » et ajouter / retirer une bougie historique, mêmes contrôles) ;
   Le **menu de bougie** (clic droit) ouvre les fenêtres du Pattern Builder :
-  « Paramètres » (direction et quatre prix
-  configurés, avec ses boutons de conditions), « Ajouter une comparaison… » et
-  « Ouvrir dans Price Action Studio… ». « Conditions du pattern », dans le menu du
-  vide, ouvre l'éditeur de règles : opérateurs dont `≈` avec
-  tolérance, groupes ET/OU, NOT, presets, références N − x).
+  « Paramètres » (direction et quatre prix configurés, avec ses boutons de
+  conditions) et « Ajouter une comparaison… ». « Conditions du pattern », dans le
+  menu du vide, ouvre l'éditeur de règles (opérateurs dont `≈` avec tolérance,
+  groupes ET/OU, NOT, presets, références N − x).
   Une bougie lue par une condition ou un dessin n'est jamais retirée. Le numéro
   (N, N-1…) d'une bougie modifiée s'affiche en ambre : direction autre que Both,
   prix configurés, bougie lue par une condition (comme le Pattern Builder). Ces
